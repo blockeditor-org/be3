@@ -11,7 +11,7 @@ fn a_stand_in_is_drawn_until_a_shape_is_built() {
         CanvasShape::Diamond,
         CanvasShape::Text,
         CanvasShape::Path,
-        CanvasShape::Image,
+        CanvasShape::Block,
     ];
     let shapes: Vec<CanvasEntity> = (0..480)
         .map(|index: u128| {

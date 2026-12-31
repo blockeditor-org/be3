@@ -12,9 +12,9 @@ use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasFill, CanvasShape
 use uuid::Uuid;
 
 use super::canvas::palette;
-use super::paint::{PLACEHOLDER, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
+use super::paint::{Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::state::CanvasState;
-use crate::geometry::{WorldRect, entity_bounds, point};
+use crate::geometry::{WorldRect, entity_bounds, point, unturned};
 
 /// The most points a line's stand-in goes through.
 const LINE_POINTS: usize = 8;
@@ -52,10 +52,9 @@ impl StandIn {
             return None;
         }
         let style = entity.style;
-        let size = Vec2::new(entity.transform().size.x, entity.transform().size.y);
-        let center = pos2(entity.transform().center.x, entity.transform().center.y);
-        let mut rect = Rect::from_center_size(center, size);
-        let mut rotation = entity.transform().rotation;
+        let mut rect = unturned(entity);
+        let size = rect.size();
+        let rotation = entity.transform().rotation;
         let look = match entity.shape {
             CanvasShape::Rectangle => Look::Box {
                 radius: style.corner_radius,
@@ -81,12 +80,7 @@ impl StandIn {
                 Look::Line(kept.map(|index| point(points[index])).collect())
             }
             CanvasShape::Text => Look::Text,
-            CanvasShape::Image | CanvasShape::Block => Look::Block(entity.block),
-            CanvasShape::Editor => {
-                rect = entity_bounds(entity).rect();
-                rotation = 0.0;
-                Look::Block(entity.block)
-            }
+            CanvasShape::Block => Look::Block(entity.block),
             // A raster not decoded yet is drawn by nothing: it may be empty where others show.
             CanvasShape::Raster | CanvasShape::Group => return None,
             CanvasShape::Frame => {
@@ -167,7 +161,7 @@ impl StandIn {
                 painter.rect_filled(self.rect, 0.0, fill);
             }
             Look::Block(_) => {
-                let color = block.unwrap_or(PLACEHOLDER);
+                let color = block.unwrap_or(palette.surface);
                 painter.rect_filled(self.rect, 0.0, with_opacity(color, self.opacity));
             }
         }

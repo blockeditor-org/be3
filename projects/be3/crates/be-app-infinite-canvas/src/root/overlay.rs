@@ -1,4 +1,3 @@
-use be_sdk_beui::ResizeMode;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::{
     CanvasView, Color32, FillRule, FontId, LineCap, LineJoin, Path, Pos2, Rect, Stroke, TextAlign,
@@ -108,7 +107,7 @@ pub(crate) struct Overlay {
     pub(crate) path: Option<PathGrips>,
     pub(crate) anchors: Vec<[CanvasPoint; 2]>,
     pub(crate) group: Option<WorldRect>,
-    pub(crate) resize: ResizeMode,
+    pub(crate) resizable: bool,
     pub(crate) rotatable: bool,
     pub(crate) selections: Vec<RemoteSelection>,
 }
@@ -249,15 +248,13 @@ impl Overlay {
             .corners()
             .map(|corner| self.camera.to_screen(point(corner)));
         outline(painter, corners, 1.0, self.palette.selection);
-        if self.resize != ResizeMode::None {
-            for (spot, at) in resize_handles(frame) {
-                if resize_handle_allowed(spot, self.resize) {
-                    handle(
-                        painter,
-                        self.camera.to_screen(point(at)),
-                        self.palette.selection,
-                    );
-                }
+        if self.resizable {
+            for (_, at) in resize_handles(frame) {
+                handle(
+                    painter,
+                    self.camera.to_screen(point(at)),
+                    self.palette.selection,
+                );
             }
         }
         if self.rotatable {

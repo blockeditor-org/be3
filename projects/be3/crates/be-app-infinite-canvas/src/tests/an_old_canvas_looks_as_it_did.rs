@@ -1,7 +1,8 @@
 use super::*;
-use crate::geometry::TEXT_INSET;
+use crate::geometry::{TEXT_INSET, fitted_whole, laid_out_size, unturned};
 use crate::root::export::{path_data, stroke_attributes};
 use crate::root::grid::world_spacing;
+use crate::root::paint::UNPICTURED_TEXT;
 use crate::root::sketch::{Mark, Sketch};
 use crate::root::text::prose;
 use be_type_infinite_canvas::{BINDING_GAP, CanvasGridSpacing, CanvasTextStyle};
@@ -110,6 +111,26 @@ fn an_old_canvas_looks_as_it_did() {
         let line = beui::native::line_height(20.0) + above + below;
         tell("line height", format!("{height} is {line:.2} at 20"));
     }
+
+    let mut card = placed(1, CanvasShape::Block, center);
+    card.set_size(CanvasPoint::new(200.0, 100.0));
+    let area = unturned(&card);
+    for own in [
+        None,
+        Some(Vec2::new(90.0, 60.0)),
+        Some(Vec2::new(300.0, 900.0)),
+    ] {
+        let size = laid_out_size(area.size(), own);
+        let picture = fitted_whole(area, size);
+        tell(
+            "block",
+            format!("one that says {own:?} is laid out at {size:?} and shown in {picture:?}"),
+        );
+    }
+    tell(
+        "block without a picture",
+        format!("its name at {UNPICTURED_TEXT} in the middle of {area:?}"),
+    );
 
     let recorded = include_str!("an_old_canvas_looks_as_it_did.txt");
     for (line, held) in looks.lines().zip(recorded.lines()) {

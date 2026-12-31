@@ -200,10 +200,7 @@ pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
             _ => None,
         };
         if let Some(block) = block {
-            entity.shape = match index % 100 {
-                30 | 70 => CanvasShape::Image,
-                _ => CanvasShape::Editor,
-            };
+            entity.shape = CanvasShape::Block;
             entity.block = Some(file.0[block].id);
         }
         entities.push(entity);
@@ -263,7 +260,7 @@ pub fn embeds(kind: Embeds, columns: usize, apart: (f32, f32), size: (f32, f32))
                 from_middle(index / columns, rows) * apart.1,
             );
             let transform = CanvasTransform::new(center, CanvasPoint::new(size.0, size.1), 0.0);
-            let mut entity = CanvasEntity::new(CanvasShape::Editor, transform);
+            let mut entity = CanvasEntity::new(CanvasShape::Block, transform);
             entity.id = Uuid::from_u128(index as u128 + 1);
             entity.block = Some(file.0[block].id);
             entity

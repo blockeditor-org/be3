@@ -16,7 +16,7 @@ fn a_line_resized_along_itself_gets_no_thicker() {
             rotation: 0.0,
         };
         let to = CanvasPoint::new(100.0 + step as f32 * 10.0, 0.0);
-        let resized = resize_entities(handle, frame, to, &[line], false, false, false);
+        let resized = resize_entities(handle, frame, to, &[line], false, false);
         line = resized.into_iter().next().unwrap();
     }
     let ends = line.world_points();

@@ -26,7 +26,7 @@ fn board(near: usize, away: usize) -> Vec<CanvasEntity> {
                     shape.set_size(CanvasPoint::new(70.0, 50.0));
                 }
                 4 => {
-                    shape.shape = CanvasShape::Editor;
+                    shape.shape = CanvasShape::Block;
                     shape.block = Some(Uuid::from_u128(1 << 64 | index as u128));
                 }
                 _ => {}
