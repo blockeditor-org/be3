@@ -17,9 +17,9 @@ usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-andr
                         [--dry-run] [--allow-dirty] [--skip-server] [--skip-be] [--skip-web]
 
 Builds be-server, the web bundle, be and the app for every platform in
-release, uploads each be and each of the app's downloads to the mirror, swaps
-the server on the VPS, configured as the commit says, and publishes the web bundle through Bunny, points the mirror's download page at
-the new build, and points live/be-release on the mirror at the uploaded be,
+release, uploads each be and each of the app's downloads to the mirror, switches
+the VPS to the commit's NixOS configuration with this be-server, publishes the web
+bundle through Bunny, points the mirror's download page at the new build, and points live/be-release on the mirror at the uploaded be,
 which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
 mutable files. --skip-be needs --skip-server, since the server refuses a be
 from another build.
@@ -53,8 +53,6 @@ Environment:
   BE3_DEPLOY_STORAGE  where be and the downloads go (https://la.storage.bunnycdn.com/be-app)
   BE3_DEPLOY_MIRROR   where it is read back from (https://be3.pfg.pw)
   BE3_DEPLOY_HOST     the server, for ssh and scp (root@api.be3.pfg.pw)
-  BE3_DEPLOY_DIR      the directory there that holds be-server (/srv/be-server)
-  BE3_DEPLOY_UNITS    the unit stopped around the swap (be-server)
   Web files are uploaded under data/BUILD/web/; /index.html selects the live build.";
 
 /// The mirror's mutable file naming the build whose `be` `./projects/be3/scripts/be` downloads
@@ -64,11 +62,8 @@ const BE_RELEASE: &str = "live/be-release";
 /// The mirror's mutable page of the app's downloads, of the build the server runs.
 const DOWNLOADS: &str = "live/downloads.html";
 
-/// The servers' configurations (projects/monorepo/guides/servers.md).
+/// The servers' NixOS configurations (projects/monorepo/guides/servers.md).
 const CONFIGURATIONS: &str = "projects/monorepo/servers";
-
-/// Where the server listens on its own machine (projects/monorepo/servers/api/default.nix).
-const SERVER_ADDRESS: &str = "http://127.0.0.1:9090/";
 
 struct Options {
     apk_metadata: PathBuf,
@@ -348,50 +343,33 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     if !options.skip_server {
         let host = setting("BE3_DEPLOY_HOST", "root@api.be3.pfg.pw");
-        let directory = setting("BE3_DEPLOY_DIR", "/srv/be-server");
-        let units = setting("BE3_DEPLOY_UNITS", "be-server");
-        let build_id = options
-            .be
-            .first()
-            .map(|(_, bundle)| bundle.join("build-info.json"))
-            .ok_or("no build-info.json to send")?;
-        let server = options.server.display().to_string();
-        let build_id = build_id.display().to_string();
-        shell(
-            options,
-            "scp",
-            &[&server, &format!("{host}:{directory}/be-server.new")],
-        )?;
-        shell(
-            options,
-            "scp",
-            &[
-                &build_id,
-                &format!("{host}:{directory}/build-info.json.new"),
-            ],
-        )?;
-        let configurations = std::env::temp_dir().join(format!("be-servers-{build}.tar"));
-        let configurations = configurations.display().to_string();
-        let repository = options.repository.display().to_string();
-        shell(
-            options,
-            "git",
-            &[
-                "-C",
-                &repository,
-                "archive",
-                "--output",
-                &configurations,
-                "HEAD",
-                CONFIGURATIONS,
-            ],
-        )?;
-        shell(
-            options,
-            "scp",
-            &[&configurations, &format!("{host}:{directory}/servers.tar")],
-        )?;
-        shell(options, "ssh", &[&host, &swap(&directory, &units)])?;
+        // What `api/default.nix` runs is beside it, as its flake sees only its own directory.
+        let copies = std::env::temp_dir().join(format!("be-deploy-{build}"));
+        let program = copies.join("be-server");
+        let build_info = copies.join(be_lib_build_id::FILE);
+        std::fs::create_dir_all(&copies)
+            .and_then(|()| std::fs::copy(&options.server, &program))
+            .and_then(|_| {
+                let from = options.be[0].1.join(be_lib_build_id::FILE);
+                std::fs::copy(from, &build_info)
+            })
+            .map_err(|error| format!("cannot copy to {}: {error}", copies.display()))?;
+        let archive = copies.join("servers.tar").display().to_string();
+        let arguments = [
+            "-C".to_owned(),
+            options.repository.display().to_string(),
+            "archive".to_owned(),
+            format!("--output={archive}"),
+            "--prefix=api/be-server/".to_owned(),
+            format!("--add-file={}", program.display()),
+            format!("--add-file={}", build_info.display()),
+            "--prefix=".to_owned(),
+            format!("HEAD:{CONFIGURATIONS}"),
+        ];
+        shell(options, "git", &arguments.each_ref().map(String::as_str))?;
+        shell(options, "scp", &[&archive, &format!("{host}:servers.tar")])?;
+        let _ = std::fs::remove_dir_all(&copies);
+        shell(options, "ssh", &[&host, SWITCH])?;
     }
 
     if let Some(launch) = web_entry.filter(|_| !options.skip_server) {
@@ -916,53 +894,29 @@ fn read_build(path: &Path) -> Result<String, String> {
     Ok(metadata.id)
 }
 
-/// What runs on the server to swap in the files copied beside its own, and to switch the machine to
-/// its configuration of the same commit, which is built while the last server still runs. A server
-/// that refuses its data or fails to start answers nothing, though systemd started it, so the last
-/// build and configuration are put back then, and the deployment fails before anything names the new
-/// build.
-fn swap(directory: &str, units: &str) -> String {
-    let files = format!("be-server {}", be_lib_build_id::FILE);
-    format!(
-        "set -e
-cd {directory}
-rm -rf servers
-mkdir servers
-tar -xf servers.tar -C servers
-last=$(readlink -f /run/current-system)
-new=$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths \
-  \"path:$PWD/servers?dir={CONFIGURATIONS}#nixosConfigurations.api.config.system.build.toplevel\")
-rm -rf servers servers.tar
-configure() {{
-  if [ \"$last\" = \"$new\" ]; then return 0; fi
-  nix-env --profile /nix/var/nix/profiles/system --set \"$1\" && \"$1/bin/switch-to-configuration\" switch
-}}
-chmod +x be-server.new
-systemctl stop {units}
-for file in {files}; do
-  if [ -e $file ]; then mv $file $file.old; fi
-  mv $file.new $file
-done
-if configure \"$new\"; then
-  systemctl start {units} || true
-  if curl -sS -m 20 --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {SERVER_ADDRESS}; then
-    rm -f be-server.old {info}.old
-    exit 0
-  fi
+/// What runs on the server to switch it to the configuration copied there, be-server included. The
+/// switch fails if be-server doesn't answer (its unit in projects/monorepo/servers/api), as when it
+/// refuses its data, and then the last configuration is switched back to and the deployment fails
+/// before anything names the new build. It is a unit of its own, so that it goes on to its end if
+/// the connection is lost, and no second one starts beside it.
+const SWITCH: &str = r#"since=$(date +%s)
+systemd-run --wait --collect --quiet --unit=deploy -E PATH -E HOME --working-directory=/root bash -c '
+rm -rf servers && mkdir servers && tar -xf servers.tar -C servers || exit 1
+last=$(readlink -f /nix/var/nix/profiles/system)
+nixos-rebuild switch --flake path:/root/servers#api && exit 0
+journalctl -u be-server -n 30 --no-pager
+if [ "$last" = "$(readlink -f /nix/var/nix/profiles/system)" ]; then
+  echo "nothing was switched"
+elif nixos-rebuild switch --rollback; then
+  echo "the new configuration does not work, so the last one runs again"
+else
+  echo "the new configuration does not work, nor does the last one: the server is DOWN"
 fi
-journalctl -u {units} -n 30 --no-pager
-systemctl stop {units}
-if [ -e be-server.old ]; then
-  for file in {files}; do mv $file.old $file; done
-fi
-configure \"$last\" || true
-systemctl start {units}
-echo 'the new server or its configuration does not work, so the last ones were put back'
 exit 1
-",
-        info = be_lib_build_id::FILE,
-    )
-}
+'
+status=$?
+journalctl -u deploy --since "@$since" --no-pager -o cat
+exit $status"#;
 
 /// What `live/be-release` becomes, or `None` when this deployment leaves it alone: it names the
 /// build the server runs, so it moves only with a server swap, which always uploads `be` (`parse`

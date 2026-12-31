@@ -1,17 +1,14 @@
 # Hosting be-server
 
 The Deploy workflow (.github/workflows/deploy.yml), twice a day and when a person starts it, runs
-`./scripts/deploy`, which updates the be-server binary on the server and switches the server to the
-commit's NixOS configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md):
-the systemd unit, Caddy and its gateway, the data directory on the volume.
+`./scripts/deploy`, which switches the server to its NixOS configuration, `projects/monorepo/servers/api`
+(projects/monorepo/guides/servers.md): everything on it but its data, be-server included.
 
 ## Server layout
 
-`BE3_DEPLOY_HOST` (`root@api.be3.pfg.pw`), `BE3_DEPLOY_DIR` (`/srv/be-server`) and
-`BE3_DEPLOY_UNITS` (`be-server`, restarted with `sudo systemctl`) name where it goes. The
-directory holds only `be-server` and the `build-info.json` it reads beside it. The unit runs it
-as the user `be-server` with `--data-dir /mnt/data/be-server`, on the volume, listening on
-127.0.0.1:9090 only.
+`BE3_DEPLOY_HOST` (`root@api.be3.pfg.pw`) names the server. The unit runs `be-server`, with the
+`build-info.json` it reads beside it, as the user `be-server` with `--data-dir /mnt/data/be-server`,
+on the volume, listening on 127.0.0.1:9090 only.
 
 `--data-dir` holds `metadata.sqlite` and `objects/`, or `object-cache/` when objects live in a
 bucket (below). The server adds missing tables, indexes and
@@ -151,7 +148,7 @@ and the journal holds none a reader can use. On the hosted server the operator's
 (below) is the way in; treat the journal as a secret.
 
 Invite codes are made on the server against the data directory (`sudo -u be-server
-/srv/be-server/be-server invite-code ... --data-dir /mnt/data/be-server`), which works while
+be-server invite-code ... --data-dir /mnt/data/be-server`), which works while
 the server runs:
 
 ```
@@ -324,12 +321,12 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
    and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
-3. copies `be-server`, `build-info.json` and the commit's `projects/monorepo/servers` to the VPS,
-   which builds its configuration (`api`) from that while the last server still runs. Then it stops
-   the unit, swaps the files, switches to the configuration if it changed, starts the unit and waits
-   until it answers. If it doesn't, as when it refuses the data an older build left, or the switch
-   fails, the last build's files and configuration are put back, the unit's log is printed and the
-   deployment fails before step 4.
+3. copies the commit's `projects/monorepo/servers` to the server, with this build's `be-server` and
+   `build-info.json` in `api/be-server/`, and runs `nixos-rebuild switch` there. be-server's unit
+   counts as started once it answers, so where it doesn't, as when it refuses the data an older build
+   left, the switch fails; the last configuration is then switched back to, the log is printed and
+   the deployment fails before step 4. It runs as the unit `deploy`, so a lost connection leaves
+   nothing half done (`journalctl -u deploy`).
    An app of another build is refused, so everyone needs the new download once this is done: it
    goes on with what its device keeps as when offline, says so, and, where the server is its build's
    `default_server`, offers the page its `build-info.json` names (`downloads`), or a page its Reload.
@@ -384,7 +381,7 @@ especially).
 ## Backups and restoring
 
 Nothing schedules backups yet: the volume is the only copy. `be-server --help` describes the
-commands; on the server, run them as `be-server` with the binary in `/srv/be-server`.
+commands; on the server, run them as the user `be-server`.
 
 - `be-server backup-key > backup.key` makes the key. Keep a copy off the VPS: without it nothing
   can be restored.

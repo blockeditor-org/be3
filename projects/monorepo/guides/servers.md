@@ -25,11 +25,14 @@ and ICMP, and the DNS records name its addresses.
 
 ## Deploying a change
 
-`api` is deployed with be-server: `./scripts/deploy`, which the Deploy workflow runs, switches the server to the
-configuration of the commit it deploys, and back if the server then doesn't answer (projects/be3/guides/hosting.md,
-Deploying). A change to it needs nothing by hand. `build` is switched by hand, since every deployment builds on it.
+A switch to the configuration is the whole of an update; nothing is done by hand.
 
-From any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
+`api` runs the be-server that `./scripts/deploy`, which the Deploy workflow runs, puts in `api/be-server/` of the copy
+it switches the server to (projects/be3/guides/hosting.md, Deploying). Without it the configuration doesn't evaluate.
+be-server alone is asked whether it answers: a change to the firewall, the network or SSH that shuts everyone out is
+undone in Hetzner's console, by picking the previous generation in GRUB.
+
+`build`, from any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
 
 ```
 nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#build --target-host root@nl.be3.pfg.pw
@@ -42,7 +45,7 @@ generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves
 Without Nix, the server builds a copy of the source (HEAD's):
 
 ```
-git archive HEAD Cargo.toml Cargo.lock projects/monorepo third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
+git archive HEAD projects/monorepo third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
   'rm -rf /root/config && mkdir /root/config && tar x -C /root/config &&
    nixos-rebuild switch --flake "path:/root/config?dir=projects/monorepo/servers#build"'
 ```
@@ -52,9 +55,6 @@ A change is checked short of deploying by evaluating it, such as
 names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate a
 copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out
 third-party/dependencies.lock.json, which names the build server's programs.
-
-be-server itself is not part of the configuration: `./scripts/deploy` copies the binary and its `build-info.json` to
-`/srv/be-server` and restarts the unit, which runs it through `programs.nix-ld` (buck2 builds it for any Linux).
 
 ## A new machine
 
@@ -66,7 +66,7 @@ nix run github:nix-community/nixos-anywhere/1.13.0 -- --flake ./projects/monorep
   --target-host root@ADDRESS --copy-host-keys
 ```
 
-Give the configuration the new machine's disk and volume ids (`ls -l /dev/disk/by-id`) and IPv6 address first.
+`api` needs `be-server` and its `build-info.json` in `projects/monorepo/servers/api/be-server/` first. Give the configuration the new machine's disk and volume ids (`ls -l /dev/disk/by-id`) and IPv6 address first.
 nixos-anywhere boots an installer with kexec, which Ubuntu 26.04's kernel refused through `kexec_file_load`
 ("Address not available"). Then edit `/root/kexec/kexec/run` on the machine to pass `--kexec-syscall` rather than
 `--kexec-syscall-auto`, run it there, wait for the installer's SSH, and finish with

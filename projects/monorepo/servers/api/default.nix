@@ -7,8 +7,17 @@
 let
   host = "api.be3.pfg.pw";
   data = "/mnt/data";
-  # ./scripts/deploy copies be-server and its build-info.json here (projects/be3/crates/be-tool-local's deploy.rs).
-  program = "/srv/be-server";
+  address = "127.0.0.1:9090";
+  # be-server, which buck2 builds, and its build-info.json. ./scripts/deploy puts them beside this file
+  # (projects/be3/crates/be-tool-local's deploy.rs).
+  be-server =
+    if builtins.pathExists ./be-server then
+      pkgs.runCommand "be-server" { } ''
+        install -D -m 0755 ${./be-server/be-server} $out/bin/be-server
+        install -m 0644 ${./be-server/build-info.json} $out/bin/build-info.json
+      ''
+    else
+      throw "api is deployed by ./scripts/deploy, which adds the be-server it runs (projects/monorepo/guides/servers.md)";
   common = import ../common.nix;
   # The gateway key's page: back where the browser was headed (/#next=PATH), or on to the web build.
   site = common.gate pkgs {
@@ -102,26 +111,20 @@ in
     '';
   };
 
-  systemd.tmpfiles.rules = [ "d ${program} 0755 root root -" ];
-
   systemd.services.be-server = {
     description = "be-server, behind Caddy";
     after = [ "network-online.target" "api-data.service" ];
     wants = [ "network-online.target" ];
     requires = [ "api-data.service" ];
     wantedBy = [ "multi-user.target" ];
-    unitConfig = {
-      RequiresMountsFor = data;
-      # Nothing to run until ./scripts/deploy has put it there.
-      ConditionPathExists = "${program}/be-server";
-    };
+    unitConfig.RequiresMountsFor = data;
     environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
     serviceConfig = {
       User = "be-server";
       Group = "be-server";
       ExecStart = builtins.concatStringsSep " " [
-        "${program}/be-server"
-        "--addr 127.0.0.1:9090"
+        "${be-server}/bin/be-server"
+        "--addr ${address}"
         "--data-dir ${data}/be-server"
         "--public-url https://${host}/api/be"
         "--auth-origin https://${host}"
@@ -129,6 +132,9 @@ in
         # Registering needs an invite code too (projects/be3/guides/hosting.md, Accounts and the portal).
         "--allow-registration"
       ];
+      # Started once it answers: a switch to one that doesn't, as when it refuses its data, fails, and is undone.
+      ExecStartPost = "${pkgs.curl}/bin/curl -sS -m 20 --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://${address}/";
+      TimeoutStartSec = 120;
       Restart = "always";
       RestartSec = 3;
       ProtectSystem = "strict";
@@ -150,5 +156,5 @@ in
     serviceConfig = common.caddyAdmin // { EnvironmentFile = "${data}/secrets/gateway.env"; };
   };
 
-  environment.systemPackages = [ pkgs.sqlite pkgs.htop ];
+  environment.systemPackages = [ be-server pkgs.sqlite pkgs.htop ];
 }
