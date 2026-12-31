@@ -11,9 +11,13 @@ fn a_picture_turns_and_fades_with_what_is_around_it() {
     let mut document = build(move || {
         view! {
             <Root clear_color={Color32::WHITE}>
-                <Frame padding={beui_types::Sides { left: 12.0, right: 12.0, top: 28.0, bottom: 28.0 }}>
+                <Frame
+                    padding={beui_types::Sides { left: 12.0, right: 12.0, top: 28.0, bottom: 28.0 }}
+                >
                     <Frame opacity=0.5>
-                        <Drawing draw={Prop::Static(draw_texture(Some(picture.clone()), quarter))} />
+                        <Drawing
+                            draw={Prop::Static(draw_texture(Some(picture.clone()), quarter))}
+                        />
                     </Frame>
                 </Frame>
             </Root>
