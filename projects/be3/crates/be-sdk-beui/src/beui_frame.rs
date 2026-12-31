@@ -43,17 +43,6 @@ pub fn phone_layout() -> Memo<bool> {
     }
 }
 
-#[derive(Clone)]
-struct Menued(ReadSignal<Vec<MenuNode>>);
-
-/// What the frame's menu holds, for a view shown where nothing else draws it.
-pub fn frame_menu() -> ReadSignal<Vec<MenuNode>> {
-    match use_context::<Menued>() {
-        Some(Menued(menu)) => menu,
-        None => create_signal(Vec::new()).read_only(),
-    }
-}
-
 pub struct BeuiFrame {
     content: Rc<Cell<Option<NodeId>>>,
     bar: Signal<FrameBar>,
@@ -110,7 +99,6 @@ pub(crate) fn FrameChrome(
     let listed = chrome.listed.handle();
     let content_slot_writer = chrome.content.clone();
     provide_context(PhoneLayout(editor.on_phone().signal()));
-    provide_context(Menued(listed.read_only()));
     provide_context(crate::loading::Failing(editor));
     // The editor's own commands: only what its view adds, not another editor's in the same
     // document.

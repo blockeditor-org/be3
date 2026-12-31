@@ -98,7 +98,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         arrangements,
         selection,
     };
-    page_menu(tools, query);
+    let menu = page_menu(tools, query);
     if tree.root().is_some() {
         focus_first(editor, keys, collection);
     }
@@ -107,7 +107,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={sidebar}>
-                <SidebarHead />
+                <SidebarHead menu />
             </Show>
             <ListItem grow=1.0>
                 <FilesPage tools found query selected selecting content_node />
