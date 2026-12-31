@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use be_lib_window_system::window::WindowSize;
+use be_lib_window_system::{app::SafeArea, window::WindowSize};
 use beui::{Vec2, native::Context, vec2};
 use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
@@ -8,13 +8,14 @@ use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 use super::*;
 
 fn painting_of(name: &str, document: beui::native::Document) {
-    painted(name, document, vec2(1100.0, 720.0));
+    painted(name, document, vec2(1100.0, 720.0), NO_BARS);
 }
 
-fn painted(name: &str, document: beui::native::Document, size: Vec2) {
+fn painted(name: &str, document: beui::native::Document, size: Vec2, bars: SafeArea) {
     let window = WindowSize { size, scale: 1.0 };
     let context = Context::new(SkrifaFonts::default());
     let mut stepped = Stepped::new(context, Showing(document), window, None);
+    stepped.safe_area = bars;
     for _ in 0..2 {
         stepped.advance(Duration::from_millis(300));
         stepped.frame(Vec::new());
@@ -24,35 +25,43 @@ fn painted(name: &str, document: beui::native::Document, size: Vec2) {
     stepped.snapshot(name);
 }
 
-/// The rooms the pages are laid out in: a phone's, a tablet's and a wide window's.
-const ROOMS: [(&str, f32, f32); 3] = [
-    ("phone", 390.0, 844.0),
-    ("tablet", 820.0, 1180.0),
-    ("wide", 1360.0, 850.0),
+/// The rooms the pages are laid out in: a phone's, between its status and its gesture bar, a
+/// tablet's and a wide window's.
+const ROOMS: [(&str, Vec2, SafeArea); 3] = [
+    ("phone", vec2(390.0, 844.0), PHONE_BARS),
+    ("tablet", vec2(820.0, 1180.0), NO_BARS),
+    ("wide", vec2(1360.0, 850.0), NO_BARS),
 ];
+const NO_BARS: SafeArea = SafeArea {
+    left: 0.0,
+    top: 0.0,
+    right: 0.0,
+    bottom: 0.0,
+};
+const PHONE_BARS: SafeArea = SafeArea {
+    top: 48.0,
+    bottom: 34.0,
+    ..NO_BARS
+};
 
 /// Paintings of the page `build` makes, in each of `ROOMS`, in the light theme and on e-paper.
 fn paintings_of(name: &str, build: impl Fn() -> NodeId + Clone + 'static) {
     for (look, theme) in [("light", Theme::LIGHT), ("e_paper", Theme::EPAPER)] {
-        for (room, width, height) in ROOMS {
+        for (room, size, bars) in ROOMS {
             let build = build.clone();
             let document = beui_host::native::build(move || {
                 view! {
                     <beui::styled::Root>
                         <ThemeProvider theme={theme}>
                             <Layers>
-                                <Frame fill=ColorRole::Background />
+                                <Frame fill_insets=true fill=ColorRole::Background />
                                 {build()}
                             </Layers>
                         </ThemeProvider>
                     </beui::styled::Root>
                 }
             });
-            painted(
-                &format!("{name}_{room}_{look}"),
-                document,
-                vec2(width, height),
-            );
+            painted(&format!("{name}_{room}_{look}"), document, size, bars);
         }
     }
 }

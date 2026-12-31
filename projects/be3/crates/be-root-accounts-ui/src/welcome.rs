@@ -53,35 +53,41 @@ pub fn Welcome(ways: Ways) -> NodeId {
                 false => Align2::CENTER,
             });
             view! {
-                <Scroll>
-                    <Frame height padding align>
-                        <Show
-                            value={beside}
-                            fallback={move || view! {
-                                <Frame width={Length::AtMost(WIDTH)}>
-                                    <List spacing=Space::Xl3>
-                                        <Sketches columns=2 rows=2 />
-                                        <ListItem grow={move || f32::from(u8::from(small.get()))}>
-                                            <Frame />
-                                        </ListItem>
-                                        {ways_in.call()}
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <Scroll>
+                            <Frame height padding align>
+                                <Show
+                                    value={beside}
+                                    fallback={move || view! {
+                                        <Frame width={Length::AtMost(WIDTH)}>
+                                            <List spacing=Space::Xl3>
+                                                <Sketches columns=2 rows=2 />
+                                                <ListItem
+                                                    grow={move || f32::from(u8::from(small.get()))}
+                                                >
+                                                    <Frame />
+                                                </ListItem>
+                                                {ways_in.call()}
+                                            </List>
+                                        </Frame>
+                                    }}
+                                >
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing={Space::Custom(72.0)}
+                                    >
+                                        <Frame width={Length::Size(WIDTH)}>{ways_in.call()}</Frame>
+                                        <Frame width={Length::Size(SKETCHES_WIDTH)}>
+                                            <Sketches columns=2 rows=3 />
+                                        </Frame>
                                     </List>
-                                </Frame>
-                            }}
-                        >
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing={Space::Custom(72.0)}
-                            >
-                                <Frame width={Length::Size(WIDTH)}>{ways_in.call()}</Frame>
-                                <Frame width={Length::Size(SKETCHES_WIDTH)}>
-                                    <Sketches columns=2 rows=3 />
-                                </Frame>
-                            </List>
-                        </Show>
-                    </Frame>
-                </Scroll>
+                                </Show>
+                            </Frame>
+                        </Scroll>
+                    </ListItem>
+                </List>
             }
         }</Container>
     }
