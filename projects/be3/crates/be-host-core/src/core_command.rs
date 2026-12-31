@@ -34,6 +34,10 @@ impl StackState {
             }
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),
             CoreCommand::ChooseOrganization(key) => self.open_account_by_key(&key, true),
+            CoreCommand::AttachAccount => self.attach_account(),
+            CoreCommand::AddAttached => self.add_attached(),
+            CoreCommand::CompareAgain => self.compare_again(),
+            CoreCommand::CancelAttach => self.cancel_attach(),
             // A local account is only removed once confirmed, which the root has asked.
             CoreCommand::ForgetAccount(key) => {
                 self.log_out(&key);

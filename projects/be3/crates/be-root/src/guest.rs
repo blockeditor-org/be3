@@ -2914,6 +2914,7 @@ enum Wait {
     Organization,
     Recovery,
     Unlock,
+    Attach,
     Session,
 }
 
@@ -2928,6 +2929,7 @@ fn waits_for(view: &RootView) -> Option<Wait> {
         Some(CoreWait::Organization) => Some(Wait::Organization),
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
+        Some(CoreWait::Attach) => Some(Wait::Attach),
         None if view.stack.choosing_session => Some(Wait::Session),
         None => None,
     }

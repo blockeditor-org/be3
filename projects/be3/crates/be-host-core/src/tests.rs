@@ -15,6 +15,7 @@ mod a_link_that_waits_for_an_account_outlives_the_run;
 mod a_link_the_host_was_opened_at_opens_as_its_address_names;
 mod a_link_to_anothers_server_of_another_build_offers_no_update_of_this_app;
 mod a_local_account_asked_for_twice_is_made_once;
+mod a_local_account_is_attached_to_one_on_a_server;
 mod a_local_account_whose_settings_are_listed_damaged_gets_no_others;
 mod a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over;
 mod a_profile_the_settings_name_that_is_nowhere_is_made_anew_and_said;
@@ -26,7 +27,9 @@ mod a_sign_in_answered_is_kept_until_its_account_is;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod an_accounts_only_organization_opens_by_itself;
+mod an_attach_without_its_server_says_so_and_is_cancelled;
 mod every_session_and_profile_the_settings_name_is_there_to_choose;
+mod files_an_attach_cannot_bring_keep_their_account;
 mod nothing_is_made_beside_settings_that_may_open_later;
 mod nothing_is_started_over_for_a_failure_that_passes;
 mod settings_gone_for_good_are_made_anew;
@@ -125,6 +128,53 @@ fn saved<C: be_block_content::BlockContent>(
     be_host_stack::testing::save_locally(&config, block, content);
 }
 
+/// Keeps the account of `harness`, signed in, beside those of the device's directory `data`.
+fn online_beside(harness: &be_host_testing::Harness, data: &std::path::Path) -> SavedAccount {
+    let account = SavedAccount {
+        server: ServerLocation::Remote(harness.url().to_owned()),
+        id: harness.account(),
+        email: String::new(),
+        name: "Counter".to_owned(),
+        token: harness.token().to_owned(),
+        last_organization_id: None,
+    };
+    let kept = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
+    kept.save_account(&account)
+        .expect("the account is kept");
+    kept.set_identity(&account, harness.identity())
+        .expect("its keys are kept");
+    account
+}
+
+/// Steps `core` until its page says what attaching adds.
+#[track_caller]
+fn compared(core: &mut Box<dyn Core>) -> be_wasm_stack_api::Compared {
+    use be_wasm_stack_api::{Attaching, Comparing};
+    let done = |view: &CoreView| match &view.attaching {
+        Some(Attaching {
+            comparing: Comparing::Done(compared),
+            ..
+        }) => Some(compared.clone()),
+        _ => None,
+    };
+    let view = opens(core, |view| done(view).is_some());
+    assert_eq!(view.waits_for, Some(be_wasm_stack_api::CoreWait::Attach));
+    assert_eq!(view.settings, None, "nothing of it shows yet");
+    done(&view).expect("it is")
+}
+
+/// Steps `core` until `done`.
+#[track_caller]
+fn until(core: &mut Box<dyn Core>, done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !done() {
+        core.put_away(core.leaves());
+        core.step(&mut |_, _| false);
+        assert!(std::time::Instant::now() < deadline, "it never got there");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// Settings as a newer build writes them.
 struct Newer;
 
@@ -191,23 +241,24 @@ fn started(data: &std::path::Path, device_name: String) -> Box<dyn Core> {
     core
 }
 
-/// Steps `core` until what it shows is `ready`.
+/// Steps `core`, which has no apps to wait for, until what it shows is `ready`.
 #[track_caller]
 fn opens(core: &mut Box<dyn Core>, ready: impl Fn(&CoreView) -> bool) -> CoreView {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    let mut opening = None;
+    let mut stands = None;
     loop {
+        core.put_away(core.leaves());
         core.step(&mut |_, _| false);
         // None while nothing it shows changed.
         if let Some(view) = core.view() {
             if ready(&view) {
                 return view;
             }
-            opening = view.opening;
+            stands = Some((view.opening, view.attaching));
         }
         assert!(
             std::time::Instant::now() < deadline,
-            "it never got there: {opening:?}"
+            "it never got there: {stands:?}"
         );
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

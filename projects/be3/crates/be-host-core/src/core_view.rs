@@ -34,8 +34,10 @@ impl StackState {
             }
             (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
             (true, None) if self.arrives() => Some(CoreWait::Arriving),
+            (true, None) if self.attaching.is_some() => Some(CoreWait::Attach),
             (true, None) => Some(CoreWait::Organization),
             (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
+            (true, Some(_)) if self.attaching.is_some() => Some(CoreWait::Attach),
             (true, Some(_)) => None,
         }
     }
@@ -152,13 +154,8 @@ impl StackState {
                 .collect(),
             waits_for,
             opening: self.opening(),
-            accounts: self.book.rows(
-                self.signed_in.then_some(&self.account),
-                |account| match listed {
-                    true => self.companies(account),
-                    false => Vec::new(),
-                },
-            ),
+            accounts: self.account_rows(listed),
+            attaching: self.attaching_view(),
             signing_in: self.book.signing_in_view(),
             account_error: self.book.error.clone(),
             sign_in_failed: self.book.sign_in_failed.clone(),

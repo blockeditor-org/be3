@@ -15,6 +15,7 @@ pub mod accounts;
 pub mod app_graph;
 pub mod apps;
 mod asks;
+pub mod attach;
 pub mod calls;
 mod changes;
 pub mod conflicts;
