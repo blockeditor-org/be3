@@ -340,6 +340,15 @@ impl Renderer {
             .retain(|_, (_, used)| core::mem::take(used));
     }
 
+    // beui: a window's layers may each be as large as it, and go once nothing shows in one, but
+    // not with the renderer, which a frame would then make again.
+    /// Lets go of the textures layers are drawn in, which the next scene with one makes again.
+    pub fn forget_layers(&mut self) {
+        let size = self.scene_preparer.layers_config.min_texture_size;
+        self.resources
+            .forget_layers(&self.device, &self.programs, size);
+    }
+
     /// Render a `scene` directly into an atlas layer.
     ///
     /// This renders the scene's content into the specified atlas layer, which can then

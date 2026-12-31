@@ -376,7 +376,8 @@ pub struct Renderer {
     opacities: Vec<f32>,
     /// Whether a translucent group shows anywhere in the frame, damaged or not.
     translucent: bool,
-    /// Whether the last frame may have had Vello make textures for layers, which it keeps.
+    /// Whether a frame drew a group or filter on a layer, and one that is translucent has shown since,
+    /// which may be the same: Vello and `groups` keep the textures of the layers meanwhile.
     layered: bool,
     groups: Option<group::Groups>,
     target: (u32, u32),
@@ -835,8 +836,9 @@ impl Frame<'_> {
         )
     }
 
-    /// Whether no shape of `steps` lies over another, so that each drawn see-through by itself
-    /// shows what all of them on a see-through layer would. A text is one shape.
+    /// Whether no shape of `steps` reaches a pixel another does, so that each drawn see-through by
+    /// itself shows what all of them on a see-through layer would, within a few levels. A text
+    /// counts as one shape, though its glyphs may touch.
     fn apart(&self, steps: &[Step]) -> bool {
         let mut shapes: Vec<[f32; 4]> = Vec::new();
         for step in steps {
@@ -853,17 +855,17 @@ impl Frame<'_> {
                     if matches!(item, Item::Punch { .. }) {
                         return false;
                     }
-                    let reach = scene::reach(space, item);
+                    let reach = punches::whole(scene::reach(space, item));
                     let follows = matches!(item, Item::Glyph { starts: false, .. });
                     match shapes.last_mut() {
                         Some(text) if follows && texts => *text = joined(*text, reach),
                         _ => shapes.push(reach),
                     }
+                    if shapes.len() > SHAPES_APART {
+                        return false;
+                    }
                     texts = matches!(item, Item::Glyph { .. });
                 }
-            }
-            if shapes.len() > SHAPES_APART {
-                return false;
             }
         }
         shapes
@@ -1852,21 +1854,21 @@ impl Renderer {
     ) {
         self.target = size;
         // Layers as large as the target go with the first frame that shows nothing drawn in one:
-        // what is drawn once nothing moves may be the last for long.
-        if !self.translucent
-            && let Some(groups) = &mut self.groups
-        {
-            groups.let_go();
+        // what is drawn once nothing moves may be the last for long. What draws them stays, so that
+        // no frame has to make it again.
+        let drawn = !self.opacities.is_empty() || !self.filters.is_empty();
+        let layered = drawn || self.layered && self.translucent;
+        if std::mem::replace(&mut self.layered, layered) && !layered {
+            if let Some(groups) = &mut self.groups {
+                groups.let_go();
+            }
+            let vello = self.vello.as_mut();
+            if let Some((renderer, _)) = vello.and_then(|vello| vello.renderer.as_mut()) {
+                renderer.forget_layers();
+            }
         }
         if let Some(vello) = &mut self.vello {
             vello.rendered = 0;
-        }
-        let layered = self.translucent || !self.filters.is_empty();
-        if std::mem::replace(&mut self.layered, layered)
-            && !layered
-            && let Some(vello) = &mut self.vello
-        {
-            vello.renderer = None;
         }
         if self.empty() {
             self.forget_unused();

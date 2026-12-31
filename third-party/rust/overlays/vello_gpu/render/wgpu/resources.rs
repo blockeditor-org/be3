@@ -612,6 +612,22 @@ impl GpuResources {
         }
     }
 
+    // beui: `Renderer::forget_layers`.
+    pub(crate) fn forget_layers(&mut self, device: &Device, programs: &Programs, size: SizeU16) {
+        self.layer_textures = Default::default();
+        self.scratch_texture = None;
+        self.texture_size = size;
+        self.layer_config_buffer = Self::create_config_buffer(
+            device,
+            u32::from(size.width()),
+            u32::from(size.height()),
+            self.resource_texture_dimension_2d,
+        );
+        self.clear_layer_bind_group_caches();
+        let placeholder = self.placeholder_external_texture_view.clone();
+        self.bind_scratch(device, programs, &placeholder);
+    }
+
     fn clear_layer_bind_group_caches(&mut self) {
         self.strip_layer_bind_groups.clear();
         self.blend_layer_bind_groups.clear();
@@ -619,7 +635,12 @@ impl GpuResources {
     }
 
     fn update_scratch_bind_groups(&mut self, device: &Device, programs: &Programs) {
-        let scratch_view = self.scratch_view();
+        let scratch_view = self.scratch_view().clone();
+        self.bind_scratch(device, programs, &scratch_view);
+    }
+
+    // beui: the placeholder's too (`forget_layers`).
+    fn bind_scratch(&mut self, device: &Device, programs: &Programs, scratch_view: &TextureView) {
         let filter_original_bind_group = create_filter_original_texture_bind_group(
             device,
             &programs.filter.input_bind_group_layouts[1],

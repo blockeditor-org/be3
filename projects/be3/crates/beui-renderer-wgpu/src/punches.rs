@@ -1,6 +1,6 @@
 //! Which punches of a frame need no layer to erase with: those with nothing beneath them, as a
 //! sheet of glass on a surface of its own is, and those with one see-through fill alone there, such
-//! as the scrim beneath that sheet, which is filled around them instead.
+//! as the scrim a sheet of the root's own shares its surface with, which is filled around them instead.
 
 use std::rc::Rc;
 
@@ -290,7 +290,7 @@ fn around(space: &Space, item: &Item, holes: &[Hole]) -> Option<Item> {
 }
 
 /// The whole pixels `area` reaches.
-fn whole([left, top, right, bottom]: [f32; 4]) -> [f32; 4] {
+pub(crate) fn whole([left, top, right, bottom]: [f32; 4]) -> [f32; 4] {
     [left.floor(), top.floor(), right.ceil(), bottom.ceil()]
 }
 
