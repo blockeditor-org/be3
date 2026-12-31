@@ -10,8 +10,7 @@ once in the end.
 
 The edits are sealed as any made offline, and the commit says which they are (`Commit::unanswered`).
 A merge with a side whose order holds them replays them on its base too
-(projects/be3/decisions/a_merge_base_replays_the_shared_entries.md), having asked the order for them.
-Nothing makes such a commit yet.
+(projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Nothing makes such a commit yet.
 
 1. **A replica seals them offline.** It first stashes the server's order alone, then numbers each
    edit in doubt in this device's own order, one entry an edit, and marks the commit, which holds

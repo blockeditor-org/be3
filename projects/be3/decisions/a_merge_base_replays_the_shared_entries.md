@@ -27,14 +27,13 @@ the merge.
   merge with a side that counts more of the order replays those of its further entries too
   (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
   is the commit's own. A build that does not know the field refuses the commit, as it would count
-  the edit twice in silence. Such a commit holds nothing else past its parent, or the merge would
-  take what is beside the edits for the order's.
-- **Whether the order took such an edit is asked** before the merge: the drain and a session that
-  resumes read the server's journal of a block whose waiting commits say so, and of no other. Where
-  a seal trimmed the entries there, the copies this device kept with the commit are replayed
-  instead; where those are gone, what waits is set aside (`Aside::Uncombined`). One the order takes
-  after the merge is passed over by every replica: the base the order starts from names the origin
-  through those edits (`BaseState::origins`), and so does the replay (`Replica::holds_already`).
+  the edit twice in silence.
+- **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
+  far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
+  such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them
+  which holds just those the order took (`CommitStore::holding_unanswered`): there is one, as a commit
+  that marks edits holds nothing else past its parent. Where the state no longer names the origin,
+  what waits is set aside (`Aside::Uncombined`).
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.
@@ -98,8 +97,7 @@ Tests in be-block-type-host: `each_edit_counts_once_where_two_seals_of_one_run_m
 ## Rejected
 
 - Asking the server for entries both sides count and the device lacks: its journal starts at or
-  past what its head holds, and what both sides hold is no more than that. Edits it never answered
-  are another matter: only it knows whether it has them.
+  past what its head holds, and what both sides hold is no more than that.
 - Keeping each seal's or stash's session state with it on the device: replaying from the base
   gives it, and one more record would have to be kept, trimmed and let go.
 - The seal of one side that the other holds by number, as the base: it may go on from an older

@@ -452,8 +452,8 @@ block's head when the first submission arrives.
   they are gone or of other formats, what waits is set aside (`Aside::Uncombined`), and a replica
   with nothing waiting is told `Resume::Uncombined`. A commit may also hold edits the server was sent
   and never answered, which its order may hold too: it says which (`Commit::unanswered`), and those
-  the other side counts, asked of the server's journal first (`Peer::server_journal`), are replayed
-  on the base as well, so each counts once. A merge that brings in commits waiting to be kept in
+  the other side counts are replayed on the base as well, or where a seal trimmed them, told by the
+  server's journal (`Peer::server_journal`), so each counts once. A merge that brings in commits waiting to be kept in
   history (a restore made offline) is kept for them, with what they keep as its parents
   (`Peer::kept_by_waiting`), as the server is sent the merge alone. A cut history of the block's head
   also holds the commit the server last took from this device (`left_head`). A device numbers
