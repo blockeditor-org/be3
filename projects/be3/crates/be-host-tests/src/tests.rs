@@ -11,10 +11,6 @@ mod a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops;
 mod a_block_hosted_with_no_editor_open_draws_no_frame_at_rest;
 mod a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
-mod a_canvas_in_a_canvas_in_a_text_shows_one_set_of_tools;
-mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
-mod a_canvas_in_a_canvas_leaves_the_tools_as_they_are_in_every_frame;
-mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
 mod a_canvas_in_a_text_has_its_tools_shown_in_every_frame_as_it_is_entered;
 mod a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture;
 mod a_canvas_in_a_text_whose_tools_stand_beside_it_is_entered_and_left_in_one_frame;
@@ -29,9 +25,9 @@ mod a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws
 mod a_canvas_tool_bar_popped_out_lifts_out_of_its_window_and_follows_its_grip;
 mod a_card_dragged_from_a_canvas_to_another_goes_back_with_one_undo_in_either;
 mod a_card_dragged_out_of_a_canvas_onto_a_folder_moves_its_block_there;
+mod a_card_on_a_canvas_shows_its_block_and_opens_it;
 mod a_carried_document_is_seen_where_it_would_land;
 mod a_chat_message_sent_offline_shows_as_sending_until_the_device_reconnects;
-mod a_checklist_on_a_canvas_works_in_place_and_zooms_with_it;
 mod a_child_placed_in_a_popover_shows_above_it;
 mod a_click_into_the_second_of_two_empty_texts_types_there;
 mod a_closed_blocks_tile_in_large_icons_shows_its_thumbnail;
@@ -81,7 +77,6 @@ mod a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
 mod a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on;
-mod a_game_on_a_canvas_is_played_in_place;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
 mod a_host_whose_frame_panics_ended_by_itself_at_the_next_start;
 mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
@@ -106,9 +101,6 @@ mod a_map_reads_its_tiles_past_a_redirect_that_stays_on_its_host_and_none_that_l
 mod a_mark_keeps_the_time_the_tap_began;
 mod a_mark_waits_for_no_app_held_in_a_step;
 mod a_masked_field_is_told_as_it_appears_by_the_app_and_the_root;
-mod a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size;
-mod a_menu_moves_with_its_view_before_its_app_lays_it_out_again;
-mod a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it;
 mod a_message_sent_in_a_chat_kept_on_the_device_shows_at_once;
 mod a_moment_is_marked_by_a_tap_and_by_a_key_and_its_text_reads_from_the_saved_zip;
 mod a_new_folder_is_named_in_the_files_and_opens_no_tab;
@@ -117,7 +109,6 @@ mod a_new_image_opens_the_file_chooser_at_once_and_none_chosen_leaves_the_picker
 mod a_new_recovery_phrase_unlocks_another_device_and_a_third_asks_to_pair;
 mod a_new_text_block_opens_in_a_tab_beside_the_files;
 mod a_note_made_while_a_device_is_offline_reaches_it_once_it_reconnects;
-mod a_pan_and_zoom_editor_on_a_canvas_works_in_place;
 mod a_paste_asked_for_just_before_the_window_closes_is_kept;
 mod a_paste_that_lands_after_the_editor_lost_the_keyboard_reaches_no_view;
 mod a_pdf_brought_in_from_a_file_shows_its_page_as_its_apps_worker_renders_it;
@@ -160,7 +151,6 @@ mod a_root_that_never_ends_a_step_marks_itself_and_the_reports_outlive_it;
 mod a_root_that_stops_marks_itself_and_its_report_can_be_written_in;
 mod a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start;
 mod a_second_click_on_new_closes_the_picker_it_opened;
-mod a_second_finger_leaves_a_drag_on_a_canvass_card_alone;
 mod a_second_finger_pinches_a_canvas_only_before_the_first_drags;
 mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_second_session_beside_one_with_a_text_open_settles;
@@ -299,7 +289,7 @@ mod lands_a_file_dropped_from_outside_on_a_canvas;
 mod leaves_the_workspace_tabs_alone_while_its_palette_is_open;
 mod lets_a_player_dig_through_the_editor_that_hosts_the_hunt;
 mod lists_a_programs_window_on_the_desktop;
-mod lists_a_text_on_a_canvas_in_its_palette;
+mod lists_a_texts_actions_in_its_palette;
 mod lists_an_organizations_members_and_their_roles;
 mod lists_its_organizations_again_once_they_could_not_be;
 mod lists_the_desktops_window_keys_in_its_palette;
@@ -375,6 +365,7 @@ mod on_a_phone_the_strip_is_in_the_theme_the_person_chose;
 mod on_a_phone_two_fingers_that_tap_a_canvas_undo_and_three_redo;
 mod on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it;
 mod on_a_phone_two_quick_backs_go_from_the_menu_past_the_folder_beneath_it;
+mod on_e_paper_a_card_on_a_canvas_shows_its_block;
 mod on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it;
 mod on_e_paper_a_line_parts_the_files_from_the_editors;
 mod on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it;
@@ -418,8 +409,6 @@ mod revision_history_previews_and_restores_a_text_file;
 mod rises_the_host_menu_as_a_sheet_on_a_phone;
 mod settings_open_from_the_profile_menu_and_a_phone_goes_back;
 mod settles_while_an_app_is_held;
-mod shows_a_block_placed_twice_with_an_editor_in_each;
-mod shows_a_checklist_in_place_on_a_canvas;
 mod shows_a_picker_a_canvas_places;
 mod shows_a_presentations_slides_as_previews;
 mod shows_an_artifacts_settings;
@@ -894,6 +883,23 @@ fn add_to_canvas(host: &mut HostTest, label: &str) {
     choose_type(host, label);
     host.wait("GenericContainer #infinite-canvas.entity.");
     host.gone("#editor.loading");
+    host.run(&["settle"]);
+}
+
+/// Shows a canvas with a checklist on it, which was opened from there to add a task.
+fn with_a_checklist_on_a_canvas(host: &mut HostTest) {
+    let card = "GenericContainer #infinite-canvas.entity.";
+    add_to_my_files(host, "Canvas");
+    add_to_canvas(host, "Checklist");
+    host.double_click(card);
+    host.wait("#checklist.draft");
+    host.click("#checklist.draft");
+    host.type_text("Buy milk");
+    host.click("#checklist.add");
+    host.wait("CheckBox \"Buy milk\"");
+    host.click("Tab \"Canvas\"");
+    host.wait(card);
+    host.run(&["settle"]);
     host.run(&["settle"]);
 }
 

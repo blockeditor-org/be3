@@ -20,13 +20,20 @@ and other translucent children are shown not to need them.
 
 ## Steps
 
-### 2. Embeds are previews
+### 2. Embeds are previews in a text too
 
-In the canvas and in a text (`be-app-text/src/root/large_embed.rs`) a block is always `ChildMode::Preview`.
-A double-click, Enter while it is selected, or its Open button opens it where a followed link opens. On a phone a tap
-selects it and its Open button shows. On a canvas it stays a thing like any other: selected,
-moved, resized, turned and faded as a picture is. What an embed no longer does goes with its tests: tools of a card in the canvas's bars, entering and
-leaving a card, and an embed's own keyboard focus.
+As on a canvas (projects/be3/decisions/an_embedded_block_is_a_preview.md), a block in a text
+(`be-app-text/src/root/large_embed.rs`) is always `ChildMode::Preview`: a double-click, Enter while it is
+selected, or its Open button opens it where a followed link opens, and on a phone a tap selects it and its
+Open button shows. What an embed no longer does goes with its tests: entering and leaving it, and its own
+keyboard focus.
+
+An image block embedded by an image line (`![Blue.png](…)`) shows as the picture alone, as wide as it is up to
+the text's width, keeping its shape, rounded by a token, with no frame, title bar, name or button. Its source
+line is hidden and appears while the caret is in it: the arrow keys still get in and out, and a selection across
+it, copy and delete work. A click selects it. Its height is known before its picture (its size from the block,
+kept), so the text does not jump; one that is missing says so in a line. Other embedded blocks keep their card, in
+the preview form. Pictures at https addresses are not loaded, which would tell the site who reads: they stay links.
 
 ### 3. The canvas has a camera of its own
 
@@ -59,8 +66,7 @@ Report the lines this removes, without tests.
 
 With the step each belongs to, not at the end. One decision, that the camera belongs to beui's `PanZoom`,
 replaces `pan_and_zoom_camera_belongs_to_the_host.md` and
-`a_roots_camera_is_the_host_camera_for_its_editors.md`; another records that embeds are previews, and what
-that costs. children.md, pan_and_zoom.md, canvas.md and `a_child_lies_under_its_placer…` follow. The entries
+`a_roots_camera_is_the_host_camera_for_its_editors.md`. children.md, pan_and_zoom.md, canvas.md and `a_child_lies_under_its_placer…` follow. The entries
 of other plans and of the backlog about entering a card, takeover or the host's camera go.
 
 ## Done when

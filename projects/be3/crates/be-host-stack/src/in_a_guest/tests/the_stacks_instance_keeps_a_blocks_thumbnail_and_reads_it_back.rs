@@ -1,5 +1,7 @@
 use be_wasm_stack_api::stack::embed as stack;
-use be_wasm_stack_api::{DrawnThumbnail, Given, GivenOf, IntrinsicSize, OpenedIn, StagedApp, StartConfig};
+use be_wasm_stack_api::{
+    DrawnThumbnail, Given, GivenOf, IntrinsicSize, OpenedIn, StagedApp, StartConfig,
+};
 
 use super::*;
 

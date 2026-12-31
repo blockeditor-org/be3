@@ -496,6 +496,9 @@ struct Editor {
     /// The last picture of the editor its place showed before it, when that was shown as a
     /// preview and this is not, or the other way round: shown until it draws its own.
     last: Marked<Option<thumbnails::Picture>>,
+    /// The size its block wants to be shown at, or that it says none, as its editor said it last for
+    /// a preview, unless a current thumbnail has said it since.
+    wanted: Cell<Option<Option<be_lib_geometry::Vec2>>>,
     /// How it stands among the large previews, few of which are open.
     rank: most_open::Rank,
     /// How many renders draw what it lies in, each inside the one before.
@@ -617,6 +620,7 @@ impl Editor {
             last: Marked::new(None),
             drawn_at: RefCell::default(),
             heads: RefCell::default(),
+            wanted: Cell::new(None),
             rank: most_open::Rank::default(),
             lane: Cell::new(0),
         })
@@ -1628,18 +1632,19 @@ impl Child {
     }
 
     /// The room it took, which its placer hears as the size it wants: placed to fit its content
-    /// (`fitted`), or shown as a dialog whose view says how tall it is. As a kept picture with no
-    /// editor open, the size its block said it wants when that was drawn.
+    /// (`fitted`), or shown as a dialog whose view says how tall it is. As a preview, the size its block
+    /// wants, whether or not an editor is open.
     fn room(&self) -> Option<ViewSize> {
         if self.placement.fit.is_some() {
             return self.fitted();
         }
-        let Some((app, editor)) = self.hosted() else {
-            return thumbnails::intrinsic(self).map(|size| ViewSize {
-                width: size.width as f32,
-                height: size.height as f32,
+        if self.previewed() && !self.editor.settings && !sized_by_use(&self.shown) {
+            return self.wanted().map(|size| ViewSize {
+                width: size.x,
+                height: size.y,
             });
-        };
+        }
+        let (app, editor) = self.hosted()?;
         // An artifact's settings and an Export dialog want the height their view used, as be-host's
         // status says (`settings_height`, an Export's `intrinsic`).
         if self.editor.settings || sized_by_use(&self.shown) {
@@ -1649,6 +1654,24 @@ impl Child {
             });
         }
         None
+    }
+
+    /// The size the block of a preview wants to be shown at. It stands as its editor closes and while
+    /// the next one opens: its placer sizes its place by it, and a place that changed shape is drawn
+    /// anew, by an editor opened for it.
+    fn wanted(&self) -> Option<be_lib_geometry::Vec2> {
+        if let Some((app, editor)) = self.hosted() {
+            let said = app.intrinsic(editor);
+            let screen = self.screen(editor);
+            if said.is_some() || (app.presented(screen).is_some() && !app.loading(screen)) {
+                self.editor.wanted.set(Some(said));
+            }
+        }
+        let kept = || {
+            let size = thumbnails::intrinsic(self)?;
+            Some(be_lib_geometry::vec2(size.width as f32, size.height as f32))
+        };
+        self.editor.wanted.get().unwrap_or_else(kept)
     }
 
     /// The room it took, placed to fit its content (`child-placement.fit`), in its placer's

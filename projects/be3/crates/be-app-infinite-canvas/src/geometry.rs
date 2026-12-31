@@ -552,47 +552,16 @@ pub(crate) fn new_card_size() -> CanvasPoint {
     direct_editor_entity_size(Vec2::new(180.0, 100.0), 1.0)
 }
 
-pub(crate) fn direct_editor_to_preview(
-    entity: &CanvasEntity,
-    block_id: uuid::Uuid,
-) -> Option<CanvasEntity> {
-    let content = direct_editor_layout(entity)?.content;
-    let content_size = content.size();
-    let mut preview = entity.clone();
-    preview.shape = CanvasShape::Block;
-    preview.block = Some(block_id);
-    preview.set_transform(CanvasTransform::new(
-        content.center(),
-        CanvasPoint::new(content_size.x.max(MIN_SIZE), content_size.y.max(MIN_SIZE)),
-        0.0,
-    ));
-    Some(preview)
+/// The block `entity` shows.
+pub(crate) fn embedded(entity: &CanvasEntity) -> Option<Uuid> {
+    entity.block.filter(|_| entity.shape.embeds_block())
 }
 
-pub(crate) fn preview_to_direct_editor(
-    entity: &CanvasEntity,
-    block_id: uuid::Uuid,
-    intrinsic: Vec2,
-) -> CanvasEntity {
-    let content = entity_bounds(entity);
-    let content_size = content.size();
-    let scale = (content_size.x / intrinsic.x)
-        .min(content_size.y / intrinsic.y)
-        .max(f32::EPSILON);
-    let mut direct = entity.clone();
-    direct.shape = CanvasShape::Editor;
-    direct.block = Some(block_id);
-    direct.scale = scale;
-    direct.set_transform(CanvasTransform::new(
-        CanvasPoint::new(
-            content.center().x,
-            content.center().y
-                - (EMBEDDED_EDITOR_TITLE_HEIGHT + EMBEDDED_EDITOR_TITLE_GAP) * scale * 0.5,
-        ),
-        direct_editor_entity_size(Vec2::new(content_size.x, content_size.y), scale),
-        0.0,
-    ));
-    direct
+/// Where something of `size` shows whole in `area`: in its middle, as large as fits in its own
+/// proportions.
+pub(crate) fn fitted_whole(area: Rect, size: Vec2) -> Rect {
+    let scale = (area.width() / size.x).min(area.height() / size.y);
+    Rect::from_center_size(area.center(), size * scale)
 }
 
 pub(crate) fn direct_editor_layout(entity: &CanvasEntity) -> Option<DirectEditorLayout> {

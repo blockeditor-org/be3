@@ -132,19 +132,22 @@ style is its own field, so concurrent restyles of different fields merge.
   lost but it may show elsewhere.
 - Editors, frames and raster layers stay as upright as what holds them
   (`normalized_entity`).
+- A block on a canvas is a picture of it (`ChildMode::Preview`), a thing like any other: a double-click,
+  Enter or the selection's Open button opens it where a followed link opens
+  (projects/be3/decisions/an_embedded_block_is_a_preview.md). It is laid out at the size it wants to be
+  shown at (`CanvasState::embed_size`), else at one of its card's shape that fits 640x480, and fitted whole
+  into the card (`geometry::fitted_whole`), so a card made larger shows it larger.
 - A block added or dropped gets a card about the point it went to, a placeholder
   (`add_direct_editors`, one for each block of a paste or file drop; a dropped
   file's block is of the type the host's types say takes it,
   `Editor::create_child_of_file`, known by its type once the host lists it; a
   picture's card has the picture's size at once, `StoredFile.picture`) that
-  `autosize_direct_editors` fits once to its child's intrinsic size, scaled down
-  to fit 640x480 (`fit_to_child`). The host tells no size until the child's
-  editor has drawn a frame (then 420x240 if it told none), so the fit lands on
-  the size it tells. The cards of one add, paste or drop are added in one undo
-  group (`Adding`) that the first size each card takes joins, whatever its
-  resize mode (an image's card is sized, not fitted), committed once every card
+  `size_new_cards` fits once to the size its block wants, scaled down to fit 640x480
+  (`fit_to_child`), on the device that added it alone. That is known once its editor has drawn it. From then on
+  only a person changes it. The cards of one add, paste or drop are added in one undo
+  group (`Adding`) that the size each card takes joins, committed once every card
   has it or at the canvas's next other write, so the add is one undo step. A
-  first size told after the canvas wrote something else is a step of its own; one
+  size told after the canvas wrote something else is a step of its own; one
   told after an undo or redo ended the group is not written.
   An empty canvas tells 420x240 as its own size; one with content, its
   content's bounds.

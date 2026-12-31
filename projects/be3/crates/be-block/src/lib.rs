@@ -31,9 +31,8 @@ pub use settings::{
     SettingsProfileContent, SettingsSource, holds_owner_only,
 };
 pub use thumbnail::{
-    IntrinsicSize,
-    MAX_THUMBNAIL_BYTES, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile, ThumbnailHeader,
-    ThumbnailOp,
+    IntrinsicSize, MAX_THUMBNAIL_BYTES, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile,
+    ThumbnailHeader, ThumbnailOp,
 };
 pub use workspace_settings::{
     EDIT_KINDS, Home, HomeContent, PREFERRED_EDITOR, PREFIXES, PREFIXES_TYPE, PrefixRegistry,

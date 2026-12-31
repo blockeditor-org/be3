@@ -1,19 +1,11 @@
 use super::*;
+use be_sdk_beui::Vec2;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Pos2;
-use be_sdk_beui::{InteractionMode, ResizeMode, Vec2};
 
+/// Reports every child placed with `size`.
 pub(super) fn report(editor: &mut BeuiTest<CanvasRoot>, size: Option<Vec2>) {
-    report_as(editor, size, ResizeMode::Both);
-}
-
-/// Reports every child placed with `size` and `resize`.
-pub(super) fn report_as(editor: &mut BeuiTest<CanvasRoot>, size: Option<Vec2>, resize: ResizeMode) {
-    editor.report_children(|_, status| {
-        status.state.intrinsic = size;
-        status.interaction = InteractionMode::Live;
-        status.resize = resize;
-    });
+    editor.report_children(|_, status| status.state.intrinsic = size);
     editor.run();
 }
 

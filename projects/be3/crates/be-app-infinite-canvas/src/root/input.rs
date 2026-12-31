@@ -10,7 +10,6 @@ use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
-use super::entities::{LEAST_EMBEDDED, embedded_side};
 use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool};
 
 impl CanvasState {
@@ -56,19 +55,6 @@ impl CanvasState {
         }
     }
 
-    pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
-        let scale = self.scale();
-        self.shown_at(world, 0.0).into_iter().find_map(|entity| {
-            (entity.shape == CanvasShape::Editor
-                && self.embeds(entity.id)
-                && !self.shows_preview(entity.id)
-                && embedded_side(&entity) * scale >= LEAST_EMBEDDED
-                && direct_editor_layout(&entity)
-                    .is_some_and(|layout| layout.content.contains(world)))
-            .then_some(entity.id)
-        })
-    }
-
     pub(crate) fn press(&self, press: PointerPress) {
         // Another finger beside the one that carries a move changes nothing of it.
         if self.previewing() || self.carries() {
@@ -89,30 +75,11 @@ impl CanvasState {
         };
         let before = self.chosen();
         self.press_at(press, world);
-        let made = self.chosen();
-        // The press that gives a child the frame is handed on to it, which ends it here as one
-        // called off does: that takes nothing back.
-        let hands_on = made.editor.is_some() && made.editor != before.editor;
-        self.note_choice((!hands_on).then_some((before, made)));
+        self.note_choice(Some((before, self.chosen())));
     }
 
     fn press_at(&self, press: PointerPress, world: CanvasPoint) {
-        if let Some(child) = self.live_child_at(world) {
-            if self.takes_frame(child) {
-                self.focus_editor(Some(child));
-            }
-            return;
-        }
         self.hold_pointer(true);
-        if let Some(focused) = self.focused_editor.get_untracked() {
-            let inside = self
-                .entities
-                .get_untracked(focused)
-                .is_some_and(|entity| entity_bounds(&entity).contains(world));
-            if !inside {
-                self.focus_editor(None);
-            }
-        }
         let tool = match press.pen.is_some_and(|pen| pen.eraser) {
             true if self.profile.get_untracked() == CanvasProfile::Raster => {
                 Tool::Pixel(PixelTool::Eraser)
@@ -166,6 +133,12 @@ impl CanvasState {
             .and_then(|id| self.entities.get_untracked(id));
         if hit.as_ref().is_some_and(|hit| self.enter_group(hit.id)) {
             return true;
+        }
+        if let Some(block) = hit.as_ref().and_then(embedded) {
+            if press.clicks == 2 {
+                self.open_referenced_block(block);
+            }
+            return press.clicks == 2;
         }
         match self.written_at(world) {
             Some(entity)
@@ -269,15 +242,6 @@ impl CanvasState {
                 .entities
                 .get_untracked(id)
                 .expect("the hit entity is one of the canvas entities");
-            if entity.shape == CanvasShape::Editor {
-                let content = direct_editor_layout(&entity)
-                    .is_some_and(|layout| layout.content.contains(world));
-                if content && self.takes_frame(entity.id) {
-                    self.focus_editor(Some(id));
-                    self.begin_gesture(None);
-                    return;
-                }
-            }
             let retap = press.touch
                 && !entity.is_locked()
                 && entity.shape == CanvasShape::Text
@@ -561,8 +525,6 @@ impl CanvasState {
                 Some(Gesture::Erase { .. } | Gesture::Raster { .. })
             ) {
                 self.begin_gesture(None);
-            } else if self.focused_editor.get_untracked().is_some() {
-                self.focus_editor(None);
             } else if !self.leave_group() {
                 self.begin_gesture(None);
                 self.put_down_tool();
@@ -570,7 +532,7 @@ impl CanvasState {
             return true;
         }
         // While the board carries the selection, its keys are the carry's and the rest wait.
-        if self.focused_editor.get_untracked().is_some() || self.carries() {
+        if self.carries() {
             return false;
         }
         let modifiers = press.modifiers;
