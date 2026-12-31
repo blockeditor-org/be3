@@ -573,7 +573,7 @@ struct ShownWindow
 
 struct SigningIn
   1 browser
-  2 waits
+  2 retired waits
 
 struct StackAskCoreArgs
   1 command

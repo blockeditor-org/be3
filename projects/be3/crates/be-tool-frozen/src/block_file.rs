@@ -46,7 +46,7 @@ pub async fn block_file() -> Result<Vec<u8>, String> {
     fill(&owner, notes, &children).await?;
     let tracker = Tracker::new(owner, Box::new(be_type_bundle::sources));
     let entry = tracker.entry(notes).await?;
-    let (_, blocks) = tracker.download(&entry).await?;
+    let blocks = tracker.download(&entry).await?;
     drop(tracker);
     server.stop().await;
     Ok(be_block_client::transfer::encode(blocks))
