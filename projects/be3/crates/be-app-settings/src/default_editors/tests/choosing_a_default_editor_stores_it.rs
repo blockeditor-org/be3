@@ -49,7 +49,7 @@ fn choosing_a_default_editor_stores_it() {
     let picker = format!("default-editors.{block_type}");
     let choose = |editor: &mut BeuiTest<DefaultEditorsRoot>, index: usize| {
         editor.click(&picker);
-        editor.key(Key::Home, Modifiers::NONE);
+        editor.key(Key::PageUp, Modifiers::NONE);
         for _ in 0..index {
             editor.key(Key::ArrowDown, Modifiers::NONE);
         }

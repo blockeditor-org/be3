@@ -250,8 +250,11 @@ impl Harness {
     fn choose(&mut self, select: &str, index: usize) {
         self.editor.click(select);
         self.run();
-        self.editor.key(Key::Home, Modifiers::NONE);
-        self.run();
+        // From the last of the longest.
+        for _ in 0..2 {
+            self.editor.key(Key::PageUp, Modifiers::NONE);
+            self.run();
+        }
         for _ in 0..index {
             self.editor.key(Key::ArrowDown, Modifiers::NONE);
             self.run();

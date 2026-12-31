@@ -562,9 +562,15 @@ THOROUGH = [
     "the_session_shows_in_the_window_itself_once_the_root_over_it_traps",
 ]
 
+# The host tests that need a process to themselves.
+ALONE = [
+    # Names the server and downloads of its build, which a process reads once.
+    "a_server_of_another_build_is_said_with_the_update_to_get",
+]
+
 cargo_library()
 
-APART_ENV, GROUPS = host_test_apps(APPS, THOROUGH)
+APART_ENV, GROUPS = host_test_apps(APPS, THOROUGH, ALONE)
 
 # To reproduce a flake that shows only under load, run
 # `./scripts/buck run //projects/be3/crates/be-tool-local:bin -- stress NAME`

@@ -35,7 +35,7 @@ fn a_touchscreen_is_put_on_the_display_chosen_for_it() {
     assert_eq!(chosen(&editor), None, "it lands where it goes by itself");
 
     editor.click(DISPLAY);
-    editor.key(Key::Home, Modifiers::NONE);
+    editor.key(Key::PageUp, Modifiers::NONE);
     editor.key(Key::ArrowDown, Modifiers::NONE);
     editor.key(Key::ArrowDown, Modifiers::NONE);
     editor.key(Key::Enter, Modifiers::NONE);

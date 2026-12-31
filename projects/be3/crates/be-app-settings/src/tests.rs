@@ -178,7 +178,7 @@ impl SetUp {
             .position(|known| *known == class)
             .expect("every class is offered");
         self.editor.click("setup.kind");
-        self.editor.key(Key::Home, Modifiers::NONE);
+        self.editor.key(Key::PageUp, Modifiers::NONE);
         for _ in 0..index {
             self.editor.key(Key::ArrowDown, Modifiers::NONE);
         }
