@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::canvas::Camera;
+use be_sdk_beui::beui::styled::DragEnd;
 use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress, Pos2};
 use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
@@ -74,10 +74,11 @@ impl CanvasState {
             clicks: self.clicks_at(press, world),
             ..press
         };
-        self.press_at(press, world);
+        let caught = self.camera.is_some_and(|camera| camera.grab(press));
+        self.press_at(press, world, caught);
     }
 
-    fn press_at(&self, press: PointerPress, world: CanvasPoint) {
+    fn press_at(&self, press: PointerPress, world: CanvasPoint, caught: bool) {
         self.hold_pointer(true);
         let tool = match press.pen.is_some_and(|pen| pen.eraser) {
             true if self.profile.get_untracked() == CanvasProfile::Raster => {
@@ -91,7 +92,7 @@ impl CanvasState {
             return;
         }
         match tool {
-            Tool::Cursor | Tool::Box | Tool::Lasso => self.press_select(press, world, tool),
+            Tool::Cursor | Tool::Box | Tool::Lasso => self.press_select(press, world, tool, caught),
             Tool::Line
             | Tool::Arrow
             | Tool::Rectangle
@@ -220,8 +221,9 @@ impl CanvasState {
 
     /// What a press with a select tool begins: the one place that says so. Box and lasso select drag
     /// around things whatever they are pressed on; the cursor moves and resizes what it is on. A finger
-    /// does so once it drags (`settle_finger`), as it may yet tap or be held.
-    fn press_select(&self, press: PointerPress, world: CanvasPoint, tool: Tool) {
+    /// does so once it drags (`settle_finger`), as it may yet tap or be held, and picks nothing if it
+    /// `caught` the canvas as that ran on.
+    fn press_select(&self, press: PointerPress, world: CanvasPoint, tool: Tool, caught: bool) {
         let additive = press.modifiers.shift;
         match tool {
             Tool::Box => return self.begin_box(press, world, false),
@@ -240,7 +242,7 @@ impl CanvasState {
             self.begin_gesture(Some(Gesture::Finger {
                 start: world,
                 press,
-                caught: self.camera.is_some_and(Camera::thrown),
+                caught,
             }));
         } else if self.entity_at(world).is_some() {
             self.pick(world, additive);
@@ -332,16 +334,22 @@ impl CanvasState {
         if moves {
             return self.begin_move(start, landed.modifiers.alt);
         }
-        self.begin_gesture(self.camera.map(|camera| {
-            camera.grab(landed);
-            Gesture::Pan
-        }));
+        self.begin_gesture(self.camera.map(|_| Gesture::Pan));
     }
 
-    /// Whether all that shows is within `frame`: what is as large is a surface to a finger, which has
-    /// nowhere beside it to move the canvas from.
+    /// Lets the canvas go that a finger panned, unless its pan was called off before.
+    pub(crate) fn throw(&self, end: DragEnd) {
+        let pans = |gesture: &Option<Gesture>| matches!(gesture, Some(Gesture::Pan));
+        if let Some(camera) = self.camera.filter(|_| self.gesture.with_untracked(pans)) {
+            camera.throw(end);
+        }
+    }
+
+    /// Whether all that shows is within `frame`, but for a rim narrower than a finger: what is as
+    /// large is a surface to a finger, which has nowhere beside it to move the canvas from.
     fn covers_view(&self, frame: SelectionFrame) -> bool {
         let view = self.visible_world();
+        let view = view.expand(-TOUCH_HANDLE_REACH / self.scale());
         let corners = [
             view.left_top(),
             view.right_top(),

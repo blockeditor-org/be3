@@ -223,7 +223,9 @@ fn Viewer(camera: Camera, content: NodeRef, shown: Memo<Shown>) -> NodeId {
     let drag = Drag::new()
         .on_drag(move |press: PointerPress| camera.drag(press))
         .on_drag_end(move |end: DragEnd| camera.throw(end))
-        .press(Press::new().on_press(move |press: PointerPress| camera.grab(press)));
+        .press(Press::new().on_press(move |press: PointerPress| {
+            camera.grab(press);
+        }));
     view! {
         <Frame @node_ref={&content}>
             <PanZoom camera>
