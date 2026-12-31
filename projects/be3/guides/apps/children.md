@@ -441,9 +441,10 @@ nothing but its `Docking`.
   applying a commit's child placements before its dock messages.
 - The tab body holding the editor's content is where the host keeps its
   camera, chrome and frame takeovers, so a joined canvas pans and hands its
-  frame to a card as it does alone. The card's bars join the tab's then, each in a band
-  where the tab's own had one along that edge and else over the page (`Docks::lands`): a
-  band that came or went would move the page under the press that took the frame.
+  frame to a card as it does alone. The card's bars join the tab's then, over the page or where
+  the tab's of the same key was, and the tab's that lie in bands stay, as none of a phone's do
+  (`Docks::spliced`): a band that came or went would move the page under the press that took the
+  frame.
 - A joined editor's tool bar (`DockBar`) shows in the root's band at the size
   it measured, squeezed along its run where the band is shorter (a phone's),
   so its surface scrolls instead of being cut off; one not measured yet takes no
