@@ -10299,12 +10299,13 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     };
     // Numbered offline: the server lacks what it holds.
     let kept = !from_server && journal.entries.iter().any(|entry| entry.received.is_none());
+    let stays = from_server || kept || !online && peer.keeps_submitted(block);
     let base = journal.base.commit;
     if base == head {
         return Ok((Some(journal), kept, head, None));
     }
     let Some(ahead) = head else {
-        return Ok(match from_server || kept {
+        return Ok(match stays {
             true => (Some(journal), kept, base, None),
             false => (None, false, head, None),
         });
@@ -10336,8 +10337,8 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
                 .map(|(seal, held)| (seal, held.sequence))
         }
     }
-    .filter(|(seal, _)| from_server || kept || *seal == ahead);
-    if sealed.is_none() && !from_server && !kept {
+    .filter(|(seal, _)| stays || *seal == ahead);
+    if sealed.is_none() && !stays {
         return Ok((None, false, head, None));
     }
     let sealed = sealed.map(|(commit, through)| be_sdk_type_api::SealedHead { commit, through });

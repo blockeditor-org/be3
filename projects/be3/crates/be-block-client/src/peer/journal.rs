@@ -415,6 +415,13 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.is_unsealed_here(block)
     }
 
+    /// Whether this device keeps edits of `block` the server may have numbered and no journal holds.
+    pub fn keeps_submitted(&self, block: Uuid) -> bool {
+        self.refs
+            .open_edits(block)
+            .is_some_and(|kept| !kept.edits.is_empty() && kept.submitted_through > 0)
+    }
+
     /// Has this device's journal of `block`, which it has none of, start on `head`.
     pub fn begin_journal(&self, block: Uuid, head: Option<CommitId>) {
         self.refs.begin_journal(block, head);
