@@ -40,6 +40,7 @@ pub const SNAPSHOT: Snapshot = Snapshot {
     recipes: "01a2c53e-76ac-73f7-bd6e-49cca2a957f4",
     party: "01a2c53e-7729-735f-9759-5e1a120c702e",
     share_code: "NJS45-X8RH8-4AJY7-ZE092-ZF7VJ-JPTCN-A25W3-5XGS1",
+    tables: None,
     usage: Usage {
         used_invite: "s0s2s-u05rj-nuwv7-q6az0",
         unused_invite: "40gut-hwe47-8bs6v-cdz59",

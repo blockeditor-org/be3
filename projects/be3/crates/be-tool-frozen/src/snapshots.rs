@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod s2026_12_30;
+#[cfg(test)]
+mod s2026_12_31;
 
 /// What opens one zipped server snapshot: the tokens, recovery phrases, link and invite codes and
 /// keys the `freeze` example wrote into `sNAME.rs`. A new snapshot is listed in `SNAPSHOTS`.
@@ -51,7 +53,20 @@ pub struct Snapshot {
     pub party: &'static str,
     /// The code of a link that shares `recipes` with every member.
     pub share_code: &'static str,
+    /// None in a snapshot older than tables were frozen.
+    pub tables: Option<Tables>,
     pub usage: Usage,
+}
+
+/// The tables (`tables.rs`), and what they name.
+#[derive(Debug)]
+pub struct Tables {
+    pub folder: &'static str,
+    pub people: &'static str,
+    pub tasks: &'static str,
+    pub page: &'static str,
+    /// Those of `tables::VIEWS`, in that order.
+    pub views: [&'static str; 4],
 }
 
 /// The storage accounting a snapshot holds, as the server counted it when the snapshot was taken.
@@ -75,4 +90,7 @@ pub struct Usage {
 
 /// Each kept snapshot, with its zip.
 #[cfg(test)]
-pub const SNAPSHOTS: &[(&Snapshot, &[u8])] = &[(&s2026_12_30::SNAPSHOT, s2026_12_30::FILES)];
+pub const SNAPSHOTS: &[(&Snapshot, &[u8])] = &[
+    (&s2026_12_30::SNAPSHOT, s2026_12_30::FILES),
+    (&s2026_12_31::SNAPSHOT, s2026_12_31::FILES),
+];

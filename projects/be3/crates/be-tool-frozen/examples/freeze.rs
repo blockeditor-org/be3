@@ -32,7 +32,7 @@ fn main() -> Result<(), String> {
     fs::write(
         &module,
         format!(
-            "use super::{{Snapshot, Usage}};\n\npub const SNAPSHOT: Snapshot = {snapshot:#?};\n\npub const FILES: &[u8] = include_bytes!(\"{name}.zip\");\n"
+            "use super::{{Snapshot, Tables, Usage}};\n\npub const SNAPSHOT: Snapshot = {snapshot:#?};\n\npub const FILES: &[u8] = include_bytes!(\"{name}.zip\");\n"
         ),
     )
     .map_err(text)?;
