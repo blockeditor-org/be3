@@ -1122,6 +1122,7 @@ pub(super) fn AgentsDialog(
     ask: Callback<SecretCommand>,
     done: Callback<Closed>,
 ) -> NodeId {
+    provide_secret_text();
     let area = create_memo(move || core.with(|view| view.stack.agents.clone()));
     let agents = create_memo(move || area.with(|area| area.agents.clone()));
     // Busy while the host lists, makes or removes them, as be-host's and the other lists are.
