@@ -288,8 +288,8 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
 - **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote, or
   what buck2 said when a test did not run. Each run has an event log of its own, gone once it
   ends, so runs in one checkout at once do not mix.
-- **A test that hangs**: a test run is stopped after `TEST_TIME_LIMIT` (projects/monorepo/buck/dev/test.bzl);
-  libtest's `has been running for over 60 seconds` line names it. Build the binary with
+- **A test that hangs**: a test run is stopped once none of its tests ended for `TEST_TIME_LIMIT`
+  (projects/monorepo/buck/dev/test.bzl), and its output ends with those still running. Build the binary with
   `./scripts/buck build -M all //projects/<project>/crates/X:test --show-full-output` and run it here with a name filter
   and `CARGO_MANIFEST_DIR=$PWD/crates/X` (painting tests need it). A timing-dependent hang can
   take dozens of runs; run several copies at once in a loop, and
