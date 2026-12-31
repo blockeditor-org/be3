@@ -19,6 +19,10 @@
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
       "waiting": true
+    },
+    "picker": {
+      "session": "session_01UbiTY28XJYt16MMzkkDSRY",
+      "waiting": false
     }
   },
   "tasks": [],
