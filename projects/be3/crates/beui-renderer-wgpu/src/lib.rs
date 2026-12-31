@@ -2060,6 +2060,9 @@ impl Renderer {
                                 };
                                 let mut pass =
                                     self.begin_at(encoder, onto.view, wgpu::LoadOp::Load, depth);
+                                // The target may be larger than the frame.
+                                let [width, height] = [at.screen.x, at.screen.y];
+                                pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
                                 for scissor in scissors {
                                     let Some(at) = within(*at, scissor) else {
                                         continue;
