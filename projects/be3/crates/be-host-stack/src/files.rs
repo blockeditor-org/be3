@@ -76,10 +76,12 @@ fn made<T, U>(
 ) -> impl Future<Output = Result<U, String>> {
     let open = same_organization();
     async move {
-        let read = read.await?;
+        // Asked first: one that closed before it was read says only that nothing answered.
+        let read = read.await;
         if !open() {
             return Err("The organization was closed before the import was done.".to_owned());
         }
+        let read = read?;
         if !wanted() {
             return Err(CANCELED.to_owned());
         }
