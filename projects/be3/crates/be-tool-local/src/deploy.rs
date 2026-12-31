@@ -369,7 +369,9 @@ fn run(options: &mut Options) -> Result<(), String> {
         shell(options, "git", &arguments.each_ref().map(String::as_str))?;
         shell(options, "scp", &[&archive, &format!("{host}:servers.tar")])?;
         let _ = std::fs::remove_dir_all(&copies);
-        shell(options, "ssh", &[&host, SWITCH])?;
+        // It says nothing until it is done, and a runner's network drops a silent connection.
+        let alive = "ServerAliveInterval=30";
+        shell(options, "ssh", &["-o", alive, &host, SWITCH])?;
     }
 
     if let Some(launch) = web_entry.filter(|_| !options.skip_server) {
