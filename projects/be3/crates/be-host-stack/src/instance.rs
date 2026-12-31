@@ -26,7 +26,7 @@ use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
     EditorApp, EditorAsks, EditorGiven, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
-    HostedBlock, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
+    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
     PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
     StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
@@ -1234,6 +1234,10 @@ impl stack::Guest for Stack {
                 picture: kept.picture,
                 current: kept.current,
                 light: kept.header.light,
+                intrinsic: kept.header.intrinsic.map(|size| IntrinsicSize {
+                    width: size.width,
+                    height: size.height,
+                }),
                 app: kept.header.app,
                 given: kept.given,
             });
@@ -1280,6 +1284,10 @@ impl stack::Guest for Stack {
             light: drawn.light,
             width: drawn.width,
             height: drawn.height,
+            intrinsic: drawn.intrinsic.map(|size| be_block::IntrinsicSize {
+                width: size.width,
+                height: size.height,
+            }),
         };
         waited(
             &self.0,

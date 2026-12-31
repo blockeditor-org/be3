@@ -12,6 +12,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
         light: false,
         width: 2,
         height: 1,
+        intrinsic: None,
     };
     runtime().block_on(thumbnails::keep(
         block,

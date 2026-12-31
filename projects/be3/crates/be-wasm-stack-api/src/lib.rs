@@ -847,6 +847,16 @@ pub mod types {
         pub light: bool,
         /// What it may show of other blocks: nothing in one that is shared.
         pub given: Vec<Given>,
+        /// How large its block wants to be shown, if it says.
+        pub intrinsic: Option<IntrinsicSize>,
+    }
+
+    /// A size in points.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct IntrinsicSize {
+        pub width: u32,
+        pub height: u32,
     }
 
     /// Something of another block than its own that the editor drawing a picture was given, which
@@ -889,6 +899,8 @@ pub mod types {
         pub light: bool,
         pub width: u32,
         pub height: u32,
+        /// How large its block wants to be shown, if its editor says.
+        pub intrinsic: Option<IntrinsicSize>,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
@@ -1639,7 +1651,8 @@ pub mod types {
         pub given: Vec<GivenOf>,
         /// For a child sized by what it draws (one placed to fit its content,
         /// `child-placement.fit`, a dialog, or a host panel), the room it took
-        /// once it drew, in its placer's view's points, which its placer reads
+        /// once it drew, in its placer's view's points, and for one shown as a kept
+        /// picture the size its block wants, which its placer reads
         /// as the size it wants (`editor-state.intrinsic`).
         pub room: Option<ViewSize>,
         /// Whether its editor drew a card in `room` (`view-size.card`).
@@ -2089,7 +2102,7 @@ pub use types::{
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
     EditorGiven, FoundApp, GatewayToken, Given, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
-    HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow, InvitationState,
+    HeadlessRole, HostTask, HostedBlock, IntrinsicSize, HostingStands, Invitation, InvitationRow, InvitationState,
     InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea,
     NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
     OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
