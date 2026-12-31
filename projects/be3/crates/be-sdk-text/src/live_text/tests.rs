@@ -10,7 +10,7 @@ mod peers_formatting_and_typing_at_once_converge;
 mod plain_text_takes_no_formats;
 mod text_moved_and_changed_by_two_people_at_once_is_neither_lost_nor_doubled;
 mod text_moved_is_saved_as_it_reads_and_undone_with_what_was_typed_in_it;
-mod what_someone_types_at_the_texts_end_stays_on_its_line_as_that_moves;
+mod what_someone_types_at_the_texts_end_as_that_line_moves_is_kept_once;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]

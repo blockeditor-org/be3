@@ -27,7 +27,6 @@ fn changes_to_splices_a_text_between_its_characters() {
             };
             let inserted = match op {
                 SeqOp::Insert { items, .. }
-                | SeqOp::Append { items, .. }
                 | SeqOp::Replace { items, .. }
                 | SeqOp::Swap { items, .. }
                 | SeqOp::Undelete { items, .. } => items,
