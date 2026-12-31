@@ -1,14 +1,13 @@
 use std::rc::Rc;
 
-use be_sdk_beui::Fit;
-use be_sdk_beui::beui::canvas::Interactive;
+use be_sdk_beui::beui::canvas::{Camera, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface, DockBarTools};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Vec2};
+use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
 use tabletop_api::{Board, Choice, Control, GameActionOption, GameScreen, Gesture, Spot};
 
@@ -307,18 +306,21 @@ fn GamePlay(
         choices,
         over,
     };
-    let drawn = create_memo(move || board.with(Layout::of));
+    let layout = create_memo(move || board.with(Layout::of));
     let hand = create_memo(move || board.with(|board| board.hand.clone()));
     // Said once it is known, never a guess before: a card for the game takes the first size it hears.
     create_effect(move || {
-        let size = drawn.with(|layout| layout.size);
+        let size = layout.with(|layout| layout.size);
         if size.x > 0.0 && size.y > 0.0 {
             editor.set_intrinsic_size(size);
         }
     });
-    let world = editor.world().signal();
-    editor.keep_fitted(|| Some(Fit::World));
-    let layout = create_memo(move || drawn.with(|layout| layout.centered_in(world.get())));
+    let camera = editor.camera(Camera::new(move || {
+        Some(Rect::from_min_size(
+            Pos2::ZERO,
+            layout.with(|layout| layout.size),
+        ))
+    }));
     let steps = Steps { game, count, shown };
     let panel = Panel {
         game,
@@ -338,12 +340,12 @@ fn GamePlay(
                 value={chrome}
                 fallback={move || view! {
                     <ListItem grow=1.0>
-                        <Stage content={stage} editor play drawn layout hand steps />
+                        <Stage content={stage} camera play layout hand steps />
                     </ListItem>
                 }}
             >
                 <ListItem grow=1.0>
-                    <GameDock editor stage play drawn layout hand panel />
+                    <GameDock camera stage play layout hand panel />
                 </ListItem>
             </Show>
             <Banner anchor={stage} table />
@@ -353,10 +355,9 @@ fn GamePlay(
 
 #[component]
 fn GameDock(
-    editor: Editor,
+    camera: Camera,
     stage: NodeRef,
     play: Play,
-    drawn: Memo<Layout>,
     layout: Memo<Layout>,
     hand: Memo<Vec<tabletop_api::board::HandCard>>,
     panel: Panel,
@@ -368,7 +369,7 @@ fn GameDock(
             <DockSplit>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <Stage content={stage} editor play drawn layout hand steps />
+                        <Stage content={stage} camera play layout hand steps />
                     </DockTab>
                 </DockPane>
                 <DockPane>

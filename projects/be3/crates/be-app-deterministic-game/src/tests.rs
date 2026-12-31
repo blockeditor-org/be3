@@ -42,10 +42,10 @@ mod on_a_phone_the_moves_are_gathered_beside_the_fitted_board;
 mod only_you_and_the_guests_you_brought_can_be_played_as;
 mod resigning_asks_before_it_resigns;
 mod right_dragging_draws_an_arrow_and_right_clicking_circles_a_square;
-mod the_board_is_drawn_through_the_view_the_host_gives;
 mod the_focus_goes_from_the_games_bar_to_what_it_asks_and_back;
 mod the_history_lists_every_move_and_steps_back_through_it;
 mod the_table_ends_in_the_result_and_a_banner_that_closes;
+mod two_fingers_zoom_a_board_and_play_nothing;
 
 const ACCOUNT: Uuid = Uuid::from_u128(0x6465_742d_7465_7374_2d61_6363_6f75_6e74);
 const OPPONENT: Uuid = Uuid::from_u128(0x6465_742d_7465_7374_2d6f_7070_6f6e_656e);
@@ -58,23 +58,12 @@ fn editor(module: Vec<u8>) -> BeuiTest<DeterministicGameRoot> {
 }
 
 fn editor_after(module: Vec<u8>, moves: Vec<GameAction>) -> BeuiTest<DeterministicGameRoot> {
-    placed(module, moves, true)
-}
-
-fn placed(
-    module: Vec<u8>,
-    moves: Vec<GameAction>,
-    in_viewport: bool,
-) -> BeuiTest<DeterministicGameRoot> {
     let module_block = Uuid::new_v4();
     let block = Uuid::new_v4();
     let host = Host::default();
     host.set_editable(true);
     host.set_account_id(ACCOUNT);
     let mut harness = BeuiTest::new(open(&host, block));
-    if in_viewport {
-        harness = harness.in_viewport();
-    }
     harness
         .store()
         .register(be_type_deterministic_game::registrations());
