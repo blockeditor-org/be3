@@ -20,8 +20,7 @@
       "interaction": "Preview",
       "capabilities": {
         "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": true
+        "preserve_aspect_ratio": true
       },
       "resize": "None",
       "views": [
