@@ -1771,8 +1771,10 @@ enum PlacedEditor {
     Open(Embedded, EditorInstanceId),
     /// Being opened.
     Opening,
-    /// Not placed, or it failed: it shows nothing.
-    Gone,
+    /// It failed, so it shows nothing.
+    Failed,
+    /// Its placer places it no longer, or not yet.
+    Unplaced,
 }
 
 /// What a `settle` makes of the children shown and those placed now (`reconcile`).
@@ -2814,7 +2816,7 @@ impl Children {
 
     /// Hands each creation a placer committed (`commit-child`) to the editor its child runs,
     /// through the stack's instance (`stack.tell-shell`), which makes the block as be-host does, once that
-    /// editor opened: one asked for before keeps until then, and goes with its child.
+    /// editor opened: one asked for before keeps until then, and goes with its child or its placer.
     fn relay_commits(&mut self) {
         let commits = std::mem::take(&mut self.commits);
         for (placer, creation) in commits {
@@ -2823,7 +2825,11 @@ impl Children {
                     app.tell_shell(editor, vec![ShellMessage::CommitChild(creation)]);
                 }
                 PlacedEditor::Opening => self.commits.push((placer, creation)),
-                PlacedEditor::Gone => {}
+                // The layout that places it may come after what its placer said of it.
+                PlacedEditor::Unplaced if self.places(placer) => {
+                    self.commits.push((placer, creation));
+                }
+                PlacedEditor::Failed | PlacedEditor::Unplaced => {}
             }
         }
     }
@@ -2838,7 +2844,7 @@ impl Children {
             return match (found.hosted(), &*found.editor.showing.borrow()) {
                 (Some((app, editor)), _) => PlacedEditor::Open(app, editor),
                 (None, Showing::Opening) => PlacedEditor::Opening,
-                (None, _) => PlacedEditor::Gone,
+                (None, _) => PlacedEditor::Failed,
             };
         }
         if let Some((.., app, editor)) = self
@@ -2851,8 +2857,8 @@ impl Children {
         self.shown
             .iter()
             .map(|shown| shown.editor.nested.borrow().child_of(placer, child))
-            .find(|found| !matches!(found, PlacedEditor::Gone))
-            .unwrap_or(PlacedEditor::Gone)
+            .find(|found| !matches!(found, PlacedEditor::Unplaced))
+            .unwrap_or(PlacedEditor::Unplaced)
     }
 
     /// The editors the root's command palette lists outward from `editor`: it, then the editor
@@ -2967,6 +2973,11 @@ impl Children {
             }
             child.editor.nested.borrow().block_of(editor)
         })
+    }
+
+    /// Whether `editor` shows, and so may place children.
+    fn places(&self, editor: EditorInstanceId) -> bool {
+        self.placers.iter().any(|(_, held, _)| *held == editor) || self.placer_of(editor).is_some()
     }
 
     /// The place that shows the editor `editor`, any number of levels deep, as the handle of
