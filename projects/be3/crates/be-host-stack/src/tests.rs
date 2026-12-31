@@ -88,7 +88,10 @@ mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_on_no_branch_is_saved_once_it_has_one;
-mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
+mod a_change_saved_as_the_connection_drops_holds_the_edit_made_before_it;
+mod a_change_saved_offline_holds_the_edits_of_a_block_closed_since;
+mod a_branch_switched_away_from_as_the_connection_drops_holds_the_edit_made_before_it;
+mod a_folder_versioned_as_the_connection_drops_holds_the_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
 mod a_change_set_apart_is_listed_until_it_is_thrown_away;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
@@ -242,7 +245,7 @@ mod a_rename_of_a_block_this_account_may_only_view_says_why_it_is_not_made;
 mod a_reply_calls_back_once_what_its_command_did_can_be_read;
 mod a_reply_that_is_not_answered_calls_back_nothing;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
-mod a_restore_sent_as_the_stack_stops_may_not_have_been_made;
+mod a_restore_sent_as_the_stack_stops_is_made_once_it_runs_again;
 mod a_restore_the_stack_stops_amid_is_told;
 mod a_restore_the_stack_stops_amid_keeping_what_it_replaces_is_finished;
 mod a_restore_waits_for_no_other_blocks_order;
@@ -1207,27 +1210,111 @@ fn holds_objects(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
 
 /// Whether a request sends an open block's edits to the server, to order.
 fn is_submission(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    submits(method, args, |_| true)
+}
+
+/// Whether a request sends the server a replacement of what an open block holds, to order.
+fn is_replacement(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    submits(method, args, |submission| submission.barrier)
+}
+
+fn submits(
+    method: be_wasm_ops::MethodId,
+    args: &[u8],
+    asked: impl Fn(&be_block_protocol::Submission) -> bool,
+) -> bool {
     method == be_block_protocol::server::__args::SERVER_SEND
         && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerSendArgs>(args)
             .is_some_and(|sent| {
                 matches!(
                     sent.target,
                     be_block_protocol::Target::Session {
-                        kind: be_block_protocol::SessionSend::Ordered(_),
+                        kind: be_block_protocol::SessionSend::Ordered(submission),
                         ..
-                    }
+                    } if asked(&submission)
                 )
             })
 }
 
-/// Makes an edit of an open block (`edit`) that goes to a server that takes nothing in from here
-/// on (`Relay::stall`), and waits until it went.
-fn send_unanswered(harness: &Harness, edit: impl FnOnce()) {
-    let mut sent = harness.relay().count(is_submission);
-    harness.relay().stall();
-    edit();
-    let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
-    assert!(went, "the edit went to the server");
+/// What becomes of an edit whose answer never came.
+#[derive(Clone, Copy, Debug)]
+enum Unanswered {
+    /// The server never heard it.
+    Lost,
+    Taken,
+    /// The server hears it once the device is back.
+    Late,
+}
+
+impl Unanswered {
+    const EACH: [Self; 3] = [Self::Lost, Self::Taken, Self::Late];
+
+    /// Makes `edits` of open blocks, which go to the server, and loses the connection before it
+    /// answers.
+    fn cut_off(self, harness: &Harness, edits: impl FnOnce()) {
+        self.cut_off_at(harness, is_submission, edits);
+    }
+
+    /// `cut_off`, the server answering all of `edits` up to the first request `asked` matches.
+    fn cut_off_at(
+        self,
+        harness: &Harness,
+        asked: fn(be_wasm_ops::MethodId, &[u8]) -> bool,
+        edits: impl FnOnce(),
+    ) {
+        let relay = harness.relay();
+        let mut sent = relay.count(asked);
+        // From the edit on: what the block still had to say before it goes and is answered.
+        relay.hold_requests_at(Arc::new(asked));
+        edits();
+        let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
+        assert!(went, "the edit went to the server");
+        match self {
+            Self::Lost => relay.offline(true),
+            Self::Taken => {
+                let held = relay.held();
+                relay.hold_answers(true);
+                relay.hold_requests(false);
+                runtime().block_on(relay.held_beyond(held));
+                relay.offline(true);
+            }
+            // The server has yet to hear that it went.
+            Self::Late => harness.miss_a_ping(),
+        }
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+    }
+
+    fn back(self, harness: &Harness) {
+        harness.relay().offline(false);
+        retry_now();
+        wait_until("reached the server again", |shared| shared.connected);
+        flush_and_send();
+        if let Self::Late = self {
+            harness.relay().hold_requests(false);
+            flush_and_send();
+        }
+    }
+}
+
+/// What the counter `block` holds on another device that opens it, which has the server's word
+/// alone.
+fn count_elsewhere(harness: &Harness, block: Uuid) -> Option<i64> {
+    let count = runtime().block_on(async {
+        let peer = harness.outside_peer().await;
+        peer.open::<CounterContent>(block).await
+    });
+    let count = count.expect("the counter opens from the server")?;
+    Some(count.root().value())
+}
+
+/// What `block` holds on another device that opens it, which has the server's word alone.
+fn text_elsewhere(harness: &Harness, block: Uuid) -> Option<String> {
+    let text = runtime().block_on(async {
+        let peer = harness.outside_peer().await;
+        peer.open::<be_type_text::TextContent>(block).await
+    });
+    let text = text.expect("the text opens from the server")?;
+    Some(be_type_text::TextBlock::text(&text))
 }
 
 /// Has the worker wait for a type module that hangs, asked for what `block` holds. It says nothing
@@ -1517,6 +1604,52 @@ fn start_versioning_in(place: be_block_graph::BlockParent, text: &str) -> Versio
         repository,
         checkout,
     }
+}
+
+/// Has version control do `command` with `block`, whose status is shown, and answers why it did
+/// not, if so.
+fn version_done(block: Uuid, command: be_sdk_api::VersionCommand) -> Option<String> {
+    version(block, command);
+    flush();
+    crate::wait_until("ended the version command", |shared| {
+        version_status(shared, block)
+            .filter(|status| !status.busy)
+            .map(|status| status.error.clone())
+    })
+}
+
+/// `start_versioning` of a note open here, its checkout on the branch `draft` made of the main one.
+fn start_on_a_branch(text: &str) -> Versioned {
+    let versioned = start_versioning(text);
+    show_version(
+        versioned.checkout,
+        be_block_repository::CheckoutContent::CONTENT_TYPE,
+    );
+    open(versioned.note, be_type_text::TextContent::CONTENT_TYPE);
+    wait_until("opened the note", |shared| {
+        text_of(shared, versioned.note).is_some() && settled(shared, versioned.checkout)
+    });
+    let name = "draft".to_owned();
+    let branched = be_sdk_api::VersionCommand::CreateBranch { name };
+    assert_eq!(version_done(versioned.checkout, branched), None);
+    flush_and_send();
+    versioned
+}
+
+/// Closes `block`, and waits until it is no longer shown.
+fn close_away(block: Uuid) {
+    close(block);
+    wait_until("closed it", |shared| !shared.blocks.contains_key(&block));
+}
+
+fn finish_as(description: &str) -> be_sdk_api::VersionCommand {
+    let description = description.to_owned();
+    be_sdk_api::VersionCommand::Finish { description }
+}
+
+fn switch_to(branch: &str) -> be_sdk_api::VersionCommand {
+    let branch = branch.to_owned();
+    be_sdk_api::VersionCommand::Switch { branch }
 }
 
 fn second_checkout(versioned: &Versioned) -> Uuid {

@@ -1,9 +1,9 @@
 use super::*;
 
-/// The stack stops once the server was sent a restore and before it answered: whoever asked for it
-/// is told that it may not have been made, as the server may take it yet.
+/// The stack stops once the server was sent a restore and before it answered. The device keeps it, as
+/// it keeps any edit, so nobody is told that it was not made: it is, once the stack runs again.
 #[test]
-fn a_restore_sent_as_the_stack_stops_may_not_have_been_made() {
+fn a_restore_sent_as_the_stack_stops_is_made_once_it_runs_again() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
@@ -27,11 +27,12 @@ fn a_restore_sent_as_the_stack_stops_may_not_have_been_made() {
     stop_now();
     platform::wait_for_stopped();
     assert!(restored.join().unwrap().is_err());
-    let shown = be_host_base::notices::shown().into_iter();
-    let told: Vec<String> = shown.map(|notice| notice.message).collect();
-    assert_eq!(
-        told,
-        ["The older version may not have been restored: the server did not answer in time."]
-    );
-    be_host_base::notices::clear();
+    assert_eq!(be_host_base::notices::shown().len(), 0);
+
+    harness.relay().lose(None);
+    harness.connect();
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_for_count(block, 5);
+    flush_and_send();
+    assert_eq!(count_elsewhere(&harness, block), Some(5));
 }

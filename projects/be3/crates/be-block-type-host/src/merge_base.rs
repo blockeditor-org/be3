@@ -200,7 +200,12 @@ fn replays(
         unanswered.iter().any(|edits| {
             edits.origin == entry.origin
                 && Submitted::decode(&entry.payload).is_some_and(|sent| {
-                    matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+                    let edit = match sent.entry {
+                        Entry::Operation(_) => true,
+                        Entry::Reload { replaced, .. } => replaced.is_some(),
+                        Entry::Keep { .. } => false,
+                    };
+                    edit && sent.through <= edits.through
                 })
         })
     };
@@ -220,7 +225,7 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
             return None;
         }
         let sealed = sealed
-            .filter(|(_, _, at)| shared.after < Some((run, *at)))
+            .filter(|(_, _, at)| shared.after < Some(*at))
             .map(|(_, through, _)| *through);
         let counted = journal.entries.iter().filter(|entry| {
             // Numbers go on where a run starts amid them.

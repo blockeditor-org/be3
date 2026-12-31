@@ -343,7 +343,9 @@ impl<S: ObjectStore> Peer<S> {
             let commit = journal.base.commit.map(|commit| self.refs.replaced(commit));
             let beside = match commit {
                 Some(commit) => {
-                    commit != ours && self.commits.is_ancestor(commit, ours)? == Descent::No
+                    commit != ours
+                        && self.commits.is_ancestor(commit, ours)? == Descent::No
+                        && !self.commits.counts(ours, commit)?
                 }
                 None => false,
             };
@@ -418,6 +420,13 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn is_unsealed_here(&self, block: Uuid) -> bool {
         self.refs.is_unsealed_here(block)
+    }
+
+    /// Whether this device keeps edits of `block` the server may have numbered and no journal holds.
+    pub fn keeps_submitted(&self, block: Uuid) -> bool {
+        self.refs
+            .open_edits(block)
+            .is_some_and(|kept| !kept.edits.is_empty() && kept.submitted_through > 0)
     }
 
     /// Has this device's journal of `block`, which it has none of, start on `head`.
