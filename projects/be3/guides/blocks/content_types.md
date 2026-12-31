@@ -222,8 +222,7 @@ copy.
   and its next offset must not ask for them.
 - `SeqOp` applies and reports the visible splices it made, so an editor gets
   exact ranges. `Delete` hides exactly the positions the deleter saw, so text
-  inserted inside them concurrently survives; `Append` adds to the end of all there is
-  as it applies, past what others put there meanwhile; `Undelete` and `Swap` are the
+  inserted inside them concurrently survives; `Undelete` and `Swap` are the
   undos that restore original ids, so anchors keep working.
 - **Text on the wire** carries positions only: the receiver fills visible bytes
   from its own copy, and an undelete carries the bytes it brings back. An

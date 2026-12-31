@@ -143,7 +143,6 @@ pub(crate) fn sound_change(change: &Change, shape: impl Fn() -> Option<Shape>) -
         Change::Series { op, .. } => match (op, shape()) {
             (
                 SeqOp::Insert { items, .. }
-                | SeqOp::Append { items, .. }
                 | SeqOp::Undelete { items, .. }
                 | SeqOp::Replace { items, .. }
                 | SeqOp::Swap { items, .. },
