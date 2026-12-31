@@ -1033,7 +1033,7 @@ fn svg_text(out: &mut String, at: Pos2, block: &TextBlock, color: Color32, turn:
     out.push_str("</text>\n");
 }
 
-fn path_data(path: &Path) -> String {
+pub(crate) fn path_data(path: &Path) -> String {
     let point = |at: Pos2| format!("{} {}", number(at.x), number(at.y));
     path.elements()
         .iter()
@@ -1050,7 +1050,7 @@ fn path_data(path: &Path) -> String {
         .join(" ")
 }
 
-fn stroke_attributes(stroke: &Stroke) -> String {
+pub(crate) fn stroke_attributes(stroke: &Stroke) -> String {
     let mut attributes = format!(" stroke-width=\"{}\"", number(stroke.width));
     match stroke.join {
         LineJoin::Miter => {

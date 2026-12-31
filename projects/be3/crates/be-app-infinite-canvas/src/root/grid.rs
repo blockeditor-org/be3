@@ -62,7 +62,7 @@ pub(crate) fn grid_actions(state: CanvasState) -> GridActions {
     }
 }
 
-fn world_spacing(spacing: CanvasGridSpacing) -> f32 {
+pub(crate) fn world_spacing(spacing: CanvasGridSpacing) -> f32 {
     match spacing {
         CanvasGridSpacing::Small => 12.0,
         CanvasGridSpacing::Medium => 24.0,

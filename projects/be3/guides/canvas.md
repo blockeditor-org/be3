@@ -151,6 +151,13 @@ style is its own field, so concurrent restyles of different fields merge.
 - Edits go through `InfiniteCanvasOperation` and `Canvas::edit_in`. A profile
   write is never undone (`Canvas::undoable`).
 
+### Old canvases
+
+What is saved does not say all of how it looks: the sizes behind S, M, L and XL, dashes, arrowheads,
+the outline a stroke gets from its pressures, the lines a `seed` makes by hand. The test
+`an_old_canvas_looks_as_it_did` holds those, so that a canvas saved before keeps its look. Colours may
+change.
+
 ### Raster layers
 
 A raster entity keeps its pixels in a `Grid<[u8; 4]>`, which merges concurrent
