@@ -7,7 +7,7 @@ use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
-use beui_view::types::{Key, KeyPress, PointerPress};
+use beui_view::types::{Key, KeyPress, PointerPress, Pos2, Rect, vec2};
 
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
@@ -31,6 +31,8 @@ struct SearchListRoot<K: 'static> {
     highlighted: Signal<Option<K>>,
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
+    /// The list box the rows are in, once it is placed (`SearchListOptions`).
+    options: StoredCell<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
     /// The row highlighted for being the first, until the person highlights one.
     first: Stored<RefCell<Option<K>>>,
@@ -45,6 +47,7 @@ struct SearchListRoot<K: 'static> {
 #[derive(Clone, Copy)]
 struct SearchListFieldRoot {
     search: NodeRef,
+    options: StoredCell<Option<NodeId>>,
     query: Signal<String>,
     focused: Memo<bool>,
     accessibility: Memo<Node>,
@@ -94,6 +97,13 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     fn reveal(&self, key: &K) {
         if let Some(row) = self.roving.node_of(key) {
             row.reveal();
+        }
+    }
+
+    /// Scrolls back to where the rows start, headings and all.
+    fn reveal_start(&self) {
+        if let Some(options) = self.options.get() {
+            options.reveal_part(Rect::from_min_size(Pos2::ZERO, vec2(1.0, 0.0)));
         }
     }
 
@@ -208,6 +218,7 @@ where
         highlighted,
         roving,
         active: create_signal(None),
+        options: StoredCell::new(None),
         quiet: store(RefCell::default()),
         first: store(RefCell::default()),
         moved: StoredCell::new(false),
@@ -247,6 +258,10 @@ where
             }
             let first = shown.iter().find(|key| choosable(key)).cloned();
             *state.first.value().borrow_mut() = first.clone();
+            // Another first row is of better matches, which come above those shown.
+            if requeried || (!empty && first != current) {
+                state.reveal_start();
+            }
             state.highlight_quietly(first);
         });
     });
@@ -279,6 +294,7 @@ where
     let said = said.unwrap_or_else(|| Prop::dynamic(counted));
     provide_context(SearchListFieldRoot {
         search: state.search,
+        options: state.options,
         query,
         focused: focused.memo(),
         accessibility: create_memo(move || {
@@ -365,9 +381,17 @@ pub fn SearchListOptions(children: Child) -> NodeId {
         });
         node
     }));
-    view! {
+    let built = view! {
         <Frame>{children}</Frame>
-    }
+    };
+    let options = root.options;
+    options.set(Some(built));
+    on_cleanup(move || {
+        if options.is_alive() && options.get() == Some(built) {
+            options.set(None);
+        }
+    });
+    built
 }
 
 /// The row of `key` in the [`SearchList`] it is placed in: the pointer over it highlights it and
