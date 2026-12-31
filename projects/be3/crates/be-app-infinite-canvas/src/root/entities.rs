@@ -501,7 +501,8 @@ fn touched_itself(touched: &Touched) -> Option<Uuid> {
     }
 }
 
-/// Whether it is something an entity is called by (`CanvasReader::named`).
+/// Whether it is something an entity's row says of it (`Entities::named`). What is put in or taken
+/// out is another entity.
 fn is_name(touched: &Touched) -> bool {
     let fields = [
         Entity::SHAPE.index(),
@@ -510,10 +511,12 @@ fn is_name(touched: &Touched) -> bool {
         Entity::BLOCK.index(),
         Entity::START_ARROWHEAD.index(),
         Entity::END_ARROWHEAD.index(),
+        Entity::HIDDEN.index(),
     ];
     match touched {
         Touched::Field(_, field) => fields.contains(field),
-        Touched::Everything | Touched::Subtree(_) => true,
+        Touched::Everything => true,
+        Touched::Subtree(_) => false,
     }
 }
 
