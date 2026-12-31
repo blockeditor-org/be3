@@ -31,8 +31,11 @@ impl Renaming {
             history,
         };
         let (pending, outline) = (renaming.pending, tree.outline());
+        let keyboard = editor.has_keyboard();
         create_effect(move || {
-            let Some(id) = pending.get() else {
+            // The picker the block is from may have the keyboard still as its row shows: a field
+            // opened then would end at once, as left.
+            let Some(id) = pending.get().filter(|_| keyboard.get()) else {
                 return;
             };
             let placed: Vec<RowKey> = outline.with(|outline| {
@@ -54,7 +57,6 @@ impl Renaming {
         // Another block taking the keyboard is the person moving on: a new block's name is
         // no longer asked for once its row shows. A started rename's field ends itself, as
         // left, when its window loses the keyboard.
-        let keyboard = editor.has_keyboard();
         create_effect(move || {
             if !keyboard.get() && pending.with_untracked(Option::is_some) {
                 pending.set(None);
