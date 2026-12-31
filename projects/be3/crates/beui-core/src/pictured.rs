@@ -35,7 +35,7 @@ struct Held {
 
 impl TextureImage {
     /// `texture` is what the renderer that draws it takes (beui-renderer-wgpu: an
-    /// `Rc<wgpu::Texture>`; it draws nothing for any other). A painting names it by `key`.
+    /// `Rc<wgpu::Texture>`; a debug build of it panics at any other). A painting names it by `key`.
     pub fn new(texture: impl Any, key: TextureKey) -> Self {
         Self(Rc::new(Held {
             id: ImageId::fresh(),
