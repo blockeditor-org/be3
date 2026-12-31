@@ -146,6 +146,16 @@ pub struct ReorderHandle<K: 'static, P: 'static> {
     pub direction: Prop<Direction>,
 }
 
+/// The one of `keys` whose row carries `payload`.
+fn carries<K: Clone + 'static, P: Clone + PartialEq + 'static>(
+    keys: Vec<K>,
+    row: &Func<K, Option<P>>,
+    payload: &P,
+) -> Option<K> {
+    let mut keys = keys.into_iter();
+    keys.find(|key| row.call(key.clone()).as_ref() == Some(payload))
+}
+
 /// The row a carried `payload` is of, if it is of one.
 fn row_of<K, P>(state: &State<K, P>, payload: &P) -> Option<K>
 where
@@ -154,10 +164,8 @@ where
 {
     let carried = state.carried.get_untracked();
     carried.or_else(|| {
-        let keys = state.keys.get_untracked().into_iter();
-        let mut keys = keys
-            .filter(|key| untrack(|| state.payload.call(key.clone())).as_ref() == Some(payload));
-        keys.next()
+        let keys = state.keys.get_untracked();
+        untrack(|| carries(keys, &state.payload, payload))
     })
 }
 
@@ -589,9 +597,7 @@ where
         carried.get().or_else(|| {
             let served = serving.get()?;
             drag_board().frame_of(&served)?.chosen?;
-            let keys = keys.get().into_iter();
-            let mut keys = keys.filter(|key| payload.call(key.clone()).as_ref() == Some(&served));
-            keys.next()
+            carries(keys.get(), &payload, &served)
         })
     });
     let order = create_memo(move || {

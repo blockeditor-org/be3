@@ -59,7 +59,7 @@ pub(super) struct RootDock {
     page_tops: Signal<HashMap<ChildId, f32>>,
     layout: DockHostLayout,
     /// What an app's editor drags out of itself, carried over it as a tab to open (`Opens`).
-    opening: Option<CarryId>,
+    opening: Option<(u64, CarryId)>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
@@ -622,10 +622,12 @@ impl RootDock {
         let (layout, held) = (self.layout, self.opening);
         self.opening = self.surface.enter(|| {
             let board = drag_board();
-            let carried = held.filter(|carry| board.holds(*carry));
+            let carried = held
+                .map(|(_, carry)| carry)
+                .filter(|carry| board.holds(*carry));
             let carried = carried.or_else(|| board.lift(layout.carry_lifted(lifted)?, point));
             board.track(point, &order_of);
-            carried
+            carried.map(|carry| (lifted, carry))
         });
         self.takes_opening()
     }
@@ -634,7 +636,7 @@ impl RootDock {
     fn takes_opening(&mut self) -> bool {
         let opening = self.opening;
         self.surface.enter(|| {
-            let frame = opening.and_then(|carry| drag_board().frame(carry));
+            let frame = opening.and_then(|(_, carry)| drag_board().frame(carry));
             frame.is_some_and(|frame| frame.chosen.is_some())
         })
     }
@@ -642,15 +644,17 @@ impl RootDock {
     /// Lets go of what `opens_over` carries: what became of it, `dropped` on a place of the dock's.
     fn opens_no_more(&mut self, dropped: bool) -> DragEnd {
         let taken = dropped && self.takes_opening();
-        if self.opening.take().is_some() {
+        let opening = self.opening.take();
+        if opening.is_some() {
             self.surface.enter(|| {
                 drag_board().release(PointerId::Arriving, !dropped, &order_of);
             });
         }
-        match taken {
-            true if self.layout.asks_for_a_tab() => DragEnd::Opened,
-            true => DragEnd::Taken,
-            false => DragEnd::PutDown,
+        let asked = opening.is_some_and(|(lifted, _)| self.layout.asks_for(lifted));
+        match (taken, asked) {
+            (true, true) => DragEnd::Opened,
+            (true, false) => DragEnd::Taken,
+            (false, _) => DragEnd::PutDown,
         }
     }
 }
