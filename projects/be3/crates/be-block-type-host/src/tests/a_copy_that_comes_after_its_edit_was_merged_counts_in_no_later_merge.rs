@@ -43,8 +43,9 @@ fn a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge() {
             }
             fleet.tell(0, Told::SendLate(by, edit));
             fleet.settle();
-            edits.take(&mut fleet, &[Carries(1, everything, everything), Add(0)]);
-            round(&mut fleet);
+            // Nobody seals the copy yet.
+            let steps = [Carries(1, everything, everything), Add(0), Settle];
+            edits.take(&mut fleet, &steps);
             edits.take(
                 &mut fleet,
                 &[Away(1, true), Add(1), Tell(1, Told::Seal), Settle, Add(0), Settle],
