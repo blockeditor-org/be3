@@ -12,7 +12,9 @@ fn an_embed_in_an_item_that_scales_is_placed_where_the_camera_shows_it() {
         view! {
             <Canvas view={move || Some(camera.get())}>
                 <CanvasItem x=10.0 y=10.0 width=20.0 height=20.0 scales=true>
-                    <Frame><Embed slot={slot} /></Frame>
+                    <Frame>
+                        <Embed slot={slot} />
+                    </Frame>
                 </CanvasItem>
                 <CanvasItem x=40.0 y=0.0 width=60.0 height=60.0 scales=true>
                     <Canvas view={Some(CanvasView::from_corner(pos2(0.0, 0.0), 1.0))}>

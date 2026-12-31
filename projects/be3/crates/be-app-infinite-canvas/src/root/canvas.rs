@@ -137,31 +137,33 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
         <CanvasMenu disabled={previewing}>
             <Frame fill={outside_frames}>
                 <CanvasSurface state={state}>
-                    <KeepAlive keep={embedding}><Canvas
-                        @node_ref=&canvas
-                        view={camera}
-                        on_reveal={reveal_by(state)}
-                        @test_id={"infinite-canvas.canvas"}
-                    >
-                        <ForEach value={tiles}>|tile: GridTile|
-                            <GridTileItem tile look={chrome.grid} within={None} />
-                        </ForEach>
-                        <ForEach
-                            value={pieces}
-                            key={|piece: &Piece| piece.key()}
-                        >|piece: ReadSignal<Piece>|
-                            <PieceItem state piece chrome />
-                        </ForEach>
-                        <ForEach value={named}>|id: Uuid|
-                            <FrameNameItem state id height={name_height} />
-                        </ForEach>
-                        {(!previewing).then(|| view! {
-                            <CanvasHint state={state} camera={camera} stage={clear} />
-                            <ArrivingCard state={state} />
-                            <CanvasOverlay state={state} camera={camera} />
-                            <LiveOverlay state={state} camera={camera} stage={seen} />
-                        })}
-                    </Canvas></KeepAlive>
+                    <KeepAlive keep={embedding}>
+                        <Canvas
+                            @node_ref=&canvas
+                            view={camera}
+                            on_reveal={reveal_by(state)}
+                            @test_id={"infinite-canvas.canvas"}
+                        >
+                            <ForEach value={tiles}>|tile: GridTile|
+                                <GridTileItem tile look={chrome.grid} within={None} />
+                            </ForEach>
+                            <ForEach
+                                value={pieces}
+                                key={|piece: &Piece| piece.key()}
+                            >|piece: ReadSignal<Piece>|
+                                <PieceItem state piece chrome />
+                            </ForEach>
+                            <ForEach value={named}>|id: Uuid|
+                                <FrameNameItem state id height={name_height} />
+                            </ForEach>
+                            {(!previewing).then(|| view! {
+                                <CanvasHint state={state} camera={camera} stage={clear} />
+                                <ArrivingCard state={state} />
+                                <CanvasOverlay state={state} camera={camera} />
+                                <LiveOverlay state={state} camera={camera} stage={seen} />
+                            })}
+                        </Canvas>
+                    </KeepAlive>
                 </CanvasSurface>
             </Frame>
         </CanvasMenu>
