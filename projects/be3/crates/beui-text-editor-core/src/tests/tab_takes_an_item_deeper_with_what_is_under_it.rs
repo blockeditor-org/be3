@@ -38,4 +38,14 @@ fn tab_takes_an_item_deeper_with_what_is_under_it() {
         let at = text.find('b').unwrap();
         assert_eq!(tabbed(text, at, left), made, "c is under b's words");
     }
+    let list = "words\n\n  - a\n    - b\n  - c\n";
+    for at in [list.find('a').unwrap(), list.find('c').unwrap()] {
+        assert_eq!(
+            tabbed(list, at, left),
+            "words\n\n- a\n  - b\n- c\n",
+            "a list indented as a whole comes out as a whole"
+        );
+    }
+    let list = "- a\n- b\n";
+    assert_eq!(tabbed(list, 6, left), list);
 }

@@ -1068,20 +1068,16 @@ impl Core {
         for cursor in &self.cursor_positions {
             let range = resolve_selection(&document, cursor.pos);
             let start = line_start(document.bytes(), range.left);
-            let (indent_count, indent_bytes) = measure_indent(
-                document.bytes(),
-                start,
-                usize::from(self.indentation().width()),
-            );
+            let indent = document.bytes()[start..]
+                .iter()
+                .take_while(|byte| matches!(byte, b' ' | b'\t'));
+            let indent_bytes = indent.count();
             let after_indent = indent_bytes <= range.left - start;
             let mut insertion = Vec::new();
             if after_indent {
                 insertion.push(b'\n');
             }
-            insertion.extend(std::iter::repeat_n(
-                self.indentation().byte(),
-                indent_count * usize::from(self.indentation().width()),
-            ));
+            insertion.extend_from_slice(&document.bytes()[start..start + indent_bytes]);
             if after_indent {
                 let content_start = start + indent_bytes;
                 if let Some(marker) = markdown_list_marker(document.bytes(), content_start) {
@@ -2319,7 +2315,7 @@ fn measure_indent(bytes: &[u8], start: usize, width: usize) -> (usize, usize) {
     (segments.div_ceil(width), count)
 }
 
-fn is_markdown_checkbox(rest: &[u8]) -> bool {
+pub(crate) fn is_markdown_checkbox(rest: &[u8]) -> bool {
     rest.get(..6).is_some_and(|marker| {
         matches!(marker[0], b'-' | b'*' | b'+')
             && marker[1] == b' '
@@ -2329,12 +2325,12 @@ fn is_markdown_checkbox(rest: &[u8]) -> bool {
     })
 }
 
-struct MarkdownListMarker {
-    len: usize,
+pub(crate) struct MarkdownListMarker {
+    pub(crate) len: usize,
     continuation: Vec<u8>,
 }
 
-fn markdown_list_marker(bytes: &[u8], start: usize) -> Option<MarkdownListMarker> {
+pub(crate) fn markdown_list_marker(bytes: &[u8], start: usize) -> Option<MarkdownListMarker> {
     let rest = bytes.get(start..)?;
     if is_markdown_checkbox(rest) {
         let mut continuation = rest[..6].to_vec();

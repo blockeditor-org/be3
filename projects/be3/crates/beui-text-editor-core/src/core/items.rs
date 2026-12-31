@@ -98,11 +98,6 @@ impl<'a> Outline<'a> {
             },
             LineLook { quote, .. } if quote < self.quote => Part::Other,
             LineLook {
-                continues: true,
-                depth,
-                ..
-            } if self.empty(line) => self.nests(line).map_or(Part::Held(depth), Part::Item),
-            LineLook {
                 list: Some(_),
                 depth,
                 ..
@@ -119,59 +114,6 @@ impl<'a> Outline<'a> {
             } => Part::Held(depth - 1),
             _ => Part::Other,
         }
-    }
-
-    /// Whether a marker is all that is on `line`. One right under words is no item yet to the
-    /// parser: it reads `- a` with `  - ` under it as a heading, and `1. ` there as more words.
-    fn empty(&self, line: usize) -> bool {
-        let start = self.indent(line).end;
-        let end = self.lines.range(line).end;
-        let marker = markdown_list_marker(self.bytes, start);
-        marker.is_some_and(|marker| {
-            let rest = self.bytes.get(start + marker.len..end);
-            rest.is_none_or(|rest| rest.trim_ascii().is_empty())
-        })
-    }
-
-    /// How deep the item whose marker is all that is on `line` is, by the items above it.
-    fn nests(&self, line: usize) -> Option<usize> {
-        let mut left = self.columns(line, &self.bytes[self.indent(line)]);
-        let mut within = 0;
-        for above in (0..line).rev() {
-            let look = self.look(above);
-            let beside = |look: &LineLook| look.quote == self.quote;
-            let marked =
-                beside(&look) && (look.list.is_some() || (look.continues && self.empty(above)));
-            if !marked {
-                match look.continues
-                    || self.blank(above)
-                    || look.quote > self.quote
-                    || look.code_block
-                {
-                    true => continue,
-                    false => break,
-                }
-            }
-            let (at, words) = self.stands(above);
-            if left < at {
-                continue;
-            }
-            let under = usize::from(left >= words);
-            if look.list.is_some() {
-                return Some(look.depth + under + within);
-            }
-            if under == 1 {
-                (left, within) = (at, within + 1);
-            }
-        }
-        None
-    }
-
-    /// In which columns the marker on `line` and the words after it start.
-    fn stands(&self, line: usize) -> (usize, usize) {
-        let indent = self.indent(line);
-        let at = self.columns(line, &self.bytes[indent.clone()]);
-        (at, at + self.marker(indent.end))
     }
 
     /// How far right of a marker that starts at `start` its words do.
@@ -313,8 +255,7 @@ impl<'a> Outline<'a> {
             (Some((_, above)), None) => 0..=above + 1,
             (Some((_, above)), Some((_, below))) => below..=below.max(above + 1),
         };
-        let joins_above = self.written && above.is_none() && !own && self.reads_on(item, line);
-        (!joins_above).then_some(ListGap { line, depths })
+        Some(ListGap { line, depths })
     }
 
     /// The items beside `item` in its list, as deep and under the same one.
@@ -372,6 +313,27 @@ impl<'a> Outline<'a> {
         Vec::new()
     }
 
+    /// The list of an outermost `item`, no less than that so none comes under another, a step less
+    /// indented, if it is at all.
+    fn outdented(&self, item: &ListItem, indentation: TextIndentation) -> Option<Carry> {
+        let beside = self.siblings(item);
+        let start = beside.iter().copied().min();
+        let start = start.map_or(item.lines.start, |first| first.min(item.lines.start));
+        let last = beside.into_iter().max().and_then(|last| self.item(last));
+        let end = last.map_or(item.lines.end, |last| last.lines.end.max(item.lines.end));
+        let mut indent = self.bytes[self.indent(start)].to_vec();
+        let step = match indent.last()? {
+            b'\t' => 1,
+            _ => usize::from(indentation.width()),
+        };
+        indent.truncate(indent.len().saturating_sub(step));
+        let list = ListItem {
+            lines: start..end,
+            depth: item.depth,
+        };
+        Some(carry_indented(self, &list, start, item.depth, &indent))
+    }
+
     /// How many columns `spaces` take at the start of `line`, past its quote's marks.
     fn columns(&self, line: usize, spaces: &[u8]) -> usize {
         let on = |from: usize, bytes: &[u8]| {
@@ -384,25 +346,12 @@ impl<'a> Outline<'a> {
         on(from, spaces) - from
     }
 
-    /// Whether markdown would read an `item` with nothing in it as more of the paragraph right
-    /// above `line`.
-    fn reads_on(&self, item: &ListItem, line: usize) -> bool {
-        let indent = self.indent(item.lines.start);
-        let marker = markdown_list_marker(self.bytes, indent.end).map_or(2, |marker| marker.len);
-        let end = self.lines.range(item.lines.start).end;
-        let words = self.bytes.get(indent.end + marker..end).unwrap_or_default();
-        let above = line.checked_sub(1).map(|above| self.part(above));
-        words.trim_ascii().is_empty() && above == Some(Part::Other)
-    }
-
     /// The number written on `line`, and where its digits are.
     fn number(&self, line: usize) -> Option<(Range<usize>, u64, u8)> {
-        let read = matches!(self.look(line).list, Some(ListMarker::Number(_)));
-        if !read && !(self.empty(line) && matches!(self.part(line), Part::Item(_))) {
+        if !matches!(self.look(line).list, Some(ListMarker::Number(_))) {
             return None;
         }
         let start = self.indent(line).end;
-        self.bytes.get(start).filter(|byte| byte.is_ascii_digit())?;
         let digits = self.bytes[start..]
             .iter()
             .take_while(|byte| byte.is_ascii_digit())
@@ -609,6 +558,17 @@ fn carry_item(
     depth: usize,
     indentation: TextIndentation,
 ) -> Carry {
+    let indent = outline.indent_at(item, to, depth, indentation);
+    carry_indented(outline, item, to, depth, &indent)
+}
+
+fn carry_indented(
+    outline: &Outline<'_>,
+    item: &ListItem,
+    to: usize,
+    depth: usize,
+    indent: &[u8],
+) -> Carry {
     let lines = item.lines.clone();
     let stands = to == lines.start;
     let blank = |at: &usize| outline.part(*at) == Part::Blank;
@@ -630,11 +590,10 @@ fn carry_item(
     };
     if outline.written {
         rewrites.left = outline.siblings(item).into_iter().collect();
-        let new = outline.indent_at(item, to, depth, indentation);
         for line in lines.clone().filter(own) {
             let old = &outline.bytes[outline.indent(line)];
             let held = outline.item(line).map_or(line..line + 1, |item| item.lines);
-            rewrites.reindent(held, old, &new);
+            rewrites.reindent(held, old, indent);
         }
         let own = outline.list(lines.start);
         let joined = match to {
@@ -914,7 +873,10 @@ impl Core {
             let at = item.lines.start;
             let carry = self.outlined(at, |outline| {
                 let depth = match direction {
-                    LRDirection::Left => item.depth.checked_sub(1)?,
+                    LRDirection::Left if item.depth == 0 => {
+                        return outline.outdented(&item, indentation);
+                    }
+                    LRDirection::Left => item.depth - 1,
                     LRDirection::Right => {
                         let above = outline.above(at, &item.lines);
                         above.filter(|(_, above)| *above >= item.depth)?;
