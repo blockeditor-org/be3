@@ -38,8 +38,15 @@ of the host is in a pan: no message, no other app's frame.
 - **A fit of another kind** ("the whole world" of a map that opens on a region) is
   `editor.fit_with(..)` after it.
 - **A world wider than an `f32` tells points apart in** has `anchored(at)` say a point near
-  where it looks, and lays its world out from `camera.anchor()` (the map's tiles). `zooms_to`
-  and `fits_to` say how far.
+  where it looks, and lays its world out from `camera.anchor()` (the map's tiles). `fits_to`
+  says how large it may be.
+- **The world has a size of its own**, never the room's: what is kept of a view is a point of
+  the world, which must be the same one in another window (Image's picture is as long on its
+  longer side however many pixels it has).
+- **Something with keys of its own keeps the keyboard**: its `PanZoom` isn't `focusable`, and it
+  hands `camera.key` the keys it has no use for (a game steps through its moves with Left and
+  Right). `secondary_drags` leaves it a finger dragged beside a still one, which else zooms (a
+  game's arrows).
 - **The manifest declares nothing for it.** `capabilities.pan_and_zoom` is for the host's
   camera alone.
 

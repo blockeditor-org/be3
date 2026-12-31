@@ -109,13 +109,10 @@ impl MapState {
                     Rect::from_center_size(area.center(), area.size() * MARGIN)
                 }))
             };
-            let camera = Camera::new(fit)
-                .fits_to(MAX_SCALE)
-                .zooms_to(MAX_SCALE)
-                .anchored(|looked| {
-                    let zoom = super::tiles::tile_zoom(MapView::WORLD, looked.scale);
-                    MapView::WORLD.tile_anchor(zoom, looked.center)
-                });
+            let camera = Camera::new(fit).fits_to(MAX_SCALE).anchored(|looked| {
+                let zoom = super::tiles::tile_zoom(MapView::WORLD, looked.scale);
+                MapView::WORLD.tile_anchor(zoom, looked.center)
+            });
             editor.camera(camera);
             editor.fit_with(move || {
                 fitted.set(None);

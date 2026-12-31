@@ -91,8 +91,10 @@ pub fn PanZoomStage(
     /// The part of the world its camera keeps fitted.
     #[prop(default = None)]
     fit: Prop<Option<Rect>>,
+    #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::Camera>,
 ) -> NodeId {
     let camera = unstyled::Camera::new(fit);
+    api.fill(camera);
     view! {
         <unstyled::PanZoom @test_id="stage" camera>
             <Canvas view={camera.view()}>

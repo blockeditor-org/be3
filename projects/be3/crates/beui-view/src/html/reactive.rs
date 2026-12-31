@@ -46,6 +46,10 @@ pub(crate) fn focus_takes_text() -> bool {
     false
 }
 
+pub(crate) fn fingers_tapped() -> bool {
+    false
+}
+
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     let _ = tap;
 }

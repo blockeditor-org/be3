@@ -5,14 +5,16 @@ use crate::unstyled::Camera;
 #[test]
 fn fingers_that_tap_a_pan_zoom_leave_it_where_it_was() {
     let _root = crate::reactive::RootScope::new();
-    let taps = create_signal(Vec::<usize>::new());
+    let taps = create_signal(Vec::<(usize, bool)>::new());
+    let api = ComponentRef::<Camera>::new();
     let document = build_node(move || {
         on_finger_tap(move |fingers: usize| {
-            taps.update(|taps| taps.push(fingers));
+            let back = api.get().kept().get_untracked().is_none();
+            taps.update(|taps| taps.push((fingers, back)));
             true
         });
         view! {
-            <PanZoomStage />
+            <PanZoomStage api />
         }
     });
     let mut harness = Harness::new(document);
@@ -28,8 +30,8 @@ fn fingers_that_tap_a_pan_zoom_leave_it_where_it_was() {
     harness.settle();
     assert_eq!(
         taps.get_untracked(),
-        vec![2],
-        "the tap goes on to who hears it"
+        vec![(2, true)],
+        "who hears the tap finds it back where it was"
     );
     assert_eq!(camera.kept().get(), None);
 
@@ -39,6 +41,6 @@ fn fingers_that_tap_a_pan_zoom_leave_it_where_it_was() {
     harness.finger(2, TouchPhase::End, pos2(290.0, 150.0));
     harness.finger(1, TouchPhase::End, pos2(190.0, 150.0));
     harness.settle();
-    assert_eq!(taps.get_untracked(), vec![2]);
+    assert_eq!(taps.get_untracked().len(), 1);
     assert!(camera.kept().get().is_some(), "two that pan it move it");
 }

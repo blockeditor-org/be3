@@ -124,6 +124,11 @@ impl Document {
     pub fn after_input(&mut self, after: impl FnOnce() + 'static) {
         self.pointers.after_input.push(Box::new(after));
     }
+
+    /// Whether several fingers tapped together in the input being handled.
+    pub fn fingers_tapped(&self) -> bool {
+        self.pointers.finger_tap.is_some()
+    }
 }
 
 pub(crate) fn hit(

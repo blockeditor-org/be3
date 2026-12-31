@@ -6,18 +6,20 @@ use crate::unstyled::{Camera, PanZoomView};
 #[test]
 fn a_pan_zoom_deep_in_a_world_goes_a_point_with_each_point_it_is_panned() {
     let _root = crate::reactive::RootScope::new();
+    let made = create_signal(None::<Camera>);
     let document = build_node(move || {
         let camera = Camera::new(None)
-            .zooms_to(32768.0)
+            .fits_to(32768.0)
             .anchored(|looked| looked.center.map(|at| at.floor()));
+        made.set(Some(camera));
         view! {
-            <unstyled::PanZoom @test_id="stage" camera>
+            <unstyled::PanZoom camera>
                 <Frame />
             </unstyled::PanZoom>
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(400.0, 300.0));
-    let camera = harness.document().api::<Camera>(harness.find("stage"));
+    let camera = made.get_untracked().expect("it was built");
     let deep = PanZoomView {
         center: [812.300_000_1, 377.700_000_2],
         scale: 32768.0,

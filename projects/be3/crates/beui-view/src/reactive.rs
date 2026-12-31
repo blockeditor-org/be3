@@ -454,6 +454,12 @@ pub fn takes_secret(secret: crate::reactive::Memo<bool>) {
     core::takes_secret(secret);
 }
 
+/// Whether the input being handled ended a tap by several fingers, which who hears it
+/// (`on_finger_tap`) is told after what waits for the input's end (`after_input`).
+pub fn fingers_tapped() -> bool {
+    core::fingers_tapped()
+}
+
 /// Has `tap` hear a tap by several fingers together, by how many, in the window it is asked in, until
 /// one that hears it says it took it.
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {

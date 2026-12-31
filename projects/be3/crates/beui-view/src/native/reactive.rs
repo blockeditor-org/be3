@@ -209,6 +209,10 @@ pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     on_cleanup(move || drop(tap));
 }
 
+pub(crate) fn fingers_tapped() -> bool {
+    with_document(|document| document.fingers_tapped())
+}
+
 pub(crate) fn after_input(after: impl FnOnce() + 'static) {
     with_document(|document| document.after_input(after));
 }

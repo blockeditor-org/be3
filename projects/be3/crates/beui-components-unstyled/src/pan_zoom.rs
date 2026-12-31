@@ -112,9 +112,9 @@ pub struct Camera {
     /// Where it looks, or goes to while it glides.
     target: Memo<PanZoomView>,
     glide: Signal<Option<Way>>,
-    /// How large its fit and it may be.
+    /// How large its fit may be, and it with that.
     fits_to: Signal<f32>,
-    most: Signal<f32>,
+    most: Memo<f32>,
     anchors: Signal<Option<Memo<[f64; 2]>>>,
     anchor: Memo<[f64; 2]>,
     frames: Animation,
@@ -147,7 +147,8 @@ impl Camera {
         let fit = fit.into_prop_value().memo();
         let kept = create_signal(None::<PanZoomView>);
         let glide = create_signal(None::<Way>);
-        let (fits_to, most) = (create_signal(1.0_f32), create_signal(MAX_SCALE));
+        let fits_to = create_signal(1.0_f32);
+        let most = create_memo(move || fits_to.get().max(MAX_SCALE));
         let anchors = create_signal(None::<Memo<[f64; 2]>>);
         let size = create_signal(Vec2::ZERO);
         let insets = create_signal(Sides::ZERO);
@@ -163,7 +164,7 @@ impl Camera {
                 let area = fit.get().unwrap_or(Rect::ZERO);
                 let clear = clear.get();
                 let aside = clear.center() - middle(size.get());
-                PanZoomView::fitted(area, clear.size(), aside, fits_to.get().min(most.get()))
+                PanZoomView::fitted(area, clear.size(), aside, fits_to.get())
             })
         });
         let shown = create_memo(move || {
@@ -213,15 +214,10 @@ impl Camera {
         }
     }
 
-    /// Fits as large as `scale`, rather than no larger than the world is.
+    /// Fits as large as `scale`, rather than no larger than the world is, and zooms in that far
+    /// where it is past `MAX_SCALE`.
     pub fn fits_to(self, scale: f32) -> Self {
         self.fits_to.set(scale);
-        self
-    }
-
-    /// Zooms in up to `scale`, rather than `MAX_SCALE`.
-    pub fn zooms_to(self, scale: f32) -> Self {
-        self.most.set(scale);
         self
     }
 
@@ -388,8 +384,9 @@ impl Camera {
         Pos2::ZERO + (point - corner) / scale.max(f32::EPSILON)
     }
 
-    /// Whether it takes the key.
-    fn key(self, press: KeyPress) -> bool {
+    /// Whether it takes the key: the arrows pan by a step, `+` and `-` zoom, and `0` sets the scale
+    /// back to one.
+    pub fn key(self, press: KeyPress) -> bool {
         if press.modifiers.alt {
             return false;
         }
@@ -438,38 +435,48 @@ fn space_held() -> ReadSignal<bool> {
             false
         },
     );
+    // Let go of while another window has the keyboard, Space is heard by that one.
+    let keyboard = use_document_keyboard();
+    create_effect(move || {
+        if !keyboard.get() {
+            held.set(false);
+        }
+    });
     held.read_only()
 }
 
 /// Shows a world through `camera` and moves that by the gestures over it: the wheel, a trackpad,
 /// two fingers, a drag with the middle button or with Space held. It reaches beneath the bars over
 /// it (`Bleed`), and the camera fits and centres in what they leave clear. Two fingers hold the
-/// zoom they began at until they spread or close well past it (`gestures::pan_zoom`), and leave the
-/// camera where it was if they only tapped.
+/// zoom they began at until they spread or close well past it (`gestures::pan_zoom`), one of them
+/// still or not, and leave the camera where it was if they only tapped. Where `secondary_drags`, a
+/// finger dragged beside a still one is its holder's instead (`gestures::secondary_drag`), until the
+/// other moves too.
 ///
 /// A drag of what holds nothing to drag is the caller's, who pans by it with `Camera::pan`.
 ///
-/// Focused, the arrows pan by a step, `+` and `-` zoom, and `0` sets the scale back to one. It
-/// keeps those keys from any scroll around it.
+/// Focused, it answers the keys of `Camera::key` and keeps them from any scroll around it. One in
+/// something with keys of its own isn't `focusable`: a press on it leaves the keyboard with that,
+/// which hands `Camera::key` the keys it has no use for.
 #[component]
 pub fn PanZoom(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<Camera>,
     camera: Camera,
+    #[prop(default = true)] focusable: bool,
+    #[prop(default = false)] secondary_drags: bool,
     children: Child,
 ) -> NodeId {
-    api.fill(camera);
     if let Some(covers) = bleed::use_covers() {
         create_effect(move || camera.covers.set(covers.get()));
     }
     view! {
         <Bleed on_insets={camera.insets}>
-            <PanZoomStage camera>{children}</PanZoomStage>
+            <PanZoomStage camera focusable secondary_drags>{children}</PanZoomStage>
         </Bleed>
     }
 }
 
 #[component]
-fn PanZoomStage(camera: Camera, children: Child) -> NodeId {
+fn PanZoomStage(camera: Camera, focusable: bool, secondary_drags: bool, children: Child) -> NodeId {
     component_accessibility(create_memo(|| Node::new(Role::ScrollView)));
     let recognised = gestures::pan_zoom(
         move |by: Vec2| camera.pan(by),
@@ -493,13 +500,11 @@ fn PanZoomStage(camera: Camera, children: Child) -> NodeId {
     // Where it was moved to as the first of the fingers down on it landed.
     let landed = store(Cell::new(None::<Option<PanZoomView>>));
     let fingers = store(Cell::new(0_usize));
-    on_finger_tap(move |_fingers: usize| {
-        if let Some(looked) = landed.value().take() {
-            camera.keep(looked);
-        }
-        false
-    });
     let on_pointer = move |mut input: PointerInput| {
+        let finger = matches!(input.pointer, PointerId::Touch(_));
+        if finger && input.button == Some(PointerButton::Secondary) && !secondary_drags {
+            return false;
+        }
         match (input.pointer, input.stage) {
             (PointerId::Touch(_), PointerStage::Down) => {
                 camera.stop();
@@ -510,6 +515,15 @@ fn PanZoomStage(camera: Camera, children: Child) -> NodeId {
             (PointerId::Touch(_), PointerStage::Up | PointerStage::Cancel) => {
                 let down = fingers.value();
                 down.set(down.get().saturating_sub(1));
+                if down.get() == 0 {
+                    // Once what they moved is read, and before who hears the tap acts on it.
+                    after_input(move || {
+                        let looked = landed.value().take();
+                        if let Some(looked) = looked.filter(|_| fingers_tapped()) {
+                            camera.keep(looked);
+                        }
+                    });
+                }
             }
             (_, PointerStage::Down) if input.button == Some(PointerButton::Primary) => {
                 by_hand.value().set(space.get_untracked());
@@ -524,9 +538,15 @@ fn PanZoomStage(camera: Camera, children: Child) -> NodeId {
 
     let built = view! {
         <Interactive
-            focusable=true
-            on_focus_change={camera.focused}
-            on_key={move |press: KeyPress| camera.key(press)}
+            focusable
+            on_focus_change={match focusable {
+                true => Callback::from(camera.focused),
+                false => Callback::empty(),
+            }}
+            on_key={match focusable {
+                true => Callback::new(move |press: KeyPress| camera.key(press)),
+                false => Callback::empty(),
+            }}
             cursor={cursor}
             capture_presses={move || Area::when(space.get())}
             presses={move || match space.get() {
