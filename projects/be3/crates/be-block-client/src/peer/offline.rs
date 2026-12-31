@@ -150,11 +150,18 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The commits of `block` waiting to be sent that history keeps, and what each keeps in it.
     pub(super) fn kept_by_waiting(&self, block: Uuid) -> impl Iterator<Item = CommitId> {
-        let waiting = self.waiting_publishes(block).into_iter();
-        let kept = waiting.filter(|(_, pending)| pending.pinned);
-        kept.flat_map(|(_, pending)| {
+        let mut waiting = self.waiting_publishes(block);
+        waiting.retain(|(_, pending)| pending.pinned);
+        let pinned: HashSet<_> = waiting.iter().map(|(_, pending)| pending.commit).collect();
+        waiting.into_iter().flat_map(move |(_, pending)| {
             let beside = usize::from(pending.expected.is_some());
-            std::iter::once(pending.commit).chain(pending.parents.into_iter().skip(beside))
+            let mut kept: Vec<_> = pending.parents.into_iter().skip(beside).collect();
+            // A merge sent in the place of another that waits is kept for that one's sake.
+            match kept.iter().any(|parent| pinned.contains(parent)) {
+                true => kept.clear(),
+                false => kept.insert(0, pending.commit),
+            }
+            kept
         })
     }
 

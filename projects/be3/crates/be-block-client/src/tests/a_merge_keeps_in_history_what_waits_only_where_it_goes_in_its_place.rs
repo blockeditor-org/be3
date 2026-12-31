@@ -54,5 +54,13 @@ async fn a_merge_keeps_in_history_what_waits_only_where_it_goes_in_its_place() {
     let with = vec![theirs.unwrap(), over, restored, before];
     assert_eq!((parents, kept), (with, true));
 
+    // The phone saved first again: the next merge keeps what waits, and not the one it replaces.
+    let later = TextBlock::of("theirs again");
+    let later = phone.save(note, &later, theirs).await.unwrap().published();
+    offline.fetch_history(later.unwrap()).await.unwrap();
+    let (_, parents, kept) = sealed("both again", later, (first, over)).await;
+    let with = vec![later.unwrap(), over, restored, before];
+    assert_eq!((parents, kept), (with, true));
+
     harness.stop().await;
 }
