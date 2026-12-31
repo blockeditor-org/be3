@@ -25,7 +25,11 @@ fn a_note_kept_in_a_presentation_is_on_one_slide_however_often_it_is_written() {
     );
     make(repository, RepositoryContent::CONTENT_TYPE);
     use crate::graph::Query;
-    ask_for(vec![Query::Roots, Query::Parents(deck), Query::Subtree(deck)]);
+    ask_for(vec![
+        Query::Roots,
+        Query::Parents(deck),
+        Query::Subtree(deck),
+    ]);
     flush_and_send();
     show_version(repository, RepositoryContent::CONTENT_TYPE);
     version(repository, VersionCommand::Adopt { block_id: deck });
@@ -69,6 +73,7 @@ fn a_note_kept_in_a_presentation_is_on_one_slide_however_often_it_is_written() {
         Some(shown.count())
     };
 
+    wait_until("has the slide", |shared| slides(shared) == Some(1));
     let (reached, held) = tokio::sync::oneshot::channel();
     let (go, gone) = tokio::sync::oneshot::channel();
     crate::hold_next_version_write((reached, gone));

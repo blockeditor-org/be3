@@ -2473,12 +2473,8 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
 /// The head each block that a move took out of a checkout had then: one edited since, as on a
 /// device that had yet to hear of the move, has another (`strays`).
 fn left(graph: &Graph, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
-    // One yet to be listed is out of it as far as this device knows.
-    let detached = |block: &Uuid| {
-        let node = graph.get(*block);
-        node.is_none_or(|node| node.parent == Some(BlockParent::Detached))
-    };
-    let left = state.clean.iter().filter(|(block, _)| detached(block));
+    let clean = state.clean.iter();
+    let left = clean.filter(|(block, _)| graph.is_detached(**block));
     left.map(|(block, head)| (*block, *head)).collect()
 }
 

@@ -187,7 +187,7 @@ pub(super) async fn write_blocks(
     if !unlisted.is_empty() {
         context.replicas.seal_all().await;
     }
-    let (mut stays, mut gone) = (Vec::new(), Vec::new());
+    let (mut stays, mut leaves) = (Vec::new(), Vec::new());
     for (local, block) in unlisted {
         let shown = target.entries.get(&local);
         let entries = match shown {
@@ -200,22 +200,21 @@ pub(super) async fn write_blocks(
         if edited(context, state, block, entries).await? {
             stays.push(block);
         } else if shown.is_none() {
-            gone.push(block);
+            leaves.push(block);
         }
     }
-    // What is in one that stays, stays in it.
-    let with_another = |block: &Uuid| {
+    // What is in one that stays, stays in it, and what is in one that goes, goes with it.
+    let without = |of: &[Uuid], those: &[Uuid]| -> Vec<Uuid> {
         with_graph(context.shared, |graph| {
-            let mut others = stays.iter().filter(|stays| *stays != block);
-            others.any(|stays| graph.is_within(*block, *stays))
+            let within = |block: &Uuid| {
+                let mut others = those.iter().filter(|other| *other != block);
+                others.any(|other| graph.is_within(*block, *other))
+            };
+            of.iter().copied().filter(|block| !within(block)).collect()
         })
     };
-    gone.retain(|block| !with_another(block));
-    let alone: Vec<Uuid> = stays
-        .iter()
-        .copied()
-        .filter(|block| !with_another(block))
-        .collect();
+    let alone = without(&stays, &stays);
+    let mut gone = without(&without(&leaves, &stays), &leaves);
     let root = target.root.map_or(checkout, real_of);
     let shown: HashSet<Uuid> = target.entries.keys().map(|local| real_of(*local)).collect();
     for block in alone {
