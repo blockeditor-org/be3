@@ -7,7 +7,7 @@ use crate::{Host, Settings, server};
 const APPS: &str = "#desktop.apps";
 const PANEL: &str = "#desktop.apps.panel";
 const NEW: &str = "#desktop.apps.sessions.new";
-const FILES: &str = "SearchInput \"Search files\"";
+const FILES: &str = "#file-tree.search";
 const CANVAS: &str = "#infinite-canvas.canvas";
 const TEXT: &str = "#text.surface";
 const STATUS: &str = "#desktop.status";
