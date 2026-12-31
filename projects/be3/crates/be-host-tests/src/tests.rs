@@ -204,7 +204,6 @@ mod a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go;
 mod a_window_never_shows_the_frame_in_which_its_root_locks_the_session;
 mod a_window_over_a_tab_docked_on_the_desktop_draws_above_it;
 mod a_window_over_two_displays_meets_itself_at_their_edge;
-mod a_workspace_gone_into_in_the_picker_is_where_it_adds;
 mod adds_a_local_account_with_nothing_to_fill_in;
 mod adds_an_account_at_a_server_typed_with_its_gateways_token;
 mod adds_an_image_a_canvas_picks_through_the_root;
@@ -302,6 +301,7 @@ mod moving_the_pointer_over_an_empty_part_of_the_workspace_steps_no_other_app;
 mod names_an_app_that_stopped_though_it_opened_again;
 mod names_an_app_that_stopped_while_a_wait_ran;
 mod names_what_it_shows_to_drive;
+mod new_adds_where_the_document_shown_lies;
 mod no_file_of_a_devices_recording_holds_its_secrets;
 mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
 mod no_file_of_a_recording_holds_a_secret;
@@ -866,23 +866,22 @@ fn reach_policies(host: &mut HostTest) {
 fn choose_type(host: &mut HostTest, label: &str) {
     let kind = kind_of_block(host, label);
     host.click(&kind);
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }
 
 /// Makes a block of the kind `label`, one made of a file, of the file at `path`.
 fn choose_file_type(host: &mut HostTest, label: &str, path: &str) {
     let kind = kind_of_block(host, label);
     host.run(&["upload", path, &kind]);
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }
 
-/// The open picker's row that makes a block of the kind `label`, one of the common ones or one that
-/// More kinds shows.
+/// The open picker's row that makes a block of the kind `label`: one of the common ones, one called what
+/// is typed, or one that More kinds shows.
 fn kind_of_block(host: &mut HostTest, label: &str) -> String {
-    host.wait("#picker.search");
-    // What an update loses says so after its name where something is typed.
-    let names = ["", ", Lost when the app updates"];
-    let names = names.map(|said| format!("ListBoxOption \"{label}{said}\" "));
+    host.wait("#picker.page");
+    // What it says after the name is where it makes one, or that an update loses it.
+    let names = ["\"", ", "].map(|end| format!(" \"{label}{end}"));
     let row = |host: &mut HostTest| {
         let tree = host.tree();
         let mut named = tree
@@ -891,7 +890,7 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
         named.find_map(|line| {
             let mut words = line.split_whitespace();
             let makes = |word: &&str| {
-                let made = ["new", "kinds", "games", "lost"];
+                let made = ["new", "kind", "create"];
                 let picker = word.strip_prefix("#picker.");
                 let kind = picker.and_then(|row| Some(row.split_once('.')?.0));
                 kind.is_some_and(|kind| made.contains(&kind))
@@ -902,7 +901,9 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
     if let Some(row) = row(host) {
         return row;
     }
-    host.click("#picker.new.every");
+    host.click("#picker.every");
+    // The page slides in, on a phone's clock too.
+    host.pause(600);
     host.run(&["settle"]);
     row(host).unwrap_or_else(|| panic!("the picker makes a {label}:\n{}", host.tree()))
 }
@@ -1203,12 +1204,12 @@ fn open_contact_link(host: &mut HostTest, link: &str) {
 /// Answers what `state` said after that frame.
 fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     open_add_to_my_files(host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.run(&["settle"]);
     let middle = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };
-    let from = middle(host.place("ListBoxOption \"Folder\""));
+    let from = middle(host.place("Button \"Folder\""));
     host.run(&["move", &from]);
     let to = middle(host.place("#picker.new.import"));
     host.run(&["clock", "stop"]);
@@ -1333,7 +1334,7 @@ fn work_in_a_text(host: &mut HostTest) {
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
     let chat = kind_of_block(host, "Chat");
     host.settles_at_once("a chat made", |host| tap(host, &chat));

@@ -36,11 +36,11 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     // The picker of where to go stays shut beneath the dialog, which would be over what it opened.
     host.key("ctrl+k");
     host.run(&["settle"]);
-    assert_eq!(host.count("#picker.search"), 0);
+    assert_eq!(host.count("#picker.page"), 0);
     host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
     host.key("Escape");
     host.gone("#share.query");
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.close();
 }

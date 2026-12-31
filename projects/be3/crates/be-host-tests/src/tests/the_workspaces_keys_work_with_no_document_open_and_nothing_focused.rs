@@ -34,7 +34,7 @@ fn the_workspaces_keys_work_with_no_document_open_and_nothing_focused() {
 fn ask_and_close(host: &mut HostTest) {
     host.run(&["settle"]);
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }
