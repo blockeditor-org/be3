@@ -27,16 +27,17 @@ use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
 
 use be_lib_geometry::{Vec2, pos2, vec2};
-use be_lib_ui_types::FileSave;
 use be_lib_ui_types::WindowId;
+use be_lib_ui_types::clipboard::formats;
 use be_lib_ui_types::{
     BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keystroke, Modifiers, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
+use be_lib_ui_types::{ClipItem, FileSave};
 use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
 use be_lib_ui_types::{MainPointer, Motion, PreferenceLayer, TextScale, ThemeKind};
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
-use be_lib_window_system::clip::Clip;
+use be_lib_window_system::clip::{Clip, ImageUnpasted, MOST_IMAGE_BYTES, read_png};
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
@@ -144,6 +145,8 @@ enum Message {
         event: ImeEvent,
         serial: u64,
     },
+    /// An image the keyboard gave.
+    Pasted(ClipItem),
     Back(BackGesture),
     InitialTreeRequested,
     Action(ActionRequest),
@@ -379,6 +382,9 @@ impl PlatformHandle for AndroidPlatform {
             self.set_back_handled(window.requests.handles_back);
         }
         self.sync_ime(window.requests.ime.as_ref());
+        if takes_images(window) != takes_images(shown) {
+            self.set_takes_images(takes_images(window));
+        }
         let ime = window.requests.ime.as_ref();
         // What it is asked for: again once another field, or the same one unmasked, asks.
         let asks = |ime: Option<&ImeArea>| {
@@ -415,6 +421,12 @@ impl PlatformHandle for AndroidPlatform {
             });
         });
     }
+}
+
+/// Whether an image can be pasted where the focus is.
+fn takes_images(window: &WindowState) -> bool {
+    let mut pastes = window.requests.pastes.iter();
+    pastes.any(|format| format == formats::PNG)
 }
 
 // unsafe(ffi)
@@ -480,6 +492,22 @@ impl AndroidPlatform {
                     JValue::Bool(shown),
                     JValue::Bool(ime.is_some_and(|area| area.masked)),
                 ],
+            )?;
+            Ok(())
+        });
+    }
+
+    /// Has the keyboard offer images (stickers, screenshots) where they can be pasted.
+    fn set_takes_images(&self, takes: bool) {
+        let Some(view) = &self.view else {
+            return;
+        };
+        self.tell_java(|env| {
+            env.call_method(
+                view.as_obj(),
+                jni_str!("setTakesImages"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(takes)],
             )?;
             Ok(())
         });
@@ -789,6 +817,9 @@ impl Runner {
                 if ime.is_some_and(|area| area.keyboard.shown()) {
                     platform.set_keyboard(true, ime);
                 }
+                if takes_images(window) {
+                    platform.set_takes_images(true);
+                }
                 if window.requests.handles_back {
                     platform.set_back_handled(true);
                 }
@@ -903,6 +934,7 @@ impl Runner {
                 self.platform.ime_serial = self.platform.ime_serial.max(serial);
                 self.push(Input::Ime(event));
             }
+            Message::Pasted(image) => self.push(Input::Paste(image)),
             Message::Back(gesture) => self.push(Input::Back(gesture)),
             Message::InitialTreeRequested => {
                 self.app.accessibility(AccessibilityRequest::InitialTree);
@@ -1642,6 +1674,90 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFilePicked<'local>(
     if let Some(answer) = take_pick(FilePickId(id.cast_unsigned())) {
         answer.send(pick);
     }
+}
+
+/// The pastes that wait for `read_image`, and the number of the last.
+static IMAGES: Mutex<(jlong, Vec<(jlong, PasteAnswer)>)> = Mutex::new((0, Vec::new()));
+
+/// Answers a paste with the image at the URI `image`, once it is read on a thread of its own.
+fn read_image(image: &Global<JObject<'static>>, answer: PasteAnswer) {
+    let id = {
+        let mut images = IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
+        images.0 += 1;
+        let id = images.0;
+        images.1.push((id, answer));
+        id
+    };
+    let read = on_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("readImage"),
+            jni_sig!("(JLandroid/net/Uri;)V"),
+            &[JValue::Long(id), JValue::Object(image.as_obj())],
+        )?;
+        Ok(())
+    });
+    if let Err(error) = read {
+        java_failed(&error);
+        image_read(id, Err(ImageUnpasted::Unreadable));
+    }
+}
+
+/// Hands on what the image `id` was read as: to the paste it is for, or, one the keyboard gave, to
+/// the focus.
+fn image_read(id: jlong, image: Result<Vec<u8>, ImageUnpasted>) {
+    if let Err(unpasted) = &image {
+        notice(&unpasted.to_string());
+    }
+    let image = image.ok().map(ClipItem::png);
+    let answer = {
+        let mut images = IMAGES.lock().unwrap_or_else(PoisonError::into_inner);
+        let index = images.1.iter().position(|(waiting, _)| *waiting == id);
+        index.map(|index| images.1.swap_remove(index).1)
+    };
+    match (answer, image) {
+        (Some(answer), image) => answer.send(image),
+        (None, Some(image)) => {
+            send(Message::Pasted(image));
+        }
+        (None, None) => {}
+    }
+}
+
+/// Tells the person `text` in the system's own passing notice, from any thread.
+fn notice(text: &str) {
+    let told = on_activity(|env, activity| {
+        let text = env.new_string(text)?;
+        env.call_method(
+            activity,
+            jni_str!("notice"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&text)],
+        )?;
+        Ok(())
+    });
+    if let Err(error) = &told {
+        java_failed(error);
+    }
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeImageRead<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    id: jlong,
+    file: jint,
+    too_large: jboolean,
+) {
+    // The thread that opened it handed it over.
+    let file = (file >= 0).then(|| unsafe { std::fs::File::from_raw_fd(file) });
+    let image = match file {
+        Some(file) => read_png(file, MOST_IMAGE_BYTES),
+        None if too_large => Err(ImageUnpasted::TooLarge),
+        None => Err(ImageUnpasted::Unreadable),
+    };
+    image_read(id, image);
 }
 
 // unsafe(ffi)

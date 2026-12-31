@@ -1,8 +1,11 @@
 package com.be3.beui;
 
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.Selection;
 import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputContentInfo;
 import android.view.inputmethod.TextAttribute;
 
 final class BeuiInputConnection extends BaseInputConnection {
@@ -175,6 +178,23 @@ final class BeuiInputConnection extends BaseInputConnection {
         send(SET_SELECTION, offset(start), offset(end), null);
         super.setSelection(start, end);
         changed();
+        return true;
+    }
+
+    /** An image from the keyboard: a sticker, a GIF, a screenshot. */
+    @Override
+    public boolean commitContent(InputContentInfo content, int flags, Bundle options) {
+        if (closed || !view.takesImages()) return false;
+        if (!content.getDescription().hasMimeType("image/*")) return false;
+        boolean asks = (flags & InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0;
+        try {
+            if (asks) content.requestPermission();
+        } catch (RuntimeException refused) {
+            return false;
+        }
+        BeuiImages.read(view.getContext(), 0, content.getContentUri(), () -> {
+            if (asks) content.releasePermission();
+        });
         return true;
     }
 

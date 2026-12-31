@@ -55,6 +55,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private boolean keyboard;
     // Whether what is typed stays hidden: a password.
     private boolean masked;
+    // Whether an image can be pasted where the focus is.
+    private boolean takesImages;
     // Whether the soft keyboard is on screen, and whether it was when the window
     // last lost focus, as it does when the phone locks.
     private boolean keyboardVisible;
@@ -401,6 +403,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 | (masked ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0);
         info.initialSelStart = ime.index(ime.selectionStart);
         info.initialSelEnd = ime.index(ime.selectionEnd);
+        if (takesImages) info.contentMimeTypes = new String[] { "image/*" };
         connection = new BeuiInputConnection(this, ime);
         return connection;
     }
@@ -457,6 +460,22 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     void updateSelection(int start, int end, int composingStart, int composingEnd) {
         input.updateSelection(this, start, end, composingStart, composingEnd);
+    }
+
+    boolean takesImages() {
+        return takesImages;
+    }
+
+    public void setTakesImages(boolean takes) {
+        post(() -> {
+            takesImages = takes;
+            if (!keyboard) return;
+            if (connection != null) {
+                connection.close();
+                connection = null;
+            }
+            input.restartInput(this);
+        });
     }
 
     public void setKeyboard(boolean shown, boolean masked) {
@@ -572,6 +591,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     static native void nativeIme(int kind, long first, long second, String text, long serial);
 
     static native void nativeFilePicked(long id, String name, int file, String error);
+
+    static native void nativeImageRead(long id, int file, boolean tooLarge);
 
     static native void nativeFileSaved(long id, boolean saved, String error);
 }
