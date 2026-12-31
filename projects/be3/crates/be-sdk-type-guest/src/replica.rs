@@ -26,7 +26,7 @@ use crate::{
     FromFileFn, Recorder,
     editor::{EditorOperation, FromEditor, Gesture, PeerMessage, PeerPresence, Snapshot, ToEditor},
     effect::{Answer, Effect, HeadEvent, RequestId, Token},
-    wire::{self, Entry, Submitted},
+    wire::{self, Count, Entry, Submitted},
 };
 
 /// The lease holder commits once its session has gone this long with no edits: a natural
@@ -1005,10 +1005,10 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// Each origin's highest `through` the order holds, and the sequence holding it: carried in
     /// the journal's base and in reloads (`wire::BaseState`), so a replica opened again knows its
     /// own edits after the entries that held them were trimmed.
-    origins: BTreeMap<u64, (u64, u64)>,
+    origins: BTreeMap<u64, (u64, Count)>,
     /// What `origins` had before each change since the seal, with the sequence that changed it:
     /// a journal that starts there has them as of then (`origins_at`).
-    origins_before: Vec<(u64, u64, Option<(u64, u64)>)>,
+    origins_before: Vec<(u64, u64, Option<(u64, Count)>)>,
     /// Each origin's highest `through` in an entry the order passed over (below a barrier):
     /// a peer's layer committing as those edits leaves, as one the order holds does.
     passed_origins: BTreeMap<u64, u64>,
@@ -1853,6 +1853,11 @@ where
             // after it.
             if let Job::Ordered(op) = job {
                 if self.awaits_heard_seal() {
+                    // Asked to close behind it, it waits no longer than for its own edits.
+                    let mut waiting = self.jobs.iter();
+                    if waiting.any(|job| matches!(job, Job::Input(Input::Close))) {
+                        self.closing.get_or_insert(self.now);
+                    }
                     break;
                 }
                 let missing = self.missing_parts(op);
@@ -1887,7 +1892,8 @@ where
         let settled = self.unreadable.is_some()
             || !self.loaded
             || self.diverged
-            || (self.pending.is_empty()
+            || (self.jobs.is_empty()
+                && self.pending.is_empty()
                 && self.unsent.is_empty()
                 && !self.owes_dropped()
                 && self.reloading.is_empty()
@@ -2101,7 +2107,7 @@ where
 
     /// Notes that the order holds `origin`'s local edits through `through` at `at`, which this
     /// replica learned from the entry `sequence`.
-    fn note_origin(&mut self, origin: u64, through: u64, at: u64, sequence: u64) {
+    fn note_origin(&mut self, origin: u64, through: u64, at: Count, sequence: u64) {
         let noted = self.origins.get(&origin).copied();
         if noted.is_none_or(|(held, _)| through >= held) {
             self.origins_before.push((sequence, origin, noted));
@@ -2113,7 +2119,7 @@ where
     /// the order holds so from `at` on.
     fn hold_unanswered(&mut self, unanswered: &[(u64, u64)], at: u64) {
         for (origin, through) in unanswered.iter().copied() {
-            self.note_origin(origin, through, at, at);
+            self.note_origin(origin, through, (self.run.number, at), at);
             if origin == self.origin {
                 self.own_through = self.own_through.max(through);
             }
@@ -2122,7 +2128,7 @@ where
 
     /// How far the order held each origin's local edits through `sequence`, no earlier than the
     /// seal.
-    fn origins_at(&self, sequence: u64) -> BTreeMap<u64, (u64, u64)> {
+    fn origins_at(&self, sequence: u64) -> BTreeMap<u64, (u64, Count)> {
         let mut origins = self.origins.clone();
         for (at, origin, before) in self.origins_before.iter().rev() {
             if *at > sequence {
@@ -2218,9 +2224,9 @@ where
         let mut origins = self.origins_at(sequence);
         for (origin, held) in unanswered {
             let noted = origins.entry(*origin).or_default();
-            *noted = (*noted).max((*held, sequence));
+            *noted = (*noted).max((*held, (self.run.number, sequence)));
         }
-        let mut origins: Vec<(u64, u64, u64)> = origins
+        let mut origins: Vec<(u64, u64, Count)> = origins
             .into_iter()
             .map(|(origin, (through, at))| (origin, through, at))
             .collect();
@@ -2238,8 +2244,7 @@ where
     /// Takes the origins a base or reload of `commit` carries, this replica's own included, and
     /// what its positions are counted from, and answers the type's session state in it; none when
     /// it does not decode.
-    /// `at_most` is the sequence the state is had at: an origin noted past it was numbered in
-    /// an order that started over since, and counts as held there.
+    /// `at_most` is the sequence the state is had at.
     fn adopt_base_state(
         &mut self,
         bytes: &[u8],
@@ -2263,7 +2268,7 @@ where
                 .iter()
                 .any(|(origin, ..)| *origin == self.origin);
         for (origin, through, at) in state.origins {
-            self.note_origin(origin, through, at.min(at_most), at_most);
+            self.note_origin(origin, through, at, at_most);
             if origin == self.origin {
                 self.own_through = self.own_through.max(through);
             }
@@ -3198,12 +3203,12 @@ where
     }
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
-    /// from it. Once another was heard, that one is read instead, which holds what this one does:
-    /// the server lets go of a head as another replaces it.
+    /// from it. Once another was heard, the server let go of this one as that replaced it: the
+    /// replica opens again on its journal, which starts from the newest.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
         if !self.heard_seals.is_empty() {
-            return self.take_heard_seal();
+            return self.rejoin();
         }
         self.heard_seals.push_front(seal);
         self.seal_read_retry.failed(self.now);
@@ -4796,7 +4801,7 @@ where
                     || self.holds_already(op.id.origin, (first, through), &entry);
                 if !passed {
                     alone = unanswered.then_some((op.id.origin, through));
-                    self.note_origin(op.id.origin, through, sequence, sequence);
+                    self.note_origin(op.id.origin, through, (self.run.number, sequence), sequence);
                     if mine {
                         self.own_through = self.own_through.max(through);
                         self.own_numbered.push_back((sequence, through));
@@ -5115,7 +5120,7 @@ where
         }
         let passed = below_floor(op.base, op.floor, &entry);
         match passed {
-            false => self.note_origin(op.id.origin, through, op.sequence, op.sequence),
+            false => self.note_origin(op.id.origin, through, (self.run.number, op.sequence), op.sequence),
             // What a peer's layer was to go out as is gone with it.
             true => self.passed_over_origin(op.id.origin, through),
         }
@@ -7854,7 +7859,7 @@ fn replayed_part(entry: &be_sdk_type_api::JournalEntry) -> Option<PartRef> {
 /// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
 /// one passes over the same.
 fn held_by(
-    origins: &BTreeMap<u64, (u64, u64)>,
+    origins: &BTreeMap<u64, (u64, Count)>,
     origin: u64,
     (first, last): (u64, u64),
     entry: &Entry,
@@ -7862,7 +7867,7 @@ fn held_by(
     let Some((through, at)) = origins.get(&origin) else {
         return false;
     };
-    let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
+    let later = |(other, (_, noted)): (&u64, &(u64, Count))| (*noted, *other) > (*at, origin);
     let held = match entry {
         Entry::Operation(_) => first <= *through,
         // An edit itself, which it goes by the number of.
@@ -7917,7 +7922,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 log: Vec::new(),
             };
             let state = crate::wire::BaseState::decode(&base.state);
-            let mut origins: BTreeMap<u64, (u64, u64)> = state
+            let mut origins: BTreeMap<u64, (u64, Count)> = state
                 .into_iter()
                 .flat_map(|state| state.origins)
                 .map(|(origin, through, at)| (origin, (through, at)))
@@ -7941,7 +7946,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 }
                 let noted = origins.entry(entry.origin).or_default();
                 if through >= noted.0 {
-                    *noted = (through, entry.sequence);
+                    *noted = (through, (journal.run.number, entry.sequence));
                 }
                 if let Some(commit) = replaying.reloads(entry, &ordered)
                     && !commits.contains_key(&commit)

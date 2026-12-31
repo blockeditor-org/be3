@@ -396,6 +396,13 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(commit.map(|commit| commit.unanswered).unwrap_or_default())
     }
 
+    /// Whether `head` holds all that `commit` does though its history may not have it: another
+    /// device's seal of the entries `head` counts.
+    pub fn counts(&self, head: CommitId, commit: CommitId) -> Result<bool, StoreError> {
+        let sealed = self.try_get(commit)?.and_then(|commit| commit.sealed());
+        Ok(self.history(head)?.counts(sealed))
+    }
+
     /// The commit in `head`'s history that holds what `on` does and, of the edits the server never
     /// answered, those `taken` names by their origins and how far, and nothing else: each is sealed
     /// by itself, and a session's merge holds what it merged. None where no commit holds just that.
@@ -411,7 +418,7 @@ impl<S: ObjectStore> CommitStore<S> {
         }
         let below = self.history(on)?;
         let below = |id: &CommitId, reached: &Reached| {
-            below.commits.contains_key(id) || below.counts(reached)
+            below.commits.contains_key(id) || below.counts(reached.sealed)
         };
         let above = self.history(head)?;
         if above.cut || !above.commits.contains_key(&on) {
@@ -719,10 +726,10 @@ impl History {
         *held = count.max(*held);
     }
 
-    /// Whether `seal` is a seal of the server's order that holds nothing this does not: it holds
-    /// as much of that order, and what the seal goes on from.
-    fn counts(&self, seal: &Reached) -> bool {
-        seal.sealed.is_some_and(|sealed| {
+    /// Whether a commit is a seal of the server's order, `sealed`, that holds nothing this does
+    /// not: it holds as much of that order, and what the seal goes on from.
+    fn counts(&self, sealed: Option<Ordered>) -> bool {
+        sealed.is_some_and(|sealed| {
             let held = self.orders.get(&sealed.run.order);
             held.is_some_and(|held| sealed.count() <= *held)
                 && sealed.from.is_none_or(|from| self.holds(from))
@@ -759,7 +766,7 @@ impl History {
             .filter(|(id, _)| self.content.contains(id))
             .filter(|(id, reached)| {
                 other.holds(**id)
-                    || numbered && other.counts(reached)
+                    || numbered && other.counts(reached.sealed)
             })
             .map(|(id, _)| *id)
             .collect();

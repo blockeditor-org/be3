@@ -225,7 +225,7 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
             return None;
         }
         let sealed = sealed
-            .filter(|(_, _, at)| shared.after < Some((run, *at)))
+            .filter(|(_, _, at)| shared.after < Some(*at))
             .map(|(_, through, _)| *through);
         let counted = journal.entries.iter().filter(|entry| {
             // Numbers go on where a run starts amid them.

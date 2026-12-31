@@ -343,7 +343,9 @@ impl<S: ObjectStore> Peer<S> {
             let commit = journal.base.commit.map(|commit| self.refs.replaced(commit));
             let beside = match commit {
                 Some(commit) => {
-                    commit != ours && self.commits.is_ancestor(commit, ours)? == Descent::No
+                    commit != ours
+                        && self.commits.is_ancestor(commit, ours)? == Descent::No
+                        && !self.commits.counts(ours, commit)?
                 }
                 None => false,
             };
@@ -360,7 +362,15 @@ impl<S: ObjectStore> Peer<S> {
             // The newest: after the last replica let go, the order counts from 0 again.
             let Some((commit, journal)) = held
                 .iter()
-                .find(|(_, journal)| holds_through(journal, run, through))
+                .find(|(commit, journal)| {
+                    // A merge starts a run on itself, and what the run before numbered past what
+                    // the merge holds is kept as that run's.
+                    let merged = commit.is_some() && *commit == on;
+                    let starts = merged
+                        && (shared.after)
+                            .is_some_and(|after| after.0 <= run && after.1 == journal.base.sequence);
+                    holds_through(journal, starts, run, through)
+                })
             else {
                 return Ok(None);
             };
@@ -505,9 +515,10 @@ pub struct SharedJournal {
 }
 
 /// Whether `journal` holds what the server numbered through `through` past its base, in a run no
-/// later than `run` that reaches it: a restart, its own barrier (`JournalEntry::floor`), starts
-/// the next run where it goes on from the numbers before.
-fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
+/// later than `run`, unless it `starts` where one no later stood, that reaches it: a restart, its
+/// own barrier (`JournalEntry::floor`), starts the next run where it goes on from the numbers
+/// before.
+fn holds_through(journal: &Journal, starts: bool, run: u64, through: u64) -> bool {
     let numbered: Vec<&JournalEntry> = journal
         .entries
         .iter()
@@ -521,7 +532,7 @@ fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
         .iter()
         .filter(|entry| entry.floor == entry.sequence)
         .count() as u64;
-    journal.run.number <= run
+    (starts || journal.run.number <= run)
         && run <= journal.run.number + barriers
         && numbered.last().is_some_and(|last| last.sequence == through)
 }
