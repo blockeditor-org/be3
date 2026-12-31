@@ -6,7 +6,8 @@
 pub struct Face {
     pub family: &'static str,
     pub file: &'static str,
-    /// The weights its file has, the lightest and the heaviest, as CSS numbers them.
+    /// The weights it draws text of, the lightest and the heaviest, as CSS numbers them: heavier
+    /// text is synthesised.
     pub weights: (u16, u16),
 }
 
@@ -31,7 +32,8 @@ pub const NOTO_EMOJI: Face = Face {
 pub const LUCIDE: Face = Face {
     family: "lucide",
     file: "lucide.ttf",
-    weights: (400, 400),
+    // Icons are as they are beside text of any weight.
+    weights: (400, 700),
 };
 
 pub const FACES: [Face; 4] = [INTER, HACK, NOTO_EMOJI, LUCIDE];
