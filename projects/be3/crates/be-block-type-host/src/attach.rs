@@ -367,9 +367,8 @@ pub async fn survey<S: ObjectStore>(
     Ok(survey)
 }
 
-/// What of `from`, is told as staying there beside what is carried: the
-/// blocks that say nothing of themselves, the `lost` ones by those they lie in, and the edits that
-/// were set aside.
+/// The rows of what stays in `from` beside what was compared: the blocks that say nothing of
+/// themselves, the `lost` ones by what they lie in, and the edits that were set aside.
 fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::new();
     let mut stays =
