@@ -256,6 +256,9 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "layered_text" => view! {
+            <controls::LayeredTextFixture />
+        },
         "covered_scroll" => view! {
             <rows::CoveredScrollFixture />
         },

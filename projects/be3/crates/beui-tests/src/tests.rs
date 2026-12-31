@@ -79,6 +79,7 @@ mod host;
 mod insets;
 mod interactive;
 mod layer_reports;
+mod layered_text;
 mod list;
 mod long_menus;
 mod menus;

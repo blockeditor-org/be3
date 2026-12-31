@@ -222,6 +222,22 @@ pub fn clips(element: &web_sys::Element) -> bool {
     })
 }
 
+/// The part of the page that nothing around `element` cuts off, up to the layer it is in: what is
+/// around a layer in the tree cuts nothing of it.
+pub fn uncut(element: &web_sys::Element) -> beui_types::Rect {
+    let mut shown = viewport();
+    let mut around = element.parent_element();
+    while let Some(holder) =
+        around.filter(|holder| !holder.matches(".beui-overlay").unwrap_or(false))
+    {
+        if clips(&holder) {
+            shown = shown.intersect(client_rect(&holder));
+        }
+        around = holder.parent_element();
+    }
+    shown
+}
+
 pub fn viewport() -> beui_types::Rect {
     let Some(window) = window() else {
         return beui_types::Rect::EVERYTHING;

@@ -213,22 +213,13 @@ pub fn window_rect(node: NodeId) -> Option<Rect> {
     bounds(&shown_element(node)?)
 }
 
-/// As `window_rect`, less what the scrolls and clips around `node` cut off.
+/// As `window_rect`, less what the page and the scrolls and clips around `node` cut off.
 #[cfg(target_arch = "wasm32")]
 pub fn visible_rect(node: NodeId) -> Option<Rect> {
     let element = shown_element(node)?;
-    let window = web_sys::window()?;
-    let mut visible = bounds(&element)?;
-    let mut around = element.parent_element();
-    while let Some(holder) = around {
-        let style = window.get_computed_style(&holder).ok().flatten();
-        let overflow = style.and_then(|style| style.get_property_value("overflow").ok());
-        if overflow.is_some_and(|overflow| overflow != "visible") {
-            visible = visible.intersect(bounds(&holder)?);
-        }
-        around = holder.parent_element();
-    }
-    Some(visible)
+    let rect = bounds(&element)?;
+    let from_page = rect.min - crate::dom::client_rect(&element).min;
+    Some(rect.intersect(crate::dom::uncut(&element).translate(from_page)))
 }
 
 #[cfg(target_arch = "wasm32")]
