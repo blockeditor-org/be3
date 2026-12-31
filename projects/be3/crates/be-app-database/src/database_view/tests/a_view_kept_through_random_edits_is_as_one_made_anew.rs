@@ -209,7 +209,10 @@ impl Edited {
         let field = self.fixture.fields.get(field).copied().map(ColumnRef::from);
         let edit = match what {
             1 => DatabaseView::set_group_by(Database::VIEW_ID, field),
-            2 => DatabaseView::set_show_empty_groups(Database::VIEW_ID, self.numbers.below(2) == 0),
+            2 => DatabaseView::set_list_shows_empty_groups(
+                Database::VIEW_ID,
+                self.numbers.below(2) == 0,
+            ),
             3 => DatabaseView::set_kind(
                 Database::VIEW_ID,
                 match self.numbers.below(3) {

@@ -95,12 +95,11 @@ struct DatabaseView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 retired columns
-  9 show_empty_groups
-  10 calendar_start
-  11 calendar_end
-  12 hidden
-  13 widths
+  8 hidden
+  9 widths
+  10 list_shows_empty_groups
+  11 calendar_start
+  12 calendar_end
 
 enum DatabaseViewKind
   1 Spreadsheet
@@ -164,13 +163,12 @@ struct LaterView
   5 scatter_x
   6 scatter_y
   7 filters
-  8 retired columns
-  9 show_empty_groups
-  10 calendar_start
-  11 calendar_end
-  12 frozen
-  13 hidden
-  14 widths
+  8 hidden
+  9 widths
+  10 list_shows_empty_groups
+  11 calendar_start
+  12 calendar_end
+  13 frozen
 
 struct Linked
 

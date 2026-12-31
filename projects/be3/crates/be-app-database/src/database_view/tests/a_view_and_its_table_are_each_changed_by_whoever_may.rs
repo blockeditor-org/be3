@@ -88,6 +88,10 @@ fn a_view_and_its_table_are_each_changed_by_whoever_may() {
             true => (DatabaseViewKind::Spreadsheet, true),
             false => (DatabaseViewKind::List, false),
         };
-        assert_eq!((held.kind, held.show_empty_groups), wanted, "{painting}");
+        assert_eq!(
+            (held.kind, held.list_shows_empty_groups),
+            wanted,
+            "{painting}"
+        );
     }
 }

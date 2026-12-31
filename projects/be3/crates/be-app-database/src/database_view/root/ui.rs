@@ -273,7 +273,7 @@ fn CellEditor(data: Data) -> NodeId {
             return "Select a cell".to_owned();
         };
         let column = data
-            .fields
+            .columns
             .with(|fields| fields.iter().position(|shown| shown.id == field.id));
         match column {
             Some(column) => format!("{}{}", column_name(column), data.index(selection.line) + 1),
@@ -342,7 +342,7 @@ fn CellEditor(data: Data) -> NodeId {
 fn selected_field(data: Data) -> Memo<Option<DatabaseField>> {
     create_memo(move || {
         let field = data.selected.get()?.field?;
-        data.fields
+        data.columns
             .with(|fields| fields.iter().find(|shown| shown.id == field).cloned())
     })
 }
@@ -350,7 +350,7 @@ fn selected_field(data: Data) -> Memo<Option<DatabaseField>> {
 fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
     let width = ROW_HEADER_WIDTH
         + data
-            .fields
+            .columns
             .with(|fields| fields.iter().map(|field| data.width(field)).sum::<f32>());
     let rows = data.rows.keys().with(Vec::len) + 2;
     Vec2::new(width, row.get().px() * rows as f32)

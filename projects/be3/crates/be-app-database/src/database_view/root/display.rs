@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::changed_by_newer;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
@@ -39,6 +40,13 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
             DatabaseViewKind::Scatter | DatabaseViewKind::Calendar
         )
     });
+    let hideable = create_memo(move || {
+        let title = data.title_field.get();
+        ordered.get()
+            && data
+                .fields
+                .with(|fields| fields.iter().any(|field| Some(field.id) != title))
+    });
     let prefix = data.prefix;
     let prefix_off = data.table_read_only;
     let reprefix = move |text: String| data.set_prefix(text);
@@ -56,6 +64,15 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
     let others = data.sharing_prefix;
     view! {
         <Form>
+            <Show value={data.view_locked}>
+                <Text
+                    style=TextStyle::CAPTION
+                    color=TextColor::Muted
+                    @test_id={"database-view.newer"}
+                >
+                    {changed_by_newer("this view")}
+                </Text>
+            </Show>
             <KindSwitch data={data} />
             <Separator />
             <Show value={grouped}>
@@ -73,10 +90,12 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
                 </Case>
                 <Case is={DatabaseViewKind::List}>
                     <EmptyGroups data={data} />
-                    <Separator />
-                    <ShownFields data={data} />
                 </Case>
             </Match>
+            <Show value={hideable}>
+                <Separator />
+                <ShownFields data={data} />
+            </Show>
             <Separator />
             <Field label="Row id prefix">
                 <TextInput
@@ -377,8 +396,12 @@ fn DatePickers(data: Data) -> NodeId {
 #[component]
 fn EmptyGroups(data: Data) -> NodeId {
     let on = data.show_empty_groups;
-    let toggle =
-        move |on: bool| data.operate_view(DatabaseView::set_show_empty_groups(data.view_id(), on));
+    let toggle = move |on: bool| {
+        data.operate_view(DatabaseView::set_list_shows_empty_groups(
+            data.view_id(),
+            on,
+        ))
+    };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <ListItem grow=1.0>
@@ -409,7 +432,7 @@ fn ShownFields(data: Data) -> NodeId {
     });
     view! {
         <List spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>"Shown on each row"</Text>
+            <Text style=TextStyle::CAPTION>"Fields shown"</Text>
             <List direction=Direction::Horizontal spacing=Space::Sm wrap=true>
                 <ForEach value={keys}>|field: Uuid| {
                     let name = create_memo(move || {
