@@ -88,7 +88,7 @@ fn sync_glyph(sync: &SyncState) -> Glyph {
         SyncState::Saved => ICON_CLOUD_CHECK,
         SyncState::Connecting | SyncState::Syncing => ICON_CLOUD_SYNC,
         SyncState::Offline(_) => ICON_CLOUD_OFF,
-        SyncState::OtherBuild(_) | SyncState::Failed(_) => ICON_CLOUD, ICON_CLOUD_ALERT,
+        SyncState::OtherBuild(_) | SyncState::Failed(_) => ICON_CLOUD_ALERT,
     }
 }
 

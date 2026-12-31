@@ -378,7 +378,7 @@ fn groups(compared: &Compared) -> Vec<Group> {
 fn file(row: &AttachedRow) -> File {
     File {
         name: match row.arrives {
-            Arrives::MyFiles => "Files and folders".to_owned(),
+            Arrives::MyFiles | Arrives::MyFilesBeside => "Files and folders".to_owned(),
             _ => named(row.name.as_ref()),
         },
         detail: match row.arrives {

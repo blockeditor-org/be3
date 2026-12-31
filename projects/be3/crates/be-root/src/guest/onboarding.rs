@@ -34,7 +34,10 @@ pub(super) fn Onboarding(
     let arriving = create_memo(move || waits.get() == Some(Wait::Arriving));
     let organizations = create_memo(move || waits.get() == Some(Wait::Organization));
     let sessions = create_memo(move || waits.get() == Some(Wait::Session));
-    let attach = create_memo(move || waits.get() == Some(Wait::Attach));
+    let attach = create_memo(move || match waits.get() {
+        Some(Wait::Attach) => core.with(|view| view.stack.attaching.clone()),
+        _ => None,
+    });
     view! {
         <Layers>
             <Frame fill_insets=true fill=ColorRole::Background />
@@ -69,9 +72,9 @@ pub(super) fn Onboarding(
                         <UnlockCard core={core} secret={secret} pending={pending} ask={ask} />
                     </ListItem>
                 </Show>
-                <Show value={attach}>
+                <Show value={attach}>|attaching: ReadSignal<be_wasm_stack_api::Attaching>|
                     <ListItem grow=1.0>
-                        <AttachCard core={core} want={want} />
+                        <AttachCard core={core} attaching want={want} />
                     </ListItem>
                 </Show>
                 <Show value={failure}>
@@ -252,21 +255,22 @@ fn ArrivingCard() -> NodeId {
 /// What the files of an account kept on this device add to the one just opened, before anything
 /// else of it shows.
 #[component]
-fn AttachCard(core: Signal<RootView>, want: Callback<Asking>) -> NodeId {
-    let attaching = create_memo(move || core.with(|view| view.stack.attaching.clone()));
+fn AttachCard(
+    core: Signal<RootView>,
+    attaching: ReadSignal<be_wasm_stack_api::Attaching>,
+    want: Callback<Asking>,
+) -> NodeId {
     view! {
-        <Show value={attaching}>|attaching: ReadSignal<be_wasm_stack_api::Attaching>|
-            <be_root_accounts_ui::AttachPage
-                to={signed_in_as(core)}
-                attaching={create_memo(move || attaching.get())}
-                refused={create_memo(move || core.with(|view| view.stack.unsent.len()))}
-                on_refused={move || want.call(Asking::Unsent)}
-                on_add={|| ask_core(CoreCommand::AddAttached)}
-                on_again={|| ask_core(CoreCommand::CompareAgain)}
-                on_switch={|| ask_core(CoreCommand::SwitchAccount)}
-                on_cancel={|| ask_core(CoreCommand::CancelAttach)}
-            />
-        </Show>
+        <be_root_accounts_ui::AttachPage
+            to={signed_in_as(core)}
+            attaching={create_memo(move || attaching.get())}
+            refused={create_memo(move || core.with(|view| view.stack.unsent.len()))}
+            on_refused={move || want.call(Asking::Unsent)}
+            on_add={|| ask_core(CoreCommand::AddAttached)}
+            on_again={|| ask_core(CoreCommand::CompareAgain)}
+            on_switch={|| ask_core(CoreCommand::SwitchAccount)}
+            on_cancel={|| ask_core(CoreCommand::CancelAttach)}
+        />
     }
 }
 

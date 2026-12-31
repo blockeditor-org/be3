@@ -172,8 +172,9 @@ struct InLoop<'a>(&'a LoopCalls);
 impl Lists for InLoop<'_> {
     fn folder(&mut self, name: &str) -> Asked<'_, Option<Uuid>> {
         let name = name.to_owned();
-        let folder = (self.0)
-            .call(move |replicas, _| Box::pin(async move { replicas.modules.folder(&name).await }));
+        let folder = (self.0).call(move |replicas, ctx| {
+            Box::pin(async move { replicas.folder(ctx, &name).await })
+        });
         Box::pin(async move { folder.await.ok().flatten() })
     }
 
@@ -182,12 +183,19 @@ impl Lists for InLoop<'_> {
         kind: Uuid,
         content: Option<Vec<u8>>,
         change: Change,
-        organization: Uuid,
+        _organization: Uuid,
     ) -> Asked<'_, Result<Option<(Vec<u8>, Description)>, String>> {
-        let listed = (self.0).call(move |replicas, _| {
-            Box::pin(
-                async move { (replicas.modules.list(kind, content, change, organization)).await },
-            )
+        let listed = (self.0).call(move |replicas, ctx| {
+            Box::pin(async move {
+                let client = be_block_content::be_block_model::local_client();
+                let Some(listed) = (replicas.apply(ctx, kind, content, client, change)).await?
+                else {
+                    return Ok(None);
+                };
+                let described = replicas.describe(ctx, kind, &listed).await;
+                let described = described.ok_or("what it lists does not read")?;
+                Ok(Some((listed, described)))
+            })
         });
         Box::pin(async move { listed.await? })
     }

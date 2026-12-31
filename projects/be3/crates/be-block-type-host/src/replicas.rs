@@ -6344,6 +6344,17 @@ impl<H: Host> Replicas<H> {
         self.rejoin_block(ctx, block);
     }
 
+    /// The type of a folder called `name`, if one claims it.
+    pub async fn folder(&mut self, ctx: Ctx<'_, H>, name: &str) -> Option<Uuid> {
+        for (module, claim) in self.modules.claim_requests(name, &[], true) {
+            let claimed = self.ask(ctx, module, |connection| claim.call(connection));
+            if let Ok(Some(folder)) = claimed.await {
+                return Some(folder);
+            }
+        }
+        None
+    }
+
     pub async fn describe(
         &mut self,
         ctx: Ctx<'_, H>,
