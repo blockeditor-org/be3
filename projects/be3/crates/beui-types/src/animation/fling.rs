@@ -53,7 +53,7 @@ fn spline_at(progress: f32) -> (f32, f32) {
     (from + (scaled - index as f32) * (to - from), slope)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fling {
     distance: f32,
     duration: f32,

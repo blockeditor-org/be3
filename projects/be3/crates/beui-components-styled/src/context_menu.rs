@@ -58,11 +58,14 @@ const TREE_CHEVRON: Size = Size::Xs;
 pub fn ContextMenu(
     children: NodeId,
     items: Children<MenuItem>,
+    /// Whether what it opens is built (`unstyled::ContextMenu`).
+    #[prop(default = create_signal(false))]
+    built: Signal<bool>,
     #[prop(default = 0.0)] child_grow: Prop<f32>,
     #[prop(default = false)] disabled: Prop<bool>,
 ) -> NodeId {
     view! {
-        <unstyled::ContextMenu items disabled={disabled}>||
+        <unstyled::ContextMenu items built disabled={disabled}>||
             <List spacing=Space::None>
                 <ListItem grow={child_grow}>{children}</ListItem>
                 <unstyled::MenuPopup>|popup: PopupHandle|
