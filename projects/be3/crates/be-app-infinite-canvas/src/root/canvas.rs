@@ -314,8 +314,8 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
                     .on_drag(move |press: PointerPress| state.drag(press))
                     .on_held(move |press: PointerPress| state.hold_still(press))
                     .on_drag_end(move |end: DragEnd| {
-                        if !end.cancelled {
-                            state.throw(end.velocity);
+                        if let Some(camera) = state.camera {
+                            camera.throw(end);
                         }
                     })
                     .every_sample(inking)

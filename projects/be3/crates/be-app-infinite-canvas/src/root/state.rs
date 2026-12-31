@@ -283,8 +283,8 @@ pub(crate) enum Gesture {
         /// Whether it stopped the canvas as that ran on: then it is on nothing there.
         caught: bool,
     },
-    /// A finger moves the canvas, by the point of it that it is on.
-    Pan { grabbed: Pos2 },
+    /// A finger moves the canvas (`Camera::drag`).
+    Pan,
     SelectBox {
         start: CanvasPoint,
         current: CanvasPoint,
@@ -375,7 +375,7 @@ impl Gesture {
             | Gesture::Pen { .. }
             | Gesture::Raster { .. }
             | Gesture::Finger { .. }
-            | Gesture::Pan { .. }
+            | Gesture::Pan
             | Gesture::SelectBox { .. }
             | Gesture::Lasso { .. } => false,
         }
@@ -394,7 +394,7 @@ impl Gesture {
             | Gesture::Lasso { .. } => true,
             Gesture::Create { .. }
             | Gesture::Finger { .. }
-            | Gesture::Pan { .. }
+            | Gesture::Pan
             | Gesture::Pen { .. }
             | Gesture::Erase { .. }
             | Gesture::Raster { .. } => false,
@@ -538,7 +538,7 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
         Gesture::Create { .. }
         | Gesture::Pen { .. }
         | Gesture::Finger { .. }
-        | Gesture::Pan { .. }
+        | Gesture::Pan
         | Gesture::SelectBox { .. }
         | Gesture::Lasso { .. }
         | Gesture::Raster { .. } => Vec::new(),
@@ -1711,7 +1711,7 @@ impl CanvasState {
             }
             Gesture::Create { .. }
             | Gesture::Finger { .. }
-            | Gesture::Pan { .. }
+            | Gesture::Pan
             | Gesture::SelectBox { .. }
             | Gesture::Lasso { .. } => {}
         }
@@ -3719,7 +3719,7 @@ impl CanvasState {
                     self.tap(start, press);
                 }
             }
-            Gesture::Pan { .. } => {}
+            Gesture::Pan => {}
             Gesture::SelectBox {
                 start,
                 current,
