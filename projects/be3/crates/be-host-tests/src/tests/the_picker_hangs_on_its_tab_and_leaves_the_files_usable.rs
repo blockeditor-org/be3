@@ -18,6 +18,6 @@ fn the_picker_hangs_on_its_tab_and_leaves_the_files_usable() {
     host.wait("#picker.search");
     host.type_text("check");
     choose_type(&mut host, "Checklist");
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait(CARD);
     host.close();
 }

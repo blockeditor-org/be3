@@ -21,11 +21,14 @@ use be_type_workspace::{FileContent, FileHeader};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::{WorldRect, entity_bounds, fitted_whole, unturned};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
-use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
+use super::paint::{
+    Beneath, EntityPaint, Palette, UNPICTURED_TEXT, drawn_bounds, frame_fill, resolve_color,
+    with_opacity,
+};
 use super::sketch::{Ink, Mark, Sketch};
 use super::text::{MISSING, Written, WrittenText, font_px, text_style, text_turn};
 use crate::raster::nearest_upscaled;
@@ -186,7 +189,7 @@ impl Scene {
         let catalog = state.editor.block_types().get();
         let embeds = entities
             .iter()
-            .filter(|entity| entity.shape.embeds_block())
+            .filter(|entity| entity.shape == CanvasShape::Block)
             .filter_map(|entity| {
                 let block = entity.block?;
                 let info = references.iter().find(|info| info.id == block);
@@ -565,13 +568,8 @@ fn draw(
     let opacity = entity.style.opacity.clamp(0.0, 1.0);
     let embed = entity.block.and_then(|block| scene.embeds.get(&block));
     if let Some(image) = entity.block.and_then(|block| images.get(&block)) {
-        let rect = camera.rect_to_screen(
-            crate::geometry::WorldRect::from_points(
-                entity_corner(entity, -0.5),
-                entity_corner(entity, 0.5),
-            )
-            .rect(),
-        );
+        let size = Vec2::new(image.width() as f32, image.height() as f32);
+        let rect = fitted_whole(camera.rect_to_screen(unturned(entity)), size);
         painter
             .rotated(rect.center(), entity.transform().rotation)
             .image(
@@ -590,9 +588,8 @@ fn draw(
         palette: scene.palette.clone(),
         title: embed.map(|embed| embed.title.clone()).unwrap_or_default(),
         glyph: embed.and_then(|embed| embed.glyph),
-        automatic: false,
-        covered: false,
         words: Rc::default(),
+        beneath: Beneath::StandIn(unturned(entity)),
         written: true,
         placeholder: None,
         raster: None,
@@ -601,14 +598,6 @@ fn draw(
         ),
     }
     .draw(painter);
-}
-
-fn entity_corner(entity: &CanvasEntity, at: f32) -> be_type_infinite_canvas::CanvasPoint {
-    let transform = entity.transform();
-    be_type_infinite_canvas::CanvasPoint::new(
-        transform.center.x + transform.size.x * at,
-        transform.center.y + transform.size.y * at,
-    )
 }
 
 pub(crate) fn svg(scene: &Scene, options: &ImageExport, images: &Images) -> String {
@@ -696,14 +685,8 @@ fn svg_entity(
         svg_written(out, painter, entity, ink, &turn);
         return;
     }
-    if entity.shape.embeds_block() {
-        let rect = world.rect_to_screen(
-            crate::geometry::WorldRect::from_points(
-                entity_corner(entity, -0.5),
-                entity_corner(entity, 0.5),
-            )
-            .rect(),
-        );
+    if entity.shape == CanvasShape::Block {
+        let rect = unturned(entity);
         let place = format!(
             "x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{turn}",
             number(rect.min.x),
@@ -713,7 +696,7 @@ fn svg_entity(
         );
         match entity.block.and_then(|block| images.get(&block)) {
             Some(image) => out.push_str(&format!(
-                "<image {place} preserveAspectRatio=\"none\"{} href=\"data:{};base64,{}\"/>\n",
+                "<image {place}{} href=\"data:{};base64,{}\"/>\n",
                 opacity_of(opacity),
                 escape(&image.media_type),
                 BASE64.encode(&image.data)
@@ -733,7 +716,7 @@ fn svg_entity(
                     .unwrap_or_default();
                 let title = painter.lay_out_text(
                     &title,
-                    FontId::proportional(18.0),
+                    FontId::proportional(UNPICTURED_TEXT),
                     TextLayout::wrapped(rect.width()),
                 );
                 let size = title.size();

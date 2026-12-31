@@ -109,9 +109,8 @@ pub enum CanvasShape {
     Path,
     Freehand,
     Text,
-    Image,
+    /// A picture of a block (`Entity::block`).
     Block,
-    Editor,
     Frame,
     Raster,
     /// Holds things, and is nothing itself: its box is around what it holds.
@@ -119,10 +118,6 @@ pub enum CanvasShape {
 }
 
 impl CanvasShape {
-    pub fn embeds_block(self) -> bool {
-        matches!(self, Self::Image | Self::Block | Self::Editor)
-    }
-
     pub fn has_points(self) -> bool {
         matches!(self, Self::Path | Self::Freehand)
     }
@@ -135,13 +130,7 @@ impl CanvasShape {
     pub fn bindable(self) -> bool {
         matches!(
             self,
-            Self::Rectangle
-                | Self::Ellipse
-                | Self::Diamond
-                | Self::Text
-                | Self::Image
-                | Self::Block
-                | Self::Editor
+            Self::Rectangle | Self::Ellipse | Self::Diamond | Self::Text | Self::Block
         )
     }
 
@@ -710,7 +699,6 @@ pub struct CanvasEntity {
     area: CanvasArea,
     pub shape: CanvasShape,
     pub block: Option<Uuid>,
-    pub scale: f32,
     /// A path's points.
     path: Vec<CanvasPathPoint>,
     /// What a pen went through.
@@ -1027,9 +1015,18 @@ pub struct Entity {
     /// Its box. One made of points or of what it holds has none, but a box around those, and so has
     /// one of a kind this build does not know: a kind added later says its box here, or is made of
     /// `path`, `stroke` and `children`.
+    ///
+    /// A block's is the box of its picture alone: what an editor draws around it lies outside.
+    /// - The block is laid out at its own size, which its editor says and is never saved here, or, if
+    ///   it says none, at the largest of the box's shape that fits 640 by 480.
+    /// - The picture is fitted into the box whole, in its middle, in its own proportions.
+    /// - A resize writes the box and never gives the block more room. Its first size is written once,
+    ///   by the device that added it, and from then on only a person changes it.
     pub area: CanvasArea,
+    /// The block a `CanvasShape::Block` shows. A field that chooses what is shown of it (a view, a
+    /// page, a crop) has to be `#[schema(critical)]`: a build that doesn't know it would show the
+    /// block as if it weren't there. One that only adds to it, a caption, is a plain field.
     pub block: Option<BlockRef>,
-    pub scale: f32,
     pub path: List<PathPoint>,
     pub stroke: Series<PenStep>,
     /// Where the points of `path` and `stroke` lie in its own space.
@@ -1117,7 +1114,6 @@ impl Entity {
                 false => CanvasArea::default(),
             },
             block: entity.block.map(BlockRef),
-            scale: entity.scale,
             path: List::with_ids(
                 (entity.path.iter())
                     .map(|point| (ObjectId::from_uuid(point.id), PathPoint::of(*point))),
@@ -1245,7 +1241,6 @@ impl Entity {
             area: self.area,
             shape,
             block: self.block.map(|block| block.0),
-            scale: self.scale,
             path: path.collect(),
             stroke: PenStep::samples(&self.stroke),
             stretch: self.stretch,
@@ -2056,7 +2051,6 @@ fn update_entity(
         write!(AREA, shown.area, update.area);
     }
     write!(BLOCK, shown.block.map(BlockRef), update.block.map(BlockRef));
-    write!(SCALE, shown.scale, update.scale);
     // An end that is bound is where it was left: an edit of the path, or of what it is bound to,
     // leaves it where it shows.
     if shown.path != update.path || shown.bindings != update.bindings {
@@ -2361,12 +2355,6 @@ pub fn normalized_entity(mut entity: CanvasEntity) -> CanvasEntity {
     // As upright as what holds it.
     let upright = entity.within.space.rotation;
     match entity.shape {
-        CanvasShape::Editor => {
-            transform.rotation = upright;
-            if !entity.scale.is_finite() || entity.scale <= 0.0 {
-                entity.scale = 1.0;
-            }
-        }
         CanvasShape::Raster => transform.rotation = upright,
         CanvasShape::Frame => {
             transform.rotation = upright;
@@ -2424,7 +2412,6 @@ impl CanvasEntity {
             area: CanvasArea::default(),
             shape,
             block: None,
-            scale: 1.0,
             path: Vec::new(),
             stroke: Vec::new(),
             stretch: CanvasStretch::default(),
@@ -2689,7 +2676,6 @@ impl CanvasEntity {
             min: self.area.min.told(),
             size: self.area.size.told(),
         };
-        self.scale = told(self.scale, 1.0);
         self.stretch = self.stretch.told();
         for point in &mut self.path {
             *point = CanvasPathPoint {

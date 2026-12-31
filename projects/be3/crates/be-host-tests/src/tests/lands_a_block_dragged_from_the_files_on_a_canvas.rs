@@ -1,7 +1,5 @@
 use super::*;
 
-const CARD: &str = "GenericContainer #infinite-canvas.entity.";
-
 /// A checklist's row dragged from the files onto a canvas: the root carries it by its name, the
 /// canvas shows the card it would add, and once it is dropped there the checklist is in a card
 /// under the pointer, fitted to the size it says it is.

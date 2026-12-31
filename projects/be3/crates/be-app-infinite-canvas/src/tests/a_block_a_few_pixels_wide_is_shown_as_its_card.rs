@@ -12,7 +12,7 @@ fn counters(at: &[CanvasPoint]) -> impl FnMut(f32) -> usize + use<> {
         .zip(1..)
         .map(|(at, id)| {
             let mut embedded = entity(Uuid::from_u128(id));
-            embedded.shape = CanvasShape::Editor;
+            embedded.shape = CanvasShape::Block;
             let block = Uuid::from_u128(1_000 + id);
             embedded.block = Some(block);
             embedded.set_transform(CanvasTransform::new(

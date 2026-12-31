@@ -27,8 +27,7 @@ use be_sdk_beui::beui::{
     pos2,
 };
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person, ResizeMode,
-    keep,
+    Arrival, BlockFilter, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -46,6 +45,7 @@ use uuid::Uuid;
 use crate::geometry::*;
 
 use super::entities::{Entities, Selected};
+use super::paint::Beneath;
 use super::raster::{RasterTools, Stroke};
 use super::text::labels;
 use crate::images::{image_filter, imported_image};
@@ -307,10 +307,8 @@ pub(crate) enum Gesture {
         grab: CanvasPoint,
         originals: Vec<CanvasEntity>,
         default_preserve_aspect_ratio: bool,
-        force_preserve_aspect_ratio: bool,
         preserve_aspect_ratio: bool,
         scale_text: bool,
-        scale_editors: bool,
         snapped: bool,
     },
     Endpoint {
@@ -451,7 +449,6 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
             originals,
             preserve_aspect_ratio,
             scale_text,
-            scale_editors,
             snapped,
             ..
         } => {
@@ -462,7 +459,6 @@ pub(crate) fn gesture_entities(gesture: &Gesture) -> Vec<CanvasEntity> {
                 originals,
                 *preserve_aspect_ratio,
                 *scale_text,
-                *scale_editors,
             );
             unbound_from_the_rest(
                 originals,
@@ -1129,10 +1125,18 @@ impl CanvasState {
             .with(|labels| labels.as_ref().ok()?.get(&reference).cloned())
     }
 
-    pub(crate) fn unlabeled(&self) -> String {
+    /// The name of `block`, or why there is none.
+    pub(crate) fn name_of(&self, block: Option<Uuid>) -> String {
+        let Some(block) = block else {
+            return "Broken link".to_owned();
+        };
         self.labels.with(|labels| match labels {
+            Ok(labels) => match labels.get(&block) {
+                Some(label) => label.name.clone(),
+                None => "Loading…".to_owned(),
+            },
             Err(Pending::Failed(error)) => error.clone(),
-            _ => "Loading…".to_owned(),
+            Err(Pending::Loading) => "Loading…".to_owned(),
         })
     }
 
@@ -1184,7 +1188,7 @@ impl CanvasState {
         self.cells.value().children.borrow().contains_key(&entity)
     }
 
-    fn peek_child(&self, entity: Uuid) -> ChildState {
+    pub(super) fn peek_child(&self, entity: Uuid) -> ChildState {
         self.cells
             .value()
             .children
@@ -1192,13 +1196,6 @@ impl CanvasState {
             .get(&entity)
             .cloned()
             .unwrap_or_default()
-    }
-
-    pub(crate) fn resize_mode(&self, entity: &CanvasEntity) -> ResizeMode {
-        match entity.shape {
-            CanvasShape::Editor | CanvasShape::Group => ResizeMode::None,
-            _ => ResizeMode::Both,
-        }
     }
 }
 
@@ -1237,27 +1234,6 @@ pub(crate) fn camera_view(
 }
 
 const FIT_MARGIN: f32 = 20.0;
-
-const FITTED_ROOM: Vec2 = Vec2::new(640.0, 480.0);
-
-fn fit_to_child(entity: &CanvasEntity, intrinsic: Vec2) -> Option<CanvasEntity> {
-    if entity.shape != CanvasShape::Editor {
-        return None;
-    }
-    if intrinsic.x <= 0.0 || intrinsic.y <= 0.0 {
-        return None;
-    }
-    let room = direct_editor_layout(entity)?.content.size();
-    let room = Vec2::new(room.x.max(FITTED_ROOM.x), room.y.max(FITTED_ROOM.y));
-    let scale = (room.x / intrinsic.x)
-        .min(room.y / intrinsic.y)
-        .clamp(f32::EPSILON, 1.0);
-    let mut fitted = entity.clone();
-    fitted.scale = scale;
-    // About its centre, where the card was dropped or added, so a tall child stays in view.
-    fitted.set_size(direct_editor_entity_size(intrinsic, scale));
-    Some(fitted)
-}
 
 fn fit_scale(stage: Rect, framed: WorldRect) -> f32 {
     let size = framed.size();
@@ -3247,7 +3223,7 @@ impl CanvasState {
             if !state.is_alive() {
                 return;
             }
-            state.add_direct_editors(
+            state.add_blocks(
                 pasted
                     .into_iter()
                     .enumerate()
@@ -3361,7 +3337,7 @@ impl CanvasState {
         let center = center.unwrap_or_else(|| self.viewport_center());
         self.editor
             .set_parent(block_id, BlockParent::Block(self.block_id()));
-        self.add_direct_editor(block_id, center);
+        self.add_block_at(block_id, center);
         self.put_down_tool();
     }
 
@@ -3622,34 +3598,15 @@ impl CanvasState {
     }
 
     pub(crate) fn selection_defaults_to_proportional(&self) -> bool {
-        self.selected_members_unlocked().iter().any(|entity| {
-            entity.shape == CanvasShape::Raster
-                || entity.shape.embeds_block()
-                    && self
-                        .peek_child(entity.id)
-                        .capabilities
-                        .preserve_aspect_ratio
-        })
-    }
-
-    pub(crate) fn selection_forces_proportional(&self) -> bool {
-        self.selected_members_unlocked().iter().any(|entity| {
-            entity.shape == CanvasShape::Editor
-                && self
-                    .peek_child(entity.id)
-                    .capabilities
-                    .preserve_aspect_ratio
-        })
+        self.selected_members_unlocked()
+            .iter()
+            .any(|entity| matches!(entity.shape, CanvasShape::Raster | CanvasShape::Block))
     }
 
     pub(crate) fn selection_allows_rotation(&self) -> bool {
         self.selected_members_unlocked()
             .iter()
             .all(|entity| match entity.shape {
-                CanvasShape::Editor => {
-                    let state = self.peek_child(entity.id);
-                    !state.placed || state.capabilities.rotation
-                }
                 CanvasShape::Frame
                 | CanvasShape::Text
                 | CanvasShape::Raster
@@ -3658,41 +3615,14 @@ impl CanvasState {
             })
     }
 
-    pub(crate) fn selection_resize(&self) -> ResizeMode {
-        let selected = self.selected_members_unlocked();
-        if selected.is_empty() {
-            return ResizeMode::None;
-        }
-        let mut horizontal = true;
-        let mut vertical = true;
-        for entity in &selected {
-            let resize = self.resize_mode(entity);
-            horizontal &= resize.horizontal();
-            vertical &= resize.vertical();
-        }
-        match (horizontal, vertical) {
-            (true, true) => ResizeMode::Both,
-            (true, false) => ResizeMode::Horizontal,
-            (false, true) => ResizeMode::Vertical,
-            (false, false) => ResizeMode::None,
-        }
-    }
-
-    pub(crate) fn selection_handles(&self) -> (ResizeMode, bool) {
-        match self.selection_resize() {
-            ResizeMode::None if self.selection_has_unlocked() => (ResizeMode::Both, true),
-            resize => (resize, false),
-        }
-    }
-
-    pub(crate) fn add_direct_editor(&self, block_id: Uuid, center: CanvasPoint) {
-        self.add_direct_editors(vec![(block_id, center, None)], self.frame_for(center, &[]));
+    pub(crate) fn add_block_at(&self, block_id: Uuid, center: CanvasPoint) {
+        self.add_blocks(vec![(block_id, center, None)], self.frame_for(center, &[]));
     }
 
     /// Adds a card for each block, about its point, in one undo step with their first fits
     /// (`Adding`), and selects them. One of a picture whose size is known has that size at once.
     /// `holder` holds them.
-    fn add_direct_editors(
+    fn add_blocks(
         &self,
         blocks: Vec<(Uuid, CanvasPoint, Option<(u32, u32)>)>,
         holder: Option<Uuid>,
@@ -3701,15 +3631,16 @@ impl CanvasState {
             return;
         }
         let sized = |picture: Option<(u32, u32)>| {
-            picture.map_or_else(new_card_size, |(width, height)| {
-                direct_editor_entity_size(Vec2::new(width as f32, height as f32), 1.0)
+            picture.map_or(NEW_BLOCK, |(width, height)| {
+                let size = Vec2::new(width as f32, height as f32);
+                fitted_size(size, size)
             })
         };
         let mut entities: Vec<CanvasEntity> = blocks
             .into_iter()
             .map(|(block_id, center, picture)| {
                 let transform = CanvasTransform::new(center, sized(picture), 0.0);
-                let mut card = CanvasEntity::new(CanvasShape::Editor, transform);
+                let mut card = CanvasEntity::new(CanvasShape::Block, transform);
                 card.block = Some(block_id);
                 card
             })
@@ -3751,20 +3682,44 @@ impl CanvasState {
         holder: Option<Uuid>,
     ) {
         let block = self.editor.create(image, self.editor.here());
-        self.add_direct_editors(vec![(block, center, size)], holder);
+        self.add_blocks(vec![(block, center, size)], holder);
     }
 
-    pub(crate) fn edit_selected(&self) {
+    /// The block the one thing selected shows.
+    pub(crate) fn selected_block(&self) -> Option<Uuid> {
+        match &self.selected_entities()[..] {
+            [entity] => embedded(entity),
+            _ => None,
+        }
+    }
+
+    /// Whether the one thing selected has a text to write in.
+    pub(crate) fn selection_writes(&self) -> bool {
+        matches!(&self.selected_entities()[..], [entity] if !entity.is_locked()
+            && (entity.shape == CanvasShape::Text || labels(entity.shape)))
+    }
+
+    /// Opens the block selected, or goes into the text of what is.
+    pub(crate) fn open_selected(&self) {
         let selected = self.selected_entities();
-        let [entity] = selected.as_slice() else {
-            return;
-        };
-        match (entity.shape, entity.block) {
-            (shape, _) if !entity.is_locked() && (shape == CanvasShape::Text || labels(shape)) => {
+        match (self.selected_block(), &selected[..]) {
+            (Some(block), _) => self.open_referenced_block(block),
+            (None, [entity]) if self.selection_writes() => {
                 self.edit_text_at(entity.id, TextEntry::All);
             }
-            (shape, Some(block)) if shape.embeds_block() => self.open_referenced_block(block),
             _ => {}
+        }
+    }
+
+    /// Asks for another name of the block selected, at its picture.
+    pub(crate) fn rename_selected(&self) {
+        let selected = self.selected_entities();
+        if let Some(block) = self.selected_block()
+            && let [entity] = &selected[..]
+        {
+            let cells = self.cells.value();
+            cells.picking_at.set(entity.transform().center);
+            self.editor.rename_block(block, cells.picking_from);
         }
     }
 
@@ -4164,7 +4119,7 @@ impl CanvasState {
             let entities = be_wasm_schema::decode::<Vec<CanvasEntity>>(&items.entities).ok()?;
             entities.iter().map(entity_bounds).reduce(WorldRect::union)
         });
-        bounds.map_or_else(new_card_size, |bounds| {
+        bounds.map_or(NEW_BLOCK, |bounds| {
             let size = bounds.rect().size();
             CanvasPoint::new(size.x, size.y)
         })
@@ -4185,7 +4140,7 @@ impl CanvasState {
         // (an image, a sound, a PDF), reusing the part the host stored it as.
         let files = arrival.files().unwrap_or_default();
         let created = files.iter().enumerate();
-        self.add_direct_editors(
+        self.add_blocks(
             created
                 .map(|(index, file)| {
                     let block = self.editor.create_of_file(file, self.editor.here());
@@ -4202,7 +4157,7 @@ impl CanvasState {
                 let asked = self.editor.copy_blocks(block.id, here);
                 self.editor.then(asked, move |copied| match copied {
                     Ok(Some((copy, _))) if state.is_alive() => {
-                        state.add_direct_editor(copy, cascaded(index));
+                        state.add_block_at(copy, cascaded(index));
                     }
                     Err(failure) => state
                         .editor
@@ -4218,7 +4173,7 @@ impl CanvasState {
             }
         }
         let placed = blocks.iter().enumerate();
-        self.add_direct_editors(
+        self.add_blocks(
             placed
                 .map(|(index, block)| (block.id, cascaded(index), None))
                 .collect(),
@@ -4374,25 +4329,47 @@ impl CanvasState {
             if entity.transform().size != added.transform().size {
                 self.write_first_size(entity.id, None);
             } else if child.placed
-                && let Some(fitted) = child
-                    .said
-                    .intrinsic
-                    .and_then(|size| fit_to_child(&entity, size))
+                && let Some(size) = own_size(&child)
             {
+                let held = entity.transform().size;
+                let mut fitted = entity.clone();
+                fitted.set_size(fitted_size(
+                    size,
+                    Vec2::new(held.x, held.y).max(FITTED_ROOM),
+                ));
                 self.write_first_size(entity.id, (fitted != entity).then_some(fitted));
             }
         }
     }
 
-    /// The size the block embedded in `entity`, which has `area` to show it in, is laid out at: the
-    /// one it wants to be shown at. Until it says one it is of the area's own shape, which it was
-    /// given for that size, so it does not change shape as the block says it.
-    pub(crate) fn embed_size(&self, entity: Uuid, area: Vec2) -> Vec2 {
-        let unsaid = || area * (FITTED_ROOM.x / area.x).min(FITTED_ROOM.y / area.y);
-        (self.child_state(entity).said.intrinsic)
-            .filter(|size| size.x > 0.0 && size.y > 0.0)
-            .unwrap_or_else(unsaid)
+    /// The size the block `entity` shows is laid out at.
+    pub(crate) fn embed_size(&self, entity: &CanvasEntity) -> Vec2 {
+        laid_out_size(
+            unturned(entity).size(),
+            own_size(&self.child_state(entity.id)),
+        )
     }
+
+    /// Where the picture of the block `entity` shows lies, before it is turned.
+    pub(crate) fn picture_rect(&self, entity: &CanvasEntity) -> Rect {
+        fitted_whole(unturned(entity), self.embed_size(entity))
+    }
+
+    /// What is drawn where the picture of the block `entity` shows goes.
+    pub(crate) fn beneath(&self, entity: &CanvasEntity) -> Beneath {
+        let place = self.picture_rect(entity);
+        let image = |block| self.block_type_of(block) == Some(ImageContent::CONTENT_TYPE);
+        match self.child_state(entity.id).available {
+            false => Beneath::StandIn(place),
+            true if embedded(entity).is_some_and(image) => Beneath::Nothing,
+            true => Beneath::Page(place),
+        }
+    }
+}
+
+/// The size a block says it wants to be shown at.
+pub(super) fn own_size(child: &ChildState) -> Option<Vec2> {
+    (child.said.intrinsic).filter(|size| size.x > 0.0 && size.y > 0.0)
 }
 
 fn fit_text(mut entity: CanvasEntity, content: Vec2) -> CanvasEntity {

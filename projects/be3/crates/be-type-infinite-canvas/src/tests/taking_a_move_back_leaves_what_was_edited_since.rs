@@ -10,7 +10,7 @@ use be_block_content::{BlockMove, MovedBlock};
 fn taking_a_move_back_leaves_what_was_edited_since() {
     let block = Uuid::new_v4();
     let sticky = rectangle();
-    let mut card = CanvasEntity::new(CanvasShape::Editor, rectangle().transform());
+    let mut card = CanvasEntity::new(CanvasShape::Block, rectangle().transform());
     card.block = Some(block);
     let (words, frame) = (sticky.id, card.id);
     let empty = CanvasContent::default();

@@ -33,11 +33,7 @@ pub(super) fn dropped() -> BeuiTest<CanvasRoot> {
 }
 
 pub(super) fn shows(card: &CanvasEntity) -> Vec2 {
-    let content = crate::geometry::direct_editor_layout(card)
-        .expect("a direct editor has a layout")
-        .content
-        .size();
-    Vec2::new(content.x / card.scale, content.y / card.scale)
+    crate::geometry::unturned(card).size()
 }
 
 pub(super) fn redo(editor: &mut BeuiTest<CanvasRoot>) {

@@ -25,7 +25,7 @@ use super::entities::{Embedding, LEAST_EMBEDDED, Piece, stepped};
 use super::grid::{GridLook, GridTile, GridTileItem, zoom_step};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameName, Hint, Live, Overlay, PathGrips};
-use super::paint::{EntityPaint, Palette, drawn_bounds, frame_fill};
+use super::paint::{Beneath, EntityPaint, Palette, drawn_bounds, frame_fill};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
 use super::sketch::{Sketch, SketchKey};
 use super::stand_in::StandIns;
@@ -445,7 +445,7 @@ fn CanvasOverlay(
                 .map(|path| state.anchors(&path))
                 .unwrap_or_default(),
             group: entered_group_bounds(state),
-            resize: state.selection_handles().0,
+            resizable: state.selection_has_unlocked(),
             rotatable: state.selection_has_unlocked() && state.selection_allows_rotation(),
             selections: state.presence.with(|presence| presence.selections.clone()),
         };
@@ -765,13 +765,18 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
     });
     component_accessibility(create_memo(move || {
         let painted = wording.get() == Some(Wording::Painted);
-        entity.with(|entity| match entity.as_ref().filter(|_| painted) {
-            Some(entity) => {
+        entity.with(|entity| match entity.as_ref() {
+            Some(entity) if painted => {
                 let mut node = Node::new(Role::Label);
                 node.set_value(entity.text.to_str_lossy().into_owned());
                 node
             }
-            None => Node::new(Role::GenericContainer),
+            Some(entity) if entity.shape == CanvasShape::Block => {
+                let mut node = Node::new(Role::Link);
+                node.set_label(state.name_of(entity.block));
+                node
+            }
+            _ => Node::new(Role::GenericContainer),
         })
     }));
     let bounds = create_memo(move || {
@@ -845,23 +850,19 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
         };
         let reference = embedded(&entity);
         let label = reference.and_then(|reference| state.label_of(reference));
-        let missing = match reference {
-            Some(_) => state.unlabeled(),
-            None => "Broken link".to_owned(),
+        let beneath = match entity.shape {
+            CanvasShape::Block => state.beneath(&entity),
+            _ => Beneath::Nothing,
         };
         let paint = EntityPaint {
             sketch,
-            covered: state.child_state(entity.id).available,
             words: Rc::clone(&words),
+            beneath,
             written: wording.get() == Some(Wording::Painted),
             camera: CanvasView::from_corner(corner, 1.0),
             palette: palette(&theme),
-            title: label
-                .as_ref()
-                .map(|label| label.name.clone())
-                .unwrap_or(missing),
+            title: state.name_of(reference),
             glyph: label.as_ref().and_then(be_sdk_beui::label_glyph),
-            automatic: label.is_some_and(|label| label.automatic),
             placeholder: placeholder.get(),
             raster: image.get(),
             entity,
@@ -898,7 +899,6 @@ fn EntityShape(state: CanvasState, id: Uuid) -> CanvasItem {
 #[component]
 fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
     let entity = entity_of(state, id);
-    let bounds = create_memo(move || entity.get().map(content_bounds).unwrap_or(Rect::ZERO));
     let target = create_memo(move || {
         let entity = entity.get().filter(|entity| !entity.is_hidden())?;
         let id = embedded(&entity)?;
@@ -915,14 +915,17 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             .get()
             .map_or(1.0, |entity| entity.style.opacity.clamp(0.0, 1.0))
     });
-    let size = create_memo(move || state.embed_size(id, bounds.get().size().max(Vec2::splat(1.0))));
+    let size = create_memo(move || {
+        let entity = entity.get();
+        entity.map_or(Vec2::splat(1.0), |entity| state.embed_size(&entity))
+    });
     let punch = create_memo(move || state.child_state(id).available);
     on_cleanup(move || state.forget_child(id));
     let editor = state.editor();
     let linked = create_memo(move || entity.get().as_ref().and_then(embedded).is_some());
-    let shown = create_memo(move || match linked.get() {
-        true => fitted_whole(bounds.get(), size.get()),
-        false => Rect::ZERO,
+    let shown = create_memo(move || {
+        let entity = entity.get().filter(|_| linked.get());
+        entity.map_or(Rect::ZERO, |entity| state.picture_rect(&entity))
     });
     let least = create_memo(move || match linked.get() {
         true => 1.0,
@@ -1001,31 +1004,6 @@ pub(crate) fn palette(theme: &be_sdk_beui::beui::styled::ThemeStore) -> Palette 
 }
 
 const SELECTING_ALPHA: f32 = 0.11;
-
-fn content_bounds(entity: CanvasEntity) -> Rect {
-    match entity.shape {
-        CanvasShape::Block | CanvasShape::Image => {
-            let size = Vec2::new(
-                entity.transform().size.x.max(MIN_SIZE),
-                entity.transform().size.y.max(MIN_SIZE),
-            );
-            Rect::from_min_max(
-                pos2(
-                    entity.transform().center.x - size.x / 2.0,
-                    entity.transform().center.y - size.y / 2.0,
-                ),
-                pos2(
-                    entity.transform().center.x + size.x / 2.0,
-                    entity.transform().center.y + size.y / 2.0,
-                ),
-            )
-        }
-        CanvasShape::Editor => direct_editor_layout(&entity)
-            .map(|layout| layout.content.rect())
-            .unwrap_or(Rect::ZERO),
-        _ => Rect::ZERO,
-    }
-}
 
 /// The box an entity is painted in: what it draws, with room for its softened edges.
 pub(crate) fn item_bounds(entity: &CanvasEntity) -> Rect {

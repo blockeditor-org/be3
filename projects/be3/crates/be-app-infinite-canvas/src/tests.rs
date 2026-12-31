@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use be_sdk_beui::be_block::{
     DisplaySettings, Settings, SettingsContent, SettingsProfile, SettingsProfileContent,
 };
+use be_sdk_beui::be_block_content::BlockContent as _;
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_beui::beui::Vec2;
@@ -12,6 +13,7 @@ use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{CellValue, DatabaseValue};
+use be_type_image::ImageContent;
 use be_type_infinite_canvas::Canvas;
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasComponent, CanvasEntity, CanvasFill, CanvasLook,
@@ -21,7 +23,7 @@ use be_type_infinite_canvas::{
 use be_type_infinite_canvas::{CanvasPixel, CanvasPixelUpdate, CanvasRaster};
 use uuid::Uuid;
 
-use crate::geometry::{ResizeHandle, SelectionFrame, entity_bounds, resize_entities};
+use crate::geometry::entity_bounds;
 use crate::root::CanvasRoot;
 use crate::root::state::{
     attach_component, clear_damaged_value, remove_component, set_component_value,
@@ -30,6 +32,7 @@ use be_sdk_beui::beui::{PenPhase, PointerButton};
 use be_type_infinite_canvas::CanvasContent;
 
 mod a_block_a_few_pixels_wide_is_shown_as_its_card;
+mod a_block_of_which_there_is_no_picture_is_a_box_with_its_name;
 mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_hides_its_tools_while_a_child_holds_its_chrome;
@@ -40,6 +43,7 @@ mod a_canvas_worked_in_where_it_is_placed_follows_its_first_frame;
 mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;
 mod a_card_is_selected_as_any_thing_and_opens_its_block;
 mod a_card_on_the_canvas_points_its_dialogs_at_itself;
+mod a_cards_menu_opens_and_renames_its_block;
 mod a_caret_stays_where_it_is_as_its_text_is_let_out_of_its_frame;
 mod a_carried_shape_shows_here_and_to_a_peer_and_is_written_once_dropped;
 mod a_childs_first_size_after_another_write_is_a_step_of_its_own;
@@ -49,7 +53,6 @@ mod a_copied_arrow_is_bound_to_the_copies_made_with_it;
 mod a_copy_of_a_copy_pasted_over_the_original_goes_beside_both;
 mod a_damaged_color_of_a_shape_is_chosen_again;
 mod a_deleted_group_someone_put_more_in_stays_and_says_so;
-mod a_direct_editor_entity_draws_the_frame_it_reserves;
 mod a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools;
 mod a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place;
 mod a_drag_in_text_being_edited_selects_it_and_leaves_the_text_in_place;
@@ -121,6 +124,7 @@ mod a_phone_canvas_keeps_its_tools_in_a_dock_and_zoom_pill;
 mod a_phone_canvas_unfolds_its_inspector_from_the_selection_bar;
 mod a_phone_opens_a_context_submenu_as_a_page_of_its_sheet;
 mod a_picture_dropped_or_pasted_has_its_size_as_its_card_is_made;
+mod a_picture_of_a_block_is_resized_freely_and_a_double_click_on_a_handle_fits_it;
 mod a_png_export_draws_formatted_text_as_the_canvas_does;
 mod a_png_exported_to_the_workspace_follows_the_canvas;
 mod a_press_called_off_leaves_what_was_chosen_since;
@@ -166,6 +170,7 @@ mod an_artifact_made_again_writes_only_its_content_until_it_is_unlinked;
 mod an_entity_of_a_newer_version_is_a_box_that_says_so_and_can_only_be_deleted;
 mod an_entity_with_a_value_of_a_newer_version_is_never_copied_short;
 mod an_export_draws_in_the_theme_the_host_shows;
+mod an_export_fits_an_image_whole_into_its_box_and_names_any_other_block;
 mod an_export_marks_the_list_markers_and_quote_bars_it_cannot_draw;
 mod an_export_shows_frames_backgrounds_in_their_place;
 mod an_image_still_loading_is_drawn_as_its_thumbhash;
@@ -228,7 +233,6 @@ mod pen_strokes_are_smooth_curves_at_any_zoom;
 mod pressing_another_person_brings_them_into_view;
 mod removing_component_deletes_its_values_from_all_selected_entities;
 mod resizing_a_raster_layer_opens_a_card_on_its_button;
-mod resizing_an_editor_that_cannot_resize_scales_it;
 mod rotating_with_the_handle_is_drawn;
 mod selections_are_shared_with_peers_and_theirs_are_drawn;
 mod setting_component_value_writes_the_same_value_to_all_selected_entities;
@@ -857,6 +861,9 @@ fn hold_canvas(editor: &BeuiTest<CanvasRoot>, test: &mut BeuiTest<CanvasRoot>, b
             .block
             .and_then(|embedded| editor.store().block(embedded))
         {
+            if info.block_type == ImageContent::CONTENT_TYPE {
+                test.hold(Some(info.id), editor.content::<ImageContent>(Some(info.id)));
+            }
             test.store().add_block(info);
         }
     }

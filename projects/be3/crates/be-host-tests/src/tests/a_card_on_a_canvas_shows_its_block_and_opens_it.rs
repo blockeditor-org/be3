@@ -1,6 +1,5 @@
 use super::*;
 
-const CARD: &str = "GenericContainer #infinite-canvas.entity.";
 const OPEN: &str = "#infinite-canvas.open";
 
 /// A block on a canvas is a picture of it: a double-click opens the block where a followed link

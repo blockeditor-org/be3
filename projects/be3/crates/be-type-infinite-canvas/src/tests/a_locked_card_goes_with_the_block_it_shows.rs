@@ -10,7 +10,7 @@ fn a_locked_card_goes_with_the_block_it_shows() {
     let blocks = [1, 2].map(Uuid::from_u128);
     let card = |block, holder: Option<Uuid>, locked| {
         let mut card = found(&content, ids[1]).with_id(Uuid::new_v4());
-        card.shape = CanvasShape::Editor;
+        card.shape = CanvasShape::Block;
         card.block = Some(block);
         card.locked = locked;
         if let Some(holder) = holder {

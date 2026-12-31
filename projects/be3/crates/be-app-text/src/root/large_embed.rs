@@ -1,7 +1,4 @@
-use be_sdk_beui::{
-    ChildBlock, ChildMode, ChildState, ChildTarget, InteractionMode,
-    be_sdk_ui::{EMBEDDED_EDITOR_PADDING, EMBEDDED_EDITOR_TITLE_GAP, EMBEDDED_EDITOR_TITLE_HEIGHT},
-};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, InteractionMode};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Overflow, TextAlign, Vec2};
@@ -12,6 +9,9 @@ use beui::{Align, Direction};
 
 const TITLE_SPACING: Space = Space::Sm;
 const TITLE_PADDING: Space = Space::Sm;
+const TITLE_HEIGHT: f32 = 28.0;
+const TITLE_GAP: f32 = 8.0;
+const FRAME_PADDING: f32 = 12.0;
 /// The size a block has until it says one.
 const UNTOLD: Vec2 = Vec2::new(296.0, 60.0);
 /// How narrow a small block's frame may be, for its title.
@@ -77,14 +77,14 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
             fill=ColorRole::Surface
             border={Border::DEFAULT}
             radius=Radius::Md
-            padding={Space::Custom(EMBEDDED_EDITOR_PADDING)}
+            padding={Space::Custom(FRAME_PADDING)}
             width={move || {
-                Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + EMBEDDED_EDITOR_PADDING * 2.0))
+                Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + FRAME_PADDING * 2.0))
             }}
         >
-            <List spacing={Space::Custom(EMBEDDED_EDITOR_TITLE_GAP)}>
+            <List spacing={Space::Custom(TITLE_GAP)}>
                 <Frame
-                    height={Length::AtLeast(Size::Custom(EMBEDDED_EDITOR_TITLE_HEIGHT))}
+                    height={Length::AtLeast(Size::Custom(TITLE_HEIGHT))}
                     fill=ColorRole::Shade
                     radius=Radius::Sm
                     padding={Padding::horizontal(TITLE_PADDING)}

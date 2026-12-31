@@ -7,7 +7,7 @@ use be_type_image::ImageContent;
 fn an_image_still_loading_is_drawn_as_its_thumbhash() {
     let picture = Uuid::new_v4();
     let mut placed = entity(Uuid::from_u128(1));
-    placed.shape = CanvasShape::Editor;
+    placed.shape = CanvasShape::Block;
     placed.block = Some(picture);
     placed.set_transform(CanvasTransform::new(
         CanvasPoint::default(),

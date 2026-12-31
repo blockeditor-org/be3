@@ -3,7 +3,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_DROPLET_OFF;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ResizeMode, narrow_chrome};
+use be_sdk_beui::narrow_chrome;
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasLayerMove, CanvasPoint,
     CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
@@ -78,7 +78,6 @@ fn Inspector(state: CanvasState) -> NodeId {
                         <TransformSection state={state} />
                         <ArrangeSection state={state} />
                         <FrameSection state={state} />
-                        <BlockSection state={state} />
                         <CanvasComponents state={state} />
                     </List>
                 }}
@@ -291,16 +290,11 @@ fn TransformSection(state: CanvasState) -> NodeId {
 fn TransformFields(state: CanvasState) -> NodeId {
     let entity = create_memo(move || state.selected_entities().last().cloned());
     let locked = create_memo(move || entity.get().is_none_or(|entity| entity.is_locked()));
-    let resize = create_memo(move || match entity.get() {
-        Some(entity) => state.resize_mode(&entity),
-        None => ResizeMode::None,
-    });
-    let no_width = create_memo(move || locked.get() || !resize.get().horizontal());
-    let no_height = create_memo(move || locked.get() || !resize.get().vertical());
-    let no_rotation = create_memo(move || {
+    let sizeless = create_memo(move || {
         let group = entity.with(|entity| entity.as_ref().is_some_and(CanvasEntity::is_group));
-        locked.get() || group || !state.selection_allows_rotation()
+        locked.get() || group
     });
+    let no_rotation = create_memo(move || sizeless.get() || !state.selection_allows_rotation());
     let field = |apply: fn(&mut CanvasEntity, f64)| {
         let change = move |value: f64| {
             let Some(held) = entity.get_untracked() else {
@@ -385,7 +379,7 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     label="W"
                     min={MIN_SIZE as f64}
                     value={Binding::new(size_x, width)}
-                    disabled={no_width}
+                    disabled={sizeless}
                     decimals={Some(2)}
                     @test_id={"infinite-canvas.transform.width"}
                     on_preview={width_preview}
@@ -398,7 +392,7 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     label="H"
                     min={MIN_SIZE as f64}
                     value={Binding::new(size_y, height)}
-                    disabled={no_height}
+                    disabled={sizeless}
                     decimals={Some(2)}
                     @test_id={"infinite-canvas.transform.height"}
                     on_preview={height_preview}
@@ -418,70 +412,6 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     />
                 </ListItem>
             </List>
-        </List>
-    }
-}
-
-#[component]
-fn BlockSection(state: CanvasState) -> NodeId {
-    let open = create_signal(true);
-    let entity = create_memo(move || {
-        let selected = state.selected_entities();
-        let [entity] = selected.as_slice() else {
-            return None;
-        };
-        (entity.shape == CanvasShape::Editor).then(|| entity.clone())
-    });
-    let shown = create_memo(move || entity.get().is_some());
-    view! {
-        <List spacing=Space::None>
-            <Show value={shown}>
-                <Disclosure title="Block" open={open}>
-                    <EditorScale state={state} />
-                </Disclosure>
-            </Show>
-        </List>
-    }
-}
-
-#[component]
-fn EditorScale(state: CanvasState) -> NodeId {
-    let entity = create_memo(move || state.selected_entities().last().cloned());
-    let scale = create_memo(move || match entity.get() {
-        Some(entity) if entity.shape == CanvasShape::Editor => entity.scale as f64 * 100.0,
-        _ => 100.0,
-    });
-    let locked = create_memo(move || entity.get().is_none_or(|entity| entity.is_locked()));
-    let changed = move |value: f64| {
-        let Some(held) = entity.get_untracked() else {
-            return;
-        };
-        if held.shape != CanvasShape::Editor {
-            return;
-        }
-        let wanted = ((value / 100.0) as f32).clamp(0.1, 8.0);
-        let factor = wanted / held.scale.max(f32::EPSILON);
-        let mut updated = held.clone();
-        updated.scale = wanted;
-        let size = held.transform().size;
-        updated.set_size(CanvasPoint::new(size.x * factor, size.y * factor));
-        state.record_update(vec![held], vec![updated]);
-    };
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>"Scale"</Text>
-            <ListItem grow=1.0>
-                <NumberInput
-                    on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                    label="Scale"
-                    min=10.0
-                    max=800.0
-                    value={Binding::new(scale, changed)}
-                    disabled={locked}
-                    drag={NumberDrag::Linear { speed: 1.0 }}
-                    @test_id={"infinite-canvas.editor-scale"}
-                />
-            </ListItem>
         </List>
     }
 }
@@ -631,7 +561,7 @@ pub(crate) fn styled_entities(state: CanvasState) -> Vec<CanvasEntity> {
 }
 
 pub(crate) fn colored(entity: &CanvasEntity) -> bool {
-    !entity.shape.embeds_block() && !entity.is_frame() && entity.shape != CanvasShape::Raster
+    !entity.is_frame() && !matches!(entity.shape, CanvasShape::Block | CanvasShape::Raster)
 }
 
 pub(crate) fn stroked(entity: &CanvasEntity) -> bool {

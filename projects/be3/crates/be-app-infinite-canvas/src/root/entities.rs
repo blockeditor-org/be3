@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::paint::drawn_bounds;
 use super::stand_in::StandIn;
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::{WorldRect, embedded, entity_bounds};
 use be_type_infinite_canvas::CanvasContent;
 
 /// The ids a caller holds, such as those selected.
@@ -727,8 +727,7 @@ impl Catalog {
             let listed = Listed {
                 plane: on,
                 frame: entity.is_frame(),
-                embeds: (entity.block.is_some() && entity.shape.embeds_block())
-                    .then(|| embedded_side(&entity)),
+                embeds: embedded(&entity).map(|_| embedded_side(&entity)),
                 drawn: drawn_bounds(&entity),
                 targets,
                 stand_in: StandIn::of(&entity).map(Rc::new),

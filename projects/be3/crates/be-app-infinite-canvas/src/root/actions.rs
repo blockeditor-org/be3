@@ -1,4 +1,3 @@
-use be_sdk_beui::EditorExt;
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
@@ -6,16 +5,15 @@ use be_sdk_beui::beui::icons::{
     ICON_ARROW_UP, ICON_BOXES, ICON_CLIPBOARD, ICON_COMPONENT, ICON_COPY, ICON_COPY_PLUS,
     ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER, ICON_FOCUS, ICON_GRID_2X2, ICON_IMAGE,
     ICON_LAYERS_ARROW_UP, ICON_LINE_SQUIGGLE, ICON_LINK, ICON_LOCK, ICON_LOCK_OPEN, ICON_MAGNET,
-    ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_RECTANGLE_HORIZONTAL,
-    ICON_SCAN, ICON_SCISSORS, ICON_SEND_TO_BACK, ICON_SLASH, ICON_SPLINE_POINTER,
-    ICON_SQUARE_DASHED, ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TRASH, ICON_TYPE,
+    ICON_MINUS, ICON_PAINT_BUCKET, ICON_PENCIL, ICON_PENCIL_LINE, ICON_PIN, ICON_PLUS,
+    ICON_RECTANGLE_HORIZONTAL, ICON_SCAN, ICON_SCISSORS, ICON_SEND_TO_BACK, ICON_SLASH,
+    ICON_SPLINE_POINTER, ICON_SQUARE_DASHED, ICON_SQUARE_DASHED_MOUSE_POINTER, ICON_TRASH,
+    ICON_TYPE,
 };
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::{EditorExt, LiveExt};
 use be_type_infinite_canvas::{CanvasEntity, CanvasLayerMove, CanvasProfile};
 use beui::styled::{Action, Chord};
-
-use crate::geometry::embedded;
-use uuid::Uuid;
 
 use super::grid::{GridActions, grid_actions};
 use super::state::{CanvasCommand, CanvasState, Tool};
@@ -44,8 +42,8 @@ pub(crate) struct CanvasActions {
     pub(crate) add_text: Action,
     pub(crate) add_image: Action,
     pub(crate) add_block: Action,
-    pub(crate) edit: Action,
     pub(crate) open: Action,
+    pub(crate) rename: Action,
     pub(crate) fit_selection: Action,
     pub(crate) fit_frame: Action,
     pub(crate) cut: Action,
@@ -158,11 +156,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
             .iter()
             .any(CanvasEntity::is_removable)
     });
-    let single =
-        when(|state| matches!(&state.selected_entities()[..], [entity] if !entity.is_group()));
     let grouped = when(CanvasState::selection_can_ungroup);
     let groupable = when(CanvasState::selection_can_group);
-    let block = when(|state| embedded_block(state).is_some());
     let framed = when(|state| state.first_frame().is_some());
     let reorder =
         |movement: CanvasLayerMove| create_memo(move || live && state.can_reorder(movement));
@@ -486,18 +481,30 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
     .glyph(ICON_FILE_PLUS_CORNER)
     .enabled(live)
     .register();
-    let edit = Action::new("canvas.edit", "Open / edit", move || state.edit_selected())
-        .glyph(ICON_PENCIL)
-        .enabled(single)
-        .register();
-    let open = Action::new("canvas.open", "Open the block", move || {
-        if let Some(block) = embedded_block(&state) {
-            state.open_referenced_block(block);
-        }
+    let open = Action::new(
+        "canvas.open",
+        move || match state.selected_block() {
+            Some(_) => "Open".to_owned(),
+            None => "Edit text".to_owned(),
+        },
+        move || state.open_selected(),
+    )
+    .glyph(move || match state.selected_block() {
+        Some(_) => ICON_EXTERNAL_LINK,
+        None => ICON_PENCIL,
     })
-    .glyph(ICON_EXTERNAL_LINK)
-    .enabled(block)
+    .enabled(when(|state| {
+        state.selected_block().is_some() || state.selection_writes()
+    }))
     .register();
+    let rename = Action::new("canvas.rename", "Rename", move || state.rename_selected())
+        .glyph(ICON_PENCIL_LINE)
+        .enabled(when(|state| {
+            state
+                .selected_block()
+                .is_some_and(|block| state.editor().can_edit(block).get())
+        }))
+        .register();
     let front = layer(
         "canvas.bring-to-front",
         "Bring to front",
@@ -556,8 +563,8 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         add_text,
         add_image,
         add_block,
-        edit,
         open,
+        rename,
         fit_selection,
         fit_frame,
         cut,
@@ -584,12 +591,4 @@ pub(crate) fn canvas_actions(state: CanvasState) -> CanvasActions {
         pixel,
         raster,
     }
-}
-
-pub(crate) fn embedded_block(state: &CanvasState) -> Option<Uuid> {
-    let selected = state.selected_entities();
-    let [entity] = selected.as_slice() else {
-        return None;
-    };
-    embedded(entity)
 }

@@ -878,27 +878,29 @@ fn drag_bar(host: &mut HostTest, grip: &str, to: (f32, f32)) {
     host.run(&["pause", "1000"]);
 }
 
+/// The one block on a canvas, which is told of by its name.
+const CARD: &str = "\" #infinite-canvas.entity.";
+
 fn add_to_canvas(host: &mut HostTest, label: &str) {
     host.click("#infinite-canvas.dock.block");
     choose_type(host, label);
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait(CARD);
     host.gone("#editor.loading");
     host.run(&["settle"]);
 }
 
 /// Shows a canvas with a checklist on it, which was opened from there to add a task.
 fn with_a_checklist_on_a_canvas(host: &mut HostTest) {
-    let card = "GenericContainer #infinite-canvas.entity.";
     add_to_my_files(host, "Canvas");
     add_to_canvas(host, "Checklist");
-    host.double_click(card);
+    host.double_click(CARD);
     host.wait("#checklist.draft");
     host.click("#checklist.draft");
     host.type_text("Buy milk");
     host.click("#checklist.add");
     host.wait("CheckBox \"Buy milk\"");
     host.click("Tab \"Canvas\"");
-    host.wait(card);
+    host.wait(CARD);
     host.run(&["settle"]);
     host.run(&["settle"]);
 }

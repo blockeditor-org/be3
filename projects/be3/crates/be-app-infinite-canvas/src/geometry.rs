@@ -1,10 +1,6 @@
 use std::borrow::Borrow;
 
-use be_sdk_beui::be_sdk_ui::{
-    EMBEDDED_EDITOR_PADDING, EMBEDDED_EDITOR_TITLE_GAP, EMBEDDED_EDITOR_TITLE_HEIGHT,
-};
 use be_sdk_beui::beui::{Pos2, Rect, Vec2, pos2};
-use be_sdk_beui::{ResizeMode, be_sdk_ui};
 use be_type_infinite_canvas::{
     CanvasArrowhead, CanvasBinding, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasRaster,
     CanvasSample, CanvasShape, CanvasStyle, CanvasTextAlign, CanvasTextStyle,
@@ -179,12 +175,6 @@ pub(crate) struct ResizeHandle {
     pub(crate) y: i8,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct DirectEditorLayout {
-    pub(crate) title_bar: WorldRect,
-    pub(crate) content: WorldRect,
-}
-
 pub(crate) fn point(point: CanvasPoint) -> Pos2 {
     pos2(point.x, point.y)
 }
@@ -274,9 +264,7 @@ pub(crate) fn entity_kind_label(entity: &CanvasEntity) -> &'static str {
         },
         CanvasShape::Freehand => "Freehand",
         CanvasShape::Text => "Text",
-        CanvasShape::Image => "Image",
-        CanvasShape::Block => "Block preview",
-        CanvasShape::Editor => "Direct editor",
+        CanvasShape::Block => "Block",
         CanvasShape::Frame => "Frame",
         CanvasShape::Raster => "Raster layer",
         CanvasShape::Group => "Group",
@@ -542,19 +530,35 @@ pub(crate) fn entity_bounds(entity: &CanvasEntity) -> WorldRect {
     WorldRect::around(entity.edges()).expect("an entity has edges")
 }
 
-pub(crate) fn direct_editor_entity_size(intrinsic: Vec2, scale: f32) -> CanvasPoint {
-    let (width, height) = be_sdk_ui::embedded_editor_frame(intrinsic.x, intrinsic.y, scale);
-    CanvasPoint::new(width.max(MIN_SIZE), height.max(MIN_SIZE))
+/// The box of `entity` before it is turned.
+pub(crate) fn unturned(entity: &CanvasEntity) -> Rect {
+    let transform = entity.transform();
+    let size = Vec2::new(transform.size.x, transform.size.y);
+    Rect::from_center_size(point(transform.center), size)
 }
 
-/// The size of a card for a block just added, before it is fitted to what the block shows.
-pub(crate) fn new_card_size() -> CanvasPoint {
-    direct_editor_entity_size(Vec2::new(180.0, 100.0), 1.0)
+/// The most room a block just added is given, which one that says no size is laid out in.
+pub(crate) const FITTED_ROOM: Vec2 = Vec2::new(640.0, 480.0);
+
+/// The box of a block just added, until it says its size.
+pub(crate) const NEW_BLOCK: CanvasPoint = CanvasPoint::new(240.0, 180.0);
+
+/// `size`, and no larger than fits `room`, in its own proportions.
+pub(crate) fn fitted_size(size: Vec2, room: Vec2) -> CanvasPoint {
+    let size = size * (room.x / size.x).min(room.y / size.y).min(1.0);
+    CanvasPoint::new(size.x.max(MIN_SIZE), size.y.max(MIN_SIZE))
 }
 
 /// The block `entity` shows.
 pub(crate) fn embedded(entity: &CanvasEntity) -> Option<Uuid> {
-    entity.block.filter(|_| entity.shape.embeds_block())
+    entity.block.filter(|_| entity.shape == CanvasShape::Block)
+}
+
+/// The size a block with a box of `area` is laid out at (`Entity::area`): its `own`. Until it says
+/// that, one of its box's shape, which that was given for it, so it does not change shape then.
+pub(crate) fn laid_out_size(area: Vec2, own: Option<Vec2>) -> Vec2 {
+    let area = area.max(Vec2::splat(MIN_SIZE));
+    own.unwrap_or(area * (FITTED_ROOM.x / area.x).min(FITTED_ROOM.y / area.y))
 }
 
 /// Where something of `size` shows whole in `area`: in its middle, as large as fits in its own
@@ -562,33 +566,6 @@ pub(crate) fn embedded(entity: &CanvasEntity) -> Option<Uuid> {
 pub(crate) fn fitted_whole(area: Rect, size: Vec2) -> Rect {
     let scale = (area.width() / size.x).min(area.height() / size.y);
     Rect::from_center_size(area.center(), size * scale)
-}
-
-pub(crate) fn direct_editor_layout(entity: &CanvasEntity) -> Option<DirectEditorLayout> {
-    if entity.shape != CanvasShape::Editor {
-        return None;
-    }
-    let scale = entity.scale;
-    let bounds = entity_bounds(entity);
-    let padding = EMBEDDED_EDITOR_PADDING * scale;
-    let title_height = EMBEDDED_EDITOR_TITLE_HEIGHT * scale;
-    let title_gap = EMBEDDED_EDITOR_TITLE_GAP * scale;
-    Some(DirectEditorLayout {
-        title_bar: WorldRect {
-            min: CanvasPoint::new(bounds.min.x + padding, bounds.min.y + padding),
-            max: CanvasPoint::new(
-                bounds.max.x - padding,
-                bounds.min.y + padding + title_height,
-            ),
-        },
-        content: WorldRect {
-            min: CanvasPoint::new(
-                bounds.min.x + padding,
-                bounds.min.y + padding + title_height + title_gap,
-            ),
-            max: CanvasPoint::new(bounds.max.x - padding, bounds.max.y - padding),
-        },
-    })
 }
 
 pub(crate) fn hit_entity(entity: &CanvasEntity, point: CanvasPoint, radius: f32) -> bool {
@@ -679,13 +656,11 @@ pub(crate) fn resize_handle_at(
     frame: SelectionFrame,
     world: CanvasPoint,
     scale: f32,
-    resize: ResizeMode,
     reach: f32,
 ) -> Option<(ResizeHandle, f32)> {
     let reach = reach / scale.max(f32::EPSILON);
     resize_handles(frame)
         .into_iter()
-        .filter(|(handle, _)| resize_handle_allowed(*handle, resize))
         .map(|(handle, at)| (handle, distance(at, world)))
         .filter(|(_, away)| *away <= reach)
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -707,10 +682,6 @@ pub(crate) fn handle_reach(frame: SelectionFrame, scale: f32, touch: bool) -> f3
             .clamp(HANDLE_REACH, TOUCH_HANDLE_REACH),
         false => HANDLE_REACH,
     }
-}
-
-pub(crate) fn resize_handle_allowed(handle: ResizeHandle, resize: ResizeMode) -> bool {
-    (handle.x == 0 || resize.horizontal()) && (handle.y == 0 || resize.vertical())
 }
 
 pub(crate) fn resize_handles(frame: SelectionFrame) -> [(ResizeHandle, CanvasPoint); 8] {
@@ -785,7 +756,6 @@ pub(crate) fn resize_entities(
     originals: &[CanvasEntity],
     preserve_aspect_ratio: bool,
     scale_text: bool,
-    scale_editors: bool,
 ) -> Vec<CanvasEntity> {
     // In the frame's own space, whatever its turn.
     let into = |at: CanvasPoint| {
@@ -864,9 +834,6 @@ pub(crate) fn resize_entities(
             }
             entity.set_transform(transform);
             let factor = if handle.x == 0 { scale_y } else { scale_x };
-            if entity.shape == CanvasShape::Editor && scale_editors {
-                entity.scale = (entity.scale * factor).max(f32::EPSILON);
-            }
             if entity.shape == CanvasShape::Text {
                 if scale_text {
                     entity.style.text_size = entity.style.text_size.scaled(factor);
