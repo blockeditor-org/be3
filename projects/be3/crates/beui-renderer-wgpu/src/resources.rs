@@ -191,6 +191,10 @@ impl Shared {
             Pictured::Image(image) => image,
             Pictured::Texture(shown) => {
                 let Some(texture) = shown.texture::<Rc<wgpu::Texture>>() else {
+                    debug_assert!(
+                        false,
+                        "{shown:?} is of something else than an Rc<wgpu::Texture>"
+                    );
                     return;
                 };
                 let view = texture.create_view(&wgpu::TextureViewDescriptor {
