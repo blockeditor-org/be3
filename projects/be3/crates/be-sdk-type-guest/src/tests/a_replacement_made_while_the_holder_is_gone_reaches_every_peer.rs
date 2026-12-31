@@ -12,7 +12,7 @@ fn a_replacement_made_while_the_holder_is_gone_reaches_every_peer() {
     sim.deaf.insert(0);
     let mut replacement = ChecklistContent::default();
     replacement.apply(&add("replacement"));
-    sim.send_from_editor(1, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(1, &replacement);
     sim.settle();
     sim.crash(0);
     sim.deaf.clear();

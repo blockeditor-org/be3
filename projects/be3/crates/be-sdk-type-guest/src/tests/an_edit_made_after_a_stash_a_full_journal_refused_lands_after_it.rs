@@ -19,7 +19,7 @@ fn an_edit_made_after_a_stash_a_full_journal_refused_lands_after_it() {
     let dropped = std::mem::take(&mut sim.held);
     let mut replacement = ChecklistContent::default();
     replacement.apply(&add("replacement"));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     sim.operate(1, 1, add("after"));
     sim.settle();

@@ -927,8 +927,7 @@ impl Host {
             message @ (FromEditor::Operate { .. }
             | FromEditor::Shown { .. }
             | FromEditor::Gesture { .. }
-            | FromEditor::Break
-            | FromEditor::Replace(_)) => {
+            | FromEditor::Break) => {
                 self.content_operations.borrow_mut().push((block, message));
             }
             message @ (FromEditor::Read { .. }

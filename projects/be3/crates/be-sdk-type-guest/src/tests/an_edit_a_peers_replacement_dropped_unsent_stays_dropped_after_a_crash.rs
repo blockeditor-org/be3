@@ -24,7 +24,7 @@ fn an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash() {
     assert_eq!(given, 0);
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     assert_eq!(
         count(&sim.content(1)),

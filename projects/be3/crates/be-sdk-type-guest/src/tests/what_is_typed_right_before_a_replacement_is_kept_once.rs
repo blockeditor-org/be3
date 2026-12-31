@@ -12,7 +12,7 @@ fn what_is_typed_right_before_a_replacement_is_kept_once() {
     sim.operate(0, 1, Counter::add(1));
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     sim.unstall();
     assert_eq!(count(&sim.head_content()), 100);

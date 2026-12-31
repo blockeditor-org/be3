@@ -14,7 +14,7 @@ fn an_edit_a_replacement_dropped_unsent_outlives_a_crash_though_more_was_typed()
     sim.operate(1, 1, Counter::add(1));
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     let (_, reload) = sim.held.pop().expect("the replacement is on its way");
     sim.held.clear();

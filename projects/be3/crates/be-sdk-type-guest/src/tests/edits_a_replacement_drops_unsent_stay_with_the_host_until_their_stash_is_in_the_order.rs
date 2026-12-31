@@ -15,7 +15,7 @@ fn edits_a_replacement_drops_unsent_stay_with_the_host_until_their_stash_is_in_t
     sim.settle();
     let mut replacement = CounterContent::default();
     replacement.apply(&Counter::add(100));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     let (device, reload) = sim.held.pop().expect("the replacement is on its way");
     let edit = std::mem::take(&mut sim.held);

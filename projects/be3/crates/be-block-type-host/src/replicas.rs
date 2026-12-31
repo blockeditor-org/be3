@@ -767,10 +767,7 @@ impl EarlyOpening {
         self.edited |= matches!(
             FromEditor::decode(&bytes),
             Some(
-                FromEditor::Operate { .. }
-                    | FromEditor::Gesture { .. }
-                    | FromEditor::Replace(_)
-                    | FromEditor::Append { .. }
+                FromEditor::Operate { .. } | FromEditor::Gesture { .. } | FromEditor::Append { .. }
             )
         );
         self.sent.push((editor, app, bytes, at));
