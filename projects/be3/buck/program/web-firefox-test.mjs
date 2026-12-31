@@ -82,7 +82,7 @@ try {
 
     await press("#welcome.device");
     await press("#dock.files.pin.child.file-tree.new");
-    await press('ListBoxOption "Text"');
+    await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await page.keyboard.press("Enter");
     await drive("wait", "not", 'TextInput "Name" value="Text"');
