@@ -218,6 +218,8 @@ struct Surface {
     keyboard: ReadSignal<bool>,
     autoscroll: Signal<bool>,
     drag_on: DragOn,
+    /// Whether a widget of the text took the last press.
+    in_widget: StoredCell<bool>,
     /// What the text was as a finger landed on it.
     landed: StoredCell<Landed>,
     /// Hides the caret's handle, a while after a finger was last on it.
@@ -1096,7 +1098,9 @@ fn press(cx: &Context, press: PointerPress) {
     if cx.disabled.get_untracked() {
         return;
     }
-    let caret = cx.caret().filter(|_| cx.focused.get_untracked());
+    // One the person was at: not while they were in a widget of the text.
+    let at_caret = !cx.in_widget.replace(false) && cx.focused.get_untracked();
+    let caret = cx.caret().filter(|_| at_caret);
     cx.landed.set(Landed {
         caret,
         toolbar: untrack(|| cx.state.toolbar()).is_some(),
@@ -1125,7 +1129,7 @@ fn press(cx: &Context, press: PointerPress) {
         if press.touch {
             return;
         }
-        if cx.on_widget_press.call(block) {
+        if press_widget(cx, press) {
             cx.state.set_selecting(false);
             return;
         }
@@ -1174,7 +1178,7 @@ fn tap(cx: &Context, press: PointerPress) {
         }
         return;
     }
-    if tap_block(cx, press) {
+    if press_widget(cx, press) {
         return;
     }
     if cx.hit(press.pos).is_none() {
@@ -1196,12 +1200,14 @@ fn tap(cx: &Context, press: PointerPress) {
     }
 }
 
-/// Hands a finger's tap or long press on a block widget to it, and says whether it took it.
-fn tap_block(cx: &Context, press: PointerPress) -> bool {
+/// Hands a press on a block widget (a finger's tap or long press) to it, and says whether it took
+/// it.
+fn press_widget(cx: &Context, press: PointerPress) -> bool {
     let block = cx.block_at(press.pos);
     let taken = block.is_some() && cx.on_widget_press.call(block);
     if taken {
         cx.hide_toolbar();
+        cx.in_widget.set(true);
     }
     taken
 }
@@ -1210,7 +1216,7 @@ fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
         return;
     }
-    if tap_block(cx, press) {
+    if press_widget(cx, press) {
         return;
     }
     let inside = cx
@@ -1375,6 +1381,9 @@ fn release(cx: &Context, active: bool) {
     };
     if asked {
         cx.show_toolbar();
+    } else if untrack(|| cx.state.toolbar_asked() && cx.state.toolbar().is_none()) {
+        // The one a tap before asked for, which this press put off.
+        cx.ask.start(Duration::from_secs_f32(MULTI_CLICK_DELAY));
     }
     cx.state.set_selecting(false);
     cx.drag_on.lifted();
@@ -1900,6 +1909,7 @@ pub fn TextArea(
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
+        in_widget: StoredCell::new(false),
         landed: StoredCell::new(Landed::default()),
         fade: create_timer(move || {
             state.set_caret_handle(false);

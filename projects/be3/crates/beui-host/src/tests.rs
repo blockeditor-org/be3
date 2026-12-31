@@ -489,6 +489,7 @@ mod a_lowered_sheet_whose_content_gets_shorter_ends_where_it_does;
 mod a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line;
 mod a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes;
 mod a_measured_row_inside_a_scroll_follows_it_without_laying_its_content_out_again;
+mod a_menu_a_tap_asked_for_comes_after_a_press_that_slips;
 mod a_menu_at_a_point_of_a_zoomed_node_opens_there_and_moves_with_it;
 mod a_menu_away_with_its_text_is_closed_by_a_press_elsewhere_or_escape;
 mod a_menu_closed_with_a_page_open_or_leaving_opens_again_from_its_top;
@@ -918,6 +919,7 @@ mod a_tabs_own_document_picked_in_a_half_shows_there_and_another_tab_is_gone_to;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
 mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
 mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
+mod a_tap_at_the_caret_after_a_widget_took_one_opens_no_menu;
 mod a_tap_beside_a_flinging_scroll_reaches_the_control_it_lands_on;
 mod a_tap_during_a_fling_stops_it_without_clicking_a_row;
 mod a_tap_in_a_text_only_read_offers_nothing_to_paste;
@@ -5335,7 +5337,8 @@ impl LongTree {
                     })))}
                     drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys))}
                 >||
-                    <CollectionTree depth={|_| 0}
+                    <CollectionTree
+                        depth={|_| 0}
                         keys={(0..Self::ROWS).collect::<Vec<_>>()}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|
