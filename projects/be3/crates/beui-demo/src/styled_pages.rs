@@ -527,6 +527,9 @@ pub(crate) fn TextPage() -> NodeId {
             <Sample title="Icons and chips" code={vec![IconsAndChips::SOURCE]}>
                 <IconsAndChips />
             </Sample>
+            <Sample title="Icon tiles" code={vec![IconTiles::SOURCE]}>
+                <IconTiles />
+            </Sample>
             <Sample title="Count badges" code={vec![CountBadges::SOURCE]}>
                 <CountBadges />
             </Sample>
@@ -683,6 +686,18 @@ fn IconsAndChips() -> NodeId {
             </Text>
             <Chip label="Chip" />
             <Chip label="Another chip" />
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn IconTiles() -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <IconTile glyph=ICON_FOLDER color={Color32::from_rgb(0xa8, 0x7f, 0xe0)} />
+            <IconTile glyph=ICON_IMAGE color={Color32::from_rgb(0x3f, 0xa9, 0xb8)} />
+            <IconTile glyph=ICON_FILE_UP color=None />
         </List>
     }
 }
