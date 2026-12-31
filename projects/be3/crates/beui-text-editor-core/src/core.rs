@@ -1408,33 +1408,23 @@ impl Core {
     }
 
     fn indent_selection(&mut self, direction: LRDirection) {
-        if self.indent_blocks(direction == LRDirection::Left) || self.indent_items(direction) {
-            return;
+        if !self.indent_blocks(direction == LRDirection::Left) {
+            self.indent_lines(direction);
         }
+    }
+
+    /// Indents `lines` a step more or less, whatever is on them, in the undo step under way.
+    fn indent_plain(&mut self, lines: &[usize], direction: LRDirection) {
         let history_cursors = self.cursor_positions.clone();
+        let starts = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
-        let mut starts = Vec::new();
-        for cursor in &self.cursor_positions {
-            let range = resolve_selection(&document, cursor.pos);
-            let mut start = line_start(document.bytes(), range.left);
-            loop {
-                if !starts.contains(&start) {
-                    starts.push(start);
-                }
-                let next = next_line_start(document.bytes(), start);
-                if next >= range.right || next == document.len() {
-                    break;
-                }
-                start = next;
-            }
-        }
-        starts.sort_unstable();
-        let replacements = starts
-            .into_iter()
-            .map(|start| {
+        let replacements: Vec<(Position, usize, Vec<u8>)> = lines
+            .iter()
+            .map(|line| {
+                let start = starts.start(*line);
                 let (indent_count, indent_bytes) = measure_indent(
                     document.bytes(),
                     start,
@@ -1456,11 +1446,13 @@ impl Core {
             .collect();
         drop(document);
         drop(read);
-        self.apply_replacements(
-            replacements,
-            UndoClassification::AlwaysSplit,
-            history_cursors,
-        );
+        self.typing = None;
+        self.document.edit(history_cursors, &mut |edit| {
+            for (at, delete, insert) in &replacements {
+                let at = at.resolve(edit.document());
+                edit.replace(at, *delete, insert);
+            }
+        });
     }
 
     fn duplicate_line(&mut self, direction: UDDirection) {

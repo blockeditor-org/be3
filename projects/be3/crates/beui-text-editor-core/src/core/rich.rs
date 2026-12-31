@@ -297,12 +297,26 @@ impl Worn {
 
     /// Makes it an item `by` levels deeper in its list.
     pub(super) fn deepen(&mut self, schema: &dyn Schema, by: isize) {
-        for _ in 0..by.unsigned_abs() {
-            if let Some((key, value)) = schema.indent(&self.block, by < 0) {
-                self.block = self.block.with(&key, value);
-            }
+        if let Some(block) = deepened(schema, &self.block, by) {
+            self.block = block;
         }
     }
+}
+
+/// A line's `block` once it is an item `by` levels deeper in its list, if it can go that far. What
+/// is no item stays as it is.
+pub(super) fn deepened(schema: &dyn Schema, block: &MarkSet, by: isize) -> Option<MarkSet> {
+    let mut block = block.clone();
+    for _ in 0..by.unsigned_abs() {
+        let Some((key, value)) = schema.indent(&block, by < 0) else {
+            break;
+        };
+        if block.get(key.as_str()) == value.as_ref() {
+            return None;
+        }
+        block = block.with(&key, value);
+    }
+    Some(block)
 }
 
 /// Gives the lines from `start` on the formats they are to have.
@@ -752,7 +766,7 @@ impl Core {
         if read.is_none_or(|read| read.formats().is_none()) {
             return false;
         }
-        let lines = self.touched_whole();
+        let whole = self.touched_whole();
         let Some(read) = self.document.read() else {
             return false;
         };
@@ -761,18 +775,34 @@ impl Core {
         };
         let document = DocumentView::new(&*read);
         let schema = self.schema();
-        let changes: Vec<(Position, Name, Option<Value>)> = lines
-            .into_iter()
-            .filter_map(|line| {
-                let held = formats.blocks.get(line)?;
-                let (key, value) = schema.indent(&held.props, outdent)?;
-                Some((Position::at(&document, held.start), key, value))
-            })
-            .collect();
+        let by = if outdent { -1 } else { 1 };
+        let mut listed = false;
+        let mut changes: Vec<(Position, Name, Option<Value>)> = Vec::new();
+        for lines in whole {
+            let blocks = formats.blocks.get(lines).unwrap_or_default();
+            listed |= blocks
+                .iter()
+                .any(|held| schema.indent(&held.props, outdent).is_some());
+            let deeper = blocks
+                .iter()
+                .map(|held| deepened(&*schema, &held.props, by));
+            // All of an item goes, or none.
+            let Some(deeper) = deeper.collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            for (held, deeper) in blocks.iter().zip(&deeper) {
+                let at = Position::at(&document, held.start);
+                let changed = differing(deeper, &held.props).into_iter();
+                changes.extend(changed.map(|(key, value)| (at, key, value)));
+            }
+        }
         drop(document);
         drop(read);
-        if changes.is_empty() {
+        if !listed {
             return false;
+        }
+        if changes.is_empty() {
+            return true;
         }
         self.edit_rich(&mut |edit, _| {
             for (at, key, value) in &changes {

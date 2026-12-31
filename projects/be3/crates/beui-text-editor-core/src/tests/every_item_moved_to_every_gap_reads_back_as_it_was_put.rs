@@ -66,6 +66,7 @@ fn every_item_moved_to_every_gap_reads_back_as_it_was_put() {
         "- a\n- b\n\n  > quote\n  > - its\n\n- c\n  - d\n\n    > quote\n",
         "- a\n\t- b\n\t\t- c\n    - d\n- e\n  \t- f\n",
         "9. a\n10. b\n\t- c\n\t  more\n11. d\n",
+        "9. a\n   1. b\n   2. c\n      - d\n        more\n   3. e\n- [ ] f\n      - g\n      - h\n",
     ];
     for text in texts {
         let mut tester = EditorTester::with_language(text, TextLanguage::Markdown);
@@ -78,6 +79,28 @@ fn every_item_moved_to_every_gap_reads_back_as_it_was_put() {
         assert_eq!(items.len(), before.len());
         let index = |line: usize| items.iter().filter(|item| item.lines.start < line).count();
         for item in &items {
+            for (direction, by) in [(LRDirection::Right, 1), (LRDirection::Left, -1)] {
+                let at = tester.pos(tester.editor.lines().start(item.lines.start));
+                tester.set_cursor(at);
+                tester.execute(EditorCommand::IndentSelection(direction));
+                let made = String::from_utf8(tester.bytes()).unwrap();
+                if made == text {
+                    continue;
+                }
+                let mut expected = before.clone();
+                for held in &mut expected[index(item.lines.start)..index(item.lines.end)] {
+                    held.1 = held.1.saturating_add_signed(by);
+                }
+                let line = item.lines.start;
+                assert_eq!(
+                    outline(&mut tester),
+                    expected,
+                    "line {line} of {text:?} by {by} made {made:?}"
+                );
+                assert_eq!(held(&mut tester), others, "made {made:?}");
+                tester.execute(EditorCommand::Undo);
+                assert_eq!(tester.bytes(), text.as_bytes());
+            }
             for line in 0..=count {
                 let Some(gap) = tester.editor.list_gap(item, line) else {
                     continue;
