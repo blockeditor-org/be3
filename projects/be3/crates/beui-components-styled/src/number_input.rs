@@ -84,7 +84,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
                 height={use_text_room(Size::Control)}
                 fill={fill}
                 border={Border::DEFAULT}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::horizontal(PADDING_HORIZONTAL)}
             >
                 <Frame opacity={strength}>

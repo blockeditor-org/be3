@@ -344,7 +344,7 @@ fn NoAccess() -> NodeId {
         node
     }));
     view! {
-        <Text size=TextSize::Sm color=TextColor::Muted>
+        <Text size=TextSize::Detail color=TextColor::Muted>
             <Icon glyph=ICON_LOCK color=TextColor::Muted />
             " No access"
         </Text>
@@ -376,13 +376,13 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
             spacing=Space::Xs
             @test_id={link_id}
         >
-            <Text size=TextSize::Sm>
+            <Text size=TextSize::Detail>
                 <Icon glyph={glyph} color=TextColor::Muted />
                 " "
                 {name}
             </Text>
             {made.then(|| view! {
-                <Text size=TextSize::Xs color=TextColor::Muted>"New"</Text>
+                <Text size=TextSize::Small color=TextColor::Muted>"New"</Text>
             })}
         </List>
     }
@@ -1408,7 +1408,7 @@ fn MessageRow(
                 true => ColorRole::AccentSoft,
                 false => ColorRole::Control,
             }}
-            radius=Radius::Md
+            radius=Radius::Group
             padding={Padding::symmetric(Space::Lg, Space::Md)}
             @test_id={format!("chat.message.{key}")}
         >
@@ -1554,7 +1554,7 @@ fn MessageRow(
                 <Show value={replies}>
                     <Frame
                         fill=ColorRole::Shade
-                        radius=Radius::Sm
+                        radius=Radius::Row
                         padding={Padding::symmetric(Space::Md, Space::Xs)}
                     >
                         <Text style=TextStyle::CAPTION>{quote}</Text>

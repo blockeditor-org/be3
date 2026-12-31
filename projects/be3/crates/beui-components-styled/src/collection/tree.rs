@@ -27,7 +27,7 @@ use beui_view::types::icons::{
 use beui_view::types::{Align, Direction};
 
 const INDENT: Space = Space::Lg;
-const CHEVRON_RADIUS: Radius = Radius::Sm;
+const CHEVRON_RADIUS: Radius = Radius::Inner;
 const SPACING: Space = Space::Sm;
 /// Between two compact rows.
 const GAP: Space = Space::Xs2;
@@ -106,14 +106,14 @@ fn metrics(size: TreeSize) -> Metrics {
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
-            glyph: TextSize::Xs,
+            glyph: TextSize::Small,
         },
         TreeSize::Comfortable => Metrics {
             row: COMFORTABLE_ROW,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
-            glyph: TextSize::Lg,
+            glyph: TextSize::Name,
         },
     }
 }
@@ -304,7 +304,7 @@ where
                         fill={fill}
                         border={border}
                         focus={focused}
-                        radius=Radius::Md
+                        radius=Radius::Row
                         padding={Padding::horizontal(PADDING_HORIZONTAL)}
                     >
                         {body}

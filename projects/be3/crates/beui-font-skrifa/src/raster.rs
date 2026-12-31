@@ -3,7 +3,9 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use skrifa::instance::{LocationRef, Size};
-use skrifa::outline::{DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions, SmoothMode};
+use skrifa::outline::{
+    DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions, SmoothMode,
+};
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider, OutlineGlyphCollection};
 
@@ -98,10 +100,7 @@ impl RasterFace {
             }
         }
         outline
-            .draw(
-                DrawSettings::unhinted(size, location),
-                &mut path,
-            )
+            .draw(DrawSettings::unhinted(size, location), &mut path)
             .ok()?;
         Some(path)
     }

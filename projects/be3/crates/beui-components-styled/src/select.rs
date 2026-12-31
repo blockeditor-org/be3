@@ -149,14 +149,18 @@ fn TriggerFace(
         Align2::new(Align::Stretch, Align::Center),
         Align2::STRETCH,
     );
-    let style = upright_or(place, TextStyle::new().size(TextSize::Xs), TextStyle::new());
+    let style = upright_or(
+        place,
+        TextStyle::new().size(TextSize::Small),
+        TextStyle::new(),
+    );
     let text_align = upright_or(place, Some(TextAlign::Center), Some(TextAlign::Start));
     // As wide as the field over its arrow too, which cuts it short.
     let across = upright_or(place, Some(Align::Stretch), None);
     let grow = upright_or(place, 0.0, 1.0);
     let field = view! {
-        <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
-            <Frame height align={inner} fill={fill} border={border} radius=Radius::Md padding>
+        <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Control>
+            <Frame height align={inner} fill={fill} border={border} radius=Radius::Control padding>
                 <List direction align=Align::Center spacing>
                     <ListItem grow align={across}>
                         <Text
@@ -191,7 +195,7 @@ fn SelectOption(key: u64) -> NodeId {
             view! {
                 <Frame
                     fill={move || highlight(highlighted.get())}
-                    radius=Radius::Md
+                    radius=Radius::Row
                     height={use_tap_height()}
                     align={Align2::new(Align::Stretch, Align::Center)}
                     padding={Padding::symmetric(PADDING_HORIZONTAL, OPTION_PADDING_VERTICAL)}
@@ -262,7 +266,7 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
         <PanelFace
             @test_id="select.list"
             width={move || Length::Size(Size::Custom(width.get()))}
-            radius=Radius::Md
+            radius=Radius::Card
             padding=POPUP_PADDING
         >
             <SelectList popup />

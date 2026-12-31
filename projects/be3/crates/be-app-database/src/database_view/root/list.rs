@@ -254,7 +254,7 @@ fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
             width={Size::Custom(SIDE_PANEL_WIDTH)}
             fill=ColorRole::Control
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Sm)}
         >
             <Text overflow=Overflow::Ellipsis>{name}</Text>
@@ -583,7 +583,7 @@ fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
     view! {
         <Frame
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Xs2)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
@@ -591,12 +591,12 @@ fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
                     <Frame
                         width={Size::Custom(8.0)}
                         height={Size::Custom(8.0)}
-                        radius=Radius::Xs
+                        radius=Radius::Full
                         fill={dot}
                     />
                 </Show>
                 <Show value={linked}>
-                    <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
+                    <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
                         <Icon glyph=ICON_LINK />
                     </Text>
                 </Show>

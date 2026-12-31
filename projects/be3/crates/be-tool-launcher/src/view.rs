@@ -502,7 +502,7 @@ fn Chip(text: Prop<String>, color: Prop<Color32>) -> NodeId {
             radius=Radius::Full
             padding={Padding::symmetric(Space::Sm, Space::Xs2)}
         >
-            <Text size=TextSize::Sm color={ink}>{text}</Text>
+            <Text size=TextSize::Detail color={ink}>{text}</Text>
         </Frame>
     }
 }

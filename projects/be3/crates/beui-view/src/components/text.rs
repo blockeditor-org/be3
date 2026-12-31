@@ -9,7 +9,6 @@ pub use crate::text_children::{Blank, Break, Gap, Span, SpanText, TextChild, Tex
 use crate::types::Color;
 use crate::types::FontFamily;
 use crate::types::FontId;
-use crate::types::Weight;
 use crate::types::GapWidth;
 use crate::types::Overflow;
 use crate::types::SpanBackground;
@@ -17,6 +16,7 @@ use crate::types::TextAlign;
 use crate::types::TextCaret;
 use crate::types::TextGlyph;
 use crate::types::TextMark;
+use crate::types::Weight;
 use crate::types::icons::Glyph;
 use crate::types::text::DEFAULT_FONT_SIZE;
 use std::rc::Rc;

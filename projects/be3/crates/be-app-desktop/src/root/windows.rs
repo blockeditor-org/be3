@@ -273,7 +273,7 @@ pub(crate) fn WindowChips(
                     align=Align::Center
                     @test_id={"desktop.windows.none"}
                 >
-                    <Text size=TextSize::Sm color=TextColor::Muted>{nothing}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Muted>{nothing}</Text>
                 </Frame>
             </Show>
             <Show value={picks}>
