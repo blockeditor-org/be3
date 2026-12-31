@@ -218,7 +218,8 @@ impl Pipelines {
     }
 
     /// The pipeline drawing on `format`, made by `making` if it is not there yet, which is given
-    /// what makes it from a driver's cache: for a host that keeps one.
+    /// what makes it from a driver's cache: for a host that keeps one, or has it from `Pipelines` of
+    /// the same device on another thread.
     pub fn pipeline_by(
         &self,
         format: wgpu::TextureFormat,
