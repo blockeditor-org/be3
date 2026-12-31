@@ -97,7 +97,8 @@ impl<'a> CanvasReader<'a> {
         Some(entity.settled())
     }
 
-    /// What the entity `id` is called by: its shape, words and block, for asking of every entity.
+    /// What the entity `id` is called by, its shape, words and block, and whether it is hidden, for
+    /// asking of every entity.
     pub fn named(&self, id: Uuid) -> Option<CanvasEntity> {
         let object = ObjectId::from_uuid(id);
         let fields = self.content.fields_of(object);
@@ -113,6 +114,8 @@ impl<'a> CanvasReader<'a> {
                 end_arrowhead: fields.field(Entity::END_ARROWHEAD),
                 ..CanvasStyle::default()
             },
+            within: self.within(Canvas::holder_of(self.content, id)?),
+            hidden: fields.field(Entity::HIDDEN),
             misread: self.content.tree().misread(object),
             ..CanvasEntity::blank(id, shape)
         })

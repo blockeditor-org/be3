@@ -52,6 +52,15 @@ fn the_layers_panel_selects_reorders_and_hides() {
         .collect();
     assert_eq!(hidden, vec![front], "the eye hides just its layer");
     editor.snapshot("the_layers_panel_selects_reorders_and_hides");
+    let mut said = |id: Uuid| {
+        editor.click(row(&editor, id).center());
+        let document = editor.document();
+        let focused = document.focus_ancestry();
+        let row = document.accessibility.get(&focused[0]);
+        row.expect("the row").description().map(str::to_owned)
+    };
+    assert_eq!(said(front).as_deref(), Some("Hidden"));
+    assert_eq!(said(middle), None);
 }
 
 fn order(editor: &BeuiTest<CanvasRoot>) -> Vec<Uuid> {

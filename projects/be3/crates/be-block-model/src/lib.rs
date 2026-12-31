@@ -729,6 +729,18 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// How many things the list `field` of `owner` holds.
+    pub fn count<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> usize {
+        match self
+            .tree
+            .object(owner)
+            .and_then(|held| held.fields.get(usize::from(field.index())))
+        {
+            Some(Value::List(ids)) => ids.len(),
+            _ => 0,
+        }
+    }
+
     pub fn index_of<M, T>(
         &self,
         owner: ObjectId,

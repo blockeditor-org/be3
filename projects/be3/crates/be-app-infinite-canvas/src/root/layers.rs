@@ -143,13 +143,10 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
         });
     };
     let editable = move || untrack(|| state.editor().editable().get());
-    // The panel has the topmost first, the canvas last.
-    let placing = move |carried: &Layers, drop: &RowDrop<Uuid>| {
-        let moved: Vec<Uuid> = carried.0.iter().rev().copied().collect();
-        match *drop {
-            RowDrop::Into(holder) => state.placing(&moved, Some(holder), None),
-            RowDrop::Among { parent, after } => state.placing(&moved, parent, after),
-        }
+    // The panel has the topmost first, the canvas last: what follows a row lies below it.
+    let placing = move |Layers(moved): &Layers, drop: &RowDrop<Uuid>| match *drop {
+        RowDrop::Into(holder) => state.placing(moved, Some(holder), None),
+        RowDrop::Among { parent, after } => state.placing(moved, parent, after),
     };
     let drops = RowDrops::new(
         move |carried: &Layers| {

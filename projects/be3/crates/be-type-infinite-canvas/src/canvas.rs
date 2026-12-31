@@ -1398,6 +1398,23 @@ impl Canvas {
         ids.into_iter().map(ObjectId::as_uuid).collect()
     }
 
+    /// How many things `holder` holds, or the canvas itself.
+    pub fn count_in(content: &CanvasContent, holder: Option<Uuid>) -> usize {
+        match holder {
+            Some(holder) => content.count(ObjectId::from_uuid(holder), Entity::CHILDREN),
+            None => content.count(ObjectId::ROOT, Self::ENTITIES),
+        }
+    }
+
+    /// Which of what `holder` holds, or the canvas itself, `id` is, in the order they are drawn.
+    pub fn index_in(content: &CanvasContent, holder: Option<Uuid>, id: Uuid) -> Option<usize> {
+        let id = ObjectId::from_uuid(id);
+        match holder {
+            Some(holder) => content.index_of(ObjectId::from_uuid(holder), Entity::CHILDREN, id),
+            None => content.index_of(ObjectId::ROOT, Self::ENTITIES, id),
+        }
+    }
+
     /// `ids` in the order they are drawn, without those the canvas does not hold.
     pub fn in_order(content: &CanvasContent, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
         fn place(

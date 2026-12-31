@@ -643,8 +643,8 @@ struct CanvasCells {
     /// What was chosen before the press under way and what the press chose (`choose_again`).
     pressed_choice: Cell<Option<(Chosen, Chosen)>>,
     text_entry: Cell<Option<TextEntry>>,
-    /// The field the text being edited is typed into.
-    text_field: Cell<Option<NodeRef>>,
+    /// The field the text being edited is typed into, and from where up to its caret is selected.
+    typing: Cell<Option<(NodeRef, Option<(usize, usize)>)>>,
     client: u64,
     surface: NodeRef,
     /// The select tool the person chose last, which putting another down goes back to.
@@ -929,7 +929,7 @@ impl CanvasState {
             retapped: Cell::new(None),
             pressed_choice: Cell::new(None),
             text_entry: Cell::new(None),
-            text_field: Cell::new(None),
+            typing: Cell::new(None),
             client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             surface: NodeRef::new(),
             select_tool: Cell::new(None),
@@ -1949,6 +1949,7 @@ impl CanvasState {
             }
             None => content.stop_recording(),
         }
+        self.cells.value().typing.set(None);
         self.editing_text.set(entity);
         if let Some(was) = was {
             self.stop_editing(was);
@@ -2025,16 +2026,25 @@ impl CanvasState {
         self.cells.value().text_entry.take()
     }
 
-    /// Notes that the text being edited is typed into `field`.
-    pub(crate) fn type_into(&self, field: NodeRef) {
-        self.cells.value().text_field.set(Some(field));
+    /// Has the text being edited typed into `field`. Answers what was selected in the one it was
+    /// typed into before, as where its frame was removed and it is drawn on the canvas itself.
+    pub(crate) fn type_into(&self, field: NodeRef) -> Option<(usize, usize)> {
+        let typing = &self.cells.value().typing;
+        let selected = typing.get().and_then(|(_, selected)| selected);
+        typing.set(Some((field, selected)));
+        selected
     }
 
-    /// Whether the text being edited is typed into `field`, and not into one built since, as where
-    /// its frame was removed and it is drawn on the canvas itself.
-    pub(crate) fn types_into(&self, field: NodeRef) -> bool {
-        let typed = self.cells.value().text_field.get();
-        typed.is_some_and(|typed| typed.try_get() == field.try_get())
+    /// The field the text being edited is typed into.
+    pub(crate) fn typed_into(&self) -> Option<NodeRef> {
+        self.cells.value().typing.get().map(|(field, _)| field)
+    }
+
+    /// Notes what is selected in `field`, if the text being edited is typed into that.
+    pub(crate) fn note_selected(&self, field: NodeRef, selected: Option<(usize, usize)>) {
+        if self.typed_into() == Some(field) {
+            self.cells.value().typing.set(Some((field, selected)));
+        }
     }
 
     pub(crate) fn finish_text(&self) {
@@ -2682,18 +2692,19 @@ impl CanvasState {
         self.record_update(vec![held], vec![updated]);
     }
 
-    /// What puts `moved`, in the order they are drawn, into `holder` or onto the canvas itself,
-    /// right below `below` or on top of what is there: None where they may not go, or are.
+    /// What puts those of `moved` that are still there into `holder` or onto the canvas itself, in the
+    /// order they are drawn, right below `below` or on top of what is there: None where they may
+    /// not go, or are. A drag asks at each of its moves, so it reads no list whole.
     pub(crate) fn placing(
         &self,
         moved: &[Uuid],
         holder: Option<Uuid>,
         below: Option<Uuid>,
     ) -> Option<InfiniteCanvasOperation> {
-        let held = self.entities.held_by(holder);
-        let taken: HashSet<Uuid> = moved.iter().copied().collect();
         self.entities.read(|content| {
             let reader = CanvasReader::new(content);
+            let moved = Canvas::in_order(content, moved.iter().copied());
+            let taken: HashSet<Uuid> = moved.iter().copied().collect();
             let holds = |id| Canvas::holders(content, id).any(|holder| taken.contains(&holder));
             let takes = |holder| {
                 let outline = reader.outline(holder);
@@ -2707,16 +2718,19 @@ impl CanvasState {
             }
             // What another of them holds goes along with that.
             let ids: Vec<Uuid> = moved.iter().copied().filter(|id| !holds(*id)).collect();
-            let above = below.and_then(|below| held.iter().position(|id| *id == below));
-            let (under, over) = held.split_at(above.unwrap_or(held.len()));
-            let others = |held: &[Uuid]| -> Vec<Uuid> {
-                held.iter()
-                    .copied()
-                    .filter(|id| !taken.contains(id))
-                    .collect()
-            };
-            let there = [others(under), ids.clone(), others(over)].concat() == held;
-            (!there).then_some(InfiniteCanvasOperation::Place { ids, holder, below })
+            let first = Canvas::index_in(content, holder, *ids.first()?);
+            let stays = first.is_some_and(|first| {
+                let next = first + ids.len();
+                let below = below.filter(|below| !taken.contains(below));
+                (first..)
+                    .zip(&ids)
+                    .all(|(at, id)| Canvas::index_in(content, holder, *id) == Some(at))
+                    && match below {
+                        Some(below) => Canvas::index_in(content, holder, below) == Some(next),
+                        None => next == Canvas::count_in(content, holder),
+                    }
+            });
+            (!stays).then_some(InfiniteCanvasOperation::Place { ids, holder, below })
         })
     }
 
