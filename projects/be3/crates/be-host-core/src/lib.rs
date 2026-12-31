@@ -583,14 +583,13 @@ impl StackState {
                 updated.email = session.email;
                 updated.name = session.display_name;
                 updated.token = session.token;
-                if let Err(error) = self.store.save_account(&updated, None) {
+                if let Err(error) = self.store.save_signed_in(&updated, None) {
                     request.let_go();
                     self.book.sign_in_ended(&self.store, None);
                     reauth.error = Some(ServerError::said(accounts::not_kept(&error)));
                     self.reauth = Some(reauth);
                     return;
                 }
-                self.book.sign_in_ended(&self.store, None);
                 self.book.update(&updated);
                 if self.account.server == updated.server && self.account.id == updated.id {
                     self.account.token = updated.token;

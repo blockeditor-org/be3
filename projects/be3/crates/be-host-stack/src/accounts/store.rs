@@ -126,6 +126,8 @@ const UNCLEAN: &str = "active_unclean_runs";
 const SIGN_IN: &str = "sign_in";
 /// The link that waits for its account (`PendingSignIn::link`).
 const SIGN_IN_LINK: &str = "sign_in_link";
+/// What is kept of the sign-in in flight.
+const SIGNING_IN: [&str; 2] = [SIGN_IN, SIGN_IN_LINK];
 
 /// A browser sign-in begun and not answered yet, kept for the next run to go on with: a browser
 /// may drop a page left for the one the person signs in on.
@@ -158,7 +160,7 @@ fn encoded<T: Encode>(value: &T) -> Result<Vec<u8>, HostStateError> {
 /// of their servers that has one, by the server's key, its settings (the open account, how
 /// often in a row its run ended mid-work, and this device's id) and the identity secrets.
 #[derive(Clone, Default)]
-pub struct AccountsHeld {
+pub(crate) struct AccountsHeld {
     accounts: Vec<SavedAccount>,
     gateways: BTreeMap<String, String>,
     /// The tokens of servers whose last account went, until it is signed out there
@@ -180,17 +182,9 @@ impl std::fmt::Debug for AccountsHeld {
 }
 
 impl AccountsHeld {
-    pub fn accounts(&self) -> &[SavedAccount] {
-        &self.accounts
-    }
-
     fn apply(&mut self, write: &AccountWrite) {
         match write {
-            AccountWrite::SaveAccount(saved, gateway) => {
-                if let Some(token) = gateway {
-                    self.gateways
-                        .insert(saved.server.key().to_owned(), token.clone());
-                }
+            AccountWrite::SaveAccount(saved) => {
                 match self.accounts.iter_mut().find(|held| same(held, saved)) {
                     Some(held) => *held = saved.clone(),
                     None => self.accounts.push(saved.clone()),
@@ -198,6 +192,16 @@ impl AccountsHeld {
                 self.accounts.sort_by_key(|account| {
                     (account.name.to_ascii_lowercase(), account.id.to_string())
                 });
+            }
+            AccountWrite::SignIn(saved, gateway) => {
+                self.apply(&AccountWrite::SaveAccount(saved.clone()));
+                if let Some(token) = gateway {
+                    self.gateways
+                        .insert(saved.server.key().to_owned(), token.clone());
+                }
+                for key in SIGNING_IN {
+                    self.settings.remove(key);
+                }
             }
             AccountWrite::RemoveAccount(saved) => {
                 self.accounts.retain(|held| !same(held, saved));
@@ -242,9 +246,11 @@ fn same(held: &SavedAccount, saved: &SavedAccount) -> bool {
 
 /// A change to the accounts, made to the store's copy at once and kept by its `AccountKeeper`.
 #[derive(Clone)]
-pub enum AccountWrite {
-    /// With the token of its server's gateway, where the person gave one.
-    SaveAccount(SavedAccount, Option<String>),
+pub(crate) enum AccountWrite {
+    SaveAccount(SavedAccount),
+    /// An account signed in to: also the token of its server's gateway, where the person gave one,
+    /// and that no sign-in is in flight any more.
+    SignIn(SavedAccount, Option<String>),
     /// Also forgets its identity, and stops it being the active one; and with the last account at
     /// a server, the token of its gateway.
     RemoveAccount(SavedAccount),
@@ -261,9 +267,8 @@ pub enum AccountWrite {
 impl std::fmt::Debug for AccountWrite {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::SaveAccount(saved, _) => {
-                formatter.debug_tuple("SaveAccount").field(saved).finish()
-            }
+            Self::SaveAccount(saved) => formatter.debug_tuple("SaveAccount").field(saved).finish(),
+            Self::SignIn(saved, _) => formatter.debug_tuple("SignIn").field(saved).finish(),
             Self::RemoveAccount(saved) => {
                 formatter.debug_tuple("RemoveAccount").field(saved).finish()
             }
@@ -294,39 +299,10 @@ impl std::fmt::Debug for AccountWrite {
     }
 }
 
-impl AccountWrite {
-    /// What the change keeps, in words for the person, for a change that could not be kept.
-    pub fn what(&self) -> String {
-        let named = |server: &ServerLocation| match server {
-            ServerLocation::Local => "this device's own server".to_owned(),
-            ServerLocation::Remote(url) => url.clone(),
-        };
-        match self {
-            Self::SaveAccount(saved, _) => format!("signing in to {}", named(&saved.server)),
-            Self::RemoveAccount(saved) => format!("signing out of {}", named(&saved.server)),
-            Self::SetGateway(server, _) => format!("the gateway token of {}", named(server)),
-            Self::SetSetting(key, _) if key == ACTIVE => "switching accounts".to_owned(),
-            Self::RemoveSettings(keys) if keys.iter().any(|key| key == ACTIVE) => {
-                "switching accounts".to_owned()
-            }
-            Self::SetLastOrganization(..) => "the organization you last opened".to_owned(),
-            Self::SetIdentity(..) => "your unlocked keys".to_owned(),
-            Self::SetSetting(..) | Self::RemoveSettings(_) => "a setting".to_owned(),
-        }
-    }
-}
-
-/// Who keeps the accounts: a keeper here, or whatever keeps them elsewhere (the web's host
-/// worker).
-enum Keep {
-    Here(AccountKeeper),
-    Elsewhere(Box<dyn Fn(AccountWrite)>),
-}
-
 /// The device's accounts as the block stack reads them.
 pub struct AccountStore {
     held: RefCell<AccountsHeld>,
-    keep: Keep,
+    keeper: AccountKeeper,
 }
 
 impl AccountStore {
@@ -335,37 +311,27 @@ impl AccountStore {
         let keeper = AccountKeeper::open(path)?;
         Ok(Self {
             held: RefCell::new(keeper.read()?),
-            keep: Keep::Here(keeper),
+            keeper,
         })
-    }
-
-    /// The accounts a keeper elsewhere read (`AccountKeeper::read`), each change to which goes
-    /// to `keep`.
-    pub fn kept_elsewhere(held: AccountsHeld, keep: impl Fn(AccountWrite) + 'static) -> Self {
-        Self {
-            held: RefCell::new(held),
-            keep: Keep::Elsewhere(Box::new(keep)),
-        }
     }
 
     pub fn placeholder() -> Self {
         Self {
             held: RefCell::new(AccountsHeld::default()),
-            keep: Keep::Here(AccountKeeper::in_memory()),
+            keeper: AccountKeeper::in_memory(),
         }
     }
 
     fn write(&self, write: AccountWrite) -> Result<(), HostStateError> {
-        let kept = match &self.keep {
-            Keep::Here(keeper) => keeper.keep(&write),
-            Keep::Elsewhere(keep) => {
-                keep(write.clone());
-                Ok(())
-            }
-        };
+        let kept = self.keeper.keep(&write);
         // What could not be kept holds for this run all the same, but for an account: its session
         // is let go of.
-        if kept.is_ok() || !matches!(write, AccountWrite::SaveAccount(..)) {
+        if kept.is_ok()
+            || !matches!(
+                write,
+                AccountWrite::SaveAccount(_) | AccountWrite::SignIn(..)
+            )
+        {
             self.held.borrow_mut().apply(&write);
         }
         kept
@@ -390,14 +356,19 @@ impl AccountStore {
         Ok(self.held.borrow().accounts.clone())
     }
 
-    /// Keeps `saved`, and with it the token `gateway` for the gateway in front of its server.
-    pub fn save_account(
+    pub fn save_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
+        self.write(AccountWrite::SaveAccount(saved.clone()))
+    }
+
+    /// Keeps `saved`, which the sign-in in flight signed in to, with the token `gateway` for the
+    /// gateway in front of its server, and that the sign-in ended.
+    pub fn save_signed_in(
         &self,
         saved: &SavedAccount,
         gateway: Option<&str>,
     ) -> Result<(), HostStateError> {
         let gateway = gateway.map(str::to_owned);
-        self.write(AccountWrite::SaveAccount(saved.clone(), gateway))
+        self.write(AccountWrite::SignIn(saved.clone(), gateway))
     }
 
     pub fn remove_account(&self, saved: &SavedAccount) -> Result<(), HostStateError> {
@@ -475,10 +446,8 @@ impl AccountStore {
             link,
         }) = pending
         else {
-            return self.write(AccountWrite::RemoveSettings(vec![
-                SIGN_IN.to_owned(),
-                SIGN_IN_LINK.to_owned(),
-            ]));
+            let keys = SIGNING_IN.map(str::to_owned).to_vec();
+            return self.write(AccountWrite::RemoveSettings(keys));
         };
         match link {
             Some(link) => self.set_setting(SIGN_IN_LINK, &link)?,
@@ -544,37 +513,24 @@ impl AccountStore {
         Ok(id)
     }
 
-    /// The keeper for what is read and written in the file itself, not copied: the push
-    /// receiver's state, which another process writes too. Only where the device decrypts
-    /// pushes itself (Android), which keeps its state here.
-    fn here(&self) -> Result<&AccountKeeper, HostStateError> {
-        match &self.keep {
-            Keep::Here(keeper) => Ok(keeper),
-            Keep::Elsewhere(_) => Err(HostStateError::from(
-                "this device's push receiver is kept only where it decrypts pushes itself"
-                    .to_owned(),
-            )),
-        }
-    }
-
     /// Keeps `keys` as this device's keys for pushes it decrypts itself (Android's UnifiedPush
     /// receiver) unless some are kept already: of two callers at once, the first one's stay.
     pub fn keep_push_keys(&self, keys: &[u8]) -> Result<(), HostStateError> {
-        self.here()?.keep_push_keys(keys)
+        self.keeper.keep_push_keys(keys)
     }
 
     pub fn push_keys(&self) -> Result<Option<Vec<u8>>, HostStateError> {
-        self.here()?.push_keys()
+        self.keeper.push_keys()
     }
 
     /// The endpoint the push distributor gave this device, until it takes it back.
     pub fn push_endpoint(&self) -> Result<Option<String>, HostStateError> {
-        self.here()?.push_endpoint()
+        self.keeper.push_endpoint()
     }
 
     /// Keeps the endpoint with the keys it was made for: nothing is kept without keys.
     pub fn set_push_endpoint(&self, endpoint: Option<&str>) -> Result<(), HostStateError> {
-        self.here()?.set_push_endpoint(endpoint)
+        self.keeper.set_push_endpoint(endpoint)
     }
 
     /// Notes that the push whose sealed bytes hash to `digest` was shown at `at`, and forgets
@@ -586,12 +542,12 @@ impl AccountStore {
         at: i64,
         forget_before: i64,
     ) -> Result<bool, HostStateError> {
-        self.here()?.first_showing(digest, at, forget_before)
+        self.keeper.first_showing(digest, at, forget_before)
     }
 }
 
 /// Reads and writes `accounts.sqlite3`.
-pub struct AccountKeeper {
+pub(crate) struct AccountKeeper {
     connection: Connection,
 }
 
@@ -723,14 +679,8 @@ impl AccountKeeper {
 
     fn put(&self, write: &AccountWrite) -> Result<(), HostStateError> {
         match write {
-            AccountWrite::SaveAccount(saved, gateway) => {
-                if let Some(token) = gateway {
-                    self.set_gateway(&saved.server, token)?;
-                }
-                let gateway = match gateway {
-                    Some(token) => Some(token.clone()),
-                    None => self.gateways()?.remove(saved.server.key()),
-                };
+            AccountWrite::SaveAccount(saved) => {
+                let gateway = self.gateways()?.remove(saved.server.key());
                 self.connection.execute(
                     "INSERT INTO saved_accounts
                      (server_key, account_id, email, display_name, token, last_organization_id,
@@ -751,6 +701,15 @@ impl AccountKeeper {
                         gateway
                     ],
                 )?;
+            }
+            AccountWrite::SignIn(saved, gateway) => {
+                self.put(&AccountWrite::SaveAccount(saved.clone()))?;
+                if let Some(token) = gateway {
+                    self.set_gateway(&saved.server, token)?;
+                }
+                for key in SIGNING_IN {
+                    self.remove_setting(key)?;
+                }
             }
             AccountWrite::RemoveAccount(saved) => {
                 self.connection.execute(

@@ -160,7 +160,7 @@ impl Book {
             .secret()
             .to_bytes();
         let kept = store
-            .save_account(&saved, None)
+            .save_account(&saved)
             .and_then(|()| store.set_identity(&saved, identity));
         if let Err(error) = kept {
             self.not_kept(None, &error);
@@ -422,14 +422,14 @@ impl Book {
                 .find(|account| account.server == request.server && account.id == session.account)
                 .and_then(|account| account.last_organization_id),
         };
-        if let Err(error) = store.save_account(&saved, request.authorization.as_deref()) {
+        if let Err(error) = store.save_signed_in(&saved, request.authorization.as_deref()) {
             self.keep_sign_in(store, None);
             self.not_kept(Some(request.url.clone()), &error);
             request.let_go();
             return None;
         }
         store.authorize_gateways();
-        self.sign_in_ended(store, None);
+        self.sign_in_failed = None;
         self.refresh(store);
         Some(saved)
     }

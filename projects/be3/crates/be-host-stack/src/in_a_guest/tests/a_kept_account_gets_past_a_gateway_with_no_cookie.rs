@@ -84,9 +84,7 @@ fn a_kept_account_gets_past_a_gateway_with_no_cookie() {
         last_organization_id: None,
     };
     let store = AccountStore::open(directory.join("accounts.sqlite3")).expect("a store opens");
-    store
-        .save_account(&account, None)
-        .expect("the account is kept");
+    store.save_account(&account).expect("the account is kept");
     (store.set_gateway(&account.server, "an-old-token")).expect("with its gateway's token");
     store.set_active_account(&account).expect("and open");
     drop(store);
