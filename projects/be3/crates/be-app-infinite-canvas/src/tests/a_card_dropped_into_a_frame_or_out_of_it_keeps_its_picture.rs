@@ -22,7 +22,12 @@ fn a_card_dropped_into_a_frame_or_out_of_it_keeps_its_picture() {
     show_pictures(&mut editor);
     let child = editor.children()[0].child;
     let shows = |editor: &BeuiTest<CanvasRoot>, when: &str| {
-        assert_eq!(pictures(editor).len(), 1, "{when}");
+        let [picture] = pictures(editor)[..] else {
+            panic!("one picture is shown {when}");
+        };
+        let card = editor.rect_of(&format!("infinite-canvas.entity.{}", card.id));
+        let off = (picture.center() - card.center()).length();
+        assert!(off <= 1.0, "{picture:?} is not on {card:?} {when}");
         let placed: Vec<_> = editor
             .children()
             .iter()
@@ -54,7 +59,9 @@ fn a_card_dropped_into_a_frame_or_out_of_it_keeps_its_picture() {
     };
     carry(&mut editor, at(160.0, 0.0), at(-60.0, 0.0));
     assert_eq!(holders(&editor, [card.id]), [Some(frame.id)]);
-    carry(&mut editor, at(-60.0, 0.0), at(160.0, 100.0));
+    carry(&mut editor, at(-160.0, -60.0), at(-140.0, -30.0));
+    assert_ne!(entities(&editor)[0], frame, "the frame was dragged");
+    carry(&mut editor, at(-40.0, 30.0), at(160.0, 100.0));
     assert_eq!(holders(&editor, [card.id]), [None]);
 
     let place = |editor: &BeuiTest<CanvasRoot>| {

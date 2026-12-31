@@ -15,7 +15,6 @@ fn rename_and_host_menu_children_round_trip() {
         mode: ChildMode::Live,
         intrinsic: None,
         fit: None,
-        rotation: 0.0,
         opacity: 1.0,
         follows_view: false,
         dialog: None,

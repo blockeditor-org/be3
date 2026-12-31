@@ -138,7 +138,6 @@ fn root_body(body: &Body, rect: Rect, corner: Vec2, bounds: Bounds) -> RootBody 
             mode: ChildMode::Live,
             intrinsic: None,
             fit: None,
-            rotation: 0.0,
             opacity: 1.0,
             follows_view: false,
             dialog: None,
