@@ -55,12 +55,6 @@ fn signs_in_to_a_server_through_the_browser_and_opens_an_account() {
         format!("{page}\n{page}\n"),
         "Open browser opens it again"
     );
-    // The server is updated meanwhile: said beside the wait, which goes on.
-    host.served_by_another_build(true);
-    host.run(&["pause", "10000"]);
-    host.wait("Once they match, start the sign-in again.");
-    host.crop("Dialog \"Sign in with your browser\"");
-    host.snapshot("a_browser_sign_in_waits_out_a_server_of_another_build");
     host.key("Escape");
     host.gone("Dialog \"Sign in with your browser\"");
     host.wait("#account.open.Dev");

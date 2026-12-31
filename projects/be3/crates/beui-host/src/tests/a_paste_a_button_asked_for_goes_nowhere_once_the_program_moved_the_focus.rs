@@ -6,7 +6,8 @@ use crate::reactive::*;
 use be_lib_window_system::clipboard::PasteRequest;
 
 /// A paste a button or a menu asked for can come late, once the person answered the browser: by
-/// then a dialog may have the focus, which it was not for. The person's own press takes it along.
+/// then a dialog or what the person pressed meanwhile may have the focus, which it was not for. One
+/// answered with nothing holds up no other.
 #[test]
 fn a_paste_a_button_asked_for_goes_nowhere_once_the_program_moved_the_focus() {
     let _root = crate::reactive::RootScope::new();
@@ -45,5 +46,13 @@ fn a_paste_a_button_asked_for_goes_nowhere_once_the_program_moved_the_focus() {
     harness.frame(Vec::new());
     harness.frame(paste("late"));
     harness.frame(paste("asked by nobody here"));
-    assert_eq!(heard.get_untracked(), ["in place", "asked by nobody here"]);
+    harness.click(asks);
+    harness.click(harness.center(other));
+    harness.frame(paste("late too"));
+    harness.click(asks);
+    harness.frame(paste(""));
+    harness.click(harness.center(other));
+    harness.frame(paste("of the keyboard's own"));
+    let landed = ["in place", "asked by nobody here", "of the keyboard's own"];
+    assert_eq!(heard.get_untracked(), landed);
 }

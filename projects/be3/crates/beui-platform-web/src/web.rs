@@ -86,7 +86,6 @@ thread_local! {
     static PRESSES: Cell<u64> = const { Cell::new(0) };
     static AWAY: RefCell<Away> = const { RefCell::new(Away {
         since_blur: false,
-        keyboard: false,
         waiting: Vec::new(),
     }) };
     static LEAVING: Cell<bool> = const { Cell::new(false) };
@@ -113,8 +112,6 @@ struct Asked {
 /// Whether the page lost the system's focus and no frame ran with it since, and what waits for it.
 struct Away {
     since_blur: bool,
-    /// Whether the on-screen keyboard was up as it went, which comes back with it.
-    keyboard: bool,
     waiting: Vec<futures_channel::oneshot::Sender<()>>,
 }
 
@@ -703,20 +700,10 @@ impl Runner {
         }
         let frame = self.app.frame(&mut self.platform, insets);
         if returned {
-            let (keyboard, waiting) = AWAY.with_borrow_mut(|away| {
+            let waiting = AWAY.with_borrow_mut(|away| {
                 away.since_blur = false;
-                let keyboard = std::mem::take(&mut away.keyboard);
-                (keyboard, std::mem::take(&mut away.waiting))
+                std::mem::take(&mut away.waiting)
             });
-            // Nobody closed it: the browser took it down with the focus.
-            let asked = ASKED.get();
-            if keyboard && asked.presses.is_some() {
-                ASKED.set(Asked {
-                    left: false,
-                    ..asked
-                });
-                show_keyboard(&self.platform.agent, true);
-            }
             for paste in waiting {
                 let _ = paste.send(());
             }
@@ -963,22 +950,18 @@ fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
 }
 
 /// Whether the on-screen keyboard is up for `agent`. Android's Back takes it down and tells the
-/// page nothing but its new height.
-fn keyboard_up(agent: &web_sys::HtmlTextAreaElement) -> bool {
-    !agent.has_attribute(KEYBOARD_KEPT_DOWN) && covered()
-}
-
-/// Whether the on-screen keyboard covers some of the page's room (`Room`), which it takes from the
-/// visual viewport alone on iOS, and on Android from the page
+/// page nothing but its new height: it covers some of the page's room (`Room`), which it takes from
+/// the visual viewport alone on iOS, and on Android from the page
 /// (`interactive-widget=resizes-content`).
-fn covered() -> bool {
+fn keyboard_up(agent: &web_sys::HtmlTextAreaElement) -> bool {
     let Some(seen) = web_sys::window().and_then(|window| window.visual_viewport()) else {
         return false;
     };
     let mut room = ROOM.get();
-    let covered = room.covered(seen.width() * seen.scale(), seen.height() * seen.scale());
+    let (width, height) = (seen.width() * seen.scale(), seen.height() * seen.scale());
+    let up = room.covered(width, height, !agent.has_attribute(KEYBOARD_KEPT_DOWN));
     ROOM.set(room);
-    covered
+    up
 }
 
 /// By how much a browser's two heights of a page may differ with nothing over it.
@@ -987,7 +970,7 @@ const ROUNDING: f64 = 10.0;
 /// Fits the page into what the on-screen keyboard leaves of it, where the browser lays it over the
 /// page rather than taking its room out of it (iOS), which nobody could pan to see the rest of. Such
 /// a browser also moves the page to show the textarea the keyboard types into.
-fn fit() {
+fn fit(agent: &web_sys::HtmlTextAreaElement) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -996,9 +979,8 @@ fn fit() {
         return;
     };
     let height = seen.height() * seen.scale();
-    // Learns the room as it changes. Whether some is covered is not asked of it: it starts anew as a
-    // phone is turned, the keyboard still up.
-    covered();
+    // Learns the room as it changes.
+    keyboard_up(agent);
     let laid_out = window.inner_height().ok();
     let laid_out = laid_out.and_then(|laid_out| laid_out.as_f64());
     let over = laid_out.is_some_and(|laid_out| laid_out - height > ROUNDING);
@@ -1417,9 +1399,6 @@ fn listen(
     on(agent_target, "blur", {
         let agent = agent.clone();
         move |_event: web_sys::FocusEvent| {
-            // The page lost it whole, to a prompt or another window: nobody closed the keyboard.
-            let taken = !has_focus() && keyboard_up(&agent);
-            AWAY.with_borrow_mut(|away| away.keyboard = taken);
             ASKED.set(Asked {
                 left: true,
                 ..ASKED.get()
@@ -1463,10 +1442,11 @@ fn listen(
     let window_target: &web_sys::EventTarget = window.as_ref();
     on(window_target, "resize", |_event: web_sys::Event| schedule())?;
     // The room there is without the keyboard is learnt before it first comes up.
-    fit();
+    fit(&agent);
     if let Some(seen) = window.visual_viewport() {
         for moved in ["resize", "scroll"] {
-            on(&seen, moved, |_event: web_sys::Event| fit())?;
+            let agent = agent.clone();
+            on(&seen, moved, move |_event: web_sys::Event| fit(&agent))?;
         }
     }
     on(window_target, "blur", |_event: web_sys::FocusEvent| {

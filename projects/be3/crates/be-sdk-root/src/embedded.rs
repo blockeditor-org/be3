@@ -3876,9 +3876,9 @@ impl State {
             if let Some(state) = state.upgrade() {
                 let mut state = state.borrow_mut();
                 state.pasting -= 1;
-                if let Some(item) = item {
-                    state.paste_into(screen, item);
-                }
+                // An empty one says that nothing came.
+                let nothing = || be_lib_ui_types::ClipItem::text("");
+                state.paste_into(screen, item.unwrap_or_else(nothing));
                 state.wake();
             }
         });
@@ -4516,7 +4516,10 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
     FRAMES.set(FRAMES.get() + 1);
     crate::children::give_up(now);
-    for waker in FRAME_WAITERS.take() {
+    let waiters = FRAME_WAITERS.take().into_iter();
+    let (due, later): (Vec<_>, _) = waiters.partition(|(at, _)| *at <= now);
+    FRAME_WAITERS.set(later);
+    for (_, waker) in due {
         waker.wake();
     }
 }
@@ -4524,8 +4527,9 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
 thread_local! {
     /// How many frames the root was handed (`set_clock`).
     static FRAMES: Cell<u64> = const { Cell::new(0) };
-    /// The tasks waiting for the next frame (`next_frame`).
-    static FRAME_WAITERS: std::cell::RefCell<Vec<std::task::Waker>> =
+    /// The tasks waiting for a frame (`next_frame`, `frame_after`), each with the time from which
+    /// one will do.
+    static FRAME_WAITERS: std::cell::RefCell<Vec<(Duration, std::task::Waker)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -4544,15 +4548,31 @@ pub async fn next_frame() -> Duration {
         if FRAMES.get() != seen {
             return std::task::Poll::Ready(now());
         }
-        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(context.waker().clone()));
+        let waiter = (Duration::ZERO, context.waker().clone());
+        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(waiter));
         std::task::Poll::Pending
     })
     .await
 }
 
-/// Whether a task waits for the next frame (`next_frame`), which the root then wants at once.
-pub(crate) fn frame_awaited() -> bool {
-    FRAME_WAITERS.with_borrow(|waiters| !waiters.is_empty())
+/// Answers at the first frame `wait` or more past the next one, which the root asks its host for
+/// then.
+pub async fn frame_after(wait: Duration) {
+    let at = next_frame().await + wait;
+    std::future::poll_fn(|context| {
+        if now() >= at {
+            return std::task::Poll::Ready(());
+        }
+        let waiter = (at, context.waker().clone());
+        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(waiter));
+        std::task::Poll::Pending
+    })
+    .await
+}
+
+/// When a task waits for a frame, if one does: the root then wants one.
+pub(crate) fn frame_awaited() -> Option<Duration> {
+    FRAME_WAITERS.with_borrow(|waiters| waiters.iter().map(|(at, _)| (*at).max(now())).min())
 }
 
 thread_local! {
