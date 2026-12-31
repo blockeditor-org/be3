@@ -497,6 +497,7 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
             .request_repaint_after(due.saturating_duration_since(frame.at));
     }
     doc.pointers.hits.clear();
+    sample(doc, frame);
     let after_input = std::mem::take(&mut doc.pointers.after_input);
     doc.lend(|| {
         for after in after_input {
@@ -2002,7 +2003,8 @@ fn cursor(doc: &Document, frame: &Frame) {
     }
 }
 
-fn track(doc: &mut Document, frame: &Frame) {
+/// Notes where the pointer is now and whether it presses, for `last_pointer`.
+fn sample(doc: &mut Document, frame: &Frame) {
     let shift = doc
         .pointers
         .sessions
@@ -2010,18 +2012,14 @@ fn track(doc: &mut Document, frame: &Frame) {
         .find(|session| session.kind.finger && session.role == Role::Press)
         .map_or(Vec2::ZERO, |session| session.shift);
     doc.pointers.shift = shift;
-    let (pointer, window, touch, modifiers) = frame.ctx.input(|input| {
+    let (pointer, window, touch) = frame.ctx.input(|input| {
         (
             input.pointer.pos,
             input.pointer.window,
             input.pointer.from_touch(),
-            input.modifiers,
         )
     });
     let Some(pos) = pointer.map(|pos| pos + shift) else {
-        if let Some(drags) = doc.drags.clone() {
-            doc.lend(|| drags.stop_edge());
-        }
         return;
     };
     // While a pointer presses, the sample is that press: its place and window with its id,
@@ -2046,7 +2044,16 @@ fn track(doc: &mut Document, frame: &Frame) {
             pointer: None,
         },
     });
+}
+
+fn track(doc: &mut Document, frame: &Frame) {
     let Some(drags) = doc.drags.clone() else {
+        return;
+    };
+    let (pointer, window, modifiers) =
+        (frame.ctx).input(|input| (input.pointer.pos, input.pointer.window, input.modifiers));
+    let Some(pos) = pointer.map(|pos| pos + doc.pointers.shift) else {
+        doc.lend(|| drags.stop_edge());
         return;
     };
     // Each pressing pointer re-sends its own drag this frame, at its own place: the board

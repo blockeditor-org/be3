@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
@@ -51,16 +52,29 @@ impl Renaming {
                 .collect();
             let shown = keys.with(|keys| keys.iter().find(|key| editable.contains(key)).cloned());
             if let Some(key) = shown {
-                untrack(|| renaming.start(key));
+                // A press that brought the keyboard back is heard after it.
+                after_input(move || {
+                    if !pending.is_alive() || pending.get_untracked() != Some(id) {
+                        return;
+                    }
+                    match pressing() {
+                        true => pending.set(None),
+                        false => renaming.start(key),
+                    }
+                });
             }
         });
-        // Another block taking the keyboard is the person moving on: a new block's name is
-        // no longer asked for once its row shows. A started rename's field ends itself, as
+        // Another block taking the keyboard is the person moving on, as is a press in the files
+        // that brings it back: a new block's name is no longer asked for once its row shows. A started rename's field ends itself, as
         // left, when its window loses the keyboard.
         create_effect(move || {
-            if !keyboard.get() && pending.with_untracked(Option::is_some) {
-                pending.set(None);
-            }
+            let here = keyboard.get();
+            after_input(move || {
+                let waits = pending.is_alive() && pending.with_untracked(Option::is_some);
+                if waits && (!here || pressing()) {
+                    pending.set(None);
+                }
+            });
         });
         on_key(
             KeyAt::Window,
@@ -119,4 +133,9 @@ impl Renaming {
             self.editing.set(None);
         }
     }
+}
+
+/// Whether a pointer presses in the files now.
+fn pressing() -> bool {
+    last_pointer().is_some_and(|sample| sample.pointer.is_some())
 }
