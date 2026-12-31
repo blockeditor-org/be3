@@ -4,7 +4,8 @@ use fleet::attaching::*;
 use super::*;
 
 /// The network stops after every message in turn, either way, and the process ends there; the next
-/// one compares again and brings the rest.
+/// one compares again and brings the rest. So too for a file changed on both sides since, whose
+/// changes are there once each.
 #[test]
 fn what_an_attach_brings_is_there_once_wherever_it_stops() {
     let ways: [fn(u64) -> [Carries; 2]; 2] = [
@@ -43,7 +44,7 @@ fn stopped_after(stops: u64, way: fn(u64) -> [Carries; 2], named: &str) -> bool 
         let work = workspace(local, "Work").await;
         let plan = text(local, "a plan", BlockParent::Block(work)).await;
         list(local, work, &[plan]).await;
-        write(local, plan, "plan").await;
+        write(local, plan, "what\n\nwhen").await;
         (work, plan)
     });
     let (work, plan) = made.expect("a local account waits for no network");
@@ -58,13 +59,17 @@ fn stopped_after(stops: u64, way: fn(u64) -> [Carries; 2], named: &str) -> bool 
             accounts.survey().await.rows.is_empty(),
             "all of it is there"
         );
-        // Attached again, only what is new goes.
+        // Attached again, only what is new goes, and what is new on both sides is merged.
         let local = &accounts.local;
-        write(local, plan, "a better plan").await;
+        write(local, plan, "what\n\nwhen: today").await;
         let more = text(local, "more", BlockParent::Block(work)).await;
         list(local, work, &[plan, more]).await;
     });
     again.expect("the network carries all");
+    device.elsewhere(async |online| {
+        online.refresh_keys(None).await.expect("its keys are read");
+        write(online, plan, "what: tea\n\nwhen").await;
+    });
     let [up, down] = way(stops);
     device.carries(up, down);
     let second = device.run(async |accounts| accounts.attach().await);
@@ -85,7 +90,7 @@ fn stopped_after(stops: u64, way: fn(u64) -> [Carries; 2], named: &str) -> bool 
             "My files/theirs: theirs",
             "Unfiled",
             "Work",
-            "Work/a plan: a better plan",
+            "Work/a plan: what: tea\n\nwhen: today",
             "Work/more: more",
         ],
         "stopped after {stops} messages {named}"

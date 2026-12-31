@@ -32,14 +32,13 @@ async fn a_local_accounts_block_keeps_its_keys_and_commits_on_a_server_off_it_an
 
     // Attached: made on the server with the same key, the commits the same.
     let laptop = harness.device(&owner, &refs, &store).await;
-    laptop
-        .carry(
-            &local,
-            &[],
-            &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
-        )
-        .await
-        .unwrap();
+    carry(
+        &local,
+        &laptop,
+        &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+    )
+    .await
+    .unwrap();
     let drained = laptop.drain(|_| false).await.unwrap();
     assert!(
         drained.contains(&Drained::Published {
@@ -66,9 +65,9 @@ async fn a_local_accounts_block_keeps_its_keys_and_commits_on_a_server_off_it_an
     // Detached, into a local account that holds nothing.
     assert_eq!(text(&laptop, note).await, "three");
     let off = local_peer_with(Uuid::now_v7(), Uuid::now_v7(), &refs, &store);
-    off.carry(
+    carry(
         &laptop,
-        &[],
+        &off,
         &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
     )
     .await
@@ -109,14 +108,13 @@ async fn a_local_accounts_block_keeps_its_keys_and_commits_on_a_server_off_it_an
     )
     .await
     .unwrap();
-    again
-        .carry(
-            &off,
-            &[],
-            &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
-        )
-        .await
-        .unwrap();
+    carry(
+        &off,
+        &again,
+        &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+    )
+    .await
+    .unwrap();
     assert_eq!(
         again.drain(|_| false).await.unwrap(),
         [Drained::Diverged {
