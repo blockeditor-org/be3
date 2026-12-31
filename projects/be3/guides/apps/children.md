@@ -282,6 +282,8 @@ over its windows as layers of the same surface clipped to each
 
 ## Modes
 
+- **Passive** (default): the child's editor runs, and every click on it is its placer's until that places
+  it as `ChildMode::Active`.
 - **Live**: the child is the whole of what the editor shows (the slide a
   presentation edits), live from placement, never taken away.
 - **InPlace**: live from placement but never takes the frame and draws no

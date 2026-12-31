@@ -5,7 +5,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::block_url::{block_url, block_urls_in};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
-use be_sdk_beui::{BlockInfo, LiveExt, label_glyph};
+use be_sdk_beui::{BlockQuery, LiveExt, label_glyph};
 use be_type_image::ImageContent;
 use beui::reactive::{Get, Pending};
 use beui::styled::TextWidget;
@@ -77,34 +77,42 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
         .document
         .with_text(|text| parse_embeds(text, state.organization_id, markdown));
     let references = state.inner().dependencies.get();
-    let heard = references.is_ok() && state.text.loaded();
-    let failed = matches!(references, Err(Pending::Failed(_)));
+    let answered = !matches!(references, Err(Pending::Loading));
     let references = references.unwrap_or_default();
-    let inner = state.inner();
-    let mut known = inner.known.borrow_mut();
-    let anew = |known: &(Vec<BlockInfo>, HashSet<Uuid>)| known.0 != references;
-    if heard && known.as_ref().is_none_or(anew) {
-        let named = parsed.iter().map(|embed| embed.reference).collect();
-        *known = Some((references.clone(), named));
-    }
-    let known = known.as_ref().map(|(_, named)| named);
     let types = state.editor.block_types().get();
     let referenced = references
         .iter()
         .map(|reference| (reference.id, reference))
         .collect::<HashMap<_, _>>();
     let block_id = state.block_id;
+    let unlisted: HashSet<Uuid> = parsed
+        .iter()
+        .filter(|embed| answered && embed.large.is_some())
+        .map(|embed| embed.reference)
+        .filter(|id| *id != block_id && !referenced.contains_key(id))
+        .collect();
+    let inner = state.inner();
+    let mut asked = inner.unlisted.borrow_mut();
+    asked.retain(|id, _| unlisted.contains(id));
+    for id in unlisted {
+        (asked.entry(id)).or_insert_with(|| state.editor.blocks(BlockQuery::Block(id)));
+    }
     parsed
         .into_iter()
         .filter(|embed| embed.reference != block_id)
         .map(|embed| {
             let id = embed.reference;
+            let unlisted = asked.get(&id).map(|unlisted| unlisted.get());
+            let absent = unlisted.as_ref().is_some_and(|unlisted| match unlisted {
+                Ok(found) => found.is_empty(),
+                Err(waits) => matches!(waits, Pending::Failed(_)),
+            });
+            let found = unlisted.and_then(Result::ok).unwrap_or_default();
             let info = match referenced.get(&id) {
                 Some(info) => Some((*info).clone()),
-                None => state.editor.info(id).get(),
+                None => (found.into_iter().next()).or_else(|| state.editor.info(id).get()),
             };
             let available = info.is_some();
-            let known = known.is_some_and(|named| named.contains(&id));
             let thumbhash = (info.as_ref()).and_then(|info| info.thumbhash());
             let label = info.map(|info| info.label(types.as_ref()));
             let label = label.unwrap_or_else(|| BlockLabel {
@@ -117,9 +125,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
             });
             let form = match (&embed.large, available, label.reach) {
                 (None, ..) => EmbedForm::Link,
-                (Some(_), false, _) => {
-                    EmbedForm::Missing((failed || known).then_some("Block unavailable"))
-                }
+                (Some(_), false, _) => EmbedForm::Missing(absent.then_some("Block unavailable")),
                 (Some(_), true, Reach::NoAccess) => EmbedForm::Missing(Some("No access")),
                 _ if label.block_type == ImageContent::CONTENT_TYPE => EmbedForm::Picture,
                 _ => EmbedForm::Card,

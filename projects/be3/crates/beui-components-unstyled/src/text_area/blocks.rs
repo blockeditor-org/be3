@@ -32,7 +32,7 @@ pub(super) fn selected_block(state: TextAreaState, widgets: &[TextWidget]) -> Op
 }
 
 impl Surface {
-    fn block_on(&self, line: usize) -> Option<usize> {
+    pub(super) fn block_on(&self, line: usize) -> Option<usize> {
         self.block?;
         (self.widgets).with_untracked(|widgets| block_on(self.state, widgets, line))
     }
@@ -43,7 +43,7 @@ impl Surface {
     }
 
     /// The lines a widget would stand in place of, but for the caret in them.
-    fn revealed(&self) -> Vec<usize> {
+    pub(super) fn revealed(&self) -> Vec<usize> {
         let held = self.held.value();
         let rows = held.rows.borrow();
         let revealed = rows.iter().filter(|(_, entry)| {
@@ -69,6 +69,39 @@ impl Surface {
             Vec2::new(rect.width(), height),
         ))
     }
+}
+
+/// Selects the block a finger is on, which is nothing to type in: no keyboard comes up for it.
+pub(super) fn tap_block(cx: &Context, block: usize) {
+    let start = (cx.widgets).with_untracked(|widgets| Some(widgets.get(block)?.range.start));
+    let line = start.map(|start| cx.state.line_at(start).start);
+    let at = line.map(|line| cx.state.with_core(|core| core.position(line)));
+    cx.tapped.set(at);
+    select_block(cx, block);
+}
+
+/// Whether the block a finger selected last still is.
+pub(super) fn tapped_still(cx: &Context) -> bool {
+    let Some(at) = cx.tapped.get() else {
+        return false;
+    };
+    let widgets = cx.widgets.get();
+    let Some(selected) = selected_block(cx.state, &widgets) else {
+        return false;
+    };
+    let line = cx.state.line_at(widgets[selected].range.start).start;
+    cx.state.with_core(|core| core.position_index(at)) == Some(line)
+}
+
+/// Selects the block the caret was put on, but for one whose line it was in: `open` ones stay so.
+/// Answers whether it did.
+pub(super) fn stop_at_block(cx: &Context, open: &[usize]) -> bool {
+    let line = resting_line(cx).filter(|line| !open.contains(line));
+    let Some(block) = line.and_then(|line| cx.block_on(line)) else {
+        return false;
+    };
+    select_block(cx, block);
+    true
 }
 
 /// Selects the line of a widget that stands in its place.
@@ -131,18 +164,62 @@ fn focus_line(cx: &Context) -> Option<usize> {
     }
 }
 
-/// Moves the caret a row, which stops at a block and goes on past one it stands at.
+/// Turns the selection of a block the way a move goes on from it. One that `extends` it gives back
+/// the newline it took first.
+fn face_selected(cx: &Context, towards: UDDirection, extends: bool) {
+    let Some(line) = selected_line(cx).filter(|_| cx.selected_block().is_some()) else {
+        return;
+    };
+    let end = cx
+        .state
+        .with_snapshot(|snapshot| snapshot.lines.range(line).end);
+    let ranges = cx.state.selection_ranges();
+    if !extends || ranges.iter().all(|range| range.end == end) {
+        face(cx, line, towards);
+    }
+}
+
+/// Has a selection that a move `towards` brought into the line of a block take the line whole, or
+/// give it back whole, but for the `open` ones.
+fn take_whole(cx: &Context, open: &[usize], towards: UDDirection) {
+    let line = focus_line(cx).filter(|line| !open.contains(line));
+    let Some(line) = line.filter(|line| cx.block_on(*line).is_some()) else {
+        return;
+    };
+    let range = cx
+        .state
+        .with_snapshot(|snapshot| snapshot.lines.range(line));
+    let (anchor, focus) = cx.state.with_core(|core| {
+        let anchor = core.cursor_positions()[0].pos.anchor;
+        let far = match core.position_index(anchor) {
+            // It began at this block, which stays selected.
+            Some(began) if began == range.start => range.end,
+            Some(began) if began == range.end => range.start,
+            _ if towards == UDDirection::Up => range.start,
+            _ => range.end,
+        };
+        (anchor, core.position(far))
+    });
+    cx.state
+        .execute(EditorCommand::SelectOnTheWay { anchor, focus });
+}
+
+/// Moves the caret a row, which stops at a block and goes on past one it stands at. A selection takes
+/// a block's line whole.
 pub(super) fn move_by_row(cx: &Context, direction: UDDirection, mode: VerticalMoveMode) {
     let revealed = cx.revealed();
-    if mode == VerticalMoveMode::Move
-        && cx.selected_block().is_some()
-        && let Some(line) = selected_line(cx)
-    {
-        face(cx, line, direction);
+    // One in a text just opened stands where nobody put it.
+    if mode == VerticalMoveMode::Move && stop_at_block(cx, &revealed) {
+        return;
+    }
+    if mode != VerticalMoveMode::Duplicate {
+        face_selected(cx, direction, mode == VerticalMoveMode::Select);
     }
     cx.state.move_by_row(direction, mode);
-    if mode != VerticalMoveMode::Move {
-        return;
+    match mode {
+        VerticalMoveMode::Move => {}
+        VerticalMoveMode::Select => return take_whole(cx, &revealed, direction),
+        VerticalMoveMode::Duplicate => return,
     }
     let Some(line) = resting_line(cx).filter(|line| !revealed.contains(line)) else {
         return;
@@ -178,38 +255,23 @@ pub(super) fn move_across(
     if mode == MoveMode::Move && cx.selected_block().is_some() {
         open.extend(selected_line(cx));
     }
+    let towards = match direction {
+        LRDirection::Left => UDDirection::Up,
+        LRDirection::Right => UDDirection::Down,
+    };
+    if mode == MoveMode::Select {
+        face_selected(cx, towards, true);
+    }
     cx.state.execute(EditorCommand::MoveCursorLeftRight {
         mode,
         direction,
         stop,
     });
-    let line = match mode {
-        MoveMode::Move => resting_line(cx),
-        MoveMode::Select => focus_line(cx),
-    };
-    let Some(line) = line.filter(|line| !open.contains(line)) else {
-        return;
-    };
-    let Some(block) = cx.block_on(line) else {
-        return;
-    };
     match mode {
-        MoveMode::Move => select_block(cx, block),
-        MoveMode::Select => {
-            let range = cx
-                .state
-                .with_snapshot(|snapshot| snapshot.lines.range(line));
-            let (anchor, focus) = cx.state.with_core(|core| {
-                let anchor = core.cursor_positions()[0].pos.anchor;
-                let far = match direction {
-                    LRDirection::Left => range.start,
-                    LRDirection::Right => range.end,
-                };
-                (anchor, core.position(far))
-            });
-            cx.state
-                .execute(EditorCommand::SetSelection { anchor, focus });
+        MoveMode::Move => {
+            stop_at_block(cx, &open);
         }
+        MoveMode::Select => take_whole(cx, &open, towards),
     }
 }
 
