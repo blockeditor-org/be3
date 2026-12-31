@@ -29,7 +29,7 @@ fn no_proxy_names_hosts_subdomains_and_ports() {
         ".nl.example.com",
         "le.com",
         "other.com",
-        "10.0.0.0/8",
+        "192.168.0.0/16",
         "::1",
     ] {
         assert!(used(other), "{other}");
