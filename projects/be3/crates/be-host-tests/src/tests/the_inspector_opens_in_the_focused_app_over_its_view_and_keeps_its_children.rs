@@ -3,8 +3,9 @@ use super::*;
 #[test]
 fn the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children() {
     let mut host = HostTest::start(Options::default());
-    host.wait("Pane \"Files\"");
-    host.click("Heading \"No file open\"");
+    add_to_my_files(&mut host, "Canvas");
+    // The bar above it is the workspace's own.
+    host.click("#workspace.lost");
     host.key("ctrl+shift+i");
     assert!(
         !host.shown("#inspector.dock"),

@@ -9,14 +9,14 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
-use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block};
-use beui::Align;
+use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block, frame_menu};
+use beui::{Align, Overflow};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
 use super::menu::{RowTools, open_settings};
 use super::rows::{Row, RowKey};
-use super::ui::new_workspace;
+use super::ui::{PADDING, new_workspace};
 
 /// Adds to its frame's menu what is done in the page as a whole: New into its container (at the top
 /// of the files, into My files), and how the container lists what it holds and what is done to it, or
@@ -154,6 +154,27 @@ fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuN
 /// The View menu, which holds `choices`.
 fn view_menu(choices: impl Iterator<Item = MenuNode>) -> MenuNode {
     MenuNode::submenu("file-tree.view", "View", ICON_EYE, choices.collect())
+}
+
+/// What the files start with as the sidebar: their name, and what is done in them.
+#[component]
+pub(crate) fn SidebarHead() -> NodeId {
+    let menu = frame_menu();
+    view! {
+        <Frame height={button::title_row()} padding={Padding::ZERO.left(PADDING)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                <ListItem grow=1.0>
+                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>"Files"</Text>
+                </ListItem>
+                <Toolbar
+                    label="Files tools"
+                    actions={menu}
+                    room=ToolbarRoom::Narrow
+                    test_prefix="file-tree.tools"
+                />
+            </List>
+        </Frame>
+    }
 }
 
 /// What a page starts with: its filter and, at the top of the files, the account, in reach at once.

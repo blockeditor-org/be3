@@ -3,7 +3,7 @@ use be_sdk_beui::{AccessLevel, OpenRequest, ShellRequest, ShowRequest};
 
 use super::*;
 
-/// As any document's tab does, over the files: it opens again once it is shared again, and Back
+/// As any document's tab does, over My files: it opens again once it is shared again, and Back
 /// leaves it.
 #[test]
 fn a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so() {
@@ -42,6 +42,6 @@ fn a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so() {
         fixture.test.settle();
         assert_eq!(open(&fixture), access.can_view());
         assert_eq!(fixture.says("No access"), !access.can_view());
-        assert!(fixture.test.shown("dock.files.back"), "it lies there still");
+        assert!(fixture.test.shown("dock.editors.back"), "it lies there still");
     }
 }

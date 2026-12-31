@@ -4,7 +4,7 @@ use super::*;
 fn a_second_click_on_new_closes_the_picker_it_opened() {
     let mut host = HostTest::start(Options::default());
     host.click("TreeItem \"My files\"");
-    let new = "#dock.files.pin.child.file-tree.new";
+    let new = "#file-tree.tools.pin.file-tree.new";
     host.click(new);
     host.wait("#picker.search");
     host.click(new);

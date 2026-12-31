@@ -37,6 +37,7 @@ fn pane() -> DockTreeNode {
         empty: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     };
     node(
         "pane",

@@ -16,7 +16,7 @@ fn the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside() {
     host.snapshot("the_add_menu_reaches_past_narrow_files_and_closes_on_a_press_outside");
 
     // The press goes on to what it landed on.
-    host.click("#dock.files.menu");
+    host.click("#file-tree.tools.menu");
     host.gone("#picker.search");
     host.wait("MenuItem \"New workspace\"");
     host.close();

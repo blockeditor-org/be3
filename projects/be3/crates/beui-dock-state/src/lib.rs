@@ -9,6 +9,7 @@ pub use be_lib_geometry::Side;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
+mod beside;
 mod compact;
 mod following;
 mod halves;
@@ -298,6 +299,7 @@ struct Leaf {
     area: Option<String>,
     bare: bool,
     hide_empty_bar: bool,
+    first_page_of: Option<TabId>,
 }
 
 impl Leaf {
@@ -314,6 +316,7 @@ impl Leaf {
             area: None,
             bare: false,
             hide_empty_bar: false,
+            first_page_of: None,
         }
     }
 }
@@ -1172,10 +1175,12 @@ impl DockState {
         recent
     }
 
-    /// The focused tab, or the one shown last when the focused pane is empty.
+    /// The focused tab, or the one shown last when the focused pane is empty, or the first page of
+    /// that (`stacked_as`).
     pub fn stacked_tab(&self) -> Option<TabId> {
-        self.focused_tab()
-            .or_else(|| self.recent_tabs().first().copied())
+        let shown = self.focused_tab();
+        let shown = shown.or_else(|| self.recent_tabs().first().copied());
+        shown.map(|tab| self.stacked_as(tab))
     }
 
     fn lift_focused(&mut self) {
@@ -1418,7 +1423,13 @@ impl DockState {
         }
         let recent = self.recent_tabs();
         let next = recent.iter().find(|recent| beside.contains(recent));
-        if let Some(next) = beneath.or(next.copied()).or(recent.first().copied()) {
+        // What stands beside the panes was passed on the way to the tab, not shown before it.
+        let first_page = |tab: &TabId| {
+            self.find(*tab)
+                .is_some_and(|at| self.stands_beside(at.leaf))
+        };
+        let last = recent.iter().find(|recent| !first_page(recent));
+        if let Some(next) = beneath.or(next.copied()).or(last.copied()) {
             self.show(next);
         }
         true
@@ -1645,6 +1656,7 @@ impl DockState {
                 leaf.area.clone_from(&like.area);
                 leaf.bare = like.bare;
                 leaf.hide_empty_bar = like.hide_empty_bar;
+                leaf.first_page_of = like.first_page_of;
             }
         }
     }
@@ -2140,6 +2152,9 @@ impl DockState {
         if let DockDrop::Half { side } = target {
             return self.admits_half(entry, side);
         }
+        if self.is_beside(target) {
+            return false;
+        }
         // Pages lie over one another in one pane, whose place their tab has around it.
         if let DockDrop::Split { leaf, .. } = target
             && self.pages_in(leaf).is_some()
@@ -2229,16 +2244,19 @@ impl DockState {
         self.lives_in(entry, group)
     }
 
-    /// Whether `lock` is of a part whose pane stays without tabs, for those that open.
+    /// Whether `lock` is of a part for the tabs that open: its pane stays without any, or holds one
+    /// whose first page stands beside it.
     fn opens_tabs(&self, lock: &DockLock) -> bool {
         let DockLock::Area(area) = lock else {
             return false;
         };
         let mut panes = Vec::new();
         self.roots().for_each(|root| root.walk(&mut panes));
-        panes
-            .iter()
-            .any(|leaf| leaf.keep && leaf.area.as_ref() == Some(area))
+        let first_pages = panes.iter().filter_map(|leaf| leaf.first_page_of);
+        let beside: Vec<LeafId> = first_pages.filter_map(|of| Some(self.find(of)?.leaf)).collect();
+        panes.iter().any(|leaf| {
+            (leaf.keep || beside.contains(&leaf.id)) && leaf.area.as_ref() == Some(area)
+        })
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and
@@ -2444,6 +2462,29 @@ pub enum DockShape {
 }
 
 impl DockShape {
+    /// It with the room of `leaf` given to what is beside that, if anything is.
+    pub fn without(self, leaf: LeafId) -> Option<Self> {
+        match self {
+            Self::Leaf(held) => (held != leaf).then_some(Self::Leaf(held)),
+            Self::Split {
+                id,
+                direction,
+                size,
+                first,
+                second,
+            } => match (first.without(leaf), second.without(leaf)) {
+                (Some(first), Some(second)) => Some(Self::Split {
+                    id,
+                    direction,
+                    size,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                }),
+                (only, None) | (None, only) => only,
+            },
+        }
+    }
+
     fn of(node: &Node) -> Self {
         match node {
             Node::Leaf(leaf) => Self::Leaf(leaf.id),

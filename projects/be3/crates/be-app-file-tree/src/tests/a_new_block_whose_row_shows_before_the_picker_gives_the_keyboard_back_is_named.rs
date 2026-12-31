@@ -22,13 +22,17 @@ fn a_new_block_whose_row_shows_before_the_picker_gives_the_keyboard_back_is_name
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
         block_id: made,
-        block_type: Uuid::from_u128(7),
+        block_type: FolderContent::CONTENT_TYPE,
         linked: false,
         name: None,
         placed: None,
         at: None,
     })));
-    let mut untitled = BlockInfo::new(made, Uuid::from_u128(7), BlockParent::Block(folder));
+    let mut untitled = BlockInfo::new(
+        made,
+        FolderContent::CONTENT_TYPE,
+        BlockParent::Block(folder),
+    );
     untitled.set_intrinsic_name("Untitled".to_owned());
     fixture
         .host

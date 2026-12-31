@@ -213,6 +213,7 @@ pub(crate) enum NodeKind {
         stage: bool,
         chrome: bool,
         hide_empty_bar: bool,
+        first_page_of: Option<DockId>,
         empty: Option<BuildFn<NodeId>>,
         entries: Run<DockEntry>,
     },
@@ -329,7 +330,10 @@ pub fn DockSplit(
 /// `stage` marks an editor's stage: bare, holding one tab (untitled, as its dock names it after the
 /// tab it joined), focused when the dock starts, and what the gathered mode keeps
 /// (`DockState::stage_of`). `chrome` marks a pane the frame hides with the rest of its chrome
-/// (`provide_dock_chrome`), as a split leaves out a child it no longer has.
+/// (`provide_dock_chrome`), as a split leaves out a child it no longer has. One with `first_page_of`
+/// holds the first page of that tab, which stands beside the other panes, with no bar: a dock with too
+/// little room lays it over them when asked, and a stacked one shows it beneath that tab. A dock has
+/// one of them at most.
 #[component]
 pub fn DockPane(
     id: Option<String>,
@@ -342,6 +346,7 @@ pub fn DockPane(
     #[prop(default = false)] stage: bool,
     #[prop(default = false)] chrome: bool,
     #[prop(default = false)] hide_empty_bar: bool,
+    first_page_of: Option<DockId>,
     empty: Option<BuildFn<NodeId>>,
     children: Children<DockEntry>,
 ) -> DockNode {
@@ -357,6 +362,7 @@ pub fn DockPane(
             stage,
             chrome,
             hide_empty_bar,
+            first_page_of,
             empty,
             entries: children.into_run(),
         },
