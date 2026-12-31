@@ -42,9 +42,6 @@ fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_st
     assert_eq!(drawing(&children), vec![99, 100], "the last wait on");
     assert!(!thumbnails::failed(Uuid::from_bytes([1; 16]), &[1]));
 
-    // Placed live, one that gave up its editor is opened, as any that shows a picture is.
-    assert!(thumbnails::pictured(&children[0].editor));
-
     // Connected again, all are asked for again, those that waited on too: they read it offline.
     thumbnails::connected(true);
     assert!(children.iter().all(again));

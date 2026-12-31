@@ -411,6 +411,12 @@ impl StackEditors {
         *self.shared.focus.borrow_mut() = focus;
     }
 
+    /// The blocks its editors show but as previews.
+    fn editing(&self) -> Vec<Uuid> {
+        let opened = self.opened.values().filter(|opened| !opened.preview);
+        opened.filter_map(|opened| opened.block).collect()
+    }
+
     /// Starts and stops the host components of the blocks this device hosts now, which the
     /// root runs as headless editors: those of the blocks its editors show but as a preview, and
     /// those kept.
@@ -424,12 +430,7 @@ impl StackEditors {
             .get_or_insert_with(be_host_stack::ChangeWatch::new)
             .take()
             .graph;
-        let editing = self
-            .opened
-            .iter()
-            .filter(|(key, _)| !self.placed.previews(key))
-            .filter_map(|(_, opened)| opened.block)
-            .collect();
+        let editing = self.editing();
         let mut runner = crate::instance_host::Runner {
             editing,
             headless: &mut self.headless,
@@ -721,6 +722,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         &mut self,
         instance: u64,
         shown: &Shown,
+        preview: bool,
         grant: &str,
         device: Device,
         shell: Option<be_host_stack::instance::Shell>,
@@ -746,6 +748,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 editor,
                 block,
                 view: shown.and_then(|shown| shown.view_block),
+                preview,
             },
         );
         let serving = self.served.entry(instance).or_insert_with(|| {
@@ -1385,7 +1388,7 @@ impl RaisedTargets for Acting<'_> {
             editors
                 .opened
                 .iter()
-                .filter(|(key, _)| !editors.closing.contains(key) && !editors.placed.previews(key))
+                .filter(|(key, shown)| !editors.closing.contains(key) && !shown.preview)
                 .map(|(key, shown)| (*key, shown.block)),
             |key| editors.placed.placers.get(key).copied(),
         );

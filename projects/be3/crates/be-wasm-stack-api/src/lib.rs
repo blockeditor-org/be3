@@ -845,6 +845,34 @@ pub mod types {
         pub app: String,
         /// Whether it was drawn in a light theme: it is shown in one like it alone.
         pub light: bool,
+        /// The blocks whose own previews it shows inside it.
+        pub nested: Vec<NestedPicture>,
+    }
+
+    /// A block shown inside a thumbnail's picture, and the content it was drawn from there (its
+    /// own `thumbnail-read.source` then, empty for one with none).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NestedPicture {
+        pub block: BlockId,
+        pub source: Vec<u8>,
+    }
+
+    /// What the root drew as a block's thumbnail (`keep-thumbnail`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DrawnThumbnail {
+        /// The manifest id of the app whose editor drew it.
+        pub app: String,
+        /// The content it was drawn from, as `thumbnail` answered before the drawing began.
+        pub source: Vec<u8>,
+        /// The blocks whose own previews it shows inside it, the largest first: of more than the
+        /// stack keeps, the rest are not followed.
+        pub nested: Vec<NestedPicture>,
+        /// Whether it was drawn in a light theme.
+        pub light: bool,
+        pub width: u32,
+        pub height: u32,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
@@ -870,7 +898,8 @@ pub mod types {
         /// Which change of it this is, which the next `previewed-heads` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// Each block whose head the stack knows, once.
+        /// Each block whose head the stack knows, once, with the blocks inside their pictures
+        /// (`shown-child.nested`).
         pub heads: Vec<PreviewedHead>,
     }
 
@@ -879,7 +908,8 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct PreviewedHead {
         pub block: BlockId,
-        /// Its newest commit the stack knows.
+        /// Its newest commit the stack knows: empty once the person cannot read the block, as it
+        /// was deleted or is shared with them no more, when no picture of it is shown.
         pub head: Vec<u8>,
     }
 
@@ -1579,6 +1609,9 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
+        /// The blocks whose previews that picture shows inside it: their heads are told with its
+        /// own block's (`previewed-heads`). None while its editor draws it, which places them.
+        pub nested: Vec<BlockId>,
         /// For a child sized by what it draws (one placed to fit its content,
         /// `child-placement.fit`, a dialog, or a host panel), the room it took
         /// once it drew, in its placer's view's points, which its placer reads
@@ -1650,6 +1683,7 @@ pub mod stack {
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::DeviceSettings;
+    use super::types::DrawnThumbnail;
     use super::types::EditorApp;
     use super::types::EditorAsks;
     use super::types::HeadlessEditors;
@@ -1821,23 +1855,20 @@ pub mod stack {
         async fn block_types(seen: u64) -> BlockCatalog;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
         /// (projects/be3/guides/blocks/host.md, "Thumbnails"), or why it could not be read, such
-        /// as its content not being on this device while it is offline.
-        async fn thumbnail(block: BlockId) -> Result<ThumbnailRead, String>;
+        /// as its content not being on this device while it is offline. Of several, the one that
+        /// serves a theme that is `light` or not.
+        async fn thumbnail(block: BlockId, light: bool) -> Result<ThumbnailRead, String>;
         /// The heads of the blocks shown as previews, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn previewed_heads(seen: u64) -> PreviewedHeads;
-        /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
-        /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
-        /// began) in a theme that is `light` or not: shared with the block's other readers where this account may edit it, else
-        /// kept for this device alone. Answers why it was not kept.
+        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn`: shared with the
+        /// block's other readers where this account may edit it and the one shared is not a
+        /// current one for the other theme, else kept for this device alone. Answers why it was
+        /// not kept.
         async fn keep_thumbnail(
             block: BlockId,
-            app: String,
-            source: Vec<u8>,
-            light: bool,
-            width: u32,
-            height: u32,
+            drawn: DrawnThumbnail,
             picture: Vec<u8>,
         ) -> Result<(), String>;
         /// Writes the next chunk of a file dropped on an editor of `block` into a part of the
@@ -1885,9 +1916,12 @@ pub mod stack {
         /// before this call (`be3:sandbox`'s `sibling`, served by the stack's instance) and names
         /// to it as it opens the editor (the app protocol's `editor`), until the root takes the
         /// grant back or the app stops: then the stack drops what it held for the editor.
+        /// One opened as a `preview` is a picture in its placer's view for as long as it is open:
+        /// this device does not host its block for it, and closing the block leaves it.
         async fn open_editor(
             instance: u64,
             shown: Shown,
+            preview: bool,
             grant: String,
         ) -> Result<OpenedEditor, String>;
         /// The editors the stack wants run with no view, once they differ from the generation
@@ -2026,7 +2060,7 @@ pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
-    CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
+    CoreView, CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks, FoundApp, NestedPicture,
     GatewayToken, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
     HostingStands, Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps,
     KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, NotOpened,

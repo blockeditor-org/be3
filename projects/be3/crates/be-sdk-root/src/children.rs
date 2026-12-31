@@ -385,6 +385,9 @@ struct Settling<'a> {
     /// preview of one is drawn live too, never from a picture that edits outdate
     /// (`thumbnails::step`).
     live: HashSet<Uuid>,
+    /// How many renders draw the editors followed now, each inside the one before
+    /// (`thumbnails::step`).
+    lane: usize,
 }
 
 /// An editor's ask that its child take the keyboard.
@@ -488,8 +491,12 @@ struct Editor {
     thumbnail: Marked<thumbnails::Thumb>,
     /// The size its preview is drawn at.
     drawn_at: RefCell<drawn_at::DrawnAt>,
-    /// The heads its thumbnail was asked for at.
+    /// What its thumbnail was asked for at.
     heads: RefCell<thumbnails::Heads>,
+    /// How it stands among the large previews, few of which are open.
+    rank: most_open::Rank,
+    /// How many renders draw what it lies in, each inside the one before.
+    lane: Cell<usize>,
 }
 
 /// Where a child shows its main view.
@@ -606,6 +613,8 @@ impl Editor {
             thumbnail: Marked::new(thumbnails::Thumb::Live),
             drawn_at: RefCell::default(),
             heads: RefCell::default(),
+            rank: most_open::Rank::default(),
+            lane: Cell::new(0),
         })
     }
 
@@ -819,7 +828,7 @@ impl Editor {
             });
             let mut placement = ask.placement.clone();
             placement.rect = Rect::from_min_size(placement.rect.min, size.points);
-            match thumbnails::rendering(self) {
+            match thumbnails::drawn_small(self) {
                 // Drawn as a thumbnail, at its size.
                 true => thumbnails::screen(&placement, editor),
                 false => preview_screen(&placement, editor, size.raster),
@@ -1364,9 +1373,15 @@ pub fn let_go_of_apps(embedding: &mut Embedding) {
 
 /// When the root next gives up on something it waits for an app to draw, on the frame clock
 /// (`give_up`): a preview, which has had its turn, or a picture for a new place (`held`). Or when it
-/// next draws a preview anew, whose place's size has stood (`drawn_at`).
+/// next draws a preview anew, whose place's size has stood (`drawn_at`), or chooses which large ones
+/// are open (`most_open`).
 pub fn gives_up_next() -> Option<Duration> {
-    let waits = [thumbnails::next(), held::next(), drawn_at::next()];
+    let waits = [
+        thumbnails::next(),
+        held::next(),
+        drawn_at::next(),
+        most_open::next(),
+    ];
     waits.into_iter().flatten().min()
 }
 
@@ -1377,6 +1392,7 @@ pub(crate) fn give_up(now: Duration) {
     thumbnails::due(now);
     held::due(now);
     drawn_at::due(now);
+    most_open::due(now);
 }
 
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
@@ -1479,10 +1495,12 @@ impl Child {
         })
     }
 
-    /// What names the editor it keeps while placed: its place, and what it shows. A child placed
-    /// showing another block, or with another editor or view block named, is another editor.
+    /// What names the editor it keeps while placed: its place, what it shows, and whether as a
+    /// preview. A child placed showing another block, or with another editor or view block named, is
+    /// another editor; and an editor opened for a preview never is one to work in.
     fn key(&self) -> ChildKey {
-        (self.placer, self.view, self.child, thing(&self.shown))
+        let shows = thing(&self.shown);
+        (self.placer, self.view, self.child, shows, self.previewed())
     }
 
     /// The layer showing it, once its editor opened: its editor's screen's.
@@ -1697,8 +1715,8 @@ impl Child {
 /// then: it stays so until placed otherwise, as where it is entered anew.
 type TakenBack = HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>;
 
-/// What names the editor a place keeps (`Child::key`): its place, and what it shows.
-type ChildKey = (EditorInstanceId, ViewId, ChildId, Vec<u8>);
+/// What names the editor a place keeps (`Child::key`): its place, what it shows, and how.
+type ChildKey = (EditorInstanceId, ViewId, ChildId, Vec<u8>, bool);
 
 /// How the editor of a child placed is (`Children::child_of`).
 enum PlacedEditor {
@@ -1724,8 +1742,7 @@ struct Reconciled {
 /// Matches the children `wanted` now with those `shown` before by what names their editor
 /// (`Child::key`): one that matches keeps its editor and its own children at its new place. One
 /// that does not gets an editor of its own, opened, unless its block is open `above` it, which it
-/// shows instead. The rest go. An editor shown as its block's label, placed now to show its main
-/// view, is opened again.
+/// shows instead. The rest go.
 fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[Uuid]) -> Reconciled {
     let mut before: HashMap<ChildKey, Child> = shown
         .into_iter()
@@ -1743,19 +1760,6 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[Uuid]) -> Reconcile
                 // presses and asks find it in.
                 child.up = shown.up;
                 child.layer = shown.layer;
-                let relabelled = (matches!(&*child.editor.showing.borrow(), Showing::Label)
-                    || thumbnails::pictured(&child.editor))
-                    && !child.previewed();
-                if relabelled {
-                    *child.editor.showing.borrow_mut() = Showing::Opening;
-                    *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
-                    opened.push(kept.len());
-                }
-                // Placed live while it was drawn as a thumbnail: its editor, open already, goes
-                // on showing it live, and its turn among the renders ends.
-                else if !child.previewed() && !thumbnails::drawn_live(&child.editor) {
-                    *child.editor.thumbnail.borrow_mut() = thumbnails::Thumb::Live;
-                }
             }
             None if child.block.is_some_and(|block| above.contains(&block)) => {
                 child.editor = Editor::new(
@@ -1945,6 +1949,7 @@ impl Children {
         }
         let mut docks = std::mem::take(&mut self.docks);
         POOL.with_borrow_mut(|pool| pool.settled.clear());
+        most_open::choose(now);
         let mut live = HashSet::default();
         self.live_blocks(&mut live);
         let mut settling = Settling {
@@ -1953,6 +1958,7 @@ impl Children {
             now,
             docks: &mut docks,
             live,
+            lane: 0,
         };
         // A creation a placer committed reaches its child's editor before this settle closes
         // that editor, as the placer let go of the child it committed: its host makes the
@@ -2227,6 +2233,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
+                            nested: Vec::new(),
                             room: report.size.map(|size| ViewSize {
                                 width: size.x,
                                 height: size.y,
@@ -2270,6 +2277,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
+                            nested: Vec::new(),
                             room: None,
                             card: false,
                             frame: Vec::new(),
@@ -2299,6 +2307,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
+                            nested: Vec::new(),
                             room: None,
                             card: false,
                             frame: Vec::new(),
@@ -2380,6 +2389,7 @@ impl Children {
             thumbnails::step(
                 child,
                 placer_app,
+                settling.lane,
                 settling.spawning,
                 settling.now,
                 settling.embedding,
@@ -2463,6 +2473,8 @@ impl Children {
                 let shows = child.placed
                     || !editor.tabs.borrow().is_empty()
                     || editor.main.borrow().is_some();
+                let renders = usize::from(thumbnails::rendering(&editor));
+                settling.lane += renders;
                 editor.nested.borrow_mut().settle_in(
                     &app,
                     Some(inner),
@@ -2475,6 +2487,7 @@ impl Children {
                     deeper,
                     shows,
                 );
+                settling.lane -= renders;
                 if child.block.is_some() {
                     nested.pop();
                 }
@@ -2527,6 +2540,7 @@ impl Children {
                         let instance = hosted.as_ref().map(|(app, _)| app.instance());
                         pictures::named(self.instance, child.child.0, instance, picture)
                     }),
+                    nested: thumbnails::nested(child),
                     room: child.room(),
                     card: hosted
                         .as_ref()
@@ -2564,6 +2578,7 @@ impl Children {
                     reopens: false,
                     preview: ShownPreview::None,
                     picture: None,
+                    nested: Vec::new(),
                     room: None,
                     card: false,
                     frame: Vec::new(),
@@ -5532,6 +5547,7 @@ impl Future for All {
 }
 
 mod drawn_at;
+mod most_open;
 mod pictures;
 mod root_dock;
 pub(crate) mod stops;

@@ -42,6 +42,9 @@ impl Size {
 
 /// Whether a place `one` big and one `other` big are the same shape, `within` a part of it.
 pub(super) fn same_shape(one: Vec2, other: Vec2, within: f32) -> bool {
+    if one == other {
+        return true;
+    }
     if one.x < 1.0 || one.y < 1.0 || other.x < 1.0 || other.y < 1.0 {
         return false;
     }

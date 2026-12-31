@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted() {
+fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor() {
     let place = rect((10.0, 20.0), (110.0, 70.0));
 
     // A preview asks its editor for its preview view the size of its place, in no frame, at its
@@ -61,24 +61,15 @@ fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted()
     );
     assert_eq!(running.shown_preview(), ShownPreview::None);
 
-    // Promoted from its preview, as a canvas does a card it focuses, it keeps its editor, which
-    // is asked for its main view.
-    let previewed = wanted(placed(place, ChildMode::Preview));
-    let promoted = reconcile(
-        vec![previewed],
-        vec![wanted(placed(place, entered(1)))],
-        &[],
-    );
-    assert!(promoted.opened.is_empty());
-    assert!(promoted.gone.is_empty());
-    assert_eq!(
-        promoted.kept[0].screen(EditorInstanceId(3)),
-        main_screen(EditorInstanceId(3))
-    );
-
-    // One shown as its label is opened afresh once promoted, since no editor runs for it.
-    let labelled = wanted(placed(place, ChildMode::Preview));
-    *labelled.editor.showing.borrow_mut() = Showing::Label;
-    let promoted = reconcile(vec![labelled], vec![wanted(placed(place, entered(1)))], &[]);
-    assert_eq!(promoted.opened, vec![0]);
+    // Placed to work in, or as a preview again, it gets another editor: one opened for a preview is
+    // never one that hosts its block or takes input.
+    for (before, after) in [
+        (ChildMode::Preview, entered(1)),
+        (entered(1), ChildMode::Preview),
+    ] {
+        let shown = wanted(placed(place, before));
+        let placed_anew = reconcile(vec![shown], vec![wanted(placed(place, after))], &[]);
+        assert_eq!(placed_anew.opened, vec![0]);
+        assert_eq!(placed_anew.gone.len(), 1);
+    }
 }

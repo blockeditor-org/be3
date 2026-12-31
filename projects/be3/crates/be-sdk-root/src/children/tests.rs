@@ -52,6 +52,7 @@ mod a_new_keyboard_ask_while_the_last_stands_again_is_kept;
 mod a_new_picture_in_a_dock_tab_has_the_root_look_at_no_other;
 mod a_new_picture_of_one_app_has_the_root_look_at_no_other;
 mod a_page_top_is_told_once_and_again_where_it_changes;
+mod a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_changes;
 mod a_picture_of_a_late_app_that_shows_in_its_own_frame_has_the_next_wait_too;
 mod a_placed_childs_view_is_its_place_at_its_scale_over_its_content;
 mod a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are;
@@ -61,9 +62,9 @@ mod a_press_on_a_menu_of_a_child_taking_the_frame_leaves_it_that;
 mod a_press_outside_a_child_taking_the_frame_takes_the_frame_back;
 mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
 mod a_preview_is_drawn_anew_once_its_places_size_has_rested;
+mod a_preview_is_drawn_anew_only_where_its_picture_does_not_serve;
 mod a_preview_is_laid_out_at_its_intrinsic_size_whatever_the_zoom;
-mod a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor;
-mod a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted;
+mod a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor;
 mod a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place;
 mod a_render_kept_has_one_that_came_late_asked_for_again;
 mod a_render_still_running_at_its_timeout_asks_for_a_frame_and_a_settle_then;
@@ -87,9 +88,11 @@ mod every_editor_hears_that_the_shell_lays_out_as_on_a_phone;
 mod glass_is_offered_under_bars_and_what_hangs_over_a_page_and_no_other_view;
 mod nobody_sees_what_a_hidden_editor_places;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
+mod only_the_largest_previews_keep_their_editors_open;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
 mod the_last_picture_of_an_app_shown_late_shows_once_it_came;
 mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
+mod what_a_render_shows_inside_it_is_drawn_in_turns_of_its_own;
 mod what_a_view_and_its_popover_lie_on_is_listed_right_under_each;
 mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
 mod what_an_app_stopped_on_runs_alone_until_it_stopped_too_often;
@@ -460,4 +463,14 @@ fn queued(id: u64) -> Child {
     let thumb = thumbnails::queue(&Rc::downgrade(&child.editor), None, app, vec![id as u8], false);
     *child.editor.thumbnail.borrow_mut() = thumb;
     child
+}
+
+/// A picture drawn `size` pixels big in the theme there is, of a block that shows no other.
+fn picture(size: (f32, f32)) -> thumbnails::Picture {
+    thumbnails::Picture {
+        image: 9,
+        size: be_lib_geometry::vec2(size.0, size.1),
+        light: crate::settings::light(),
+        of: Rc::default(),
+    }
 }

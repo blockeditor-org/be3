@@ -143,10 +143,11 @@ is never kept), which
 be-sdk-root reads as `Embedded::loading`, so a picture kept as a thumbnail is
 taken from a frame that shows the content. One whose editor draws no
 preview runs no app, and its placer draws the block's label
-(`ChildPreview::Label`). Promoted,
-it keeps its editor, asked for its main view instead. A child placed in a
+(`ChildPreview::Label`). An editor is opened as a preview or to work in
+(`open-editor`'s `preview`) for as long as it is open: a child placed the other way gets another
+one. For a preview's this device does not host the block. A child placed in a
 preview view is a preview too, and an editor shown only as a preview has no
-dock.
+dock. How few previews have an editor open is in projects/be3/guides/blocks/host.md, "Thumbnails".
 
 A block a root's editor opens (`open-block`) goes to the editor that handles
 show requests: the nearest of the asking editor and those
@@ -302,7 +303,7 @@ over its windows as layers of the same surface clipped to each
   out again. A canvas places a checklist this way, and an image or another
   canvas passive.
 - **Preview**: the host draws the block's preview rather than running its
-  editor (a filmstrip). Each place a block is previewed in opens a preview
+  editor (a filmstrip). Each place a block is previewed in has a preview
   of its own.
 
 `own_frame=true` gives a child a frame of its own inside its rectangle, where
