@@ -71,7 +71,7 @@ fn a_change_set_apart_is_listed_until_it_is_thrown_away() {
     // As another device's rewrite of the draft's change is merged in: one that holds what
     // `change` does.
     let set_apart = |change: be_block_commit::CommitId| {
-        runtime().block_on(async {
+        let twin = runtime().block_on(async {
             let peer = harness.outside_peer().await;
             let head = peer.remote_head(checkout).await.expect("the head is read");
             let content = peer.open::<CheckoutContent>(checkout).await;
@@ -84,26 +84,30 @@ fn a_change_set_apart_is_listed_until_it_is_thrown_away() {
             peer.hold(repository, &[twin.hash()], be_block_protocol::Hold::Lasting)
                 .await
                 .expect("the server takes it");
-            state.set_apart(twin, Some("draft"));
+            let beside = be_block_repository::apart("draft", twin);
+            state.set_change(&beside, Some(twin));
             peer.save(checkout, &CheckoutContent::new(&state), head)
                 .await
                 .expect("the checkout is saved")
                 .published()
                 .expect("nothing else moved it");
+            twin
         });
+        let beside = be_block_repository::apart("draft", twin);
         wait_until("heard of the second", |shared| {
-            checkout_state(shared, checkout).is_some_and(|state| !state.apart.is_empty())
+            checkout_state(shared, checkout).is_some_and(|state| state.change(&beside).is_some())
         });
+        beside
     };
     let draft = || {
         let held = with_shared(|shared| checkout_state(shared, checkout)?.change("draft"));
         held.flatten().expect("the draft has a change")
     };
     let one = [("draft", 1), (MAIN_BRANCH, 0)];
-    let both = [("draft", 1), (MAIN_BRANCH, 0), ("draft-2", 1)];
     edits(" there");
     let first = draft();
-    set_apart(first);
+    let second = set_apart(first);
+    let both = [("draft", 1), (MAIN_BRANCH, 0), (second.as_str(), 1)];
     shows("lists the second", "hello\n", &both);
     switch("draft");
     switch(MAIN_BRANCH);
@@ -111,9 +115,10 @@ fn a_change_set_apart_is_listed_until_it_is_thrown_away() {
 
     switch("draft");
     edits(" again");
-    set_apart(first);
+    let second = set_apart(first);
+    let both = [("draft", 1), (MAIN_BRANCH, 0), (second.as_str(), 1)];
     shows("lists both, now they differ", "hello\n", &both);
-    switch("draft-2");
+    switch(&second);
     shows("shows the second", "hello there\n", &both);
     switch(MAIN_BRANCH);
     shows("left the second", "hello\n", &both);
@@ -143,12 +148,12 @@ fn a_change_set_apart_is_listed_until_it_is_thrown_away() {
     shows("undid that", "hello again there\n", &both);
     switch(MAIN_BRANCH);
 
-    let branch = "draft-2".to_owned();
+    let branch = second.clone();
     version(checkout, VersionCommand::Discard { branch });
     shows("threw the second away", main, &one);
     undo();
     shows("brought the second back", main, &both);
-    switch("draft-2");
+    switch(&second);
     shows("shows the second again", "hello there\n", &both);
 
     let branch = "draft".to_owned();

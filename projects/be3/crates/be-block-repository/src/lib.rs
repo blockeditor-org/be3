@@ -260,29 +260,39 @@ pub struct Checkout {
     pub branch: String,
     /// The working change of each branch gone to here, the shown one's among them: edits no
     /// version holds yet stay on their branch while another is shown. One whose branch is gone
-    /// stays too.
+    /// stays too, and so does one another device made of the same branch's (`apart`).
     pub changes: Map<String, CommitId>,
-    /// The changes another device rewrote while this one rewrote the same branch's, each with
-    /// that branch. They are listed as branches of their own (`Checkout::twins`).
-    pub apart: Map<CommitId, String>,
-    /// The change its blocks were last written as.
-    pub written: Option<CommitId>,
-    /// Set while its blocks are still to be written as the change shown: until then they don't
-    /// say what was changed on it.
-    pub writing: Option<Writing>,
+    pub written: Written,
     pub root: Option<BlockRef>,
     pub clean: Map<Uuid, CommitId>,
     pub conflicts: List<CheckoutConflict>,
 }
 
-/// What a checkout's blocks may read as still, with edits made since on top.
+/// The last writing of a checkout's blocks as the change it shows.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct Writing {
-    /// The changes they were written as before: one, or as many as devices apart wrote.
+pub struct Written {
+    /// Another each time another change is shown: which of two devices apart did that.
+    pub turn: Uuid,
+    /// The changes its blocks may read as still, with edits made since on top: one, or as many as
+    /// devices apart wrote. None once they are written.
     pub over: Vec<CommitId>,
     /// When the writing began, in milliseconds.
     pub since: i64,
+}
+
+/// The name in `Checkout::changes` of the change `id`, kept beside another of `branch`. No branch
+/// may have such a name (`is_apart`).
+pub fn apart(branch: &str, id: CommitId) -> String {
+    format!("{branch} ({})", id.short())
+}
+
+/// Whether `name` is one that `apart` gives.
+pub fn is_apart(name: &str) -> bool {
+    let id = name
+        .strip_suffix(')')
+        .and_then(|name| name.rsplit_once(" ("));
+    id.is_some_and(|(_, id)| id.len() == 8 && id.bytes().all(|of| of.is_ascii_hexdigit()))
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -322,39 +332,22 @@ impl Checkout {
         self.changes = changes.into_iter().collect();
     }
 
-    /// The changes `apart`, each with the name it goes by beside the `branches` of its
-    /// repository.
-    pub fn twins(&self, branches: &BTreeMap<String, CommitId>) -> Vec<(String, CommitId)> {
-        let mut taken = branches.clone();
-        taken.extend(self.changes.iter().map(|(name, id)| (name.clone(), *id)));
-        let mut twins = Vec::new();
-        for (change, of) in self.apart.iter() {
-            let name = kept_beside(&taken, of);
-            taken.insert(name.clone(), *change);
-            twins.push((name, *change));
-        }
-        twins
-    }
-
-    pub fn set_apart(&mut self, change: CommitId, branch: Option<&str>) {
-        let mut apart: BTreeMap<CommitId, String> = (*self.apart).clone();
-        match branch {
-            Some(branch) => apart.insert(change, branch.to_owned()),
-            None => apart.remove(&change),
-        };
-        self.apart = apart.into_iter().collect();
+    /// Whether its blocks are still to be written as the change shown: until then they don't say
+    /// what was changed on it.
+    pub fn unwritten(&self) -> bool {
+        !self.written.over.is_empty()
     }
 }
 
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
 
-    /// A change both sides rewrote keeps both: ours for its branch, theirs `apart`. One that
-    /// only one side rewrote stays though the other took it off its branch.
+    /// A change both sides rewrote keeps both: ours for its branch, theirs beside it (`apart`).
+    /// One that only one side rewrote stays though the other took it off its branch.
     ///
-    /// Where both wrote the blocks, each as another change, the blocks are a mix of the two and
-    /// are to be written again, as ours: this device's blocks reach the server after this does,
-    /// and would mix into theirs.
+    /// The branch shown is that of the side that turned to another change, or ours if both did:
+    /// this device's blocks reach the server after this does, and would mix into theirs. Where the
+    /// other turned too, or sealed edits, the blocks are a mix and are to be written again.
     fn merge_in(
         base: &Document<Self>,
         ours: &Document<Self>,
@@ -373,25 +366,31 @@ impl Root for Checkout {
             left = left.saturating_sub(1);
             root.set_change(name, mine.or(other));
             if let (Some(_), Some(other)) = (mine, other) {
-                root.set_apart(other, Some(name));
+                root.set_change(&apart(name, other), Some(other));
             }
         }
-        if ours.written != base.written
-            && theirs.written != base.written
-            && ours.written != theirs.written
-        {
-            root.branch = ours.branch.clone();
-            root.written = ours.written;
-            let sides = [&ours, &theirs];
-            let begun = sides.map(|side| side.writing.clone().unwrap_or_default());
-            let over = sides.iter().filter_map(|side| side.working());
-            let over = over.chain(begun.iter().flat_map(|writing| writing.over.clone()));
-            let over: BTreeSet<CommitId> = over.collect();
-            let since = begun.iter().map(|writing| writing.since);
-            root.writing = Some(Writing {
-                over: over.into_iter().collect(),
-                since: since.filter(|since| *since > 0).min().unwrap_or(i64::MAX),
-            });
+        if ours.written.turn != theirs.written.turn {
+            let turned = |side: &Self| side.written.turn != base.written.turn;
+            let (shown, other) = match turned(&ours) {
+                true => (&ours, &theirs),
+                false => (&theirs, &ours),
+            };
+            root.branch = shown.branch.clone();
+            root.written = shown.written.clone();
+            if root.working().is_none() {
+                root.set_change(&shown.branch, shown.working());
+            }
+            if turned(other) || other.working() != base.working() {
+                let sides = [shown, other];
+                let over = sides
+                    .iter()
+                    .flat_map(|side| side.working().into_iter().chain(side.written.over.clone()));
+                let over: BTreeSet<CommitId> = over.collect();
+                root.written.over = over.into_iter().collect();
+                let begun = sides.iter().filter(|side| side.unwritten());
+                let since = begun.map(|side| side.written.since).min();
+                root.written.since = since.unwrap_or(i64::MAX);
+            }
             // What each side says of the blocks is told anew as they are written.
             left = 0;
         }
