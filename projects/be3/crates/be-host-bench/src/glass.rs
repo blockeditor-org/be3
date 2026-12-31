@@ -34,12 +34,12 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.imports("import", settings, NOTES, &notes(COUNT))?;
     for glass in ["Off", "On"] {
         host.sets_glass(glass)?;
-        host.slides_a_page(&format!("glass-{}", glass.to_lowercase()))?;
+        let name = format!("glass-{}", glass.to_lowercase());
+        host.slides_a_page(&name)?;
         host.run(&["tap", "#dock.pin.child.file-tree.new"])?;
         host.run(&["wait", GRIP])?;
         host.run(&["pause", "1000"])?;
         host.run(SETTLE)?;
-        let name = format!("glass-{}", glass.to_lowercase());
         let (x, y, width, height) = host.place(GRIP)?;
         let grip = (x + width / 2.0, y + height / 2.0);
         host.moves_a_finger(&format!("{name}.sheet-moved"), grip, (0.0, -STEP / 2.0))?;
