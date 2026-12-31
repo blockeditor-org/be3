@@ -133,15 +133,22 @@ impl PaintRecorder {
             }
             return;
         }
-        let mut shape = shape;
+        // Outside a document each shape is placed by itself, and clipped where a rect is not enough.
+        let mut layer = Layer::Shape(shape);
         for scope in Scope::chain(scope).into_iter().rev() {
-            scope.group.place_shape(&mut shape);
+            layer = match (layer, scope.group) {
+                (Layer::Shape(mut shape), group) if !matches!(group, Group::Round(_)) => {
+                    group.place_shape(&mut shape);
+                    Layer::Shape(shape)
+                }
+                (layer, group) => Layer::Group(group, Rc::new([layer])),
+            };
         }
         if let Some(frame) = stack.last_mut() {
-            frame.bounds = frame.bounds.union(damage::bounds(&shape));
+            frame.bounds = frame.bounds.union(layer.bounds());
         }
         drop(stack);
-        self.layers.borrow_mut().push(Layer::Shape(shape));
+        self.layers.borrow_mut().push(layer);
     }
 
     /// Records `content` as a group, so a filter inside it applies to what it painted.

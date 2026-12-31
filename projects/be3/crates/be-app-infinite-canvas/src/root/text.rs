@@ -5,11 +5,11 @@ use std::sync::Arc;
 use be_sdk_beui::be_block_content::be_block_model::{ObjectId, RichText, Sequence};
 use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::rich::{RichLayout, RichRun};
-use be_sdk_beui::beui::native::{core_painter, with_document};
+use be_sdk_beui::beui::native::{core_painter, with_document, wrap_painter};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    CanvasView, Color, Color32, Key, KeyAt, KeyPhase, NodeId, Pos2, Rect, TextAlign, Vec2,
+    CanvasView, Color, Color32, Corners, Key, KeyAt, KeyPhase, NodeId, Pos2, Rect, TextAlign, Vec2,
     native::line_height, pos2, reactive::Painter,
 };
 use be_sdk_text::live_text::{FieldOf, LiveText, Synced};
@@ -118,13 +118,20 @@ impl Written {
 /// its lines alone.
 #[derive(Default)]
 pub(crate) struct WrittenText {
-    laid: RefCell<Option<(LinesKey, Rc<[LaidLine]>)>>,
+    laid: RefCell<Option<Laid>>,
 }
 
-/// What the lines of a text depend on.
-#[derive(PartialEq)]
-struct LinesKey {
+struct Laid {
     text: RichText,
+    by: LaidBy,
+    /// How far down it is laid out, if that is not all of it.
+    down_to: Option<f32>,
+    lines: Rc<[LaidLine]>,
+}
+
+/// What the lines of a text depend on, beside its words.
+#[derive(Clone, Copy, PartialEq)]
+struct LaidBy {
     style: CanvasTextStyle,
     px: f32,
     width: f32,
@@ -154,19 +161,16 @@ impl WrittenText {
         let inner = shown.shrink(TEXT_INSET * camera.scale);
         let style = text_style(entity);
         // Of its size alone, as what its corners are apart changes a little with where it is.
-        let width = text_size(entity).x * camera.scale - 2.0 * TEXT_INSET * camera.scale;
+        let size = text_size(entity);
         let ctx = core_painter(painter).ctx();
-        let laid = self.laid_out(
-            painter,
-            LinesKey {
-                text: entity.text.clone(),
-                style,
-                px: font_px(entity, 1.0) * camera.scale,
-                width,
-                scale: ctx.pixels_per_point(),
-                fonts: ctx.fonts_generation(),
-            },
-        );
+        let by = LaidBy {
+            style,
+            px: font_px(entity, 1.0) * camera.scale,
+            width: (size.x - 2.0 * TEXT_INSET) * camera.scale,
+            scale: ctx.pixels_per_point(),
+            fonts: ctx.fonts_generation(),
+        };
+        let laid = self.laid_out(painter, &entity.text, by, size.y * camera.scale);
         // Where a text area has them: on whole pixels, from the top once they have no room.
         let grid = core_painter(painter).pixel_grid();
         let room = inner.height() - laid.iter().map(|line| line.height).sum::<f32>();
@@ -214,36 +218,56 @@ impl WrittenText {
         (lines, clip)
     }
 
-    fn laid_out(&self, painter: &Painter, key: LinesKey) -> Rc<[LaidLine]> {
+    /// The lines of `text`, less those further down than `reach`.
+    fn laid_out(
+        &self,
+        painter: &Painter,
+        text: &RichText,
+        by: LaidBy,
+        reach: f32,
+    ) -> Rc<[LaidLine]> {
         let mut held = self.laid.borrow_mut();
-        if let Some((held_key, laid)) = held.as_ref()
-            && *held_key == key
+        if let Some(laid) = held.as_ref()
+            && laid.by == by
+            && laid.text == *text
+            && laid.down_to.is_none_or(|down_to| reach <= down_to)
         {
-            return Rc::clone(laid);
+            return Rc::clone(&laid.lines);
         }
-        let prose = prose(key.style, key.px);
-        let square = line_height(key.px);
+        let prose = prose(by.style, by.px);
+        let square = line_height(by.px);
         let painter = core_painter(painter);
         let grid = painter.pixel_grid();
+        let (mut down, mut whole) = (0.0, true);
         let lines = lay_out_prose(
-            Arc::new(TextBuffer::rich(key.text.bytes(), key.text.seeds())),
+            Arc::new(TextBuffer::rich(text.bytes(), text.seeds())),
             Arc::new(Basic),
-            key.px,
+            by.px,
             prose,
-            key.width,
+            by.width,
             Color32::WHITE.into(),
             document_geometry(TextScale::default()),
-            key.scale,
+            by.scale,
             square,
-            |pieces, options| Some(painter.rich_layout(pieces, options)),
+            |pieces, options| {
+                if down >= reach {
+                    whole = false;
+                    return None;
+                }
+                let mut layout = painter.rich_layout(pieces, options);
+                let shown = layout.lines.partition_point(|line| down + line.top < reach);
+                whole &= shown == layout.lines.len();
+                layout.lines.truncate(shown);
+                down += grid.snap_up(layout.size.y);
+                Some(layout)
+            },
         );
-        let laid: Rc<[LaidLine]> = lines
-            .unwrap_or_default()
+        let lines: Rc<[LaidLine]> = lines
             .into_iter()
             .map(|ProseLine { mut layout, quote }| {
                 let height = grid.snap_up(layout.size.y);
                 let indent = quote as f32 * square;
-                layout.align(key.width - indent, prose.align, |x| grid.snap(x));
+                layout.align(by.width - indent, prose.align, |x| grid.snap(x));
                 LaidLine {
                     layout: Rc::new(layout),
                     height,
@@ -251,8 +275,13 @@ impl WrittenText {
                 }
             })
             .collect();
-        *held = Some((key, Rc::clone(&laid)));
-        laid
+        *held = Some(Laid {
+            text: text.clone(),
+            by,
+            down_to: (!whole).then_some(reach),
+            lines: Rc::clone(&lines),
+        });
+        lines
     }
 
     pub(crate) fn paint(
@@ -263,7 +292,9 @@ impl WrittenText {
         camera: CanvasView,
     ) {
         let (lines, clip) = self.lines(painter, entity, camera);
-        let clipped = clip.map(|clip| painter.with_clip_rect(clip));
+        // Turned with the text, as its text area cuts it.
+        let clipped = clip
+            .map(|clip| wrap_painter(&core_painter(painter).with_round_clip(clip, Corners::ZERO)));
         let painter = clipped.as_ref().unwrap_or(painter);
         for Written {
             origin,
@@ -287,14 +318,14 @@ impl WrittenText {
 
 pub(crate) fn text_turn(entity: &CanvasEntity) -> f32 {
     match entity.shape {
-        CanvasShape::Path | CanvasShape::Freehand => 0.0,
+        CanvasShape::Path => 0.0,
         _ => entity.transform().rotation,
     }
 }
 
 /// The size of the box an entity's text is written in.
 fn text_size(entity: &CanvasEntity) -> CanvasPoint {
-    if !matches!(entity.shape, CanvasShape::Path | CanvasShape::Freehand) {
+    if entity.shape != CanvasShape::Path {
         return entity.transform().size;
     }
     let px = entity.style.text_size.px();
@@ -311,7 +342,7 @@ fn text_size(entity: &CanvasEntity) -> CanvasPoint {
 /// The box an entity's text is written in: about its middle, or about that of a line.
 pub(crate) fn text_region(entity: &CanvasEntity) -> Rect {
     let center = match entity.shape {
-        CanvasShape::Path | CanvasShape::Freehand => path_middle(&line_of(entity)),
+        CanvasShape::Path => path_middle(&line_of(entity)),
         _ => entity.transform().center,
     };
     let size = text_size(entity);
