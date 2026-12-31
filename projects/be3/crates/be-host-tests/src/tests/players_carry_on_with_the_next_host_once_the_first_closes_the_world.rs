@@ -27,7 +27,6 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     // The organization's settings opened in a tab of their own, which goes.
     laptop.click("Button \"Close tab\"");
     laptop.gone("Button \"Close tab\"");
-    laptop.click("Tab \"Files\"");
     // Paired once the laptop is in the organization, the phone opens it too.
     let mut phone = laptop.another_device();
     files_does(&mut phone, "host-menu");

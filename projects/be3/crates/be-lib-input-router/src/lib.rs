@@ -169,8 +169,10 @@ struct Press<T> {
 struct Carry<T> {
     /// The pointer that carries, whose moves and release are the carry's.
     pointer: Pointer,
-    /// The surface it came from; none for what came from outside the window, which no press of
-    /// the window's holds and no release of its drops.
+    /// Whether a press of the window's holds it, whose release drops it: not what came from outside
+    /// the window.
+    held: bool,
+    /// The surface it was held in, until that went (`went`).
     from: Option<T>,
     over: Option<T>,
 }
@@ -1036,6 +1038,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         }
         self.carry = Some(Carry {
             pointer,
+            held: true,
             from: Some(from),
             over: None,
         });
@@ -1061,6 +1064,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         if self.carry.is_none() {
             self.carry = Some(Carry {
                 pointer: Pointer::Mouse,
+                held: false,
                 from: None,
                 over: None,
             });
@@ -1131,8 +1135,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// A surface went while its window stays: as `forget`, but each press it held still holds
     /// its pointer, for no surface, until it lifts, so the release goes nowhere rather than to
     /// whatever lies under it, which never heard the press (a dialog or toast that closed on a
-    /// press).
+    /// press). What was lifted from it is carried on, as nothing of that was the surface's any more.
     pub fn went(&mut self, target: T) {
+        if let Some(carry) = &mut self.carry {
+            carry.from = carry.from.filter(|from| *from != target);
+        }
         for press in &mut self.presses {
             if press.target == Some(target) {
                 press.target = None;
@@ -1217,7 +1224,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         }
         if self.carries(Pointer::Mouse) {
             self.release(Pointer::Mouse, button);
-            let held = self.carry.is_some_and(|carry| carry.from.is_some());
+            let held = self.carry.is_some_and(|carry| carry.held);
             if held && !self.pressing(Pointer::Mouse) {
                 self.drop_carry(test, at, out);
                 self.left_into(test.hit(at), out);

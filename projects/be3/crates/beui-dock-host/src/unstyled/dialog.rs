@@ -109,8 +109,7 @@ impl super::State {
         let Some(root) = self.dialog_root(tab) else {
             return false;
         };
-        let mode = self.mode.get();
-        self.state.with(|state| state.is_shown(root, mode))
+        super::DockTabDriver::shown(self, root)
     }
 
     fn modal_child(&self, holder: TabId) -> Option<TabId> {

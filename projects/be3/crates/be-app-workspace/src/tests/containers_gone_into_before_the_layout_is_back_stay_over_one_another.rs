@@ -51,7 +51,7 @@ fn containers_gone_into_before_the_layout_is_back_stay_over_one_another() {
         blocks.last()
     };
     assert_eq!(shown(&fixture), Some(inner));
-    fixture.test.click("dock.files.back");
+    fixture.test.click("dock.editors.back");
     fixture.settle();
     fixture.test.settle();
     assert_eq!(shown(&fixture), Some(outer), "beneath it, as gone into");

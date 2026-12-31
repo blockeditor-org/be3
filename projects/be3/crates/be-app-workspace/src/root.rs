@@ -5,7 +5,7 @@ use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::{BlockContent, ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId, dock_menu,
+    DockEntry, DockId, DockMode, DockPane, DockSplit, DockTab, Docking, SplitSize, TabId, dock_menu,
 };
 use be_sdk_beui::beui::icons::{
     ICON_FILE_PLUS_CORNER, ICON_FOLDER, ICON_ROTATE_CCW_CLOCK, ICON_SEARCH,
@@ -17,8 +17,8 @@ use be_sdk_beui::{
     HostWindowId, Loaded, TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, PanelStatus, PanelWindow, ProgramTab,
-    ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
+    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, MY_FILES_TAB, PanelStatus, PanelWindow,
+    ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
 use beui::{Key, KeyAt};
 use uuid::Uuid;
@@ -177,7 +177,11 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                 <ListItem grow=1.0>
                     <Docking layout>
                         <DockSplit id="workspace" size={SplitSize::First(FILES_WIDTH)}>
-                            <DockPane id="files" locked=true>
+                            <DockPane
+                                id="files"
+                                locked=true
+                                first_page_of={DockId::of(&MY_FILES_TAB)}
+                            >
                                 <DockTab id=FILES title=FILES_TITLE icon=ICON_FOLDER>
                                     <FilesPanel workspace files={shell.files} />
                                 </DockTab>
@@ -255,7 +259,7 @@ fn workspace_actions(shell: Shell) {
     })
     .register();
     Action::new("workspace.files", "Show files", move || {
-        workspace.show(FILES)
+        workspace.show_files()
     })
     .glyph(ICON_FOLDER)
     .register();
@@ -300,24 +304,20 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
     });
     let editor = workspace.editor();
     view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
-                <ChildBlock
-                    editor={editor}
-                    block={target}
-                    mode=ChildMode::Live
-                    own_frame=true
-                    top_bar=TopBar::Hidden
-                    @test_id={"workspace.files"}
-                >|handle: ChildBlockHandle| {
-                    workspace.follow_child(FILES, handle.state);
-                    dock_menu(handle.menu);
-                    view! {
-                        <PanelStatus editor state={handle.state} loading="Loading the files" />
-                    }
-                }</ChildBlock>
-            </ListItem>
-        </List>
+        <ChildBlock
+            editor={editor}
+            block={target}
+            mode=ChildMode::Live
+            own_frame=true
+            top_bar=TopBar::Hidden
+            @test_id={"workspace.files"}
+        >|handle: ChildBlockHandle| {
+            workspace.follow_child(FILES, handle.state);
+            dock_menu(handle.menu);
+            view! {
+                <PanelStatus editor state={handle.state} loading="Loading the files" />
+            }
+        }</ChildBlock>
     }
 }
 

@@ -763,6 +763,8 @@ pub fn use_tap_height() -> Memo<Length> {
 }
 
 pub const NARROW_WIDTH: f32 = 700.0;
+/// How wide a dock shows a first page beside its panes from.
+pub const BESIDE_WIDTH: f32 = 900.0;
 pub const SHORT_HEIGHT: f32 = 500.0;
 pub const PHONE_LANDSCAPE_WIDTH: f32 = 1000.0;
 

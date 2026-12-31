@@ -82,6 +82,14 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   doesn't. It is empty while that is `Hidden`, and keeps its body while a child holds the frame
   (`Held`), so it is there in the frame the child gives that back. Who draws the dock leaves the bar
   out: the host of a joined one, else its own `DockHost`.
+- `first_page_of` names a tab of another pane (`DockPane`) whose first page this pane's is. From
+  `BESIDE_WIDTH` of the tree the pane is in, it stands beside the others with no bar, takes no tab and
+  can't be moved. Narrower, the layout leaves it out: the first bar starts with a button, which gives it the
+  focus, and it is laid over the panes for as long as it has that, or until something is carried out of
+  it (`unstyled/beside.rs`). However wide it is dragged, it leaves the panes `MIN_BESIDE_LENGTH`. Where one tab
+  shows at a time it is the page beneath those over the named tab, and stands for that tab while nothing
+  lies over it and nothing opened it (`DockState::stacked_as`). None of it is saved but the
+  focus and the split's width. A dock declares one such pane at most.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 

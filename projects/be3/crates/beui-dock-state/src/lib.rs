@@ -9,6 +9,7 @@ pub use be_lib_geometry::Side;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
+mod beside;
 mod compact;
 mod following;
 mod halves;
@@ -232,7 +233,8 @@ impl SplitSize {
         }
     }
 
-    pub fn first_length(self, available: f32) -> f32 {
+    /// `second` is what the second part keeps at least.
+    fn first_length(self, available: f32, second: f32) -> f32 {
         let available = available.max(0.0);
         let wanted = match self {
             SplitSize::Fraction(fraction) => {
@@ -242,11 +244,12 @@ impl SplitSize {
             SplitSize::Second(points) => available - points,
         };
         let least = MIN_PANE_LENGTH.min(available / 2.0);
-        wanted.clamp(least, available - least).round()
+        let most = (available - second).max(least);
+        wanted.clamp(least, most.min(available - least)).round()
     }
 
-    pub fn shown(self, available: f32) -> Self {
-        let first = self.first_length(available);
+    fn shown(self, available: f32, second: f32) -> Self {
+        let first = self.first_length(available, second);
         match self {
             SplitSize::Fraction(fraction) => {
                 SplitSize::Fraction(shown_fraction(fraction, available))
@@ -271,6 +274,8 @@ impl SplitSize {
 /// Each side of a split keeps at least this where there is room, so a layout made on a wide screen
 /// stays usable on a phone.
 pub const MIN_PANE_LENGTH: f32 = 120.0;
+/// What the panes that a first page stands beside (`DockSpecPane::first_page_of`) keep at least.
+pub const MIN_BESIDE_LENGTH: f32 = 640.0;
 /// A floating window is framed at least this wide whatever its tab asks for, so a tiny program's
 /// window is wide enough for its bar.
 pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(200.0, 140.0);
@@ -298,6 +303,7 @@ struct Leaf {
     area: Option<String>,
     bare: bool,
     hide_empty_bar: bool,
+    first_page_of: Option<TabId>,
 }
 
 impl Leaf {
@@ -314,6 +320,7 @@ impl Leaf {
             area: None,
             bare: false,
             hide_empty_bar: false,
+            first_page_of: None,
         }
     }
 }
@@ -1172,10 +1179,12 @@ impl DockState {
         recent
     }
 
-    /// The focused tab, or the one shown last when the focused pane is empty.
+    /// The focused tab, or the one shown last when the focused pane is empty, or the first page of
+    /// that (`stacked_as`).
     pub fn stacked_tab(&self) -> Option<TabId> {
-        self.focused_tab()
-            .or_else(|| self.recent_tabs().first().copied())
+        let shown = self.focused_tab();
+        let shown = shown.or_else(|| self.recent_tabs().first().copied());
+        shown.map(|tab| self.stacked_as(tab))
     }
 
     fn lift_focused(&mut self) {
@@ -1406,9 +1415,14 @@ impl DockState {
         let beneath = self.pages_beneath(tab).pop();
         // The rest of its pane, or of the tab it was a document of.
         let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
-            let entries = self.entries(self.standing_leaf(position.leaf));
+            let leaf = self.standing_leaf(position.leaf);
+            let entries = self.entries(leaf);
             let tabs = entries.iter().flat_map(|entry| self.entry_tabs(*entry));
-            tabs.collect()
+            let tabs: Vec<TabId> = tabs.collect();
+            match self.document_group_of(leaf) {
+                Some(group) if tabs == [tab] => self.group_tabs(group),
+                _ => tabs,
+            }
         });
         if !self.remove(tab) {
             return false;
@@ -1418,7 +1432,13 @@ impl DockState {
         }
         let recent = self.recent_tabs();
         let next = recent.iter().find(|recent| beside.contains(recent));
-        if let Some(next) = beneath.or(next.copied()).or(recent.first().copied()) {
+        // What stands beside the panes was passed on the way to the tab, not shown before it.
+        let first_page = |tab: &TabId| {
+            self.find(*tab)
+                .is_some_and(|at| self.stands_beside(at.leaf))
+        };
+        let last = recent.iter().find(|recent| !first_page(recent));
+        if let Some(next) = beneath.or(next.copied()).or(last.copied()) {
             self.show(next);
         }
         true
@@ -1436,19 +1456,23 @@ impl DockState {
         let opened_in = next.locate(entry).map(|(leaf, _)| leaf);
         let area = opened_in.and_then(|leaf| self.area_beside(leaf, target));
         next.take(entry);
-        if let Some(leaf) = opened_in.and_then(|leaf| next.leaf(leaf)) {
-            let tabs = leaf.entries.iter().map(|entry| next.entry_tabs(*entry));
-            let tabs: Vec<_> = tabs.collect();
-            let mut recent = self.recent.iter();
-            let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
-            let id = leaf.id;
-            if let (Some(shown), Some(leaf)) = (shown, next.leaf_mut(id)) {
-                leaf.active = shown;
-            }
+        if let Some(leaf) = opened_in {
+            next.show_last_of(leaf, &self.recent);
         }
         if next.admits(entry, target) {
             next.drop_from(entry, target, area);
             *self = next;
+        }
+    }
+
+    /// Has `leaf` show the first of `recent` that is in it, if any is.
+    fn show_last_of(&mut self, leaf: LeafId, recent: &[TabId]) {
+        let tabs = self.entries(leaf).into_iter();
+        let tabs: Vec<_> = tabs.map(|entry| self.entry_tabs(entry)).collect();
+        let mut recent = recent.iter();
+        let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
+        if let (Some(shown), Some(leaf)) = (shown, self.leaf_mut(leaf)) {
+            leaf.active = shown;
         }
     }
 
@@ -1645,6 +1669,7 @@ impl DockState {
                 leaf.area.clone_from(&like.area);
                 leaf.bare = like.bare;
                 leaf.hide_empty_bar = like.hide_empty_bar;
+                leaf.first_page_of = like.first_page_of;
             }
         }
     }
@@ -2140,6 +2165,9 @@ impl DockState {
         if let DockDrop::Half { side } = target {
             return self.admits_half(entry, side);
         }
+        if self.is_beside(target) {
+            return false;
+        }
         // Pages lie over one another in one pane, whose place their tab has around it.
         if let DockDrop::Split { leaf, .. } = target
             && self.pages_in(leaf).is_some()
@@ -2438,12 +2466,39 @@ pub enum DockShape {
         id: SplitId,
         direction: Direction,
         size: SplitSize,
+        /// What the second part keeps at least.
+        least: f32,
         first: Box<DockShape>,
         second: Box<DockShape>,
     },
 }
 
 impl DockShape {
+    /// It with the room of `leaf` given to what is beside that, if anything is.
+    pub fn without(self, leaf: LeafId) -> Option<Self> {
+        match self {
+            Self::Leaf(held) => (held != leaf).then_some(Self::Leaf(held)),
+            Self::Split {
+                id,
+                direction,
+                size,
+                least,
+                first,
+                second,
+            } => match (first.without(leaf), second.without(leaf)) {
+                (Some(first), Some(second)) => Some(Self::Split {
+                    id,
+                    direction,
+                    size,
+                    least,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                }),
+                (only, None) | (None, only) => only,
+            },
+        }
+    }
+
     fn of(node: &Node) -> Self {
         match node {
             Node::Leaf(leaf) => Self::Leaf(leaf.id),
@@ -2451,6 +2506,10 @@ impl DockShape {
                 id: split.id,
                 direction: split.direction,
                 size: split.size,
+                least: match &*split.first {
+                    Node::Leaf(first) if first.first_page_of.is_some() => MIN_BESIDE_LENGTH,
+                    _ => MIN_PANE_LENGTH,
+                },
                 first: Box::new(Self::of(&split.first)),
                 second: Box::new(Self::of(&split.second)),
             },
@@ -2523,18 +2582,23 @@ impl DockShape {
                 id,
                 direction,
                 size,
+                least,
                 first,
                 second,
             } => {
                 let available = (direction.main(area.size()) - thickness).max(0.0);
-                let (first_area, handle, second_area) =
-                    divide(area, *direction, size.first_length(available), thickness);
+                let (first_area, handle, second_area) = divide(
+                    area,
+                    *direction,
+                    size.first_length(available, *least),
+                    thickness,
+                );
                 out.splitters.push(DockSplitter {
                     id: *id,
                     direction: *direction,
                     handle,
                     area,
-                    size: size.shown(available),
+                    size: size.shown(available, *least),
                 });
                 first.place(first_area, thickness, out);
                 second.place(second_area, thickness, out);
