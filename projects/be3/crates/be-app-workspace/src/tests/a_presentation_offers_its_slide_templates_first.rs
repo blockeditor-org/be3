@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, CreationProgress, PickedBlock};
+use be_sdk_beui::{BlockInfo, BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
 
@@ -23,17 +23,28 @@ fn slides() -> be_sdk_beui::Catalog {
             file: None,
         });
     }
+    slides.editors.push(be_sdk_beui::EditorDescriptor {
+        editor: TEMPLATE_EDITOR,
+        edits: be_sdk_beui::Edits::Type(DECK_TYPE),
+        name: "Slides".to_owned(),
+        icon_codepoint: String::new(),
+        extensions: Vec::new(),
+        exporters: Vec::new(),
+    });
     slides
 }
+
+const DECK_TYPE: Uuid = Uuid::from_u128(0xdec);
 
 #[test]
 fn a_presentation_offers_its_slide_templates_first() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(slides());
-    let mut asked = filter();
-    asked.templates = true;
     let deck = Uuid::new_v4();
-    let mut fixture = picking(&fixture, asked, BlockParent::Block(deck));
+    let place = BlockParent::Block(deck);
+    let store = fixture.test.store();
+    store.add_block(BlockInfo::new(deck, DECK_TYPE, BlockParent::Unfiled));
+    let mut fixture = picking(&fixture, filter(), place);
     fixture.settle();
 
     assert!(

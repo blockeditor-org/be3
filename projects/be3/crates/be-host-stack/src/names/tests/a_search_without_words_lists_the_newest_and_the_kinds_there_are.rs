@@ -26,7 +26,7 @@ fn a_search_without_words_lists_the_newest_and_the_kinds_there_are() {
     }
     let held = |block: Uuid| (block == deleted).then_some(false);
     let listed = |names: &Names, types: &[Uuid], most: usize| {
-        let found = names.find("", types, most, held);
+        let found = names.find(&search("", types, most), held);
         let blocks: Vec<Uuid> = found.blocks.iter().map(|block| block.block_id).collect();
         (blocks, found.more)
     };
