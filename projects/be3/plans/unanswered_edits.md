@@ -27,3 +27,17 @@ seals or merges first. A crash with several in doubt. The seeded run of faults
 (`each_edit_counts_once_wherever_a_network_or_a_process_stops`) with version commands among its
 steps. Undo after such a merge. How many merges a flaky connection makes, and their CPU: an edit
 every 2 s, a drop every 10 s, before and after.
+
+With it, what the review of the last cures (`CommitStore::resealed`, a seal the server let go of) left:
+
+- `resealed` leaves cases that still fall to `left_from` and may count twice: the seal's commit never
+  arrived, it holds unanswered edits, or its `from` is gone too, as after a restart. Set aside as
+  `Uncombined` rather than guessed, with a test in which `from` is gone.
+- `resume.rs` answers a base this device doesn't hold by failing and trying again on its timer. It
+  uses `resealed` too.
+- The branch of `number_offline` for a journal that is none begins the journal in a second way beside
+  `Refs::begin_journal`: one of them goes.
+- An unread seal is dropped before the rejoin, so entries queued behind the next one show briefly
+  without the merge. `a_seal_the_server_let_go_of_leaves_its_replica_on_the_next` counts the rejoins.
+- The name `resealed` stands beside `Peer::resealed_as` and `Drained::Resealed`, which mean another
+  thing, and the comment of `fetch_seal` that it "has no base" is out of date.
