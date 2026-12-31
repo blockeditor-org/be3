@@ -1,6 +1,6 @@
 # Attaching an online account to an offline one, and detaching it
 
-Depends on: the user's approval; none of it is started. Its pages come after step 6 of files_pages.md (first launch).
+Depends on: none at the plan level. Its pages come after step 6 of files_pages.md (first launch).
 
 ## Goal
 
@@ -40,7 +40,8 @@ page lists, by name, with number of files and size:
 
 - At its foot: all files, all bytes, and the room left. Without enough room Attach is disabled and says how much is
   missing.
-- It is all or nothing: there is no picking. No file is left out silently and none is copied to get round it. What shouldn't come is deleted first, or the person cancels.
+- It is all or nothing: there is no picking. No file is left out silently and none is copied to get round it. What shouldn't come is deleted
+  first, or the person cancels.
 - A list that is long opens group by group. The numbers are always shown.
 - Getting it back out: what arrived from another account is in workspaces of its own, so deleting those undoes it. Each
   says in its details where it came from and when.
