@@ -1138,12 +1138,24 @@ impl<S: ObjectStore> Peer<S> {
                 // this device may have built on it as a head it heard of and could not fetch (a
                 // holder's seal, followed while offline). Nor can one be walked to past what the
                 // server thinned away of the new head's history: then too the merge is based on
-                // the head the waiting commits left, as a merge base walk falls back. One that
-                // entries are replayed on is no base by itself: whoever replays them loads it,
-                // and merges nothing where it does not load.
+                // the head the waiting commits left, as a merge base walk falls back; but a seal
+                // that does not load is made again from what it sealed. One that entries are
+                // replayed on is no base by itself: whoever replays them loads it, and merges
+                // nothing where it does not load.
                 let left = self.left_head(block, ours);
-                let (base, shared) = match self.commits.common_ancestor(ours, theirs, left)? {
-                    MergeBase::Base(base) if self.try_hold(base).await? => (Some(base), None),
+                let mut meets = self.commits.common_ancestor(ours, theirs, left)?;
+                if let MergeBase::Base(base) = meets
+                    && !self.try_hold(base).await?
+                {
+                    meets = (self.commits.resealed(base)?).unwrap_or(MergeBase::Unreached);
+                    if let MergeBase::Replayed { on: Some(on), .. } = meets
+                        && !self.try_hold(on).await?
+                    {
+                        meets = MergeBase::Unreached;
+                    }
+                }
+                let (base, shared) = match meets {
+                    MergeBase::Base(base) => (Some(base), None),
                     MergeBase::Replayed { on, shared } => (on, Some(shared)),
                     _ => (self.left_from(&waiting).await?, None),
                 };

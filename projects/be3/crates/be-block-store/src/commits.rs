@@ -530,6 +530,33 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
+    /// `seal`, the base of a merge, said without its content, which may be gone: the commit it goes
+    /// on from with the entries it sealed replayed on that. None for any other commit, and for a
+    /// seal that holds edits unanswered, which no entry says.
+    pub fn resealed(&self, seal: CommitId) -> Result<Option<MergeBase>, StoreError> {
+        let Some(commit) = self.try_get(seal)? else {
+            return Ok(None);
+        };
+        let Some(sealed) = commit.sealed().filter(|_| commit.unanswered.is_empty()) else {
+            return Ok(None);
+        };
+        let order = sealed.run.order;
+        let after = match sealed.from {
+            Some(from) => self.history(from)?.orders.get(&order).copied(),
+            None => None,
+        };
+        Ok(Some(MergeBase::Replayed {
+            on: sealed.from,
+            shared: SharedEntries {
+                order,
+                after,
+                through: sealed.count(),
+                unanswered: Vec::new(),
+                to: sealed.count(),
+            },
+        }))
+    }
+
     /// What `ours` and `theirs` both hold of the order `ours`'s head counts, past what `on` does,
     /// and what one that counts less of it may hold besides (`SharedEntries::unanswered`).
     fn shared_past(
