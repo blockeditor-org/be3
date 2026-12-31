@@ -170,8 +170,7 @@ without a frame of its own keeps no camera: the root hands a pan-and-zoom editor
 content's rect at that rect's scale over the size its content wants) with the
 screens it asks of its app (`Embedded::set_view`).
 
-A child is drawn where it was placed: turned by its
-`rotation` about the middle of its place and faded by its `opacity` (its own
+A child is drawn where it was placed, faded by its `opacity` (its own
 children with it, since each layer is placed through its placer's transform).
 One placed with an intrinsic size, whose editor does not pan and zoom, is laid
 out at its place's size over the zoom that fits that size in it and drawn at
