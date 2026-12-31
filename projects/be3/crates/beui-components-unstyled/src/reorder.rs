@@ -155,9 +155,8 @@ where
     let carried = state.carried.get_untracked();
     carried.or_else(|| {
         let keys = state.keys.get_untracked().into_iter();
-        let mut keys = keys.filter(|key| {
-            untrack(|| state.payload.call(key.clone())).as_ref() == Some(payload)
-        });
+        let mut keys = keys
+            .filter(|key| untrack(|| state.payload.call(key.clone())).as_ref() == Some(payload));
         keys.next()
     })
 }
