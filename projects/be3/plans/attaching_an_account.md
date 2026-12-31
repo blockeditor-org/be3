@@ -83,8 +83,8 @@ needs a connection.
 
 ## How
 
-- **One operation both ways** (`Peer::carry`, a whole account in one write): carry an account's blocks from one scope of the refs database (server, account,
-  organization) to another. Attach carries to the server's, detach to an empty one.
+- **One operation both ways** (`Peer::carry`, a whole account in one write): carry an account's blocks from one
+  scope of the refs database (server, account, organization) to another. Attach carries to the server's, detach to an empty one.
 - **Kept as they are**: block ids, data keys, objects, commits. A content's seal names its key and its block and no
   account, so nothing large is written again on the device, and history comes along. The same ids are what
   makes an attach after a detach an ordinary merge, with a common ancestor in the history.
@@ -93,16 +93,16 @@ needs a connection.
   A kept data key takes the next epoch where it goes, so keys that both sides made after a detach have epochs of their
   own, and each carrying makes one more that what is written from then on is sealed under (`KeyBook::keep_data`): those a
   file was shared with hold the kept ones.
-- **Mine or not** is told by what this account may do with the block there, not by its log's root: a new recovery phrase
-  makes that another one. The page goes by the server's answer, the carrying only by the signed logs. That an id is taken by
-  a block the account may not know of is a question of its own (`Query::Taken`), and no secret.
-- **What is sent** the first time is a block's whole history as the device holds it. Attached again, it is what any device
-  sends after a long time offline: its commits since the two parted, then the merge. The server thins versions as it does
-  anyone's.
+- **Mine or not** is told by what this account may do with the block there, not by its log's root: a new recovery
+  phrase makes that another one. The page goes by the server's answer, the carrying only by the signed logs. That an id
+  is taken by a block the account may not know of is a question of its own (`Query::Taken`), and no secret.
+- **What is sent** the first time is a block's whole history as the device holds it. Attached again, it is what any
+  device sends after a long time offline: its commits since the two parted, then the merge. The server thins versions as
+  it does anyone's.
 - **My files and Unfiled** have ids worked out from the account, the same in every local account, so these two folders are
   never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens the reader's.
 - **Sending** is the outbox: creations, then commits in their order. The rows of the new scope and what waits in its
-  outbox are written in one transaction. The old scope goes only once the outbox is empty.
+  outbox are written in one transaction.
 - **History** names who made a change by account. The device tells the account of the offline ids it had, so those say
   "You".
 - **Links** (`#block/<organization>/<block>`) name the organization. One this account isn't in is looked up in the
@@ -122,24 +122,18 @@ needs a connection.
 
 ## Steps
 
-### 2. Carry an account to a server
-
-Attach to an empty account and to one with files, by the rules above, with stops at every write, in the fleet's fault
-sweep. Room is checked before.
-
 ### 3. The page of what will be added, and links
-
-Depends on: step 2.
 
 The pages that sign in are `SignInPages` (projects/be3/crates/be-root/src/guest/sign_in.rs), and the account that
 came of them is the view's `current` one: here the offline account must stay open instead.
 
-"Attach an account" in the account's settings, and where sharing says that it needs an account. The comparison is made by
-the code that carries, not beside it, so the page can't say anything else than what happens.
+"Attach an account" in the account's settings, and where sharing says that it needs an account. The page
+shows a `be_block_type_host::attach::Survey`, which also says what is carried when the person goes on. Handing over is
+`Peer::transfer` by A and `Peer::take_over` by B. What the server refuses to take as the outbox is sent (a file another
+account made there meanwhile) is set aside as any refused edit is, and has to be discarded before attaching again. The
+offline account's scope goes once a survey shows nothing more and nothing waits or is set aside.
 
 ### 4. Download everything, and detach
-
-Depends on: step 2.
 
 A chat goes nowhere on being attached again, so what a detach brings of one is read only: entries of a signed log
 written on both sides have no order to be merged in.
@@ -149,4 +143,5 @@ written on both sides have no order to be merged in.
 Depends on: steps 3 and 4.
 
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
-back), files made on either side, files shared with the account, and those handed over from another account.
+back), files made on either side, files shared with the account, and those handed over from another account. Files moved on one
+side: so far a file that is there stays where it is there, and what was made below it goes with it.
