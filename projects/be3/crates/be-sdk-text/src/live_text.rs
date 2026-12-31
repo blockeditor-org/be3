@@ -512,6 +512,11 @@ impl DocumentEdit for Transaction<'_> {
         self.run(op);
     }
 
+    fn move_range(&mut self, range: Range<usize>, to: usize) {
+        let op = self.state.rich.text.move_range(range, to);
+        self.run(op);
+    }
+
     fn format(&mut self, range: Range<usize>, change: &beui_text_editor_core::Change) {
         let state = &mut *self.state;
         if !state.formatted || state.language != TextLanguage::RichText {
