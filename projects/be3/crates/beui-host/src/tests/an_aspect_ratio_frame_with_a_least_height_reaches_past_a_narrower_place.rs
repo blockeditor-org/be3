@@ -1,7 +1,7 @@
 use super::*;
-use beui::{Align, Extent};
 use crate::primitives::*;
 use crate::reactive::*;
+use beui::{Align, Extent};
 
 #[test]
 fn an_aspect_ratio_frame_with_a_least_height_reaches_past_a_narrower_place() {

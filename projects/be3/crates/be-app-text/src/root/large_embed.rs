@@ -134,20 +134,20 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                                 }}
                             >
                                 <Layers>
-                            <Show value={blurred}>
-                                <Picture
-                                    image=None
-                                    thumbhash={move || thumbhash.get().flatten()}
-                                    fit=ImageFit::Cover
-                                    radius=CORNERS
-                                />
-                            </Show>
-                            <Show value={unpictured}>
-                                <Unpictured shown named />
-                            </Show>
-                            <Show value={reached}>
-                                <EmbeddedPreview shown natural preview />
-                            </Show>
+                                    <Show value={blurred}>
+                                        <Picture
+                                            image=None
+                                            thumbhash={move || thumbhash.get().flatten()}
+                                            fit=ImageFit::Cover
+                                            radius=CORNERS
+                                        />
+                                    </Show>
+                                    <Show value={unpictured}>
+                                        <Unpictured shown named />
+                                    </Show>
+                                    <Show value={reached}>
+                                        <EmbeddedPreview shown natural preview />
+                                    </Show>
                                 </Layers>
                             </Frame>
                             <Show value={selected}>
