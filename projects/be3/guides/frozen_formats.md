@@ -48,6 +48,10 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   tags, so a workspace's tags say it. How a row's
   short id is made from its id (`be_type_database::database::short_id`) stays all the same, held by a test
   of recorded values: people write short ids down;
+- checkouts and repositories. Freezing `Checkout` takes `written` and the names of changes set apart
+  (`be_block_repository::apart`) as critical: a build that passes over the first takes blocks half
+  written for what someone changed, and one that passes over the second takes such a change for a
+  branch's;
 - what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
   messages may stop reading, though who wrote each and when still does;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
