@@ -2028,6 +2028,7 @@ pub(super) fn DockRowAfter(
         })),
         tabs: Some(tabs),
         title: create_memo(String::new),
+        beside: Some(dock.beside_handle(leaf)),
         back: Some(dock.back_handle(leaf, Some(after))),
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))

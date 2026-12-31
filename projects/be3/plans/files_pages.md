@@ -17,7 +17,8 @@ Not part of it: moving a local account's files into an account on a server, and 
 
 ## Layout
 
-The files are one tab that is never closed, a stack of pages: Home, then the folders gone into.
+The files are one tab that is never closed, a stack of pages: Home, then the folders gone into. The dock has it
+as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My files, which the folders lie over.
 
 | Dock | Home | The pages above it |
 |---|---|---|
@@ -25,14 +26,10 @@ The files are one tab that is never closed, a stack of pages: Home, then the fol
 | Medium | behind a button at the start of the tab bar, laid over the page | in the files' tab |
 | Wide | beside the tabs, as the sidebar | in the files' tab |
 
-- On a medium or wide dock the files' tab shows "My files" while nothing is above Home. That is derived, not saved,
-  so a dock that gets narrow again shows Home.
-- Crossing a width only places the pages anew: the same pages, scroll places and selection, and none is built again.
-- The sidebar is a part of the dock (a first page that stands beside), not a pane: it has no title bar, cannot be moved
-  or closed, and its width is dragged and remembered. "No file open" goes, as the files' tab is always there.
-- The files' tab can be moved among the panes as any tab.
-- Back goes to the page beneath (Alt+Left, the mouse's button, a phone's Back and swipe). The path stands above the
-  page's title, and no longer in the tab.
+- On a medium or wide dock the files' tab shows "My files" while nothing is above it. On a narrow one that is Home,
+  unless somebody opened My files, which then goes back to what opened it. The switcher lists the two as one.
+- A dock made wider from Home shows the tab its panes showed last.
+- The path stands above the page's title, and no longer in the tab.
 
 ## Home
 
@@ -86,11 +83,9 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 ## Steps
 
-1. **The dock's first page stands beside.** Layout above, with today's files as Home and today's folder pages above it.
-   The saved state changes shape freely. Tests cross the widths with a page open, a selection and a scroll place.
-2. **Home.** Depends on: step 1.
+2. **Home.**
 3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
-   rows in a page, the path in the tab). Depends on: step 1.
+   rows in a page, the path in the tab).
 5. **Move, Rename, the block's menu, the selection's bar, Undo in toasts.** Depends on: step 3.
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.

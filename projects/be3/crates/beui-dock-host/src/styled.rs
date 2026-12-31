@@ -16,10 +16,11 @@ pub use crate::unstyled::{
     HiddenBand,
 };
 use crate::unstyled::{
-    DockAwayHandle, DockBackHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
-    DockCoverHandle, DockCurves, DockDialogHandle, DockDialogSheetHandle, DockGripHandle,
-    DockPathHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle, DockSplitterHandle,
-    DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
+    DockAwayHandle, DockBackHandle, DockBarBandHandle, DockBarHandle, DockBesideHandle,
+    DockChromeHandle, DockCoverHandle, DockCurves, DockDialogHandle, DockDialogSheetHandle,
+    DockGripHandle, DockPathHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle,
+    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
+    DockTabHandle,
 };
 use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
@@ -32,7 +33,9 @@ use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{
     Icon, Text, TextColor, TextSize, provide_on_glass, use_text_room,
 };
-use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
+use beui_components_styled::theme::{
+    BESIDE_WIDTH, NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme,
+};
 use beui_components_styled::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
@@ -61,7 +64,7 @@ use beui_view::types::Modifiers;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
     ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_GRIP_VERTICAL, ICON_LOCK,
-    ICON_MAXIMIZE, ICON_MINIMIZE, ICON_X,
+    ICON_MAXIMIZE, ICON_MINIMIZE, ICON_PANEL_LEFT, ICON_X,
 };
 use stack::{DockCover, DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
@@ -157,6 +160,7 @@ pub fn DockHost(
             api
             bars
             stack_below=NARROW_WIDTH
+            beside_from=BESIDE_WIDTH
             short_below=SHORT_HEIGHT
             short_narrower_than=PHONE_LANDSCAPE_WIDTH
             drag_modifier
@@ -176,6 +180,9 @@ pub fn DockHost(
             content={move || content.call()}
             frame={move |body: NodeId| view! {
                 <Frame fill={fill} fill_insets=true>{body}</Frame>
+            }}
+            over={move |body: NodeId| view! {
+                <DockOverFace>{body}</DockOverFace>
             }}
             fullscreen={move |body: NodeId| view! {
                 <Frame fill=ColorRole::Background>{body}</Frame>
@@ -912,6 +919,7 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
         grip,
         tabs,
         title,
+        beside,
         back,
         closable,
         menu,
@@ -922,10 +930,22 @@ fn DockBarFace(handle: DockBarHandle) -> NodeId {
     let close = move || close.call(());
     match vertical {
         true => view! {
-            <DockSideBar window grip back tabs title menu closable icons_only close test_prefix />
+            <DockSideBar
+                window
+                grip
+                beside
+                back
+                tabs
+                title
+                menu
+                closable
+                icons_only
+                close
+                test_prefix
+            />
         },
         false => view! {
-            <DockTitleBar window grip back tabs title menu closable close test_prefix />
+            <DockTitleBar window grip beside back tabs title menu closable close test_prefix />
         },
     }
 }
@@ -944,6 +964,7 @@ fn tools_corners(corners: CornerSet, closable: Memo<bool>) -> Memo<CornerSet> {
 fn DockTitleBar(
     window: bool,
     grip: Option<NodeId>,
+    beside: Option<DockBesideHandle>,
     back: Option<DockBackHandle>,
     tabs: Option<NodeId>,
     title: Prop<String>,
@@ -1006,6 +1027,9 @@ fn DockTitleBar(
                 let closable = create_memo(move || closable.get() && (window || fits.get()));
                 view! {
                     <List direction=Direction::Horizontal spacing=GAP>
+                        {beside.map(|beside| view! {
+                            <DockBeside beside test_prefix={test_prefix.clone()} />
+                        })}
                         {grip}
                         {back.map(|back| view! {
                             <DockBack back test_prefix={test_prefix.clone()} />
@@ -1037,6 +1061,7 @@ fn DockTitleBar(
 fn DockSideBar(
     window: bool,
     grip: Option<NodeId>,
+    beside: Option<DockBesideHandle>,
     back: Option<DockBackHandle>,
     tabs: Option<NodeId>,
     title: Prop<String>,
@@ -1075,6 +1100,9 @@ fn DockSideBar(
         <List spacing=GAP>
             <Frame height>
                 <List direction=Direction::Horizontal spacing=GAP>
+                    {beside.map(|beside| view! {
+                        <DockBeside beside test_prefix={test_prefix.clone()} />
+                    })}
                     {grip}
                     {back.map(|back| view! {
                         <DockBack back test_prefix={test_prefix.clone()} />
@@ -1131,6 +1159,34 @@ pub(crate) fn is_location() {
         node.set_label("Location");
         node
     });
+}
+
+/// Shows the page that stands beside the panes, a piece of the first pane's row while there is no room
+/// for that.
+#[component]
+fn DockBeside(beside: DockBesideHandle, test_prefix: String) -> DynamicSegment<ListItem> {
+    let DockBesideHandle { beside, open } = beside;
+    let height = piece_height(|| false);
+    view! {
+        <Show value={move || beside.with(Option::is_some)}>
+            <PieceButton
+                named={format!("{test_prefix}.beside")}
+                label={create_memo(move || beside.get().unwrap_or_default())}
+                glyph=ICON_PANEL_LEFT
+                height
+                on_click={open}
+            />
+        </Show>
+    }
+}
+
+/// What the page that stands beside the panes lies on while it is laid over them.
+#[component]
+fn DockOverFace(children: NodeId) -> NodeId {
+    let border = Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline);
+    view! {
+        <Pane material=Material::Panel border={Some(border)} fill_insets=true>{children}</Pane>
+    }
 }
 
 /// Back, a piece of a pane's row while the page there lies over another.

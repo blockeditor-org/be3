@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::block_menu::with_block_menu;
 use super::said::{Said, Speakers};
 use super::tab::TabItem;
-use super::workspace::{PanelStatus, Workspace};
+use super::workspace::{MY_FILES_TAB, PanelStatus, Workspace};
 use beui::Align;
 
 const PANEL_PADDING: Space = Space::Lg;
@@ -84,6 +84,7 @@ enum Content {
     Block,
     Denied,
     OutOfReach,
+    NoFiles,
 }
 
 #[derive(Default)]
@@ -264,6 +265,7 @@ pub(crate) fn BlockPanel(
                                         // A Join member's editor opens with no content.
                                         Some(info) if !info.access.can_join() => Content::Denied,
                                         Some(info) if info.out_of_reach && !info.about => Content::OutOfReach,
+                                        None if tab == MY_FILES_TAB && workspace.has_no_files() => Content::NoFiles,
                                         Some(_) | None => Content::Block,
                                     }}
                                 >|content: Content| {
@@ -273,6 +275,12 @@ pub(crate) fn BlockPanel(
                                         },
                                         Content::OutOfReach => view! {
                                             <OutOfReach />
+                                        },
+                                        Content::NoFiles => view! {
+                                            <EmptyState
+                                                title="No files of your own"
+                                                message="What others share with you is in Files."
+                                            />
                                         },
                                         Content::Block => view! {
                                             <BlockChild

@@ -153,6 +153,8 @@ pub struct DockHostLayout {
     displays: Signal<Vec<DockDisplay>>,
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
+    /// The trees with no room for a pane beside the others.
+    cramped: Signal<HashSet<super::Tree>>,
     holding_page: Signal<bool>,
     /// The pages gone back from that lay over a tab as it was closed: they went with it, though
     /// their owner has yet to close them.
@@ -210,6 +212,7 @@ impl DockHostLayout {
             opening: create_signal(Vec::new()),
             displays: create_signal(Vec::new()),
             works: create_signal(HashMap::default()),
+            cramped: create_signal(HashSet::default()),
             holding_page: create_signal(false),
             left_behind: create_signal(Vec::new()),
             lingering: create_signal(Vec::new()),
@@ -489,6 +492,7 @@ impl DockHostLayout {
         let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         let lingering = self.lingering.get();
+        let cramped = self.cramped.get();
         let carried = self.carried_bar.get();
         let carried = carried.or_else(|| above.as_ref()?.carried);
         let unturned = above.as_ref().map(|above| above.unturned.clone());
@@ -505,7 +509,7 @@ impl DockHostLayout {
                     shared.set_bar_hidden(bar, above.state.is_bar_hidden(bar));
                 }
             }
-            let mut visible = state.shown_tabs(mode);
+            let mut visible = super::beside::shown_tabs(state, mode, &cramped);
             for tab in lingering {
                 if !visible.contains(&tab) && state.contains(tab) {
                     visible.push(tab);
@@ -610,6 +614,7 @@ impl DockHostLayout {
 struct HostStyle {
     api: ComponentRef<DockApi>,
     stack_below: f32,
+    beside_from: f32,
     short_below: f32,
     short_narrower_than: f32,
     drag_modifier: Prop<Option<Modifiers>>,
@@ -624,6 +629,7 @@ struct HostStyle {
     inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,
     frame: Option<RenderFn<NodeId, NodeId>>,
+    over: RenderFn<NodeId, NodeId>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<DockCoverHandle, NodeId>>,
@@ -713,6 +719,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let HostStyle {
         api,
         stack_below,
+        beside_from,
         short_below,
         short_narrower_than,
         drag_modifier,
@@ -727,6 +734,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         inset,
         tab,
         frame,
+        over,
         fullscreen,
         away,
         loading,
@@ -947,6 +955,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 }),
                 menu,
                 stack_below,
+                beside_from,
                 short_below,
                 short_narrower_than,
                 mode: layout.mode,
@@ -962,6 +971,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 tab,
                 content,
                 empty,
+                over,
                 fullscreen,
                 away,
                 loading,
@@ -990,6 +1000,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 area: layout.area,
                 displays: layout.displays,
                 works: layout.works,
+                cramped: layout.cramped,
                 areas: create_memo(move || layout.given_areas()),
                 holding_page: layout.holding_page,
                 left_behind: layout.left_behind,
@@ -1109,6 +1120,9 @@ pub fn DockHost(
     #[prop(default = ComponentRef::new())] api: ComponentRef<DockApi>,
     bars: Option<Rc<dyn DockHostLink>>,
     #[prop(default = 0.0)] stack_below: f32,
+    /// How wide a dock has a pane with a first page (`DockPane`) beside the others from.
+    #[prop(default = 0.0)]
+    beside_from: f32,
     #[prop(default = 0.0)] short_below: f32,
     #[prop(default = 0.0)] short_narrower_than: f32,
     #[prop(default = None)] drag_modifier: Prop<Option<Modifiers>>,
@@ -1123,6 +1137,7 @@ pub fn DockHost(
     #[prop(default = 0.0)] inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,
     frame: Option<RenderFn<NodeId, NodeId>>,
+    over: RenderFn<NodeId, NodeId>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<DockCoverHandle, NodeId>>,
@@ -1152,6 +1167,7 @@ pub fn DockHost(
     let style = HostStyle {
         api,
         stack_below,
+        beside_from,
         short_below,
         short_narrower_than,
         drag_modifier,
@@ -1166,6 +1182,7 @@ pub fn DockHost(
         inset,
         tab,
         frame,
+        over,
         fullscreen,
         away,
         loading,

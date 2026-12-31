@@ -6,11 +6,7 @@ use super::*;
 fn a_text_beside_the_one_with_the_caret_takes_it_though_never_clicked() {
     let mut host = HostTest::start(Options::default());
     for name in ["One", "Two"] {
-        start_adding_to_my_files(&mut host, "Text");
-        host.key("ctrl+a");
-        host.type_text(name);
-        host.key("Enter");
-        host.wait(&format!("TreeItem \"{name}\""));
+        adds(&mut host, "My files", name);
         host.double_click(&format!("TreeItem \"{name}\""));
         host.wait("MultilineTextInput focused");
         host.type_text(name);
