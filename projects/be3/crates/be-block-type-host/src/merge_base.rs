@@ -4,7 +4,7 @@
 
 use be_block_client::{ClientError, Peer, SharedJournal, Write};
 use be_block_commit::CommitId;
-use be_block_store::{ObjectStore, SharedEntries};
+use be_block_store::{Descent, ObjectStore, SharedEntries};
 use be_sdk_type_api::ops::{Connection, OpError};
 use be_sdk_type_api::replicas::embed as replicas;
 use be_sdk_type_api::{Failure, Loaded, LoadedCommit, Ticket, Written};
@@ -42,13 +42,65 @@ impl Base {
         ours: CommitId,
         shared: &SharedEntries,
     ) -> Result<Option<(Replay, Scope)>, ClientError> {
-        let Some(shared) = peer.shared_journal(self.block, tag, self.on, ours, shared)? else {
+        let counted = shared;
+        let Some(mut shared) = peer.shared_journal(self.block, tag, self.on, ours, counted)? else {
             return Ok(None);
         };
+        shared
+            .journal
+            .entries
+            .retain(|entry| entry.sequence <= counted.through.1 || held_unanswered(counted, entry));
         match self.gathered(peer, kind, shared).await {
             Err(ClientError::MissingObject(_)) => Ok(None),
             gathered => gathered.map(Some),
         }
+    }
+
+    /// The commit that is the base where the order's entries no longer say it, as a seal trimmed
+    /// them: the one of `less`, the side that holds edits unanswered, with those the order had
+    /// numbered by what the other side counts, which the session state that seal left names. None
+    /// where that can't be told, or no commit holds just that.
+    pub(crate) async fn holding_unanswered<S: ObjectStore>(
+        self,
+        peer: &Peer<S>,
+        (ours, theirs): (CommitId, CommitId),
+        shared: &SharedEntries,
+    ) -> Result<Option<CommitId>, ClientError> {
+        let (Some(on), [edits]) = (self.on, shared.unanswered.as_slice()) else {
+            return Ok(None);
+        };
+        let Some(journal) = peer.server_journal(self.block).await? else {
+            return Ok(None);
+        };
+        let commits = peer.commits();
+        let (less, more) = match commits.unanswered(ours)?.contains(edits) {
+            true => (ours, theirs),
+            false => (theirs, ours),
+        };
+        let Some(from) = journal.base.commit else {
+            return Ok(None);
+        };
+        // Another seal came since: the head it left is merged with instead.
+        if from != more && commits.is_ancestor(from, more)? != Descent::Yes {
+            return Err(ClientError::Contended);
+        }
+        let Some(state) = BaseState::decode(&journal.base.state) else {
+            return Ok(None);
+        };
+        let sealed = state.origins.iter().find(|(of, ..)| *of == edits.origin);
+        if sealed.is_none() && state.origins.len() >= BaseState::KEPT_ORIGINS {
+            return Ok(None);
+        }
+        let counted = journal.entries.iter().filter(|entry| {
+            entry.origin == edits.origin && (journal.run.number, entry.sequence) <= shared.to
+        });
+        let numbered = counted
+            .filter_map(|entry| Submitted::decode(&entry.payload))
+            .map(|sent| sent.through)
+            .chain(sealed.map(|(_, through, _)| *through))
+            .max()
+            .unwrap_or(0);
+        Ok(commits.holding_unanswered(less, on, shared, numbered)?)
     }
 
     async fn gathered<S: ObjectStore>(
@@ -135,6 +187,16 @@ impl Base {
         .described(content.references, content.derived);
         peer.merge_base_of(self.block, write).await.map(Some)
     }
+}
+
+/// Whether `entry`, which only one side counts, holds edits the other side holds unanswered.
+fn held_unanswered(shared: &SharedEntries, entry: &be_block_protocol::JournalEntry) -> bool {
+    shared.unanswered.iter().any(|edits| {
+        edits.origin == entry.origin
+            && Submitted::decode(&entry.payload).is_some_and(|sent| {
+                matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+            })
+    })
 }
 
 impl Replay {

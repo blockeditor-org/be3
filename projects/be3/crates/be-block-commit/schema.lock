@@ -18,6 +18,7 @@ struct Commit
   9 sealed_through
   10 log_through
   11 ordered
+  12 unanswered
 
 newtype CommitId
   frozen from 1
@@ -52,3 +53,9 @@ struct SealedThrough
   1 sequence
   2 offline
   3 run
+
+struct Unanswered
+  frozen from 4
+  1 run
+  2 origin
+  3 through

@@ -34,6 +34,7 @@ fn resuming_beside_a_seal_that_keeps_the_same_stash_merges_from_the_lesser() {
             base: Some(ours),
             ours,
             theirs,
+            unanswered: Vec::new(),
         }
     );
 }

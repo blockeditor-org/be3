@@ -212,6 +212,7 @@ pub struct Write<'a> {
     merging: Option<(Option<CommitId>, CommitId)>,
     bookmark: Option<String>,
     sealed_through: Option<be_block_commit::SealedThrough>,
+    unanswered: Option<be_block_commit::Unanswered>,
     journal: Option<SealsJournal>,
     /// A seal of the session this write merges in, made on a commit it goes over
     /// (`Write::trims_journal_to`).
@@ -267,6 +268,7 @@ impl<'a> Write<'a> {
             merging: None,
             bookmark: None,
             sealed_through: None,
+            unanswered: None,
             journal: None,
             trims: None,
             journaled: false,
@@ -301,6 +303,12 @@ impl<'a> Write<'a> {
     /// (`Commit::sealed_through`).
     pub fn sealed_through(mut self, sealed: Option<be_block_commit::SealedThrough>) -> Self {
         self.sealed_through = sealed;
+        self
+    }
+
+    /// The commit holds edits the server was sent and never answered (`Commit::unanswered`).
+    pub fn unanswered(mut self, unanswered: Option<be_block_commit::Unanswered>) -> Self {
+        self.unanswered = unanswered;
         self
     }
 
@@ -463,7 +471,7 @@ pub enum Drained {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Reconciled {
     Done,
     Merge {
@@ -5193,7 +5201,8 @@ impl<S: ObjectStore> Peer<S> {
                 Some(label) => be_block_commit::CommitKind::Bookmark(label),
                 None => be_block_commit::CommitKind::Autosave,
             })
-            .with_sealed_through(write.sealed_through);
+            .with_sealed_through(write.sealed_through)
+            .with_unanswered(write.unanswered);
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
         objects.extend(self.objects_of(&commit.manifest).await?);
@@ -5226,6 +5235,7 @@ impl<S: ObjectStore> Peer<S> {
             expected,
             bookmark,
             sealed_through,
+            unanswered,
             journal,
             trims,
             journaled,
@@ -5285,6 +5295,7 @@ impl<S: ObjectStore> Peer<S> {
             .with_references(references.clone())
             .with_metadata(encoded)
             .with_sealed_through(sealed_through)
+            .with_unanswered(unanswered)
             .with_log_through(self.signed_log_head(block).map(|signed| {
                 be_block_commit::LogThrough {
                     size: signed.head.size,
@@ -5891,6 +5902,25 @@ impl<S: ObjectStore> Peer<S> {
         .await
         .map_err(ClientError::from)
         .and_then(|page| page.map_err(ClientError::from))
+    }
+
+    /// `block`'s journal as the server has it now, opened. This device keeps none of it.
+    pub async fn server_journal(
+        &self,
+        block: Uuid,
+    ) -> Result<Option<be_block_protocol::Journal>, ClientError> {
+        if !self.is_attached() {
+            return Err(ClientError::Disconnected("offline".into()));
+        }
+        let journal = be_block_protocol::read::<Option<be_block_protocol::Journal>, _>(
+            &self.connection(),
+            Some(self.organization),
+            be_block_protocol::Query::Journal(block),
+        )
+        .await??;
+        journal
+            .map(|journal| self.open_journal(block, journal))
+            .transpose()
     }
 
     /// The history a whole `page` lists, kept to be asked after next.

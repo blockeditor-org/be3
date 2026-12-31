@@ -134,6 +134,7 @@ mod a_peers_paste_too_large_to_relay_lands_once_over_the_holders_unsealed_edits_
 mod a_peers_put_that_failed_is_tried_again;
 mod a_peers_undo_beneath_a_drag_undoes_its_own_edit_alone;
 mod a_range_read_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
+mod a_reader_outside_the_session_passes_over_a_copy_of_an_edit_the_order_holds;
 mod a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_parts;
 mod a_readers_held_layer_is_dropped_by_its_peers;
 mod a_refused_stash_sent_again_offline_counts_once;
@@ -1896,7 +1897,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let theirs = self.ancestors(remote);
         let Some(local) = local.filter(|local| !theirs.contains(local)) else {
             let Some((sealed, run)) = counted else {
-                return Resume::FastForward { to: remote };
+                return Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                };
             };
             let reach = self.reach();
             let from = self.goes_on_from(on);
@@ -1912,7 +1916,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     through,
                     numbered_here: false,
                 },
-                None => Resume::FastForward { to: remote },
+                None => Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                },
             };
         };
         let ours = self.ancestors(local);
@@ -1938,6 +1945,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             base,
             ours: local,
             theirs: remote,
+            unanswered: Vec::new(),
         }
     }
 
