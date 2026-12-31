@@ -163,8 +163,6 @@ pub(super) async fn write_blocks(
         };
         writes.push((local, block, wanted, over));
     }
-    // What someone edited since, and nothing lists.
-    let mut edits = Vec::new();
     let mut read = context.peer.known_remote_head(checkout);
     // What lists a block is written after it, so nobody finds it there still empty.
     for (local, block, wanted, over_block) in writes.into_iter().rev() {
@@ -175,25 +173,35 @@ pub(super) async fn write_blocks(
                 return Ok((heads, real));
             }
         }
-        let holds = wanted.manifest.is_some();
         if let Some(head) = write_block(context, block, wanted, over_block).await? {
             heads.insert(block, head);
-        } else if holds && !lists(target, local) && over.iter().any(|tree| lists(tree, local)) {
-            edits.push(block);
         }
     }
+    // What the change shown doesn't list, as others did, and someone edited since stays listed.
     let mut leaving = here;
-    leaving.retain(|local, _| !target.entries.contains_key(local));
+    leaving.retain(|local, _| {
+        !lists(target, *local)
+            && Some(*local) != target.root
+            && over.iter().any(|tree| tree.entries.contains_key(local))
+    });
     if !leaving.is_empty() {
         context.replicas.seal_all().await;
     }
     let mut stays = Vec::new();
     for (local, block) in &leaving {
-        let entries = over.iter().filter_map(|tree| tree.entries.get(local));
-        if edited(context, state, *block, entries.collect()).await? {
+        let entries: Vec<&Entry> = match target.entries.get(local) {
+            Some(entry) if over.iter().any(|tree| lists(tree, *local)) => vec![entry],
+            Some(_) => continue,
+            None => {
+                let trees = over.iter();
+                trees.filter_map(|tree| tree.entries.get(local)).collect()
+            }
+        };
+        if edited(context, state, *block, entries).await? {
             stays.push(*block);
         }
     }
+    leaving.retain(|local, _| !target.entries.contains_key(local));
     // One in another that stays, stays there.
     let within = |block: Uuid, of: &[Uuid]| {
         with_graph(context.shared, |graph| {
@@ -201,12 +209,13 @@ pub(super) async fn write_blocks(
                 .any(|of| *of != block && graph.is_within(block, *of))
         })
     };
-    edits.extend(stays.iter().filter(|block| !within(**block, &stays)));
-    let mut gone: Vec<Uuid> = leaving.into_values().collect();
+    let mut edits = stays.clone();
+    edits.retain(|block| !within(*block, &stays));
+    let mut gone: Vec<Uuid> = leaving.values().copied().collect();
     gone.retain(|block| !stays.contains(block) && !within(*block, &stays));
     let root = target.root.map_or(checkout, real_of);
     for block in edits {
-        if !keep(context, root, block).await? && stays.contains(&block) {
+        if !keep(context, root, block).await? && leaving.values().any(|leaves| *leaves == block) {
             gone.push(block);
         }
     }
