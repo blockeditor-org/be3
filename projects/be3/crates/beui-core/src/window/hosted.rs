@@ -948,12 +948,7 @@ impl Document {
         }
     }
 
-    pub(crate) fn show_windows(
-        &mut self,
-        ctx: &Context,
-        damage: Option<&Taken>,
-        moves: &Moves,
-    ) {
+    pub(crate) fn show_windows(&mut self, ctx: &Context, damage: Option<&Taken>, moves: &Moves) {
         let open = self.open_windows();
         self.windows.shown.retain(|window, _| open.contains(window));
         for window in open {

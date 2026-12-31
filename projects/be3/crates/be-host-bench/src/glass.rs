@@ -110,7 +110,12 @@ impl Host {
     }
 
     /// Moves a finger from `from` by `step` again and again.
-    fn moves_a_finger(&mut self, name: &str, from: (f32, f32), step: (f32, f32)) -> Result<(), String> {
+    fn moves_a_finger(
+        &mut self,
+        name: &str,
+        from: (f32, f32),
+        step: (f32, f32),
+    ) -> Result<(), String> {
         self.composes(name, Pointer::Finger.lifts(), |at| {
             let along = at as f32;
             let point = (from.0 + step.0 * along, from.1 + step.1 * along);
@@ -152,7 +157,10 @@ impl Host {
             let drawing = threads.filter(|(name, _)| name.starts_with("llvmpipe"));
             drawing.map(|(_, spent)| *spent).sum()
         };
-        be_tool_bench::time(&format!("{name}.drawn"), (drew(&after) - drew(&before)) / steps);
+        be_tool_bench::time(
+            &format!("{name}.drawn"),
+            (drew(&after) - drew(&before)) / steps,
+        );
         be_tool_bench::time(&format!("{name}.cpu"), (after.cpu - before.cpu) / steps);
         be_tool_bench::time(&format!("{name}.shown"), took / steps);
         crate::measured::steps(name, &frames);

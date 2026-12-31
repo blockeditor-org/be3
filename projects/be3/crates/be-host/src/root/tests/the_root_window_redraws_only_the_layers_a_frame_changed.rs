@@ -12,7 +12,9 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(7, 6, None)),
         (layer(2, 130.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &moved, EYE).expect("the same order").shown;
+    let damage = changed_area(&drawn, &moved, EYE)
+        .expect("the same order")
+        .shown;
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(151.0, 21.0)),
@@ -23,7 +25,9 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(7, 6, None)),
         (layer(2, 100.0, 20.0), presented(4, 3, None)),
     ];
-    let damage = changed_area(&drawn, &redrawn, EYE).expect("the same order").shown;
+    let damage = changed_area(&drawn, &redrawn, EYE)
+        .expect("the same order")
+        .shown;
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0))
@@ -35,7 +39,9 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(8, 7, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &typed, EYE).expect("the same order").shown;
+    let damage = changed_area(&drawn, &typed, EYE)
+        .expect("the same order")
+        .shown;
     assert_eq!(
         damage.bounds(),
         caret.expand(2.0),
@@ -55,7 +61,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(3.0, presented(8, 7, Some(vec![caret]))),
         EYE,
     )
-    .expect("the same order").shown;
+    .expect("the same order")
+    .shown;
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(896.0, 116.0), pos2(910.0, 172.0)),
@@ -68,7 +75,8 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         &zoomed(1.5, presented(8, 7, Some(vec![caret]))),
         EYE,
     )
-    .expect("the same order").shown;
+    .expect("the same order")
+    .shown;
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(447.5, 57.5), pos2(455.5, 86.5)),
@@ -78,7 +86,9 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(9, 8, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &skipped, EYE).expect("the same order").shown;
+    let damage = changed_area(&drawn, &skipped, EYE)
+        .expect("the same order")
+        .shown;
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(-1.0, -1.0), pos2(1001.0, 1001.0)),
@@ -87,7 +97,9 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
 
     assert!(changed_area(&drawn, &drawn, EYE).is_some_and(|changed| changed.shown.is_empty()));
     for (was, is) in [(&drawn[..1], &drawn[..]), (&drawn[..], &drawn[..1])] {
-        let damage = changed_area(was, is, EYE).expect("the rest are in the same order").shown;
+        let damage = changed_area(was, is, EYE)
+            .expect("the rest are in the same order")
+            .shown;
         assert_eq!(
             damage.bounds(),
             Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0)),

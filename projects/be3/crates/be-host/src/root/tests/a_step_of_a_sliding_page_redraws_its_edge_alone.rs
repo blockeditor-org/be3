@@ -25,7 +25,9 @@ fn a_step_of_a_sliding_page_redraws_its_edge_alone() {
             (glass, Shown::Glass(Cut::default())),
         ]
     };
-    let damage = changed_area(&edge(300.0), &edge(310.0), EYE).expect("the same order").shown;
+    let damage = changed_area(&edge(300.0), &edge(310.0), EYE)
+        .expect("the same order")
+        .shown;
     let (shown, room) = (damage.bounds(), SPILL + 12.0);
     assert!(
         shown.min.x >= 300.0 - room && shown.max.x <= 312.0 + room,

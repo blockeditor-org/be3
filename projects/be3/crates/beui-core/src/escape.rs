@@ -11,9 +11,9 @@ use be_lib_stable_hash::HashMap;
 
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
+use crate::damage::{Moves, Taken};
 use crate::display::{Display, Group, Layer as Shown};
 use crate::document::Document;
-use crate::damage::{Moves, Taken};
 use crate::frame_output::{EscapedOutput, Moved, WindowOutput};
 use crate::layer::{Layer, LayerKind};
 use crate::node::NodeOf;

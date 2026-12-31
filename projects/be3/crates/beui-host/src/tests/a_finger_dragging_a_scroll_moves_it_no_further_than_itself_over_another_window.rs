@@ -14,14 +14,20 @@ fn a_finger_dragging_a_scroll_moves_it_no_further_than_itself_over_another_windo
         let placed = |name: &str| WindowPlacement::Host(HostPlacement(name.to_owned()));
         view! {
             <Layers>
-                <Window id={Some(page)} size={vec2(200.0, 400.0)} placement={placed("page")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(page)}
+                    size={vec2(200.0, 400.0)}
+                    placement={placed("page")}
+                >|_handle: WindowHandle|
                     <PlainScroll @node_ref=&scroll>
                         <Frame height=4000.0 />
                     </PlainScroll>
                 </Window>
-                <Window id={Some(bar)} size={vec2(180.0, 40.0)} placement={placed("bar")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(bar)}
+                    size={vec2(180.0, 40.0)}
+                    placement={placed("bar")}
+                >|_handle: WindowHandle|
                     <Frame />
                 </Window>
             </Layers>

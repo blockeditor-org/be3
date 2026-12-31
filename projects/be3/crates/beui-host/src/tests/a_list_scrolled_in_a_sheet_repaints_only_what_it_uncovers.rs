@@ -8,7 +8,9 @@ const STEP: f32 = 10.0;
 #[test]
 fn a_list_scrolled_in_a_sheet_repaints_only_what_it_uncovers() {
     let shown = [None, Some(0.5), Some(1.0), Some(2.0)];
-    let shown = shown.into_iter().flat_map(|scale| [(scale, None), (scale, Some("glass"))]);
+    let shown = shown
+        .into_iter()
+        .flat_map(|scale| [(scale, None), (scale, Some("glass"))]);
     for (escapes, effect) in shown {
         let _root = crate::reactive::RootScope::new();
         let sheet = NodeRef::new();

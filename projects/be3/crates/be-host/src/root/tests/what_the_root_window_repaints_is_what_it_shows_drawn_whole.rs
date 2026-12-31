@@ -287,7 +287,12 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     _ => (random.below(17), random.below(11), 3, 3),
                 };
                 let left = (on.x as u32 + left).min(pixels.0 - width);
-                let row = [left, (on.y as u32 + top).min(pixels.1 - height), width, height];
+                let row = [
+                    left,
+                    (on.y as u32 + top).min(pixels.1 - height),
+                    width,
+                    height,
+                ];
                 presented[3].present(&gpu, row, [40, 40, 90, 130]);
             }
             done.push("scrolled".to_owned());

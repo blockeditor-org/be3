@@ -248,9 +248,7 @@ pub(super) fn Notices(
                         .as_ref()
                         .map(|_| UPDATE_TO_SYNC.to_owned())
                         .unwrap_or_default(),
-                    message: format!(
-                        "{OTHER_BUILD} Your changes aren't sent until they match."
-                    ),
+                    message: format!("{OTHER_BUILD} Your changes aren't sent until they match."),
                     sticky: true,
                     actions: by.iter().map(action).collect(),
                     ..Toast::default()

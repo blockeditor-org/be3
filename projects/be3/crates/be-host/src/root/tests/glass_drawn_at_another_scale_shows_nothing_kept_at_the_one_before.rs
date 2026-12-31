@@ -23,6 +23,9 @@ fn glass_drawn_at_another_scale_shows_nothing_kept_at_the_one_before() {
         staged.frame(layers(8), &presented, 0.75);
         staged.pixels()
     });
-    let apart = kept.iter().zip(&anew).filter(|(kept, anew)| kept.abs_diff(**anew) > 2);
+    let apart = kept
+        .iter()
+        .zip(&anew)
+        .filter(|(kept, anew)| kept.abs_diff(**anew) > 2);
     assert_eq!(apart.count(), 0, "bytes of {} differ", kept.len());
 }

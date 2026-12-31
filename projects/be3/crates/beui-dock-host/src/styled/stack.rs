@@ -29,7 +29,8 @@ use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
 use beui_view::types::icons::{
-    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
+    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER,
+    ICON_X,
 };
 use beui_view::types::{Align, Direction, TextAlign};
 

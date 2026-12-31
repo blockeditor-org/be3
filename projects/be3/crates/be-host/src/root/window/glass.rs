@@ -57,9 +57,7 @@ impl Pool {
         let own = |last: &Weak<_>| last.as_ptr() == Rc::as_ptr(window);
         let holding = free.iter().enumerate();
         let holding = holding.filter(|(_, (free, _))| free.holds(size));
-        if let Some((at, _)) =
-            holding.min_by_key(|(_, (free, last))| (!own(last), free.bytes()))
-        {
+        if let Some((at, _)) = holding.min_by_key(|(_, (free, last))| (!own(last), free.bytes())) {
             let (picture, last) = free.swap_remove(at);
             return (picture, own(&last));
         }
@@ -397,7 +395,11 @@ impl Glazed {
             }
             let (anew, spoilt) = canvas.lacking(&steps[..topmost], &wanted, &kept.stale);
             // While what is under it changes, more than the slab reads would only cost a copy.
-            let keeps = if moves { anew.clone() } else { shared(&anew, seen) };
+            let keeps = if moves {
+                anew.clone()
+            } else {
+                shared(&anew, seen)
+            };
             canvas.keep(&keeps);
             canvas.put_back(&without(&damage, &anew));
             let kept = kept.but(spoilt, &keeps);
@@ -476,7 +478,9 @@ impl Canvas<'_> {
             areas = self.areas(steps, &anew);
         }
         // Where glass is the lowest, it shows that there is nothing under it.
-        let lowest = areas.first().map_or([&anew, &[][..]], |area| [&area.drawn, &area.seen]);
+        let lowest = areas
+            .first()
+            .map_or([&anew, &[][..]], |area| [&area.drawn, &area.seen]);
         for cleared in lowest {
             self.glass.clear(self.encoder, self.picture, cleared);
         }
@@ -499,10 +503,13 @@ impl Canvas<'_> {
         while self.runs.len() <= run {
             self.runs.push(Quads::default());
         }
-        let quads = steps.iter().enumerate().filter_map(|(at, step)| match step {
-            Step::Quad(bound, quad) => Some((bound, quad, within(at))),
-            Step::Glass => None,
-        });
+        let quads = steps
+            .iter()
+            .enumerate()
+            .filter_map(|(at, step)| match step {
+                Step::Quad(bound, quad) => Some((bound, quad, within(at))),
+                Step::Glass => None,
+            });
         let clipped = quads.flat_map(|(bound, quad, within)| {
             within.iter().map(move |part| {
                 let clip = sides(*part);
@@ -538,7 +545,10 @@ impl Canvas<'_> {
 /// Where both `these` and `those` are, of which neither has a part over another.
 fn shared(these: &[Rect], those: &[Rect]) -> Vec<Rect> {
     let both = |this: &Rect| those.iter().map(|that| that.intersect(*this)).collect();
-    let both: Vec<Rect> = these.iter().flat_map(|this| -> Vec<Rect> { both(this) }).collect();
+    let both: Vec<Rect> = these
+        .iter()
+        .flat_map(|this| -> Vec<Rect> { both(this) })
+        .collect();
     both.into_iter().filter(Rect::is_positive).collect()
 }
 
