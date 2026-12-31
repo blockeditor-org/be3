@@ -345,7 +345,8 @@ async fn write_block(
             .define(block, |held| held.defined = defined(&held.defined));
         let summary = define.await.map_err(failed)?;
         put_summary(context, &summary);
-        return Ok(summary.head);
+        // Content it has cannot be taken out: it is what was edited since.
+        return Ok(None);
     };
     let manifest = &to.own;
     #[cfg(test)]
