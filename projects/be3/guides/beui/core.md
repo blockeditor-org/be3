@@ -615,6 +615,9 @@ them:
   clips to its path only the runs it cuts something of (`Rounding::holds`), and a
   painting keeps it in each primitive's `rounds`. Each shape is cut by itself, so
   where several overlap on the curve draw an outline over it.
+  A rect's edges and widths are rounded to whole pixels as it is drawn, and so is a stroked path
+  of level and upright lines alone, a pixel wide or more (`beui_vello::stroked_path`); any other
+  path is drawn where it is.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or
