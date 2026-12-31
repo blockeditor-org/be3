@@ -727,6 +727,8 @@ pub struct Keep {
     pub given: Vec<be_wasm_stack_api::Given>,
     /// Whether it was drawn in a light theme.
     pub light: bool,
+    /// How large its block wants to be shown, if its editor says.
+    pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
     /// Whether it is for its place alone, and only offered to its placer.
     pub own: bool,
 }
@@ -847,6 +849,7 @@ impl Stack {
                         app: kept.app,
                         light: kept.light,
                         given: kept.given,
+                intrinsic: kept.intrinsic,
                     }),
                 None => None,
             };
@@ -881,6 +884,7 @@ impl Stack {
                     light: keep.light,
                     width,
                     height,
+                    intrinsic: keep.intrinsic,
                 };
                 let written = stack.ask(|connection| {
                     stack::keep_thumbnail(
@@ -1031,6 +1035,8 @@ pub struct KeptThumbnail {
     pub light: bool,
     /// What it may show of other blocks.
     pub given: Vec<be_wasm_stack_api::Given>,
+    /// How large its block wants to be shown, if it says.
+    pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).

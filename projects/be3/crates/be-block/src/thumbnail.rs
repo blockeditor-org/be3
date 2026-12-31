@@ -30,6 +30,17 @@ pub struct ThumbnailHeader {
     pub light: bool,
     pub width: u32,
     pub height: u32,
+    /// How large its block wants to be shown, in points, if it says: who shows the picture gives it
+    /// that room with no editor open to ask.
+    pub intrinsic: Option<IntrinsicSize>,
+}
+
+/// A size in points.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct IntrinsicSize {
+    pub width: u32,
+    pub height: u32,
 }
 
 pub struct ThumbnailFile;

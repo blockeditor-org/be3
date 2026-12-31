@@ -30,6 +30,7 @@ use be_lib_stable_hash::HashMap;
 use be_wasm_stack_api::EditorApp;
 use be_wasm_stack_api::Given;
 use be_wasm_stack_api::GivenOf;
+use be_wasm_stack_api::IntrinsicSize;
 use be_wasm_stack_api::OpenedIn;
 use be_wasm_stack_api::PreviewPicture;
 use be_wasm_stack_api::PreviewedHeads;
@@ -87,6 +88,8 @@ pub(super) struct Contents {
     /// The blocks it leaves out as they are open above it, not in it themselves: drawn anywhere
     /// else it would show them.
     pub(super) above: Vec<Uuid>,
+    /// How large its block wants to be shown, in points, if it says.
+    pub(super) intrinsic: Option<IntrinsicSize>,
 }
 
 impl Contents {
@@ -102,6 +105,7 @@ impl Default for Contents {
             given: Vec::new(),
             whole: true,
             above: Vec::new(),
+            intrinsic: None,
         }
     }
 }
@@ -559,6 +563,12 @@ pub(super) fn left(child: &Child, placer: u64) -> Option<Picture> {
     picture.filter(|picture| !gone(child) && !shows_gone(picture))
 }
 
+/// How large the block of that picture wants to be shown, if it says: what its editor would say,
+/// were one open.
+pub(super) fn intrinsic(child: &Child) -> Option<IntrinsicSize> {
+    shown(child).filter(|_| child.previewed())?.of.intrinsic
+}
+
 /// What the picture `child` shows was drawn from of other blocks, or its render that failed.
 pub(super) fn given(child: &Child) -> Vec<GivenOf> {
     let of = |given: &[Given]| given.iter().map(|given| given.of.clone()).collect();
@@ -723,6 +733,7 @@ pub(super) fn spawn(
             light: kept.light,
             of: Rc::new(Contents {
                 given: kept.given,
+                intrinsic: kept.intrinsic,
                 ..Contents::default()
             }),
         });
@@ -1257,10 +1268,16 @@ pub(super) fn contents(child: &Child) -> Contents {
     let mut above = Vec::new();
     let whole = whole(child, &mut child.block.into_iter().collect(), &mut above);
     let given = given.into_iter().map(|(of, was)| Given { of, was });
+    let wants = (child.hosted()).and_then(|(app, editor)| app.intrinsic(editor));
+    let wants = wants.map(|size| IntrinsicSize {
+        width: size.x.round() as u32,
+        height: size.y.round() as u32,
+    });
     Contents {
         given: given.collect(),
         whole,
         above,
+        intrinsic: wants.filter(|size| size.width > 0 && size.height > 0),
     }
 }
 
@@ -1405,6 +1422,7 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
             editor: opened.0,
         },
         given: of.given.clone(),
+        intrinsic: of.intrinsic,
         light,
         own: *own || !of.anywhere(),
     };

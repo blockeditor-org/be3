@@ -9,6 +9,7 @@ fn header(source: &[u8]) -> ThumbnailHeader {
         light: false,
         width: 2,
         height: 1,
+        intrinsic: None,
     }
 }
 

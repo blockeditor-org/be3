@@ -1628,12 +1628,18 @@ impl Child {
     }
 
     /// The room it took, which its placer hears as the size it wants: placed to fit its content
-    /// (`fitted`), or shown as a dialog whose view says how tall it is.
+    /// (`fitted`), or shown as a dialog whose view says how tall it is. As a kept picture with no
+    /// editor open, the size its block said it wants when that was drawn.
     fn room(&self) -> Option<ViewSize> {
         if self.placement.fit.is_some() {
             return self.fitted();
         }
-        let (app, editor) = self.hosted()?;
+        let Some((app, editor)) = self.hosted() else {
+            return thumbnails::intrinsic(self).map(|size| ViewSize {
+                width: size.width as f32,
+                height: size.height as f32,
+            });
+        };
         // An artifact's settings and an Export dialog want the height their view used, as be-host's
         // status says (`settings_height`, an Export's `intrinsic`).
         if self.editor.settings || sized_by_use(&self.shown) {
