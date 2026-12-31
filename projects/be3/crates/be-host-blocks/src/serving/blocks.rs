@@ -310,13 +310,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             let scope = self.serving.scope(instance);
             Serving::translated(scope, true, |visit| call.visit_block_ids(visit));
         }
-        let preview = self
-            .serving
-            .blocks
-            .get(&instance)
-            .and_then(|entry| entry.role.block())
-            .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-        if preview && call.changes() {
+        if self.serving.previewing(instance) && call.changes() {
             return Err(OpError::Denied);
         }
         if let Some(own) = self.serving.hosting(instance) {

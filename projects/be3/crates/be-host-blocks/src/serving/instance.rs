@@ -111,12 +111,8 @@ impl Serving {
     ) -> bool {
         let op = started.op;
         let shell = self.is_shell(instance);
-        let role = self.role(instance);
         let queued = self.blocks.get_mut(&instance).is_some_and(|entry| {
-            let preview = role
-                .and_then(|role| role.block())
-                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-            !preview && entry.state.published.call(started, shell)
+            !entry.previews_revision() && entry.state.published.call(started, shell)
         });
         let outcome = match queued {
             true => Outcome::returned(&()),
