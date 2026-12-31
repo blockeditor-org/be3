@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
-use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge, DockMode};
+use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -115,7 +115,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
     editor.frame(&content);
     let layout = data.layout;
     create_effect(move || {
-        if opened.get().is_some() && layout.mode().get_untracked() == DockMode::Compact {
+        if opened.get().is_some() {
             layout.open(&ROW);
         }
     });
