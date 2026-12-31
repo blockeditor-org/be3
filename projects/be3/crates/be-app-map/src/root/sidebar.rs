@@ -345,7 +345,7 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
                     <Text overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>
             </List>
-            <Frame height=PREVIEW_HEIGHT radius=Radius::Sm>
+            <Frame height=PREVIEW_HEIGHT radius=Radius::Row>
                 <ChildBlock
                     editor={editor}
                     block={block}

@@ -13,7 +13,7 @@ use super::programs::{ProgramDialog, Scope, Scoping};
 use super::rule::RuleItem;
 use super::ui::Shared;
 
-const SECTION_SPACING: Space = Space::Xl3;
+const SECTION_SPACING: Space = Space::Xl2;
 const EVERYWHERE: &str = "Everywhere";
 
 #[derive(Clone, Debug)]

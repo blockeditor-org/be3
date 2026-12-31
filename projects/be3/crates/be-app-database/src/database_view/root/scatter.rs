@@ -11,13 +11,13 @@ use crate::database_view::root::data::{Data, Line};
 
 /// The room for the values beside the plot, and for those and the X field's name beneath it.
 const AXIS_LEFT: Size = Size::Custom(48.0);
-const AXIS_BOTTOM: Size = Size::Custom(32.0);
+const AXIS_BOTTOM: Size = Size::Custom(40.0);
 const AXIS_RIGHT: f32 = 12.0;
 const RULE: f32 = 1.0;
 const POINT: f32 = 8.0;
 const SELECTED_POINT: f32 = 14.0;
 const HIT_RADIUS: f32 = 12.0;
-const LABEL_HEIGHT: Size = Size::Custom(16.0);
+const LABEL_HEIGHT: Size = Size::Custom(20.0);
 const VALUE_WIDTH: Size = Size::Custom(60.0);
 const NAME_WIDTH: Size = Size::Custom(120.0);
 const NOTE_WIDTH: Size = Size::Custom(260.0);

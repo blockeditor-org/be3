@@ -236,7 +236,7 @@ fn ChecklistRow(
     view! {
         <Frame
             fill=ColorRole::Control
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Lg, Space::Md)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>

@@ -145,7 +145,7 @@ fn NotificationRow(
                                 <Text color={summary_color} weight=Weight::Semibold>{heading}</Text>
                             })}
                             {said.then(|| view! {
-                                <Text size=TextSize::Sm color={body_color}>{body}</Text>
+                                <Text size=TextSize::Detail color={body_color}>{body}</Text>
                             })}
                         </List>
                     </ListItem>

@@ -65,7 +65,7 @@ pub(crate) fn SelectionTools(
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Sm
             @test_id={"infinite-canvas.selection-bar"}
         >

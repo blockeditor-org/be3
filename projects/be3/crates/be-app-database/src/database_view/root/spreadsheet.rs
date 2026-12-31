@@ -321,7 +321,7 @@ fn Cell(
                                     height=SWATCH_HEIGHT
                                     fill={ColorRole::custom(swatch)}
                                     border={Border::new(ColorRole::Border)}
-                                    radius=Radius::Xs
+                                    radius=Radius::Mark
                                 />
                             </ListItem>
                         </Show>

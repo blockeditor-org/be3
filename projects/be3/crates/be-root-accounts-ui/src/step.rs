@@ -83,7 +83,7 @@ pub fn StepPage(
                                                 >
                                                     {back}
                                                     <ListItem grow=1.0>
-                                                        <Text style=TextStyle::TITLE>{title}</Text>
+                                                        <Text style=TextStyle::PAGE>{title}</Text>
                                                     </ListItem>
                                                 </List>
                                                 <Show

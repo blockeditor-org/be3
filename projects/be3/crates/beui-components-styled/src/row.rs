@@ -81,7 +81,7 @@ impl RowSize {
 
     /// How wide what leads a row of `size` is: an icon beside its text, or a picture.
     pub(crate) fn leading(size: Memo<Self>) -> Memo<Length> {
-        let icon = use_icon_size(TextSize::Base);
+        let icon = use_icon_size(TextSize::Body);
         create_memo(move || {
             Length::Size(match size.get() {
                 RowSize::Palette(_) => Size::Lg,
@@ -173,15 +173,15 @@ pub(crate) fn RowFace(
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
+            <Frame height fill={fill} radius=Radius::Row focus={focused} padding>{children}</Frame>
         };
     }
     view! {
-        <Frame height fill radius=Radius::Md focus={focused} padding>
+        <Frame height fill radius=Radius::Row focus={focused} padding>
             <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Muted>{lead}</Text>
                 </Show>
                 <Show
                     value={move || leading.get() || pictured.get() || glyph.with(Option::is_some)}
@@ -208,7 +208,7 @@ pub(crate) fn RowFace(
                 </ListItem>
                 <Show value={move || !shortcut.with(String::is_empty)}>
                     <Frame opacity={strength}>
-                        <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
+                        <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::End>
                             {shortcut}
                         </Text>
                     </Frame>

@@ -14,7 +14,7 @@ fn a_page_slid_over_another_hides_it_on_the_html_core() {
                         <Text>"The page beneath, which is not to be seen"</Text>
                     }}
                 >
-                    <Frame padding=Space::Xl3>
+                    <Frame padding=Space::Xl2>
                         <Text>"The page over it"</Text>
                     </Frame>
                 </BackSlide>

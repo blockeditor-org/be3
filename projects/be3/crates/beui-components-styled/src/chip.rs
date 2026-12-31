@@ -14,8 +14,8 @@ const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs2);
 pub fn Chip(label: Prop<String>) -> NodeId {
     let label_text = label.memo();
     view! {
-        <Frame fill=ColorRole::Control border={Border::DEFAULT} radius=Radius::Sm padding=PADDING>
-            <Text overflow=Overflow::Ellipsis size=TextSize::Sm align=TextAlign::Center>
+        <Frame fill=ColorRole::Control border={Border::DEFAULT} radius=Radius::Row padding=PADDING>
+            <Text overflow=Overflow::Ellipsis size=TextSize::Small align=TextAlign::Center>
                 {label_text}
             </Text>
         </Frame>

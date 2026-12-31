@@ -290,7 +290,7 @@ fn ToCopy(
                     <SelectableText>
                         <List spacing=Space::Xs2>
                             <Text style=TextStyle::CAPTION>{name}</Text>
-                            <Text size=TextSize::Lg>{value}</Text>
+                            <Text size=TextSize::Name>{value}</Text>
                         </List>
                     </SelectableText>
                 </ListItem>

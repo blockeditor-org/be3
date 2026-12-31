@@ -12,7 +12,7 @@ const UNTOLD: Vec2 = Vec2::new(640.0, 480.0);
 const LEAST_HEIGHT: f32 = 24.0;
 /// The room between it and the lines around it.
 const ROOM: Space = Space::Sm;
-const CORNERS: Radius = Radius::Md;
+const CORNERS: Radius = Radius::Group;
 
 /// A block of the text, shown by one of its widgets.
 #[derive(Clone, Copy)]
