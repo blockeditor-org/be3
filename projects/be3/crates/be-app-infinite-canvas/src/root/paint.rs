@@ -41,9 +41,18 @@ pub(crate) fn resolve_color(color: CanvasColor, auto: Color32) -> Color32 {
     }
 }
 
+/// What a frame's background is drawn in.
+pub(crate) fn frame_fill(fill: Option<CanvasColor>, palette: &Palette) -> Color32 {
+    match fill.unwrap_or_default() {
+        CanvasColor::Auto => palette.background,
+        color => resolve_color(color, palette.auto),
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub(crate) struct Palette {
     pub(crate) auto: Color32,
+    pub(crate) background: Color32,
     pub(crate) surface: Color32,
     pub(crate) control: Color32,
     pub(crate) border: Color32,

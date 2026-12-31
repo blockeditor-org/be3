@@ -221,6 +221,7 @@ impl Scene {
             background,
             palette: Palette {
                 auto: theme.text,
+                background: theme.background,
                 surface: theme.surface,
                 control: theme.control,
                 border: theme.border,

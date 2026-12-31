@@ -17,7 +17,6 @@ const HINT_MARGIN: f32 = 16.0;
 const HINT_PADDING: f32 = 8.0;
 const BADGE_SIDE: f32 = 22.0;
 const BADGE_BELOW: f32 = 20.0;
-const FRAME_OUTLINE: f32 = 1.0;
 const DASHES: [f32; 2] = [4.0, 4.0];
 const GROUP_MARGIN: f32 = 6.0;
 const OVERLAY_REACH: f32 = 24.0;
@@ -32,37 +31,21 @@ pub(crate) struct PathGrips {
 const ERASER_TRAIL_WIDTH: f32 = 6.0;
 
 #[derive(Clone, PartialEq)]
-pub(crate) struct FrameBackdrop {
+pub(crate) struct FrameName {
     pub(crate) name: String,
-    pub(crate) fill: Color32,
-    pub(crate) label: Color32,
-    pub(crate) outline: Color32,
-    pub(crate) chrome: bool,
-    pub(crate) label_height: f32,
+    pub(crate) color: Color32,
     pub(crate) text_size: f32,
 }
 
-impl FrameBackdrop {
+impl FrameName {
     pub(crate) fn draw(&self, painter: &Painter, rect: Rect) {
-        painter.rect_filled(rect, 0.0, self.fill);
-        if !self.chrome {
-            return;
-        }
-        painter.rect_stroke(rect, 0.0, FRAME_OUTLINE, self.outline);
         let label = painter.lay_out_text(
             &self.name,
             FontId::proportional(self.text_size),
             TextLayout::DEFAULT,
         );
-        let height = label.size().y;
-        painter.draw_text(
-            pos2(
-                rect.left(),
-                rect.top() - height - (self.label_height - height) / 2.0,
-            ),
-            &label,
-            self.label,
-        );
+        let top = rect.center().y - label.size().y / 2.0;
+        painter.draw_text(pos2(rect.left(), top), &label, self.color);
     }
 }
 
