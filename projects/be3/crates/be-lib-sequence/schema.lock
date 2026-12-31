@@ -59,6 +59,12 @@ enum SeqOp
   4 Replace
   5 Swap
   6 Move
+  7 Append
+
+struct SeqOp#Append
+  1 client
+  2 start
+  3 items
 
 struct SeqOp#Delete
   1 spans

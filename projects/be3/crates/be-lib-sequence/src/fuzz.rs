@@ -163,7 +163,7 @@ impl Client {
         let from = input.below(len + 1);
         let to = (from + input.below(8)).min(len);
         let caret = self.caret.min(len);
-        let kind = input.byte() % 9;
+        let kind = input.byte() % 10;
         let (op, caret) = match kind {
             0 | 1 => {
                 let items = input.items(LONGEST_INSERT);
@@ -179,6 +179,11 @@ impl Client {
             8 => {
                 let back = caret.saturating_sub(1);
                 (self.visible.delete(back..caret), back)
+            }
+            9 => {
+                let items = input.items(LONGEST_INSERT);
+                let after = len + items.len();
+                (self.visible.append(self.id, items), after)
             }
             _ => (self.unpositioned(input, kind, from..to, len), caret),
         };
@@ -316,7 +321,7 @@ fn garbage(input: &mut Input, authority: &Sequence<u8>) -> SeqOp<u8> {
         0 => input.number(),
         _ => authority.next_offset(client),
     };
-    match input.byte() % 6 {
+    match input.byte() % 7 {
         0 => SeqOp::Insert {
             after: (!input.byte().is_multiple_of(4)).then(|| pos(input)),
             client,
@@ -348,6 +353,11 @@ fn garbage(input: &mut Input, authority: &Sequence<u8>) -> SeqOp<u8> {
                 show,
             }
         }
+        5 => SeqOp::Append {
+            client,
+            start,
+            items: input.items(LONGEST_INSERT),
+        },
         _ => SeqOp::Move {
             first: pos(input),
             last: pos(input),
@@ -661,6 +671,14 @@ impl Reference {
                 start,
                 items,
             } => self.add(*after, *client, *start, items),
+            SeqOp::Append {
+                client,
+                start,
+                items,
+            } => {
+                let last = self.order.last().map(|held| held.0);
+                self.add(last, *client, *start, items)
+            }
             SeqOp::Delete { spans } => self.set(spans, false),
             SeqOp::Undelete { spans, items } => {
                 Self::carries(spans, items) && self.show(spans, items)

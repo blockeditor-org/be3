@@ -721,7 +721,7 @@ impl Core {
         self.typing = None;
         self.document.edit(history_cursors, &mut |edit| {
             if unended {
-                edit.replace(len, 0, b"\n");
+                edit.append(b"\n");
                 end = Some(Position::at(edit.document(), len));
             }
             if !stands {

@@ -512,6 +512,15 @@ impl DocumentEdit for Transaction<'_> {
         self.run(op);
     }
 
+    fn append(&mut self, insert: &[u8]) {
+        let op = self
+            .state
+            .rich
+            .text
+            .append(self.state.client, insert.to_vec());
+        self.run(op);
+    }
+
     fn move_range(&mut self, range: Range<usize>, to: usize) {
         let op = self.state.rich.text.move_range(range, to);
         self.run(op);
