@@ -250,10 +250,11 @@ pub mod types {
             made: Option<Vec<Vec<u8>>>,
         },
         FromFile(FileChange),
-        /// All it holds gives way to `bytes`. History keeps what it held, called `kept_as`.
+        /// All it holds gives way to `bytes`, an older version of it when it `restores`: history
+        /// then shows what it held as what was there before restoring.
         Replace {
             bytes: Vec<u8>,
-            kept_as: Option<String>,
+            restores: bool,
         },
         Undo,
         Redo,
@@ -563,11 +564,11 @@ pub mod host {
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
         /// `run`: the merge goes over it, and the server's journal holds its entries until the
-        /// merge lands. History shows it as `named`.
+        /// merge lands. History names it as what was there `before_restoring`.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
-            named: Option<String>,
+            before_restoring: bool,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
         ) -> Result<be_block_commit::CommitId, String>;

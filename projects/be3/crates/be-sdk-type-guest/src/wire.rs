@@ -14,7 +14,8 @@ use be_wasm_schema::{Descriptor, Schema};
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Submitted {
-    /// Past `through` for an entry that holds none.
+    /// Past `through` for an entry that holds none. A replacement's is the first its replica made
+    /// that the stash of what it replaced lacks.
     pub first: u64,
     pub through: u64,
     pub entry: Entry,
@@ -100,8 +101,9 @@ pub enum Entry {
         replaced: Option<CommitId>,
         state: Payload,
     },
-    /// A stash to keep in history: the holder's next seal has it as a second parent.
-    Keep { commit: CommitId },
+    /// A stash to keep in history: the holder's next seal has it as a second parent. It holds what
+    /// the replacement numbered `dropped_by` dropped though the stash of what that replaced lacks it.
+    Keep { commit: CommitId, dropped_by: u64 },
 }
 
 impl Entry {

@@ -920,12 +920,12 @@ impl Module {
                 token,
                 parent,
                 content,
-                named,
+                before_restoring,
                 sealed_through,
                 run,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, named, sealed_through, run)
+                    host::stash(parent, content, before_restoring, sealed_through, run)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {

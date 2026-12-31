@@ -18,7 +18,7 @@ fn a_replacement_mid_drag_ends_it() {
         1,
         Change::Replace {
             bytes: replacement.encode(),
-            kept_as: None
+            restores: false
         }
     ));
     sim.settle();

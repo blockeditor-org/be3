@@ -939,6 +939,7 @@ fn journal_by(
         through: 0,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
+            dropped_by: 0,
         },
     };
     be_block_protocol::Journal {

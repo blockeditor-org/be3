@@ -28,7 +28,7 @@ fn a_closing_block_of_a_stopped_module_refuses_a_change() {
         assert!(!replicas.is_going(block));
         let change = Change::Replace {
             bytes: Tally::default().encode(),
-            kept_as: None,
+            restores: false,
         };
         assert!(!replicas.change(ctx, block, change).await);
     });

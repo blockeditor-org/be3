@@ -31,8 +31,9 @@ pub(crate) enum Effect {
         token: Token,
         parent: Option<CommitId>,
         content: Written,
-        /// `Change::Replace::kept_as`.
-        named: Option<String>,
+        /// History shows it as what was there before an older version was restored
+        /// (`Change::Replace::restores`).
+        before_restoring: bool,
         /// How far through its order's `run` it is marked as holding.
         sealed_through: Option<u64>,
         run: Run,
