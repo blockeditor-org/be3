@@ -62,6 +62,8 @@ pub(crate) struct Walk {
     elsewhere: Uuid,
     held: Held,
     typed: usize,
+    /// The note last typed in.
+    typed_in: Uuid,
     told: Vec<String>,
 }
 
@@ -147,6 +149,7 @@ impl Walk {
             elsewhere,
             held: Held::default(),
             typed: 0,
+            typed_in: Uuid::nil(),
             told: Vec::new(),
         };
         walk.show();
@@ -229,10 +232,18 @@ impl Walk {
         ((mixed ^ (mixed >> 31)) % limit as u64) as usize
     }
 
+    /// Nothing is under way, and what is open reads as its block does: a command that wrote it is
+    /// done before the editors hear of it.
     fn rest(&self) {
         let checkout = self.checkout;
         wait_until("is at rest", |shared| {
-            shared.busy(true).is_empty() && settled(shared, checkout)
+            let mut open = shared.replica_heads.iter();
+            shared.busy(true).is_empty()
+                && settled(shared, checkout)
+                && open.all(|(block, (head, _))| {
+                    let node = shared.graph.get(*block);
+                    node.is_none_or(|node| node.head == *head)
+                })
         });
     }
 
@@ -268,6 +279,7 @@ impl Walk {
         let notes: Vec<Uuid> = self.notes(self.checkout).into_iter().flatten().collect();
         let note = notes[self.drawn(notes.len())];
         self.typed += 1;
+        self.typed_in = note;
         let text = format!("[{}.{}]", self.seed, self.typed);
         // Where it goes is drawn over what the note reads as it is typed: a move may be writing it.
         let mut editor = Editor::<be_type_text::TextContent>::attach(note);
@@ -549,11 +561,17 @@ impl Walk {
                 self.told
             );
         }
-        let all = said(&texts);
-        assert_eq!(
-            all.matches(&text).count(),
-            if types { 1 } else { all.len() + 1 }
-        );
+        if types {
+            // Typed into a note that is deleted on this branch, it is in that one.
+            let note = self.typed_in;
+            let deleted = !self.notes(checkout).contains(&Some(note));
+            let held = with_shared(|shared| {
+                let here = deleted && shared.graph.is_within(note, checkout);
+                here.then(|| text_of(shared, note)).flatten()
+            });
+            let all = said(&texts) + &held.flatten().unwrap_or_default();
+            assert_eq!(all.matches(&text).count(), 1, "{text}: {:?}", self.told);
+        }
         let change = self.held.shown();
         change.texts = Some(texts);
         change.held = Some(change.held == Some(true) || types);
