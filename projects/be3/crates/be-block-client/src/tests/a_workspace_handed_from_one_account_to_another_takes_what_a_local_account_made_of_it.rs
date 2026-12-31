@@ -21,40 +21,52 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
         .unwrap();
     let one = saved(&local, note, &["one"]).await[0];
     let alices = harness.device(&alice, &refs, &store).await;
-    alices.carry(&local, team, BlockParent::Root).await.unwrap();
     alices
-        .carry(&local, note, BlockParent::Block(team))
+        .carry(
+            &local,
+            &[],
+            &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+        )
         .await
         .unwrap();
     alices.drain(|_| false).await.unwrap();
     let off = local_peer_with(Uuid::now_v7(), Uuid::now_v7(), &refs, &store);
-    off.carry(&alices, team, BlockParent::Root).await.unwrap();
-    off.carry(&alices, note, BlockParent::Block(team))
-        .await
-        .unwrap();
+    off.carry(
+        &alices,
+        &[],
+        &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+    )
+    .await
+    .unwrap();
     let ours = saved_from(&off, note, Some(one), &["one, and more"]).await[0];
 
     // Not Bob's to have while it is Alice's.
-    let refused = harness.device(&bob, &refs::RefsDb::memory(), &store).await;
-    refused.carry(&off, team, BlockParent::Root).await.unwrap();
+    let bobs = refs::RefsDb::memory();
+    let refused = harness.device(&bob, &bobs, &store).await;
     refused
-        .carry(&off, note, BlockParent::Block(team))
+        .carry(
+            &off,
+            &[],
+            &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+        )
         .await
         .unwrap();
     assert_eq!(
         refused.drain(|_| false).await.unwrap(),
         [
-            // Nothing of the workspace waited but that it is made, which Alice's is.
-            Drained::Created { block: team },
+            Drained::SetAside {
+                block: team,
+                why: Aside::Refused(be_block_protocol::ErrorCode::BlockAlreadyExists)
+            },
             Drained::Unsent { block: note }
         ]
     );
 
     befriend(&alice, &bob).await;
     alice.refresh_keys(None).await.unwrap();
-    let bobs = alice.verified_identity(bob.account()).unwrap();
+    let identity = alice.verified_identity(bob.account()).unwrap();
     alice
-        .share(team, bob.account(), Access::View, &bobs)
+        .share(team, bob.account(), Access::View, &identity)
         .await
         .unwrap();
     alice.transfer(team, bob.account()).await.unwrap();
@@ -91,10 +103,19 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
     assert_eq!(alice.summary(team).await.unwrap().access, Access::Edit);
     assert_eq!(alice.summary(note).await.unwrap().access, Access::Manage);
     assert_eq!(bob.summary(note).await.unwrap().access, Access::Manage);
-    let device = harness.device(&bob, &refs::RefsDb::memory(), &store).await;
-    device.carry(&off, team, BlockParent::Root).await.unwrap();
+    for unsent in refused.unsent() {
+        let gone = refused.discard_unsent(unsent.block, unsent.refused);
+        assert_eq!(gone.unwrap(), [(unsent.block, true)]);
+        refused.replica_gone(unsent.block);
+    }
+    drop(refused);
+    let device = harness.device(&bob, &bobs, &store).await;
     device
-        .carry(&off, note, BlockParent::Block(team))
+        .carry(
+            &off,
+            &[],
+            &[(team, BlockParent::Root), (note, BlockParent::Block(team))],
+        )
         .await
         .unwrap();
     // Alice's access went down with the workspace, so what waits is sealed under a new epoch, as
@@ -113,6 +134,10 @@ async fn a_workspace_handed_from_one_account_to_another_takes_what_a_local_accou
         ]
     );
     assert_eq!(text(&alice, note).await, "one, and more");
+    // The key both sides had is not taken for one made for the workspace Bob was refused.
+    let key = off.keys().keys_of(note, KeyKind::Data)[0].id;
+    let scope = device.keys().scope_key(team).unwrap();
+    assert!(device.keys().wrap(key, scope).is_ok());
     bob.grant(team, alice.account(), Access::None)
         .await
         .unwrap();
