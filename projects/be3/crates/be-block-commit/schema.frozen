@@ -7,7 +7,8 @@ frozen be_block_commit::commit::ChangeId
 newtype be_block_commit::commit::ChangeId: uuid
 
 frozen be_block_commit::commit::Commit
-  golden 18fd3a011923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5283c150102030405060708090a0b0c0d0e0f10282918271720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a523ffffffff350102030405060708090a0b0c0d0e0f10440000000000000080580110691205010102030405060708090a0b0c0d0e0f107701a5850102030405060708090a0b0c0d0e0f10981f14ffffffffffffffff2101381214ffffffffffffffff24ffffffffffffffffa82e14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5b83f181214ffffffffffffffff24ffffffffffffffff24ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 18fd66011923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5283c150102030405060708090a0b0c0d0e0f10282918271720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a523ffffffff350102030405060708090a0b0c0d0e0f10440000000000000080580110691205010102030405060708090a0b0c0d0e0f107701a5850102030405060708090a0b0c0d0e0f10981f14ffffffffffffffff2101381214ffffffffffffffff24ffffffffffffffffa82e14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5b83f181214ffffffffffffffff24ffffffffffffffff24ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5093129080126181214ffffffffffffffff24ffffffffffffffff24ffffffffffffffff34ffffffffffffffff
+  older 18fd3a011923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5283c150102030405060708090a0b0c0d0e0f10282918271720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a523ffffffff350102030405060708090a0b0c0d0e0f10440000000000000080580110691205010102030405060708090a0b0c0d0e0f107701a5850102030405060708090a0b0c0d0e0f10981f14ffffffffffffffff2101381214ffffffffffffffff24ffffffffffffffffa82e14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5b83f181214ffffffffffffffff24ffffffffffffffff24ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
 newtype be_block_commit::commit::ChangeId: uuid
 struct be_block_commit::commit::Commit
   keeps unknown
@@ -22,6 +23,7 @@ struct be_block_commit::commit::Commit
   9 sealed_through: option<be_block_commit::commit::SealedThrough>
   10 log_through: option<be_block_commit::commit::LogThrough>
   11 ordered: option<be_block_commit::commit::Ordered>
+  12 unanswered: [be_block_commit::commit::Unanswered] [critical]
 newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
 enum be_block_commit::commit::CommitKind
   open
@@ -45,6 +47,10 @@ struct be_block_commit::commit::SealedThrough
   1 sequence: u64
   2 offline: bool
   3 run: be_block_commit::commit::Run
+struct be_block_commit::commit::Unanswered
+  1 run: be_block_commit::commit::Run
+  2 origin: u64
+  3 through: u64
 newtype be_lib_parts::hash::Hash: [u8; 32]
 struct be_lib_parts::manifest::Manifest
   1 content_type: uuid
@@ -56,6 +62,59 @@ struct be_lib_parts::part::NodeRef
   1 hash: be_lib_parts::hash::Hash
   2 length: u64
 enum be_lib_parts::part::PartRef
+  closed
+  1 Chunk: be_lib_parts::part::ChunkRef
+  2 Chunks: be_lib_parts::part::NodeRef
+  3 Node: be_lib_parts::part::NodeRef
+first root be_block_commit::commit::Commit
+first newtype be_block_commit::commit::ChangeId: uuid
+first struct be_block_commit::commit::Commit
+  keeps unknown
+  1 parents: [be_block_commit::commit::CommitId]
+  2 manifest: be_lib_parts::manifest::Manifest
+  3 author: uuid
+  4 time: i64
+  5 kind: be_block_commit::commit::CommitKind
+  6 references: [uuid]
+  7 metadata: [u8]
+  8 change: option<be_block_commit::commit::ChangeId>
+  9 sealed_through: option<be_block_commit::commit::SealedThrough>
+  10 log_through: option<be_block_commit::commit::LogThrough>
+  11 ordered: option<be_block_commit::commit::Ordered>
+first newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+first enum be_block_commit::commit::CommitKind
+  open
+  1 Autosave: ()
+  2 Bookmark: text
+  3 Merge: ()
+  4 Import: ()
+  5 Snapshot: text
+first struct be_block_commit::commit::LogThrough
+  1 size: u64
+  2 root: [u8; 32]
+  3 signature: [u8]
+first struct be_block_commit::commit::Ordered
+  1 run: be_block_commit::commit::Run
+  2 sequence: u64
+  3 from: option<be_block_commit::commit::CommitId>
+first struct be_block_commit::commit::Run
+  1 order: u64
+  2 number: u64
+first struct be_block_commit::commit::SealedThrough
+  1 sequence: u64
+  2 offline: bool
+  3 run: be_block_commit::commit::Run
+first newtype be_lib_parts::hash::Hash: [u8; 32]
+first struct be_lib_parts::manifest::Manifest
+  1 content_type: uuid
+  2 root: option<be_lib_parts::part::PartRef>
+first struct be_lib_parts::part::ChunkRef
+  1 hash: be_lib_parts::hash::Hash
+  2 length: u32
+first struct be_lib_parts::part::NodeRef
+  1 hash: be_lib_parts::hash::Hash
+  2 length: u64
+first enum be_lib_parts::part::PartRef
   closed
   1 Chunk: be_lib_parts::part::ChunkRef
   2 Chunks: be_lib_parts::part::NodeRef
@@ -114,3 +173,13 @@ struct be_block_commit::commit::SealedThrough
   1 sequence: u64
   2 offline: bool
   3 run: be_block_commit::commit::Run
+
+frozen be_block_commit::commit::Unanswered
+  golden 1826181214ffffffffffffffff24ffffffffffffffff24ffffffffffffffff34ffffffffffffffff
+struct be_block_commit::commit::Run
+  1 order: u64
+  2 number: u64
+struct be_block_commit::commit::Unanswered
+  1 run: be_block_commit::commit::Run
+  2 origin: u64
+  3 through: u64

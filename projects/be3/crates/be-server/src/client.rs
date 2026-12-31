@@ -79,7 +79,7 @@ pub(crate) fn query_rule(query: &Query) -> Rule {
         }
         | Query::List { .. } => Rule::Member,
         Query::Tree { entry: of, .. } => block(*of, Access::View),
-        Query::History { block: of, .. } => block(*of, Access::View),
+        Query::History { block: of, .. } | Query::Journal(of) => block(*of, Access::View),
         Query::BlockLog { block: of, .. } => block(*of, Access::View),
         // Each block the caller may not view is left out of the answer.
         Query::LogRedactions(_) => Rule::Member,
@@ -241,6 +241,7 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::List { .. }
         | Query::Tree { .. }
         | Query::History { .. }
+        | Query::Journal(_)
         | Query::Log { .. }
         | Query::BlockLog { .. }
         | Query::KeyWork
@@ -1585,6 +1586,10 @@ impl Client {
             } => {
                 let identity = admitted.identity()?;
                 Page::Tree(store.changed_since(identity, entry, after, limit).await?)
+            }
+            Query::Journal(block) => {
+                let organization = admitted.identity()?.organization;
+                Page::Journal(store.read_journal(organization, block).await?)
             }
             Query::History { block, since } => Page::History(
                 store

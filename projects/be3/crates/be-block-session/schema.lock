@@ -29,11 +29,13 @@ enum Resume
 
 struct Resume#FastForward
   1 to
+  2 unanswered
 
 struct Resume#Merge
   1 base
   2 ours
   3 theirs
+  4 unanswered
 
 struct Resume#Publish
   1 from

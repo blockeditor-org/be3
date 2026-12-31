@@ -719,6 +719,7 @@ enum Page
   28 ServerInfo
   29 Mutes
   30 Session
+  31 Journal
 
 struct PairingMessage
   1 from
@@ -807,6 +808,7 @@ enum Query
   27 Session
   28 ShareLink
   29 ShareLinks
+  30 Journal
 
 struct Query#Below
   1 kind
