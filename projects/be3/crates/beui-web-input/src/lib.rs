@@ -1,5 +1,6 @@
 pub mod ime_mirror;
 pub mod keys;
+pub mod room;
 pub mod wheel;
 
 #[cfg(target_arch = "wasm32")]

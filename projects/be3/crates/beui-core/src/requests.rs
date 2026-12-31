@@ -76,17 +76,19 @@ impl DocumentRequests {
         self.unsent_saves.push((file, Box::new(saved)));
     }
 
-    /// Hands the frame's clipboard, share and paste requests to `ctx`.
-    pub(crate) fn send_clipboard(&mut self, ctx: &Context) {
+    /// Hands the frame's clipboard, share and paste requests to `ctx`. Whether one is a paste.
+    pub(crate) fn send_clipboard(&mut self, ctx: &Context) -> bool {
         if let Some(clip) = self.copied.take() {
             ctx.requests().copy(clip);
         }
         if let Some(clip) = self.shared.take() {
             ctx.requests().share(clip);
         }
-        if std::mem::take(&mut self.paste) {
+        let pastes = std::mem::take(&mut self.paste);
+        if pastes {
             ctx.requests().request_paste();
         }
+        pastes
     }
 
     /// Opens the file dialogs asked for since the last frame.

@@ -34,6 +34,7 @@ use crate::lock::Lock;
 use beui_web_input::ime_mirror::{ImeInput, ImeMirror};
 use beui_web_input::keys::keystroke;
 use beui_web_input::preferences::{MEDIA, preferences};
+use beui_web_input::room::Room;
 use beui_web_input::wheel::{Pinch, wheel};
 
 /// The web page's window system: one window, the element with the id it is given, which it
@@ -76,13 +77,12 @@ thread_local! {
     static TIMEOUT: Cell<Option<i32>> = const { Cell::new(None) };
     static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
     static ASKED: Cell<Asked> = const { Cell::new(Asked { presses: None, left: false }) };
-    /// How many pixels high the page was as the keyboard was last let up.
-    static UNCOVERED: Cell<f64> = const { Cell::new(0.0) };
+    static ROOM: Cell<Room> = Cell::new(Room::default());
     /// How many presses and keys came that end a paste asked for before (`AskedPaste`).
     static PRESSES: Cell<u64> = const { Cell::new(0) };
     static AWAY: RefCell<Away> = const { RefCell::new(Away {
         since_blur: false,
-        returned: false,
+        keyboard: false,
         waiting: Vec::new(),
     }) };
     static LEAVING: Cell<bool> = const { Cell::new(false) };
@@ -106,11 +106,11 @@ struct Asked {
     left: bool,
 }
 
-/// Whether the page is without the system's focus, and the pastes that wait for it.
+/// Whether the page lost the system's focus and no frame ran with it since, and what waits for it.
 struct Away {
     since_blur: bool,
-    /// Whether it has it again, though no frame ran with it yet.
-    returned: bool,
+    /// Whether the on-screen keyboard was up as it went, which comes back with it.
+    keyboard: bool,
     waiting: Vec<futures_channel::oneshot::Sender<()>>,
 }
 
@@ -137,10 +137,27 @@ impl AskedPaste {
             })
         });
         if let Some(back) = back {
+            // The browser may have told of no focus.
+            schedule();
             let _ = back.await;
         }
         self.0 == PRESSES.get()
     }
+
+    /// `item`, once the paste of it may land, if it still does.
+    async fn landed(self, item: Option<ClipItem>) -> Option<ClipItem> {
+        let item = item?;
+        self.lands().await.then_some(item)
+    }
+}
+
+/// What `clip` holds of the first of the `wanted` formats it has.
+async fn resolved(clip: &Clip, wanted: &[String]) -> Option<ClipItem> {
+    let (sender, item) = futures_channel::oneshot::channel();
+    clip.resolve(wanted, move |item| {
+        let _ = sender.send(item);
+    });
+    item.await.ok().flatten()
 }
 
 /// What a paste event's `DataTransfer` held, read while the event lasts.
@@ -177,18 +194,13 @@ fn paste_from(data: &web_sys::DataTransfer) {
         let ours = held.wrote(transferred.text.as_deref());
         held.current(ours).cloned()
     });
-    if let Some(clip) = held {
-        return clip.resolve(&wanted, |item| {
-            if let Some(item) = item {
-                push(Input::Paste(item));
-            }
-        });
-    }
     let asked = AskedPaste::now();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Some(item) = transferred_item(&wanted, transferred).await
-            && asked.lands().await
-        {
+        let item = match held {
+            Some(clip) => resolved(&clip, &wanted).await,
+            None => transferred_item(&wanted, transferred).await,
+        };
+        if let Some(item) = asked.landed(item).await {
             push(Input::Paste(item));
         }
     });
@@ -528,20 +540,18 @@ impl PlatformHandle for WebPlatform {
                 let ours = held.wrote(text.as_deref());
                 held.current(ours).cloned()
             });
-            if !asked.lands().await {
-                return answer.send(None);
-            }
-            match held {
-                Some(clip) => clip.resolve(&wanted, move |item| answer.send(item)),
+            let item = match held {
+                Some(clip) => resolved(&clip, &wanted).await,
                 None => {
                     let transferred = Transferred {
                         text,
                         html: None,
                         files: Vec::new(),
                     };
-                    answer.send(transferred_item(&wanted, transferred).await);
+                    transferred_item(&wanted, transferred).await
                 }
-            }
+            };
+            answer.send(asked.landed(item).await);
         });
     }
 
@@ -615,9 +625,7 @@ impl PlatformHandle for WebPlatform {
 
 impl WebPlatform {
     fn toggle_keyboard(&self) {
-        // Android's Back takes the keyboard down and tells the page nothing but its new height.
-        let down = self.agent.has_attribute(KEYBOARD_KEPT_DOWN) || height() >= UNCOVERED.get();
-        show_keyboard(&self.agent, down);
+        show_keyboard(&self.agent, !keyboard_up(&self.agent));
     }
 
     /// Puts the hidden textarea at the caret, for the input method's window, and brings up the
@@ -682,13 +690,24 @@ impl Runner {
         for input in INPUT.with(|pending| pending.inputs.take()) {
             self.app.event(input);
         }
-        let returned = AWAY.with_borrow(|away| away.returned);
+        // Asked of the page: a browser may miss telling of the focus it gave back.
+        let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
         let frame = self.app.frame(&mut self.platform, SafeArea::default());
         if returned {
-            let waiting = AWAY.with_borrow_mut(|away| {
-                (away.since_blur, away.returned) = (false, false);
-                std::mem::take(&mut away.waiting)
+            let (keyboard, waiting) = AWAY.with_borrow_mut(|away| {
+                away.since_blur = false;
+                let keyboard = std::mem::take(&mut away.keyboard);
+                (keyboard, std::mem::take(&mut away.waiting))
             });
+            // Nobody closed it: the browser took it down with the focus.
+            let asked = ASKED.get();
+            if keyboard && asked.presses.is_some() {
+                ASKED.set(Asked {
+                    left: false,
+                    ..asked
+                });
+                show_keyboard(&self.platform.agent, true);
+            }
             for paste in waiting {
                 let _ = paste.send(());
             }
@@ -922,9 +941,6 @@ const KEYBOARD_KEPT_DOWN: &str = "inputmode";
 /// iOS goes by the attribute alone.
 fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
     if shown {
-        if agent.has_attribute(KEYBOARD_KEPT_DOWN) {
-            UNCOVERED.set(height());
-        }
         let _ = agent.remove_attribute(KEYBOARD_KEPT_DOWN);
         let _ = agent.focus();
     } else {
@@ -932,11 +948,28 @@ fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
     }
 }
 
-/// How high the page is, which on Android the keyboard takes its room from
+/// Whether the on-screen keyboard is up for `agent`. Android's Back takes it down and tells the
+/// page nothing but its new height.
+fn keyboard_up(agent: &web_sys::HtmlTextAreaElement) -> bool {
+    !agent.has_attribute(KEYBOARD_KEPT_DOWN) && covered()
+}
+
+/// Whether the on-screen keyboard covers some of the page's room (`Room`), which it takes from the
+/// visual viewport alone on iOS, and on Android from the page
 /// (`interactive-widget=resizes-content`).
-fn height() -> f64 {
-    let height = web_sys::window().and_then(|window| window.inner_height().ok());
-    height.and_then(|height| height.as_f64()).unwrap_or(0.0)
+fn covered() -> bool {
+    let Some(seen) = web_sys::window().and_then(|window| window.visual_viewport()) else {
+        return false;
+    };
+    let mut room = ROOM.get();
+    let covered = room.covered(seen.width() * seen.scale(), seen.height() * seen.scale());
+    ROOM.set(room);
+    covered
+}
+
+fn has_focus() -> bool {
+    let document = web_sys::window().and_then(|window| window.document());
+    document.is_some_and(|document| document.has_focus().unwrap_or(true))
 }
 
 fn focused(agent: &web_sys::HtmlTextAreaElement) -> bool {
@@ -1337,6 +1370,9 @@ fn listen(
     on(agent_target, "blur", {
         let agent = agent.clone();
         move |_event: web_sys::FocusEvent| {
+            // The page lost it whole, to a prompt or another window: nobody closed the keyboard.
+            let taken = !has_focus() && keyboard_up(&agent);
+            AWAY.with_borrow_mut(|away| away.keyboard = taken);
             ASKED.set(Asked {
                 left: true,
                 ..ASKED.get()
@@ -1379,12 +1415,18 @@ fn listen(
     })?;
     let window_target: &web_sys::EventTarget = window.as_ref();
     on(window_target, "resize", |_event: web_sys::Event| schedule())?;
+    // The room there is without the keyboard is learnt before it first comes up.
+    covered();
+    if let Some(seen) = window.visual_viewport() {
+        on(&seen, "resize", |_event: web_sys::Event| {
+            covered();
+        })?;
+    }
     on(window_target, "blur", |_event: web_sys::FocusEvent| {
-        AWAY.with_borrow_mut(|away| (away.since_blur, away.returned) = (true, false));
+        AWAY.with_borrow_mut(|away| away.since_blur = true);
         push(Input::PointersCancelled);
     })?;
     on(window_target, "focus", |_event: web_sys::FocusEvent| {
-        AWAY.with_borrow_mut(|away| away.returned = away.since_blur);
         lifecycle(Lifecycle::Focused);
     })?;
     on(window_target, "online", |_event: web_sys::Event| {

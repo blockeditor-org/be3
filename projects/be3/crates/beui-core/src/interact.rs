@@ -172,6 +172,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             }
             if press.pressed {
                 doc.input.acted = Acted::Keys;
+                doc.input.paste_for = None;
                 doc.input.pressed_in = Some(doc.now());
                 if !press.key.is_media() {
                     doc.set_touched(false);
