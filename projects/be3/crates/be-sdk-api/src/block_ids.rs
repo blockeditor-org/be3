@@ -170,6 +170,7 @@ impl crate::host_services::embed::Call {
             | Self::TerminalHostBuild { .. }
             | Self::ListData { .. }
             | Self::SetPushDevice { .. }
+            | Self::KeepStorage { .. }
             | Self::SetPhoneLayout { .. }
             | Self::ReadData { .. } => {}
         }

@@ -21,6 +21,8 @@ use be_wasm_root_api::{
 };
 use be_wasm_sandbox_host::{Holds, Server};
 
+use be_lib_ui_types::KeptStorage;
+
 use crate::{
     Asked, AskedOfRecording, AskedOfReports, Core, FileReply, Inline, Password, Progress,
     WindowScale, compositor::Compositor, reports::Reports, watch::Watch,
@@ -82,8 +84,8 @@ impl Inline for Guest {
         reply.send(&mut core.connection, &read);
     }
 
-    fn keep_storage(core: &mut Core<Self>, reply: crate::Reply<bool>) {
-        reply.send(&mut core.connection, &true);
+    fn keep_storage(core: &mut Core<Self>, _ask: bool, reply: crate::Reply<KeptStorage>) {
+        reply.send(&mut core.connection, &KeptStorage::InFiles);
     }
 }
 

@@ -943,6 +943,14 @@ impl Serving {
                     Box::new(move |set| answering.send_or_fail(set)),
                 );
             }
+            Call::KeepStorage { reply, ask } => {
+                let answering = self.answering(instance, reply);
+                host.keep_storage(
+                    instance,
+                    ask,
+                    Box::new(move |kept| answering.send_or_fail(kept)),
+                );
+            }
             Call::MakeContactLink {
                 reply,
                 block,

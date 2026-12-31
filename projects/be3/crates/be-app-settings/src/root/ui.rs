@@ -17,7 +17,7 @@ use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
     BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, LayeredSettings,
-    LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice, SettingsExt,
+    KeptStorage, LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice, SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -72,6 +72,8 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
     let device = Account::of(editor).device().signal();
     let push = create_memo(move || device.get().push);
+    let link_base = editor.link_base().signal();
+    let on_server = create_memo(move || !link_base.with(String::is_empty));
     let system = create_memo(move || device.get().system.resolve().theme);
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
@@ -119,6 +121,9 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                         />
                         <Show value={move || push.get() != PushDevice::Unsupported}>
                             <PushRow editor={editor} push={push} />
+                        </Show>
+                        <Show value={on_server}>
+                            <StorageRow editor={editor} />
                         </Show>
                     </List>
                 </Section>
@@ -300,6 +305,56 @@ fn PushRow(editor: Editor, push: Memo<PushDevice>) -> NodeId {
                 @test_id={"settings.push-device"}
             />
         </SettingsRow>
+    }
+}
+
+/// Whether the browser this device keeps an account of a server's in may delete that when it runs
+/// short of space, and asking it not to: nothing else asks it to, as the server has it all. A host
+/// that keeps it in files of its own shows nothing.
+#[component]
+fn StorageRow(editor: Editor) -> NodeId {
+    let kept = create_signal(None::<KeptStorage>);
+    let asked = create_signal(false);
+    let failed = create_signal(None::<String>);
+    let ask = move |ask: bool| {
+        failed.set(None);
+        editor.then(Account::of(editor).keep_storage(ask), move |answer| match answer {
+            Ok(answer) => {
+                kept.set(Some(answer));
+                asked.set(ask);
+            }
+            Err(failure) => failed.set(Some(failure.to_string())),
+        });
+    };
+    ask(false);
+    let may_go = create_memo(move || kept.get() == Some(KeptStorage::MayGo));
+    let shown = create_memo(move || may_go.get() || kept.get() == Some(KeptStorage::Kept));
+    view! {
+        <List spacing=Space::None>
+            <Show value={shown}>
+                <SettingsRow
+                    label="Keep files in this browser"
+                    description={move || match may_go.get() {
+                        true => "The browser may delete what it keeps when it runs short of space. It comes back from the server.",
+                        false => "The browser agreed to keep them until you clear its site data.",
+                    }.to_owned()}
+                    note={move || match (failed.get(), asked.get() && may_go.get()) {
+                        (Some(failure), _) => failure,
+                        (None, true) => "The browser did not agree.".to_owned(),
+                        (None, false) => String::new(),
+                    }}
+                    compact=true
+                >||
+                    <Show value={may_go}>
+                        <Button
+                            label="Ask the browser"
+                            @test_id="settings.keep-storage"
+                            on_click={move || ask(true)}
+                        />
+                    </Show>
+                </SettingsRow>
+            </Show>
+        </List>
     }
 }
 

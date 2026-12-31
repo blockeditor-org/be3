@@ -7,13 +7,7 @@ fn driven(run: Run) -> (String, beui::native::painting::Painting, Vec<Stepped>) 
     let mut running = in_host(run);
     let host = &mut running.host;
     host.drive(&["settle"]);
-    host.drive(&["click", "Button \"Add account\""]);
-    host.drive(&["click", "#account.local"]);
-    host.drive(&["click", "#account.name"]);
-    host.drive(&["type", "Ada"]);
-    host.drive(&["key", "Enter"]);
-    // The organization the account has.
-    host.drive(&["click", "Button \"Personal\""]);
+    host.drive(&["click", "#welcome.device"]);
     opened(&mut running);
     let host = &mut running.host;
     let tree = host.drive(&["tree"]);

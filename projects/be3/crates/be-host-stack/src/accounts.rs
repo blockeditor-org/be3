@@ -47,6 +47,7 @@ impl AccountError {
     /// Why a sign-in failed.
     fn signing_in(error: ClientError) -> Self {
         Self {
+            gateway: matches!(error, ClientError::Gateway { .. }),
             other_build: matches!(error, ClientError::Incompatible { .. }),
             ..Self::said(told(error))
         }

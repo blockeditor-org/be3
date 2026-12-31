@@ -1,7 +1,7 @@
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::{AccountStorage, DeviceWatch, Failure, StorageUsageWatch};
 
-use crate::{Asked, Editor, HostDevice, Live};
+use crate::{Asked, Editor, HostDevice, KeptStorage, Live};
 
 /// What the settings show of the signed-in account and this device.
 #[derive(Clone, Copy)]
@@ -21,6 +21,12 @@ impl Account {
     /// press, since turning them on asks for the person's permission.
     pub fn set_push_device(&self, on: bool) -> Asked<Result<(), Failure>> {
         Asked::of(self.0.host().ask(|| host_services::set_push_device(on)))
+    }
+
+    /// Whether what this device holds stays kept, asking a browser that may delete it not to first
+    /// if `ask`, which goes in a press, as the browser may ask the person.
+    pub fn keep_storage(&self, ask: bool) -> Asked<Result<KeptStorage, Failure>> {
+        Asked::of(self.0.host().ask(|| host_services::keep_storage(ask)))
     }
 
     /// What the host says of the device.

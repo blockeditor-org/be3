@@ -39,16 +39,12 @@ fn a_masked_field_is_told_as_it_appears_by_the_app_and_the_root() {
     host.run(&["resize", "1200x700"]);
     assert_eq!(told(&host), (vec![], vec![]), "the field is gone");
 
-    files_does(&mut host, "host-menu");
-    host.click("#host.menu.accounts");
-    host.click("Button \"Add account\"");
+    ways_to_an_account(&mut host);
     assert_eq!(told(&host), (vec![], vec![]));
-    host.click("#account.custom");
-    host.wait("#account.gateway");
+    host.click("#welcome.link");
+    host.wait("#account.link");
     assert_eq!(told(&host), (vec!["root".to_owned()], vec![]));
-    host.click("#account.server");
-    host.type_text("http://127.0.0.1:1");
-    host.click("#account.gateway");
+    host.click("#account.link");
     host.type_text("s3cret");
     host.secrets();
     host.key("Enter");
@@ -61,7 +57,7 @@ fn a_masked_field_is_told_as_it_appears_by_the_app_and_the_root() {
             sent: true,
             secrecy: Secrecy::Held
         }),
-        "the root hands the stack the token"
+        "the root hands the stack the link"
     );
     host.close();
 }
