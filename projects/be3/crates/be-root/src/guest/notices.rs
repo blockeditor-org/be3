@@ -249,7 +249,7 @@ pub(super) fn Notices(
                         .map(|_| UPDATE_TO_SYNC.to_owned())
                         .unwrap_or_default(),
                     message: format!(
-                        "{OTHER_BUILD} Until they match, your changes are kept on this device."
+                        "{OTHER_BUILD} Your changes aren't sent until they match."
                     ),
                     sticky: true,
                     actions: by.iter().map(action).collect(),

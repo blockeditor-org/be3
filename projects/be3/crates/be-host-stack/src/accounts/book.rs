@@ -422,7 +422,7 @@ impl Book {
                 }),
                 waits: signing_in.other_build.then(|| ServerError {
                     why: format!(
-                        "{} The sign-in goes on once they match.",
+                        "{} Once they match, start the sign-in again.",
                         be_wasm_stack_api::OTHER_BUILD
                     ),
                     other_build: Some(signing_in.request.url.clone()),

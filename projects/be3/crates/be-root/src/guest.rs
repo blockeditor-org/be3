@@ -2731,11 +2731,9 @@ fn run_update(update: Update) {
 /// background. A browser may ask the person first: one who stays goes on as before.
 async fn reload() {
     use be_wasm_host_types::Lifecycle;
-    be_sdk_root::input_taken().await;
     if let Some(stack) = be_sdk_root::stack::reach() {
-        stack.taken_in().await;
-        let _ = stack.lifecycle(Lifecycle::Background).await;
-        // Nothing is unsaved then, but for what goes on for long, which the browser asks about.
+        // What is unsaved after this long, such as an upload or what can't be written, the browser
+        // asks about.
         let late = Closing::default();
         let ends = late.clone();
         be_wasm_ops::guest::spawn(async move {
@@ -2744,6 +2742,9 @@ async fn reload() {
             ends.close();
         });
         let saved = async {
+            be_sdk_root::input_taken().await;
+            stack.taken_in().await;
+            let _ = stack.lifecycle(Lifecycle::Background).await;
             let mut seen = 0;
             while let Ok(saving) = stack.saving(seen).await
                 && saving.unsaved
