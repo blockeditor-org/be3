@@ -648,6 +648,24 @@ impl DockTabDriver for State {
         }
     }
 
+    fn covers(&self, tab: TabId) -> Vec<Rect> {
+        if !self.panels.is_alive() {
+            return Vec::new();
+        }
+        let mut covers = self.covers.with(|covers| {
+            let covers = covers.iter().filter(|((covered, ..), _)| *covered == tab);
+            covers.map(|(_, rect)| *rect).collect::<Vec<_>>()
+        });
+        if let Some(lent) = self.bars_lent {
+            lent.hosted.with(|hosted| {
+                if let Some(hosted) = hosted {
+                    covers.extend(hosted.covers_of(tab));
+                }
+            });
+        }
+        covers
+    }
+
     fn fullscreen(&self, tab: TabId) -> bool {
         self.state.with(|state| state.fullscreen() == Some(tab))
     }
@@ -1201,7 +1219,7 @@ impl State {
             tab,
             tops: self.page_tops,
         });
-        provide_context(control);
+        control.provide();
         provide_kept_shown(self.shown);
         beui_components_unstyled::provide_frame_anchor(create_memo(move || control.anchor()));
         let panel = self.content.call(tab);

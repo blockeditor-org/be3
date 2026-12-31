@@ -163,6 +163,14 @@ pub struct DockHosted {
     pub unturned: Vec<(TabId, Direction)>,
 }
 
+impl DockHosted {
+    /// What lies over `tab`, in the points of its body.
+    pub fn covers_of(&self, tab: TabId) -> Vec<Rect> {
+        let covers = self.covers.iter().filter(|(covered, _)| *covered == tab);
+        covers.map(|(_, rect)| *rect).collect()
+    }
+}
+
 /// A display a dock is on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockHostedArea {

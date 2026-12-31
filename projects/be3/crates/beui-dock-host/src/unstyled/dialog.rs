@@ -328,7 +328,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     let scope = dock.open_scope();
     let body = scope.context().run(|| {
         let control = dock.tab_control(tab);
-        provide_context(control);
+        control.provide();
         provide_context(Modality(create_memo(|| false)));
         content.call()
     });

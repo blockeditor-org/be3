@@ -824,14 +824,8 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         if bars_joined {
             let covers = create_memo(move || {
                 bars_hosted.with(|hosted| {
-                    hosted.as_ref().map_or_else(Vec::new, |hosted| {
-                        hosted
-                            .covers
-                            .iter()
-                            .filter(|(covered, _)| *covered == tab)
-                            .map(|(_, rect)| *rect)
-                            .collect::<Vec<_>>()
-                    })
+                    let hosted = hosted.as_ref();
+                    hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
                 })
             });
             keep_clear(node, covers);

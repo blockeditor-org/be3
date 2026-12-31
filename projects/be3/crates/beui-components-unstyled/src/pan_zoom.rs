@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use crate::bleed::Bleed;
+use crate::bleed::{self, Bleed};
 use crate::gestures;
 use accesskit::{Node, Role};
 use be_lib_motion::zoom::{self, Glide};
@@ -119,8 +119,10 @@ pub struct Camera {
     /// The node that shows it, and its size.
     node: Signal<Option<NodeId>>,
     size: Signal<Vec2>,
-    /// The insets it reaches out over.
-    covered: Signal<Sides>,
+    /// The insets it reaches out over, and what lies over the rest, in that one's points.
+    insets: Signal<Sides>,
+    covers: Signal<Vec<Rect>>,
+    covered: Memo<Sides>,
     panning: Signal<bool>,
     focused: Signal<bool>,
 }
@@ -138,7 +140,13 @@ impl Camera {
         let kept = create_signal(None::<PanZoomView>);
         let glide = create_signal(None::<Glide>);
         let size = create_signal(Vec2::ZERO);
-        let covered = create_signal(Sides::ZERO);
+        let insets = create_signal(Sides::ZERO);
+        let covers = create_signal(Vec::new());
+        let covered = create_memo(move || {
+            let insets = insets.get();
+            let page = clear_of(size.get(), insets).size();
+            insets + covers.with(|covers| bleed::covered(covers, page))
+        });
         let clear = create_memo(move || clear_of(size.get(), covered.get()));
         let target = create_memo(move || {
             kept.get().unwrap_or_else(|| {
@@ -149,9 +157,9 @@ impl Camera {
         });
         let shown = create_memo(move || {
             let to = target.get();
-            glide.get().map_or(to, |glide| {
-                PanZoomView::of(glide.at(to.about(Pos2::ZERO)))
-            })
+            glide
+                .get()
+                .map_or(to, |glide| PanZoomView::of(glide.at(to.about(Pos2::ZERO))))
         });
         let camera = move || shown.get().about(middle(size.get()));
         let world = move |shown: Rect| {
@@ -181,6 +189,8 @@ impl Camera {
             drawn: create_memo(move || world(Rect::from_min_size(Pos2::ZERO, size.get()))),
             node: create_signal(None),
             size,
+            insets,
+            covers,
             covered,
             panning: create_signal(false),
             focused: create_signal(false),
@@ -266,7 +276,11 @@ impl Camera {
     /// Has the middle of `area`, a part of the world, in the middle of what is clear.
     pub fn reveal(self, area: Rect) {
         let scale = self.target.get_untracked().scale;
-        self.kept.set(Some(PanZoomView::showing(area.center(), self.aside(), scale)));
+        self.kept.set(Some(PanZoomView::showing(
+            area.center(),
+            self.aside(),
+            scale,
+        )));
     }
 
     /// Follows its fit again.
@@ -309,7 +323,9 @@ impl Camera {
     }
 
     fn camera(self) -> CanvasView {
-        self.view.get_untracked().unwrap_or(CanvasView::new(Pos2::ZERO, 1.0))
+        self.view
+            .get_untracked()
+            .unwrap_or(CanvasView::new(Pos2::ZERO, 1.0))
     }
 
     /// The corner of what shows it in the window, and how much larger that is there.
@@ -394,8 +410,11 @@ pub fn PanZoom(
     children: Child,
 ) -> NodeId {
     api.fill(camera);
+    if let Some(covers) = bleed::use_covers() {
+        create_effect(move || camera.covers.set(covers.get()));
+    }
     view! {
-        <Bleed on_insets={camera.covered}>
+        <Bleed on_insets={camera.insets}>
             <PanZoomStage camera>{children}</PanZoomStage>
         </Bleed>
     }
