@@ -8,6 +8,7 @@ use be_block_client::{ClientError, Saved, Write};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Entries, be_block_model::BlockRef};
 use be_block_graph::BlockParent;
+use be_block_protocol::ErrorCode;
 use be_block_repository::{Checkout, CheckoutConflict, ConflictKind, masked, scope_mask};
 use be_block_store::{Descent, MergeBase, MergeBaseWalk};
 use be_block_vcs::{Entry, Tree};
@@ -73,15 +74,15 @@ enum Brings {
 }
 
 /// The blocks of `checkout` written as `target`, over what they are in each of `over`. Answers the
-/// head of each that holds just that, and the id each has here. Stops where another device shows
-/// another change by now, which writes them.
+/// head of each that holds just that, and the id each has here, or none: it stops where another device
+/// shows another change by now, which writes them.
 pub(super) async fn write_blocks(
     context: &mut Context<'_>,
     checkout: Uuid,
     state: &Checkout,
     target: &Tree,
     over: &[Tree],
-) -> Result<(BTreeMap<Uuid, CommitId>, HashMap<Uuid, Uuid>), String> {
+) -> Result<Option<(BTreeMap<Uuid, CommitId>, HashMap<Uuid, Uuid>)>, String> {
     let mask = scope_mask(checkout);
     let locals: HashSet<Uuid> = over
         .iter()
@@ -95,7 +96,7 @@ pub(super) async fn write_blocks(
         let known = locals.iter().map(|local| (*local, real(*local)));
         let (here, out): (HashMap<_, _>, HashMap<_, _>) =
             known.partition(|(_, block)| graph.is_within(*block, checkout));
-        let left = left(graph, state);
+        let left = left(graph, checkout, state);
         let out = out.into_iter();
         let left: HashMap<Uuid, Uuid> = out.filter(|(_, it)| left.contains_key(it)).collect();
         (here, left)
@@ -169,7 +170,7 @@ pub(super) async fn write_blocks(
         if std::mem::replace(&mut read, now) != now {
             let state_now = super::read::<Checkout>(context.peer, checkout).await?.0;
             if state_now.written.turn != state.written.turn {
-                return Ok((heads, real));
+                return Ok(None);
             }
         }
         if let Some(head) = write_block(context, block, wanted, over).await? {
@@ -225,7 +226,7 @@ pub(super) async fn write_blocks(
     for block in gone {
         set_parent(context, block, BlockParent::Detached).await?;
     }
-    Ok((heads, real))
+    Ok(Some((heads, real)))
 }
 
 /// Whether what `local` is under in `tree` lists it: one deleted is under it still.
@@ -262,7 +263,7 @@ pub(super) async fn keep(
 }
 
 /// Whether `block` was edited since it read as one of `entries`.
-pub(super) async fn edited(
+async fn edited(
     context: &Context<'_>,
     state: &Checkout,
     block: Uuid,
@@ -322,9 +323,16 @@ async fn write_block(
         over.contents.push(Content::of(context, block, told).await?);
     }
     if let Some(clean) = over.clean {
-        let clean = context.peer.load_head(block, clean).await.map_err(failed)?;
-        over.contents
-            .push(Content::of(context, block, &clean.manifest).await?);
+        match context.peer.load_head(block, clean).await {
+            Ok(clean) => {
+                let clean = Content::of(context, block, &clean.manifest).await?;
+                over.contents.push(clean);
+            }
+            // Thinned away: the rest tells what the block read as.
+            Err(ClientError::MissingObject(_))
+            | Err(ClientError::Refused(ErrorCode::ObjectNotFound, _)) => {}
+            Err(error) => return Err(failed(error)),
+        }
     }
     let over = &over;
     let defined = |held: &Entries| defined(&wanted.metadata.defined, over, held);

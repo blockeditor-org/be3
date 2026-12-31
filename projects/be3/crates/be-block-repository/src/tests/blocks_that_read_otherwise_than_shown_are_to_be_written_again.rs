@@ -47,4 +47,12 @@ fn blocks_that_read_otherwise_than_shown_are_to_be_written_again() {
     done.written.over.clear();
     assert_eq!(merged([&base, &done, &base]), done);
     assert_eq!(merged([&moved, &done, &moved]), done);
+    // One finished what the other moved on from: the blocks are a mix of what both wrote.
+    let mut over = vec![change("a"), change("b")];
+    over.sort();
+    for sides in [[&moved, &other, &done], [&moved, &done, &other]] {
+        let state = merged(sides);
+        assert_eq!(state.branch, "bb");
+        assert_eq!(state.written.over, over);
+    }
 }

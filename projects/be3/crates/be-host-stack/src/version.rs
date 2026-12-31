@@ -33,7 +33,7 @@ mod writing;
 
 use super::worker::{Shared, Store, node_of};
 pub(super) use reach::{Ctx, Here, LoopCall, LoopCalls, Reach};
-use writing::{conflict_views, edited, keep, write_blocks};
+use writing::{conflict_views, keep, write_blocks};
 
 const LOG_LENGTH: usize = 100;
 /// How many levels of a block's history a write of it walks to find what it was last written as,
@@ -766,7 +766,7 @@ impl Versions {
                 &description,
             )
             .await?;
-        let mut clean = with_graph(context.shared, |graph| left(graph, state));
+        let mut clean = with_graph(context.shared, |graph| left(graph, checkout, state));
         clean.extend(clean_heads(&working, &working.tree));
         let mut sealed = self.without_twins(context, state, id).await?;
         sealed.clean = clean.into_iter().collect();
@@ -938,7 +938,7 @@ impl Versions {
                 read.map_err(failed)?;
             }
         }
-        let mut clean = with_graph(context.shared, |graph| left(graph, &from.state));
+        let mut clean = with_graph(context.shared, |graph| left(graph, checkout, &from.state));
         clean.extend(clean_heads(&from.working, &from.working.tree));
         let written = Written {
             turn: Uuid::now_v7(),
@@ -961,11 +961,9 @@ impl Versions {
             return Ok(());
         };
         if !state.unwritten() {
-            let strays = with_graph(context.shared, |graph| strays(graph, &state));
+            let strays = with_graph(context.shared, |graph| strays(graph, checkout, &state));
             for (block, _) in strays {
-                if edited(context, &state, block, Vec::new()).await? {
-                    keep(context, state.root.map_or(checkout, |root| root.0), block).await?;
-                }
+                keep(context, state.root.map_or(checkout, |root| root.0), block).await?;
             }
             return Ok(());
         }
@@ -974,18 +972,24 @@ impl Versions {
         for change in &written.over {
             over.push(self.tree(context.peer, Some(*change)).await?);
         }
-        let (heads, real) = write_blocks(context, checkout, &state, &tree, &over).await?;
-        let from = match written.over.contains(&to) {
-            true => &tree,
-            false => over.first().unwrap_or(&tree),
-        };
-        let conflicts = conflict_views(context, checkout, &state, from, (to, &tree), &real).await?;
-        let root = tree
-            .root
-            .and_then(|root| real.get(&root).copied().map(BlockRef));
-        let mut clean = with_graph(context.shared, |graph| left(graph, &state));
-        clean.extend(heads);
-        change::<Checkout>(context, checkout, |held| {
+        let wrote = async {
+            let wrote = write_blocks(context, checkout, &state, &tree, &over).await?;
+            let Some((heads, real)) = wrote else {
+                return Ok(None);
+            };
+            let from = match written.over.contains(&to) {
+                true => &tree,
+                false => over.first().unwrap_or(&tree),
+            };
+            let shown = (to, &tree);
+            let conflicts = conflict_views(context, checkout, &state, from, shown, &real).await?;
+            let root = tree.root.and_then(|root| real.get(&root).copied());
+            let mut clean = with_graph(context.shared, |graph| left(graph, checkout, &state));
+            clean.extend(heads);
+            Ok(Some((clean, root.map(BlockRef), conflicts)))
+        }
+        .await;
+        let marked = change::<Checkout>(context, checkout, |held| {
             // Another device has it show another change by now, which the blocks may read as this
             // one over: they are to be written once more.
             if held.written.turn != state.written.turn {
@@ -995,6 +999,9 @@ impl Versions {
                 }
                 return Ok(());
             }
+            let Ok(Some((clean, root, conflicts))) = &wrote else {
+                return Ok(());
+            };
             if held.written != state.written || held.working() != Some(to) {
                 return Ok(());
             }
@@ -1004,7 +1011,8 @@ impl Versions {
             held.written.over.clear();
             Ok(())
         })
-        .await
+        .await;
+        wrote.and(marked)
     }
 
     /// Has `checkout` show the change `to`, and keeps that as `step`.
@@ -1227,7 +1235,9 @@ impl Versions {
         )
         .await?;
         let state = Checkout::default();
-        let (heads, real) = write_blocks(context, checkout, &state, &tree, &[]).await?;
+        // Nobody else knows of it yet, to show another change there meanwhile.
+        let wrote = write_blocks(context, checkout, &state, &tree, &[]).await?;
+        let (heads, real) = wrote.unwrap_or_default();
         let working = self.start_change(context, repository, head).await?;
         let state = Checkout {
             repository: Some(BlockRef(repository)),
@@ -2071,7 +2081,7 @@ impl Versions {
                     revision_of(repository.map(|repository| repository.0)),
                     context.peer.keys().revision(),
                 );
-                let owes = checkout.map(|state| (strays(&held.graph, &state), state));
+                let owes = checkout.map(|state| (strays(&held.graph, block, &state), state));
                 let owes = owes.filter(|(strays, state)| state.unwritten() || !strays.is_empty());
                 (signature, owes)
             };
@@ -2087,12 +2097,10 @@ impl Versions {
                     .get(&block)
                     .is_none_or(|owed| owed.found != found)
                 {
-                    let given = false;
-                    let since = now;
                     let owing = Owing {
                         found,
-                        since,
-                        given,
+                        since: now,
+                        given: false,
                     };
                     self.owing.insert(block, owing);
                 }
@@ -2471,18 +2479,23 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
 
 /// The head each block that a move took out of a checkout had then: one edited since, as on a
 /// device that had yet to hear of the move, has another (`strays`).
-fn left(graph: &Graph, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
+fn left(graph: &Graph, checkout: Uuid, state: &Checkout) -> BTreeMap<Uuid, CommitId> {
     let clean = state.clean.iter();
-    let left = clean.filter(|(block, _)| graph.is_detached(**block));
+    let left = clean.filter(|(block, _)| graph.is_taken_out(**block, checkout));
     left.map(|(block, head)| (*block, *head)).collect()
 }
 
-/// The blocks taken out of a checkout and edited since, with the head of each.
-fn strays(graph: &Graph, state: &Checkout) -> Vec<(Uuid, CommitId)> {
+/// The blocks taken out of a checkout and edited since, with the head of each, but for those in
+/// another of them, which come back with it.
+fn strays(graph: &Graph, checkout: Uuid, state: &Checkout) -> Vec<(Uuid, CommitId)> {
     let head = |block| graph.get(block).and_then(|node| node.head);
-    let left = left(graph, state).into_iter();
-    left.filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
-        .collect()
+    let left = left(graph, checkout, state).into_iter();
+    let edited: Vec<(Uuid, CommitId)> = left
+        .filter_map(|(block, was)| Some((block, head(block).filter(|head| *head != was)?)))
+        .collect();
+    let within = |block, other| block != other && graph.is_within(block, other);
+    let alone = |(block, _): &&(Uuid, CommitId)| !edited.iter().any(|(it, _)| within(*block, *it));
+    edited.iter().filter(alone).copied().collect()
 }
 
 fn clean_heads(working: &Working, tree: &Tree) -> BTreeMap<Uuid, CommitId> {
