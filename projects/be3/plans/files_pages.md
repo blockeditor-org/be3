@@ -73,8 +73,9 @@ block its whole menu, which is how a row without a button for its menu is reache
 ## Panels
 
 - **New** names where it adds. A name (optional), a grid of the common kinds and Import a file, then "More kinds" with
-  all of them and a field to find one, games and test kinds grouped. The kinds an update loses stand under a heading,
-  "Lost when the app updates", not only with a mark. A document opens once made; a folder has its name selected.
+  all of them and a field to find one, games and test kinds grouped. The kinds an update loses carry a small warning
+  triangle, whose name for a screen reader and tooltip say so, and no heading of their own: the light warning here, the
+  strong one, the bar over the document, once it is open. A document opens once made; a folder has its name selected.
 - **Search** (Ctrl+K, the field in the sidebar, the round button on a narrow dock) finds names, then contents below
   them, never above. A row of filters: everything, then the kinds the person has. Typing also offers up to three kinds
   whose name has a word starting so, and `New "…"`, which opens New with the name. It replaces the files' own filter
