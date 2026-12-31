@@ -1892,7 +1892,11 @@ impl<S: ObjectStore> Peer<S> {
         *tried >= crate::peer::WITHHELD_DRAINS
     }
 
-    async fn contains(&self, head: CommitId, commit: CommitId) -> Result<bool, ClientError> {
+    pub(super) async fn contains(
+        &self,
+        head: CommitId,
+        commit: CommitId,
+    ) -> Result<bool, ClientError> {
         if head == commit {
             return Ok(true);
         }

@@ -2578,7 +2578,7 @@ async fn name_indexes(
             })
             .await;
         if let Ok(summary) = &defined
-            && let Some(head) = peer.local_head(root).or(summary.head)
+            && let Some(head) = peer.head_of(summary)
         {
             replicas.moved_here(root, head);
         }

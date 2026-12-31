@@ -4613,7 +4613,7 @@ async fn apply(
                 .keep_definition(block, |metadata| metadata.define(&changes))
                 .await;
             if let Ok(summary) = &defined
-                && let Some(head) = peer.local_head(block).or(summary.head)
+                && let Some(head) = peer.head_of(summary)
             {
                 replicas.moved_here(block, head);
             }
