@@ -18,6 +18,10 @@ struct Card
   1 suit
   2 rank
 
+struct Choice
+  1 question
+  2 answer
+
 enum Command
   1 Play
   2 Show
@@ -36,6 +40,7 @@ struct GameActionOption
   1 label
   2 gesture
   3 effect
+  4 choice
 
 struct GameScreen
   1 description
