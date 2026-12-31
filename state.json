@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 20,
+  "next_task": 21,
   "next_batch": 8,
   "inbox": 1048,
   "members": {
@@ -258,6 +258,21 @@
       "hold": null,
       "stage": "queued",
       "since": 1798759830,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 20,
+      "title": "The two daily deploys start even when GitHub drops their timer",
+      "body": ".github/workflows/deploy.yml deploys main at 09:23 and 21:23 UTC through `schedule`. GitHub starts such runs late or not at all: on 31 December the first came at 17:21 and the second had not come by midnight.\n\nLet the timer fire more often (every 30 minutes, at minutes that aren't round) and let the `changed` job decide: a scheduled run deploys only if main has moved on since the last version's tag, as now, and no run has attempted a deploy since the latest of the two times passed. An attempt is a run of this workflow whose `deploy` job was not skipped, whatever came of it: one that failed is not tried again before the next slot (the user's decision: a flaky test isn't retried to get a deploy through). A run started by hand counts as an attempt too, and itself always deploys, as now. The attempts are read with the workflow's own GITHUB_TOKEN and `actions: read` on that job alone; if they can't be read, don't deploy and fail the job, so that it is seen. No secret of the deploy environment comes near that job.\n\nKeep the deciding part testable: as little shell in the workflow as it can be, or a small tool that runs without a build (the job has no buck2 today; don't make each half hour start a build). Try it against the real list of runs, read-only. Never start the workflow yourself: that deploys. Say in the report what it would have decided at a few past times. Update projects/be3/guides/hosting.md, Deploying.",
+      "branch": "b/20-the-two-daily-deploys-start",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798761430,
       "review": null,
       "commit": null,
       "report": "",
