@@ -147,6 +147,7 @@ struct Settings
   4 device_profiles
   5 device_sessions
   6 policies
+  7 pages
 
 struct SettingsProfile
   1 kinds
