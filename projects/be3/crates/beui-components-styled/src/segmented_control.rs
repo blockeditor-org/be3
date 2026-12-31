@@ -41,7 +41,7 @@ where
                 <Frame
                     height={use_text_room(Size::Control)}
                     border=Border::DEFAULT
-                    radius=Radius::Md
+                    radius=Radius::Control
                     padding=TRACK_PADDING
                 >
                     <ChoiceLine

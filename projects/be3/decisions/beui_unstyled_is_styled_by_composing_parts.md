@@ -9,10 +9,10 @@ disabled) from the handle the part gives its children.
 
 ```rust
 <Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
-  <Button opens=Opens::Menu label="File">|button| <Frame fill={fill(button)} radius=Radius::Md><Text>"File"</Text></Frame></Button>
+  <Button opens=Opens::Menu label="File">|button| <Frame fill={fill(button)} radius=Radius::Control><Text>"File"</Text></Frame></Button>
   <MenuPopup>|popup|
     <MenuContent>||
-      <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
+      <Frame fill=ColorRole::Surface radius=Radius::Panel padding=Space::Xs>
         <MenuItems>|row|
           <List>
             <Show value={row.separated}><Separator /></Show>

@@ -63,11 +63,11 @@ fn the_inspector_paints_the_component_shadow_tree() {
     let document = build(|| {
         view! {
             <Root>
-                <styled::Frame padding=styled::Space::Xl3>
+                <styled::Frame padding=styled::Space::Xl2>
                     <styled::List spacing=styled::Space::Xl>
                         <styled::Text
                             @test_id="example.heading"
-                            size=TextSize::Xl
+                            size=TextSize::Title
                             weight=Weight::Bold
                         >
                             "Release checklist"

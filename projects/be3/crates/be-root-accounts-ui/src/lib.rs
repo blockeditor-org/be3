@@ -106,7 +106,7 @@ fn AccountCard(
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
-                        <Text size=TextSize::Lg>{name}</Text>
+                        <Text size=TextSize::Name>{name}</Text>
                     </ListItem>
                     <Button
                         label="Account options"
@@ -179,7 +179,7 @@ pub fn AccountDetails(account: Memo<AccountRow>) -> NodeId {
                 <Text style=TextStyle::CAPTION>{email}</Text>
             </Show>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <Text size=TextSize::Sm align=TextAlign::Center>
+                <Text size=TextSize::Detail align=TextAlign::Center>
                     <Icon glyph={glyph} />
                 </Text>
                 <Text style=TextStyle::CAPTION>{server}</Text>

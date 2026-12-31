@@ -85,7 +85,7 @@ pub fn TextArea(
     #[prop(default = None)] drop_caret: Prop<Option<usize>>,
     #[prop(default = String::new())] placeholder: Prop<String>,
     #[prop(default = TextColor::Default)] color: Prop<TextColor>,
-    #[prop(default = TextSize::Base)] size: Prop<TextSize>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
     #[prop(default = TEXT_PADDING)] padding: Prop<Padding>,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     #[prop(default = false)] disabled: Prop<bool>,
@@ -149,7 +149,7 @@ pub fn TextArea(
                         <Frame
                             fill=ColorRole::Surface
                             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                            radius=Radius::Md
+                            radius=Radius::Row
                             padding=Space::Xs
                         >
                             {words}
@@ -189,7 +189,7 @@ const QUOTE_BAR_WIDTH: f32 = 3.0;
 /// the `>` is seen beside the bar rather than on it.
 const QUOTE_BAR_INSET: Space = Space::Xs;
 const CODE_INSET: f32 = 3.0;
-const CODE_RADIUS: Radius = Radius::Sm;
+const CODE_RADIUS: Radius = Radius::Inner;
 const HOLLOW_BULLET_WIDTH: Stroke = Stroke::Custom(1.25);
 /// A bullet's size in its line's font size.
 const BULLET_EM: f32 = 0.375;

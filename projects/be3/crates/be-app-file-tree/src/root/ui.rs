@@ -668,7 +668,7 @@ fn TreeRow(
                         {before}
                         <Mark>{hit}</Mark>
                         {after}
-                        <Span size=TextSize::Sm color=TextColor::Muted>{beside}</Span>
+                        <Span size=TextSize::Detail color=TextColor::Muted>{beside}</Span>
                     </Text>
                     <Show value={detailed}>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{detail}</Text>
@@ -682,7 +682,7 @@ fn TreeRow(
                         .unwrap_or(ShownTag { id: tag, name: String::new(), color: Default::default() })
                 });
                 view! {
-                    <TagChip tag={shown} size=TextSize::Xs />
+                    <TagChip tag={shown} size=TextSize::Small />
                 }
             }</ForEach>
             <Show
@@ -842,8 +842,8 @@ fn row_kind(editor: Editor, row: &Row) -> String {
 fn glyph_size() -> Memo<TextSize> {
     let size = use_tree_size();
     create_memo(move || match size.get() {
-        TreeSize::Compact => TextSize::Xs,
-        TreeSize::Comfortable => TextSize::Lg,
+        TreeSize::Compact => TextSize::Small,
+        TreeSize::Comfortable => TextSize::Name,
     })
 }
 

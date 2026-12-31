@@ -253,11 +253,11 @@ pub(crate) fn BuildCard(model: Model) -> DynamicSegment<ListItem> {
                         <Show value={logged}>
                             <Disclosure
                                 title="Log"
-                                size=TextSize::Sm
+                                size=TextSize::Detail
                                 open={log_open}
                                 @test_id="launcher.build.log"
                             >
-                                <Text size=TextSize::Sm family=Family::Mono>{log}</Text>
+                                <Text size=TextSize::Small family=Family::Mono>{log}</Text>
                             </Disclosure>
                         </Show>
                     </List>

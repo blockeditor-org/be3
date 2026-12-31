@@ -169,8 +169,8 @@ fn Sidebar(camera: Camera, selected: Signal<Option<usize>>) -> NodeId {
     });
     view! {
         <List spacing=PANEL_SPACING>
-            <Text size=TextSize::Lg @test_id={"pan_zoom.title"}>"Pan and Zoom"</Text>
-            <Text size=TextSize::Sm color=TextColor::Muted @test_id={"pan_zoom.selected"}>
+            <Text size=TextSize::Name @test_id={"pan_zoom.title"}>"Pan and Zoom"</Text>
+            <Text size=TextSize::Detail color=TextColor::Muted @test_id={"pan_zoom.selected"}>
                 {chosen}
             </Text>
             <List spacing=Space::Xs>
