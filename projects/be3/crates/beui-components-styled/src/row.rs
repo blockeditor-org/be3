@@ -207,9 +207,11 @@ pub(crate) fn RowFace(
                     </Frame>
                 </ListItem>
                 <Show value={move || !shortcut.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
-                        {shortcut}
-                    </Text>
+                    <Frame opacity={strength}>
+                        <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
+                            {shortcut}
+                        </Text>
+                    </Frame>
                 </Show>
                 <Show value={move || trailing.get() != RowTrailing::None}>
                     <RowMark

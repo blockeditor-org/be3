@@ -419,9 +419,11 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                     </ListItem>
                     <Show value={move || !shortcut.with(String::is_empty)}>
                         <ListItem gap={SHORTCUT_SPACING.px()}>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
-                                {shortcut}
-                            </Text>
+                            <Frame opacity={strength}>
+                                <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
+                                    {shortcut}
+                                </Text>
+                            </Frame>
                         </ListItem>
                     </Show>
                     <Show value={end_mark}>

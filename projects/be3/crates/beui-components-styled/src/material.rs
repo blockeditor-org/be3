@@ -274,8 +274,8 @@ pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) 
 }
 
 /// The ink of a list's or menu's row: whether it warns of `danger`, its label's colour, and how
-/// strongly that and its icons are drawn. One that can't be done now is fainter, but not what says
-/// why. A `note` only says something, and is to be read.
+/// strongly that, its shortcut and its icons are drawn. One that can't be done
+/// now is fainter, but not what says why. A `note` only says something, and is to be read.
 pub(crate) fn row_ink(
     note: bool,
     disabled: Memo<bool>,
