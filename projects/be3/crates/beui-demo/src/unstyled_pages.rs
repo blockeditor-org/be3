@@ -1849,10 +1849,9 @@ fn FolderTree() -> NodeId {
             .collect::<Vec<usize>>()
     });
     let item = Func::new(move |key: usize| {
-        let (label, depth, parent) = OUTLINE[key];
+        let (label, _, parent) = OUTLINE[key];
         CollectionItem {
             label: label.to_owned(),
-            depth,
             expandable: parent.is_none(),
             expanded: expanded.get().contains(&key),
             ..CollectionItem::default()
@@ -1871,6 +1870,7 @@ fn FolderTree() -> NodeId {
                         <PlainScroll @node_ref={&viewport}>
                             <unstyled::CollectionTree
                                 keys
+                                depth={|key: usize| OUTLINE[key].1}
                                 ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
                                 on_expand={move |(key, open): (usize, bool)| {
                                     expanded.update(|expanded| match open {
@@ -1914,13 +1914,14 @@ fn FolderTree() -> NodeId {
 fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
     let CollectionEntryHandle {
         item,
+        depth,
         selected,
         buries_current,
         focused,
         hovered,
         ..
     } = handle;
-    let indent = create_memo(move || item.get().depth as f32 * 16.0);
+    let indent = create_memo(move || depth.get() as f32 * 16.0);
     let label = create_memo(move || item.get().label);
     let fill = create_memo(
         move || match (selected.get(), buries_current.get(), hovered.get()) {

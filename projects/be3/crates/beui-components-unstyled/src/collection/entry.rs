@@ -28,6 +28,8 @@ use beui_view::types::{BackGesture, CursorIcon, Key, KeyPress, Modifiers, Pointe
 pub struct CollectionEntryHandle<K: 'static> {
     pub key: Memo<K>,
     pub item: Memo<CollectionItem>,
+    /// How many others it is beneath.
+    pub depth: Memo<usize>,
     /// Whether it is selected, or the one highlighted.
     pub selected: Memo<bool>,
     /// Whether this is the item that is open.
@@ -273,7 +275,8 @@ where
         (false, true) => Held::OpensMenu,
         (false, false) => Held::Lifts,
     };
-    let tree = arrangement.on_expand.is_some();
+    let tree = arrangement.depth.is_some();
+    let depth = create_memo(move || (arrangement.depth).map_or(0, |depth| depth.call(key.get())));
     let roving = arrangement.roving;
     view! {
         <DraggedRow lift held across={arrangement.across} dragged>
@@ -289,7 +292,7 @@ where
                 selected={move || Some(selected.get())}
                 current
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
-                level={move || tree.then(|| item.with(|item| item.depth + 1))}
+                level={move || tree.then(|| depth.get() + 1)}
                 disabled
                 press_clicks=false
                 on_click={move || root.click(&key.get_untracked(), 1, Modifiers::NONE)}
@@ -344,6 +347,7 @@ where
                 let handle = CollectionEntryHandle {
                     key,
                     item,
+                    depth,
                     selected: create_memo(move || selected.get() || flags.with(|flags| flags.highlighted)),
                     current,
                     buries_current: flag(|flags| flags.buries_current),

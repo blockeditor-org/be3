@@ -17,6 +17,7 @@ fn a_highlighted_item_of_a_collection_looks_selected_and_changes_no_selection() 
                     ..CollectionItem::default()
                 }}
                 highlighted
+                selected={create_memo(move || selection.get())}
                 on_select={selection}
             >||
                 <CollectionTree

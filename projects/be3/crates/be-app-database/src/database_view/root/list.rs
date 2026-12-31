@@ -90,11 +90,15 @@ pub fn ListView(data: Data) -> NodeId {
     let group_of = move |key: GroupKey| {
         groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
     };
+    let depth = move |line: Line| match line {
+        Line::Row(_) => {
+            groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All)) as usize
+        }
+        Line::Header(_) => 0,
+    };
     let item = move |line: Line| match line {
         Line::Row(row) => CollectionItem {
             label: row_name(data, row),
-            depth: groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All))
-                as usize,
             ..CollectionItem::default()
         },
         Line::Header(key) => {
@@ -184,6 +188,7 @@ pub fn ListView(data: Data) -> NodeId {
                                     </Show>
                                     <CollectionGroups
                                         keys={lines}
+                                        depth
                                         item_size=LINE_HEIGHT
                                         entry_test_id={|line: Line| match line {
                                             Line::Row(row) => {

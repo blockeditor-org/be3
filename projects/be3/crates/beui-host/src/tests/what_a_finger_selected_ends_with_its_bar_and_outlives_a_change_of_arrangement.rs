@@ -5,8 +5,8 @@ use crate::reactive::*;
 use crate::styled::*;
 use crate::unstyled::CollectionItem;
 
-/// A finger selects two of the rows, which are then shown as tiles, filtered down to others and
-/// shown again: the bar and what is selected come and go together. Selecting all passes a heading
+/// A finger selects two of the rows, which are then shown as tiles, filtered down to others, which
+/// its caller lets go of, and shown again: the bar and what is selected come and go together. Selecting all passes a heading
 /// by, and "Select" in the menu of a row that a finger opened starts selecting as holding it does.
 #[test]
 fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement() {
@@ -26,6 +26,11 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
                     <MenuItem label="Rename" />
                     <MenuItem label="Delete" />
                 }))}
+                selected={create_memo(move || {
+                    let mut selected = selected.get();
+                    selected.retain(|key| shown.with(|shown| shown.contains(key)));
+                    selected
+                })}
                 on_select={selected}
             >||
                 <Arranged shown tiles />
