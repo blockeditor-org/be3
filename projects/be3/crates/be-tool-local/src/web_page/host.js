@@ -258,9 +258,11 @@ import { fetchModule, release } from "./fetch_module.js";
                     console.warn("what a notification opens could not be opened", error);
                 }
                 // A link of the page's own (an invitation's, a share's or a contact's) in the address, a
-                // bearer secret, is taken out of there, so that a reload does not open it again.
-                const openAddress = () => {
-                    if (link_opened(location.href)) {
+                // bearer secret, is taken out of there, so that a reload does not open it again:
+                // once it opens, as one that couldn't is opened by a reload.
+                const openAddress = async () => {
+                    const link = location.href;
+                    if ((await link_opened(link)) && location.href === link) {
                         history.replaceState(history.state, "", location.pathname + location.search);
                     }
                 };

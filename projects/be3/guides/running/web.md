@@ -268,7 +268,8 @@ ours offers to install it. What makes it fit there:
   the visual viewport and has no bottom inset (`fit` in beui-platform-web).
 - *Links.* A link (`#invite/`, `#contact/`, `#share/`) names its server, which on the deployed page is at
   another address: the page at the server's sends a browser on, with the link, and one at the page's address
-  or at that of the build's server (`default_server`) goes to the root as the server's. It opens in the page there is:
+  or at that of the build's server (`default_server`) goes to the root as the server's. A page that
+  could not read its build knows no server: it says to reload, and leaves the link in the address. It opens in the page there is:
   in the address, now or as it changes, from an app (`open_root_page`), or as the system asks the
   installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/web_links.rs`,
   and the root shows its dialog. One tab holds the files, so a second page would only wait. Any
