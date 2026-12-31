@@ -22,7 +22,7 @@ export default async function (test) {
     await press("#infinite-canvas.dock.block");
     // The picker's row that makes one.
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
-    await drive("wait", "GenericContainer #infinite-canvas.entity.");
+    await drive("wait", 'Link "Text" #infinite-canvas.entity.');
     const tree = await drive("tree");
     const close = tree
         .split("\n")
