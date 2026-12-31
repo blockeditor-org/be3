@@ -991,6 +991,19 @@ pub enum Op {
     Unread(kept_ops::Waits),
 }
 
+impl Creation {
+    /// The data keys that came with the block from another account of this device
+    /// (`KeyBook::keep_data`), beside the one made with it.
+    pub fn kept(&self) -> Vec<Uuid> {
+        self.data_keys().filter(|key| *key != self.key).collect()
+    }
+
+    fn data_keys(&self) -> impl Iterator<Item = Uuid> + '_ {
+        let data = |row: &&KeyRow| row.kind == be_block_protocol::KeyKind::Data;
+        self.keys.keys.iter().filter(data).map(|row| row.id)
+    }
+}
+
 impl Op {
     pub fn block(&self) -> Uuid {
         match self {
@@ -1091,8 +1104,17 @@ enum Until {
     LetGo,
 }
 
-/// A block no server took, the root its log was made to start at and the keys made with it.
-pub(crate) type Unmade = (Uuid, Option<[u8; 32]>, Vec<Uuid>);
+/// A block no server took.
+pub(crate) struct Unmade {
+    pub block: Uuid,
+    /// The root its log was made to start at.
+    pub root: Option<[u8; 32]>,
+    /// The keys made with it.
+    pub minted: Vec<Uuid>,
+    /// Those another account's block was carried with (`Creation::kept`): let go of whole, as the
+    /// block they are of may come from the server with them.
+    pub kept: Vec<Uuid>,
+}
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(frozen, gains_critical)]
@@ -3286,9 +3308,15 @@ impl Refs {
     /// The rows of `unmade_root`, and what it does to memory once they are written.
     fn unmaking(
         state: &State,
-        (block, root, minted): &Unmade,
+        unmade: &Unmade,
         rows: &mut Vec<Row>,
     ) -> impl FnOnce(&mut State) + use<> {
+        let Unmade {
+            block,
+            root,
+            minted,
+            kept: carried,
+        } = unmade;
         let block = *block;
         let log = state.logs.get(&block);
         let log = log.filter(|kept| Some(kept.head) == *root && kept.place == 0);
@@ -3297,6 +3325,16 @@ impl Refs {
             rows.extend(kept_logs::removed(block, kept));
         }
         let keys = Self::unmade_with(state, block, minted, rows);
+        let carried: HashSet<Uuid> = carried.iter().copied().collect();
+        rows.extend(carried.iter().map(|key| gone_row(Table::Key, key)));
+        let wraps = state.wraps.keys().filter(|(key, _)| carried.contains(key));
+        rows.extend(wraps.map(|(key, wrapped_by)| {
+            let at = WrapKey {
+                key: *key,
+                wrapped_by: *wrapped_by,
+            };
+            gone_row(Table::Wrap, &at)
+        }));
         // Nothing is sealed under them any more: the block's key is the server's.
         let summary = state.summaries.get(&block);
         let summary = summary.filter(|held| held.key.is_some_and(|key| minted.contains(&key)));
@@ -3316,20 +3354,22 @@ impl Refs {
                 state.logs.remove(&block);
             }
             state.unmade.insert(block, keys);
+            state.keys.retain(|key, _| !carried.contains(key));
+            state.wraps.retain(|(key, _), _| !carried.contains(key));
             if let Some(summary) = summary {
                 state.keep(summary, &mut Vec::new());
             }
         }
     }
 
-    /// The root made with `block`, whose creation waits or was set aside.
-    pub fn made_root(&self, block: Uuid) -> Option<[u8; 32]> {
+    /// The creation of `block` that waits or was set aside.
+    pub fn creation(&self, block: Uuid) -> Option<Creation> {
         let state = self.state.lock().unwrap();
         let aside = state.unsent.get(&block).into_iter();
         let ops = aside.flat_map(|unsent| &unsent.ops);
         ops.chain(state.outbox.of(block).map(|(_, op)| op))
             .find_map(|op| match op {
-                Op::Create(creation) if creation.block == block => crate::peer::made_root(creation),
+                Op::Create(creation) if creation.block == block => Some(creation.clone()),
                 _ => None,
             })
     }

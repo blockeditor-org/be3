@@ -2525,6 +2525,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         parent: BlockParent,
         owner_only: bool,
+        kept: (&KeyBook, &[Uuid]),
     ) -> Result<(Uuid, KeySet, bool), ClientError> {
         if owner_only {
             let (scope, mut keys) = self.keys.mint_own_scope(block)?;
@@ -2533,17 +2534,34 @@ impl<S: ObjectStore> Peer<S> {
             return Ok((data, keys, false));
         }
         let (under, unchecked) = match parent {
-            BlockParent::Block(parent) => self.scope_key_making(parent).await?,
-            BlockParent::Root | BlockParent::Detached => {
-                let (scope, keys) = self.keys.mint_scope(block, None)?;
-                let (data, more) = self.keys.mint_data(block, scope)?;
-                let mut keys = keys;
-                keys.extend(more);
-                return Ok((data, keys, false));
+            BlockParent::Block(parent) => {
+                let (under, unchecked) = self.scope_key_making(parent).await?;
+                (Some(under), unchecked)
             }
+            BlockParent::Root | BlockParent::Detached => (None, false),
         };
-        let (data, keys) = self.keys.mint_data(block, under)?;
+        let (_, data, keys) = self.keys_under(block, under, kept)?;
         Ok((data, keys, unchecked))
+    }
+
+    /// The keys of `block`, which is made or carried here: the data keys `kept` of a book of this
+    /// device, which its content is sealed under already (`KeyBook::keep_data`), and one made now
+    /// after them, all under the scope key `under` or, without one, that of a scope of its own.
+    /// With them the scope key and the data key made.
+    fn keys_under(
+        &self,
+        block: Uuid,
+        under: Option<Uuid>,
+        (from, kept): (&KeyBook, &[Uuid]),
+    ) -> Result<(Uuid, Uuid, KeySet), ClientError> {
+        let (scope, mut keys) = match under {
+            Some(under) => (under, KeySet::default()),
+            None => self.keys.mint_scope(block, None)?,
+        };
+        keys.extend(self.keys.keep_data(from, block, kept, scope)?);
+        let (data, more) = self.keys.mint_data(block, scope)?;
+        keys.extend(more);
+        Ok((scope, data, keys))
     }
 
     pub async fn read_manifest(&self, manifest: &Manifest) -> Result<Vec<u8>, ClientError> {
@@ -3192,7 +3210,9 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<(Creation, MadeRoot<'_>), ClientError> {
         // Failing from here on, the root made for it is let go as `made` drops.
         let (root, placement, made) = self.new_log(block, parent).await?;
-        let (key, keys, unchecked) = self.new_keys(block, parent, owner_only).await?;
+        let (key, keys, unchecked) = self
+            .new_keys(block, parent, owner_only, (&self.keys, &[]))
+            .await?;
         let references = bounded(deduplicated(self.resolve(
             block,
             metadata.references(),
@@ -5510,9 +5530,12 @@ impl<S: ObjectStore> Peer<S> {
             None => None,
         };
         let made = self.commits.get(id)?;
+        // One made by another account, which this device carried the block from (`Peer::carry`),
+        // names a head of the log the block had there.
         let log_through = made
             .log_through
             .as_ref()
+            .filter(|_| made.author == self.account)
             .map(|head| be_block_protocol::LogHead {
                 size: head.size,
                 root: be_lib_parts::Hash::from_bytes(head.root),

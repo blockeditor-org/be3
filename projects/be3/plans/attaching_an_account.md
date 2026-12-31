@@ -83,7 +83,7 @@ needs a connection.
 
 ## How
 
-- **One operation both ways** (`Peer::carry`, a block at a time): carry an account's blocks from one scope of the refs database (server, account,
+- **One operation both ways** (`Peer::carry`, a whole account in one write): carry an account's blocks from one scope of the refs database (server, account,
   organization) to another. Attach carries to the server's, detach to an empty one.
 - **Kept as they are**: block ids, data keys, objects, commits. A content's seal names its key and its block and no
   account, so nothing large is written again on the device, and history comes along. The same ids are what
@@ -91,11 +91,14 @@ needs a connection.
 - **Made anew**: access logs, the keys of scopes and every wrap, as they are signed over the organization and by the
   account. Attached accounts share one organization on a server, and a local account's organization is its own.
   A kept data key takes the next epoch where it goes, so keys that both sides made after a detach have epochs of their
-  own (`KeyBook::keep_data`).
+  own, and each carrying makes one more that what is written from then on is sealed under (`KeyBook::keep_data`): those a
+  file was shared with hold the kept ones.
 - **Mine or not** is told by what this account may do with the block there, not by its log's root: a new recovery phrase
-  makes that another one.
-- **Merged** changes go as one commit does today: the server gets the newest of this side with the merge, not the
-  versions between it and the detach. Those stay on the device.
+  makes that another one. The page goes by the server's answer, the carrying only by the signed logs. That an id is taken by
+  a block the account may not know of is a question of its own (`Query::Taken`), and no secret.
+- **What is sent** the first time is a block's whole history as the device holds it. Attached again, it is what any device
+  sends after a long time offline: its commits since the two parted, then the merge. The server thins versions as it does
+  anyone's.
 - **My files and Unfiled** have ids worked out from the account, the same in every local account, so these two folders are
   never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens the reader's.
 - **Sending** is the outbox: creations, then commits in their order. The rows of the new scope and what waits in its
@@ -122,16 +125,7 @@ needs a connection.
 ### 2. Carry an account to a server
 
 Attach to an empty account and to one with files, by the rules above, with stops at every write, in the fleet's fault
-sweep. Room is checked before. `Peer::carry` leaves this open:
-
-- Every block and what waits of them in one transaction, the keys put on a block that is there already among it.
-- A block with a signed log (`Peer::append`): its entries are signed over the organization, so go as imported history.
-  Its commits name a head of that log (`Commit::log_through`), and the server refuses one whose log never had it.
-- A creation made again before it is sent, as its place or epoch changed (`Peer::creation_now`), mints a new data key and
-  lets the kept ones go.
-- A creation refused since another account has the block is told as made where no commit of it waits, as for a workspace
-  (`Peer::send_creation`). That refusal is also the only way to know that another account has it: a query answers as
-  for a block that isn't there.
+sweep. Room is checked before.
 
 ### 3. The page of what will be added, and links
 
@@ -144,7 +138,8 @@ the code that carries, not beside it, so the page can't say anything else than w
 
 Depends on: step 2.
 
-What is written after a detach is sealed under a data key made then, as those it was shared with hold the kept ones.
+A chat goes nowhere on being attached again, so what a detach brings of one is read only: entries of a signed log
+written on both sides have no order to be merged in.
 
 ### 5. Attach again
 
