@@ -1042,7 +1042,6 @@ impl Cameras {
             {
                 if !self.kept_off.contains(&id) {
                     self.kept_off.push(id);
-                    crate::settings::ignore_touch();
                 }
                 return nothing;
             }
