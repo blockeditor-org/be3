@@ -388,9 +388,9 @@ fn GameDock(
     }
 }
 
-/// The game's bar beside the table, which asks which of a move's `choices` is meant in the place of
-/// what else it holds, so that nothing of the table moves or is covered. One the person has hidden
-/// is back for as long as it asks.
+/// The game's bar beside the table. While a move is meant that can go several ways it asks which of
+/// the `choices` it is, in the place of what else it holds, so that nothing of the table moves or is
+/// covered; hidden by the person, it is back for as long as it asks.
 #[component]
 fn ActionBar(panel: Panel, play: Play) -> NodeId {
     let Panel {
@@ -599,14 +599,7 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
 #[component]
 fn ChoiceButtons(play: Play) -> NodeId {
     let choices = play.choices;
-    let question = create_memo(move || {
-        choices.with(|choices| {
-            let choice = choices.first().and_then(|action| action.choice.as_ref());
-            choice
-                .map(|choice| choice.question.clone())
-                .unwrap_or_default()
-        })
-    });
+    let question = create_memo(move || play.question());
     let cancel = move || play.cancel();
     view! {
         <DockBarTools>||

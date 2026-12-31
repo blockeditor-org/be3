@@ -418,6 +418,7 @@ pub(crate) fn Stage(
                         <Layers @node_ref=&stage>
                             <Frame padding={clear}>
                                 <List spacing=Space::None>
+                                    <Status said={move || play.question()} />
                                     <ListItem grow=1.0>
                                         <Frame @node_ref={&content}>
                                             <Bleed>
