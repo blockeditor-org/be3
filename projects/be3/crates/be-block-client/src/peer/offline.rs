@@ -681,11 +681,12 @@ impl<S: ObjectStore> Peer<S> {
                     Drained::Defined { block }
                 }
                 Op::Hold(holding) => {
-                    self.refs.remove(&[sequence])?;
-                    self.grow_locally(block, &holding.objects)?;
+                    // First: nothing else says that it is held.
                     if holding.lasting {
                         self.refs.hold_for_good(block, &holding.objects)?;
                     }
+                    self.grow_locally(block, &holding.objects)?;
+                    self.refs.remove(&[sequence])?;
                     Drained::Held { block }
                 }
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
@@ -2130,7 +2131,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `block` as `unsent` lists it, short of what of it was not sent.
-    fn unsent_block(&self, block: Uuid) -> UnsentBlock {
+    pub(super) fn unsent_block(&self, block: Uuid) -> UnsentBlock {
         let summary = self.refs.summary(block);
         UnsentBlock {
             block,

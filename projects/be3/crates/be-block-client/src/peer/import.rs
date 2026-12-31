@@ -185,7 +185,7 @@ impl<S: ObjectStore> Peer<S> {
         (place, count): (u64, u64),
         original: &crate::ExportedEntry,
     ) -> Result<Op, ClientError> {
-        let id = Uuid::new_v4();
+        let id = imported_id(block, place, original.id);
         let plain = Payload::Imported(ImportedEntry {
             place,
             count,
@@ -520,4 +520,17 @@ impl<S: ObjectStore> Peer<S> {
             None => self.refs.summary(block).ok_or(ClientError::Unexpected),
         }
     }
+}
+
+/// The id of the entry of `block`'s log at `place` that carries `original`, imported: the same
+/// however often it is made, so one sent twice is there once.
+pub(super) fn imported_id(block: Uuid, place: u64, original: Uuid) -> Uuid {
+    let of = [
+        block.as_bytes(),
+        &place.to_le_bytes()[..],
+        original.as_bytes(),
+    ];
+    let [id @ .., _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _] =
+        *be_lib_parts::Hash::of(&of.concat()).as_bytes();
+    uuid::Builder::from_random_bytes(id).into_uuid()
 }

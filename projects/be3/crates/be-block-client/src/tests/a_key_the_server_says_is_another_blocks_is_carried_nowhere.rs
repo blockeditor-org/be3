@@ -35,15 +35,13 @@ async fn a_key_the_server_says_is_another_blocks_is_carried_nowhere() {
     device.keys().absorb(says(key, theirs));
     let carried = carry(&local, &device, &[(note, BlockParent::Root)]).await;
     assert!(
-        matches!(
-            carried,
-            Err(ClientError::Store(be_block_store::StoreError::Corrupt))
-        ),
+        matches!(carried, Err(ClientError::Forged(block)) if block == note),
         "{carried:?}"
     );
     assert_eq!(device.pending(), refs::PendingCounts::default());
     assert!(!device.keys().trusted(key) && device.keys().block_of(key).is_none());
 
+    device.keys().absorb(says(key, note));
     device.keys().absorb(says(Uuid::new_v4(), note));
     carry(&local, &device, &[(note, BlockParent::Root)])
         .await
