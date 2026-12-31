@@ -151,6 +151,7 @@ struct ActionData {
     /// Why it can't run now.
     why: Prop<String>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -218,6 +219,7 @@ impl Action {
             enabled: Prop::Static(true),
             why: Prop::Static(String::new()),
             checked: None,
+            marked: Prop::Static(false),
             radio: false,
             danger: false,
             pin: None,
@@ -268,6 +270,11 @@ impl Action {
         self.0.checked
     }
 
+    /// Whether something behind it waits to be looked at (`ActionBuilder::marked`).
+    pub fn marked(&self) -> Prop<bool> {
+        self.0.marked
+    }
+
     pub fn is_danger(&self) -> bool {
         self.0.danger
     }
@@ -281,6 +288,7 @@ impl Action {
             && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
             && self.0.why.is_alive()
+            && self.0.marked.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
 
@@ -366,6 +374,7 @@ pub struct ActionBuilder {
     enabled: Prop<bool>,
     why: Prop<String>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -399,6 +408,13 @@ impl ActionBuilder {
     pub fn checked<M>(mut self, checked: impl IntoPropValue<Prop<bool>, M>) -> Self {
         self.checked = Some(checked.into_prop_value());
         self.radio = false;
+        self
+    }
+
+    /// Shows a dot on its button while something behind it waits to be looked at, which its label
+    /// says too.
+    pub fn marked<M>(mut self, marked: impl IntoPropValue<Prop<bool>, M>) -> Self {
+        self.marked = marked.into_prop_value();
         self
     }
 
@@ -442,6 +458,7 @@ impl ActionBuilder {
             enabled: self.enabled,
             why: self.why,
             checked: self.checked,
+            marked: self.marked,
             radio: self.radio,
             danger: self.danger,
             pin: self.pin,
@@ -721,6 +738,7 @@ impl Registry {
             enabled: action.enabled().get(),
             why: action.why().get(),
             checked: action.checked().map(|checked| checked.get()),
+            marked: action.marked().get(),
             live,
         };
         let live_keys: be_lib_stable_hash::HashSet<u64> = live.iter().map(Action::key).collect();

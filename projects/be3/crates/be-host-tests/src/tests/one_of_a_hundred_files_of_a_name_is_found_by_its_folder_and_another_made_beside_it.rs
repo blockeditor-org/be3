@@ -65,7 +65,9 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         host.wait("#picker.new.import");
         slide(&mut host, phone);
         host.run(&["upload", &file.to_string_lossy(), "#picker.new.import"]);
-        host.wait("TreeItem \"Years\"");
+        if !phone {
+            host.wait("TreeItem \"Years\"");
+        }
         slide(&mut host, phone);
         host.gone("#picker.page");
         open_add_to_my_files(&mut host);

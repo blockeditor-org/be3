@@ -15,8 +15,7 @@ fn a_confirmation_in_one_editor_leaves_the_files_beside_it_live() {
     host.wait(CONFIRMATION);
     host.run(&["settle"]);
 
-    host.click("#file-tree.filter");
-    host.type_text("quince");
+    types_a_name_in_the_files(&mut host, "beui demo", "quince");
     host.run(&["settle"]);
     assert!(
         host.shown("quince"),

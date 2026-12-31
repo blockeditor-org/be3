@@ -88,7 +88,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
         pressed: false,
     }]);
     fixture.settle();
-    fixture.click_item("Move unused to Recently Deleted");
+    fixture.click_item("Move unused to Recently deleted");
 
     let mut deleted: Vec<Uuid> = fixture
         .asked()

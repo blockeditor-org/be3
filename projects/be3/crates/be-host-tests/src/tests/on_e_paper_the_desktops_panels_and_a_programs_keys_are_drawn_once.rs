@@ -11,17 +11,20 @@ fn on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once() {
     });
     host.settles_at_once("the Apps panel opening", |host| tap(host, "#desktop.apps"));
     tap(&mut host, "#desktop.apps.sessions.new");
-    host.wait("SearchInput \"Search files\"");
+    host.wait("#file-tree.search");
     host.settles_at_once("the Status panel opening", |host| {
         tap(host, "#desktop.status");
     });
     host.settles_at_once("the Status panel closing", |host| host.key("Escape"));
     host.settles_at_once("a session's menu opening", |host| {
-        tap(host, "#file-tree.tools.menu");
+        tap(host, "#file-tree.host-menu");
     });
     host.key("Escape");
-    host.settles_at_once("a tap into the files' filter", |host| {
-        tap(host, "SearchInput \"Search files\"");
+    host.settles_at_once("the search opening", |host| {
+        tap(host, "#file-tree.search");
+    });
+    host.settles_at_once("a tap into its field", |host| {
+        tap(host, "#picker.search");
     });
     host.settles_at_once("a key of the on-screen keyboard", |host| {
         tap(host, "Button \"t\"");

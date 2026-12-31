@@ -364,6 +364,7 @@ impl DockRequest {
                 open.from.as_ref().map_or(Ok(()), DockTabPath::validate)
             }
             Self::Arrange(arranged) => arranged.validate(),
+            Self::Switch => Ok(()),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;

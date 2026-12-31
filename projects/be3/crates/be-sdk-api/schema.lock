@@ -36,6 +36,8 @@ enum AccountRole
 struct AccountStanding
   1 role
   2 link_base
+  3 among
+  4 held_up
 
 struct AccountStandingArgs
 
@@ -901,6 +903,7 @@ enum DockRequest
   9 Open
   10 GiveKeyboard
   11 retired Land
+  12 Switch
 
 struct DockSide
   1 second

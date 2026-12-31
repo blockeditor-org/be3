@@ -12,8 +12,8 @@ fn a_folder_open_in_a_tab_of_its_own_follows_its_folder() {
     host.click(&menu);
     host.click("#file-tree.open-in-new-tab");
     host.wait("Tab \"Plans\"");
-    host.wait("SearchInput \"Search Plans\"");
-    assert!(host.shown("SearchInput \"Search files\""));
+    host.wait("Button \"New in Plans\"");
+    assert!(host.shown("#file-tree.search"));
     assert!(!host.shown("Button \"Archive\""));
 
     drag_row(&mut host, "TreeItem \"Plans\"", "TreeItem \"Archive\"");
@@ -30,6 +30,6 @@ fn a_folder_open_in_a_tab_of_its_own_follows_its_folder() {
     host.click("#workspace.deleted.restore");
     host.synced();
     host.gone("#workspace.deleted.restore");
-    host.wait("SearchInput \"Search Plans\"");
+    host.wait("Button \"New in Plans\"");
     host.close();
 }

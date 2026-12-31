@@ -1,8 +1,9 @@
+use be_sdk_beui::be_block::FilesSection;
 use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
-use be_sdk_beui::{Editor, EditorExt, LiveExt};
+use be_sdk_beui::{BlockParent, Editor, EditorExt, LiveExt};
 use uuid::Uuid;
 
 use super::history::History;
@@ -46,7 +47,7 @@ impl Renaming {
             let placed: Vec<RowKey> = outline.with(|outline| {
                 outline
                     .iter()
-                    .filter(|row| row.id == Some(id))
+                    .filter(|row| row.id == Some(id) && matches!(row.key, RowKey::Block(_)))
                     .map(|row| row.key.clone())
                     .collect()
             });
@@ -117,22 +118,25 @@ impl Renaming {
         }
     }
 
-    pub(crate) fn rename_when_shown(&self, id: Uuid, parent: Option<Uuid>) {
-        let inside = |parent: &Uuid| self.tree.root() != Some(RowKey::Block(vec![*parent]));
-        if let Some(parent) = parent.filter(inside) {
-            self.tree.toggle(&RowKey::Block(vec![parent]), false);
+    /// Has the name of `id`, made in `parent`, typed once its row shows, for which that opens.
+    pub(crate) fn rename_when_shown(&self, id: Uuid, parent: BlockParent) {
+        let parent = match parent {
+            BlockParent::Block(parent) => Some(RowKey::Block(vec![parent])),
+            BlockParent::Unfiled => Some(RowKey::Section(FilesSection::Unfiled)),
+            BlockParent::Root | BlockParent::Detached => None,
+        };
+        if let Some(parent) = parent.filter(|parent| self.tree.root().as_ref() != Some(parent)) {
+            self.tree.toggle(&parent, false);
         }
         self.editing.set(None);
         self.pending.set(Some(id));
     }
 
     pub(crate) fn rename(&self, key: &RowKey, name: &str) {
-        if let RowKey::Block(path) = key
-            && let Some(id) = path.last()
-        {
-            match rename_block(self.editor, *id, name) {
+        if let Some(id) = untrack(|| self.tree.find(key)).and_then(|row| row.id) {
+            match rename_block(self.editor, id, name) {
                 // It was called nothing to go back to, and says its name itself.
-                Some(done) if self.first.get() == Some(*id) => self.history.changed(done.changes),
+                Some(done) if self.first.get() == Some(id) => self.history.changed(done.changes),
                 Some(done) => self.history.did(done),
                 None => {}
             }

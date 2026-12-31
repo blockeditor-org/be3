@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use be_sdk_beui::beui::icons::{ICON_FILE, ICON_FOLDER};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -18,21 +16,15 @@ use super::ui::{PADDING, row_test_id};
 pub(crate) fn IconGrid(
     tools: RowTools,
     size: TileSize,
-    shown: Memo<Vec<RowKey>>,
     above: BuildFn<NodeId>,
 ) -> NodeId {
     // The rows' places, and the one row a note shows: another row's change runs neither.
     let (places, finding) = (tools.tree.outline(), tools.tree);
-    // What the container holds directly: a filter keeps a folder holding a match, as the tree
-    // does, and the folder is opened to see it.
+    // What the container holds directly.
     let tiles = create_memo(move || {
-        shown.with(|shown| {
-            let shown: HashSet<&RowKey> = shown.iter().collect();
-            places.with(|rows| {
-                let tiles = rows.iter().filter(|row| row.depth == 0 && row.id.is_some());
-                let tiles = tiles.filter(|row| shown.contains(&row.key));
-                tiles.map(|row| row.key.clone()).collect::<Vec<_>>()
-            })
+        places.with(|rows| {
+            let tiles = rows.iter().filter(|row| row.depth == 0 && row.id.is_some());
+            tiles.map(|row| row.key.clone()).collect::<Vec<_>>()
         })
     });
     // With nothing to show, what the tree would say in its place: still loading, empty, or
@@ -56,22 +48,23 @@ pub(crate) fn IconGrid(
             padding=PADDING
             above={move || view! {
                 <List spacing=Space::None>
-                    {above.call()}
-                    <Show value={note}>|note: ReadSignal<String>|
-                        <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>
-                            {note}
-                        </Text>
-                    </Show>
+                {above.call()}
+                <Show value={note}>|note: ReadSignal<String>|
+                    <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>{note}</Text>
+                </Show>
                 </List>
             }}
             entry_test_id={|key: RowKey| row_test_id(&key)}
-            leading={move |tile: CollectionEntryHandle<RowKey>| view! {
-                <TilePicture
+            leading={move |tile: CollectionEntryHandle<RowKey>| Children::from([into_segment(view! {
+                <BlockPicture
                     editor={tools.editor}
                     row={tools.tree.row(move || tile.key.get())}
-                    size
+                    width={Length::Size(size.picture())}
+                    height={size.picture()}
+                    icon={size.icon()}
+                    hashed={size == TileSize::Large}
                 />
-            }}
+            })])}
         >|tile: CollectionEntryHandle<RowKey>|
             <TileName row={tools.tree.row(move || tile.key.get())} item={tile.item} size />
         </CollectionGrid>
@@ -110,15 +103,22 @@ fn TileName(row: Memo<Option<Row>>, item: Memo<CollectionItem>, size: TileSize) 
 }
 
 /// The block's picture: its thumbnail, drawn as its preview (projects/be3/guides/blocks/host.md), and
-/// until that comes, or for a block whose editor draws none, its thumbhash in large icons, else
-/// its icon in its color. Each tile asks for its own, so the grid's virtualization decides what
+/// until that comes, or for a block whose editor draws none, its thumbhash if `hashed`, else
+/// its icon in its color. Each asks for its own, so the grid's virtualization decides what
 /// is drawn: a tile scrolled away drops its place, and its picture's turn with it.
 #[component]
-fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Children<ListItem> {
+pub(crate) fn BlockPicture(
+    editor: Editor,
+    row: Memo<Option<Row>>,
+    width: Length,
+    height: Size,
+    icon: TextSize,
+    hashed: bool,
+) -> NodeId {
     let thumbhash = create_memo(move || {
         row.get()
             .and_then(|row| row.thumbhash)
-            .filter(|_| size == TileSize::Large)
+            .filter(|_| hashed)
     });
     // A kind with no icon of its own still shows as a folder or a file.
     let glyph = create_memo(move || {
@@ -147,13 +147,13 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Childr
             pictured.set(shown);
         }
     };
-    Children::from([into_segment(view! {
+    view! {
         <Layers>
             <Show value={move || !pictured.get()}>
                 <Show
                     value={move || thumbhash.with(Option::is_some)}
                     fallback={move || view! {
-                        <Text size={size.icon()} color={color} align=TextAlign::Center>
+                        <Text size={icon} color={color} align=TextAlign::Center>
                             <Icon glyph={glyph} />
                         </Text>
                     }}
@@ -166,7 +166,7 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Childr
                     />
                 </Show>
             </Show>
-            <Frame width={size.picture()} height={size.picture()}>
+            <Frame width height>
                 <ChildBlock
                     editor={editor}
                     block={target}
@@ -176,5 +176,5 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Childr
                 />
             </Frame>
         </Layers>
-    })])
+    }
 }

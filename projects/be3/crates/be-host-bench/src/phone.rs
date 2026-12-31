@@ -13,7 +13,6 @@ const TEXT: &str = "#text.surface";
 const FILES: &str = "195,500";
 const CANVAS: &str = "Canvas";
 const CANVAS_SURFACE: &str = "#infinite-canvas.canvas";
-const FILTER: &str = "#file-tree.filter";
 const LINE: &str = "Call the office about the keys, then buy bread.\n";
 /// How many lines fill the page.
 const LINES: usize = 20;
@@ -29,6 +28,8 @@ const BEFORE: &[&str] = &["swipe", "80,37", "260,37"];
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
+    host.run(&["tap", "TreeItem \"My files\""])?;
+    host.wait("#dock.back")?;
     host.imports("import", settings, NOTES, &notes(COUNT))?;
     let (short, long) = (row(1), row(10));
     host.run(&["tap", &format!("TreeItem \"{NOTES}\"")])?;
@@ -96,11 +97,15 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let name = "swipe to a canvas";
     swipes(&mut host, name, 5, CANVAS, &copied, CANVAS_SURFACE)?;
     host.wait(&short)?;
-    host.run(&["tap", FILTER])?;
+    host.run(&["tap", "#file-tree.search"])?;
+    host.wait("#picker.search")?;
+    host.run(&["tap", "#picker.search"])?;
     host.run(&["resize", TYPING])?;
-    host.gesture("search for a note", &["type", "note 37"], Some(&[&row(37)]))?;
-    host.run(&["key", "ctrl+a", "Delete"])?;
+    let found = format!("ListBoxOption \"{}", note_name(37));
+    host.gesture("search for a note", &["type", "note 37"], Some(&[&found]))?;
     host.run(&["resize", SIZE])?;
+    host.run(BACK)?;
+    host.wait(&short)?;
     host.run(&["blur"])?;
     host.run(&["background"])?;
     host.left_alone("put away")?;

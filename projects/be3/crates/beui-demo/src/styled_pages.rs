@@ -6,7 +6,7 @@ use beui::TextAlign;
 use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
 use beui::icons::{
-    ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
+    ICON_A_LARGE_SMALL, ICON_BELL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
     ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
     ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
     ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
@@ -807,6 +807,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
+            <Sample title="A button marked with a dot" code={vec![MarkedButton::SOURCE]}>
+                <MarkedButton />
+            </Sample>
             <Sample title="Back button" code={vec![BackToAlbums::SOURCE]}>
                 <BackToAlbums />
             </Sample>
@@ -1071,6 +1074,22 @@ fn ActionTiles() -> NodeId {
                 </ActionGrid>
             </Frame>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn MarkedButton() -> NodeId {
+    let unseen = create_signal(true);
+    let bell = Action::new("demo.bell", "Notifications", move || unseen.set(false))
+        .glyph(ICON_BELL)
+        .marked(unseen)
+        .detached();
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <Button action={bell} icon_only=true />
+            <Button label="Another one" on_click={move || unseen.set(true)} />
         </List>
     }
 }
@@ -3362,6 +3381,25 @@ fn ProgramGrid() -> NodeId {
 
 #[sample]
 #[component]
+fn OpenedSearch() -> NodeId {
+    let opened = create_signal(0u32);
+    let outcome = create_memo(move || format!("Opened {} times", opened.get()));
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <List spacing=Space::Md>
+                <SearchButton
+                    label="Search"
+                    shortcut={Chord::ctrl(Key::K).label()}
+                    on_click={move || opened.update(|opened| *opened += 1)}
+                />
+                <Text style=TextStyle::CAPTION>{outcome}</Text>
+            </List>
+        </Frame>
+    }
+}
+
+#[sample]
+#[component]
 fn PlacedSearch() -> NodeId {
     let query = create_signal(String::new());
     let outcome = create_signal("Nothing opened".to_owned());
@@ -3634,6 +3672,9 @@ pub(crate) fn RowsPage() -> NodeId {
             </Sample>
             <Sample title="Search whose results a page places" code={vec![PlacedSearch::SOURCE]}>
                 <PlacedSearch />
+            </Sample>
+            <Sample title="A button that opens a search" code={vec![OpenedSearch::SOURCE]}>
+                <OpenedSearch />
             </Sample>
             <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
                 <RecipeList />

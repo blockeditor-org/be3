@@ -484,6 +484,8 @@ struct State {
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
     openings: Signal<DockOpenings>,
+    /// Whether the list of its tabs is open, where it shows one at a time (`DockStack`).
+    switching: Signal<bool>,
     page_tops: Signal<DockPageTops>,
     notice: Func<TabId, Option<String>>,
     may_fullscreen: Func<TabId, bool>,
@@ -2817,6 +2819,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
         openings,
+        switching: create_signal(false),
         page_tops: create_signal(DockPageTops::default()),
         notice,
         may_fullscreen,
@@ -3171,7 +3174,8 @@ fn DockFullscreenView(dock: State) -> NodeId {
 fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
     let stacked = create_memo(move || state.with(DockState::stacked_tab));
-    let switching = create_signal(false);
+    let switching = dock.switching;
+    on_cleanup(move || switching.set(false));
     let switcher = dock
         .switcher
         .map(|switcher| switcher.call(switcher_handle(dock, stacked, switching)));
@@ -5847,6 +5851,13 @@ impl DockApi {
 
     pub(crate) fn open(&self, tab: TabId, from: Option<TabId>) {
         self.0.open(tab, from);
+    }
+
+    /// Opens the list of its tabs, where it shows one at a time.
+    pub(crate) fn switch(&self) {
+        if self.0.mode.get_untracked() == DockMode::Stacked {
+            self.0.switching.set(true);
+        }
     }
 
     pub(crate) fn carry_lifted(&self, lifted: u64) -> Option<Carry> {

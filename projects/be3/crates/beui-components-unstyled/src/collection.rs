@@ -620,7 +620,7 @@ fn commanded(held: Modifiers) -> bool {
 /// Ctrl opens an item beside, as a middle click does, and Shift changes nothing.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
-/// [`CollectionEntryRename`] its face places. The collection takes the clipboard formats `pastes`
+/// [`CollectionEntryRename`] its face places, and is brought into view for it. The collection takes the clipboard formats `pastes`
 /// names for the focused item and reports a paste as `on_paste` with its key. Given `drag`, a
 /// press that travels a few pixels lifts what it gives for the items carried, a carry on the drag
 /// board, and drops its click: all that is selected where the item pressed is, else that item,
@@ -658,6 +658,7 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let current = current.memo();
+    let editing = editing.memo();
     let many = !on_select.is_empty();
     let (selected, on_select) = match many {
         true => (
@@ -747,6 +748,13 @@ where
         provide_context(SelectionRoot::new(root));
     }
     api.fill(CollectionApi(root));
+    let shown = CollectionApi(root);
+    create_effect(move || {
+        // Its field is built with its entry, which a `VirtualList` builds once it is in view.
+        if let Some(edited) = editing.get() {
+            shown.reveal(&edited);
+        }
+    });
     provide_context(root);
     let built = content.call();
     root.area.fill(built);

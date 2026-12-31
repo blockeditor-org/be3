@@ -468,7 +468,6 @@ APPS = {
     "the_canvas_zoom_bar_floats_at_any_corner_and_stays_there": ["infinite-canvas"],
     "the_desktop_is_one_space_across_its_displays": ["desktop", "image", "infinite-canvas"],
     "the_desktop_shows_a_view_on_each_display_and_locks_them_all": ["desktop"],
-    "the_files_new_menu_row_keeps_its_highlight_when_the_pointer_leaves": [],
     "the_files_of_a_local_account_are_added_to_another": [],
     "the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer": ["//projects/be3/crates/be-wasm-root-testing"],
     "the_inspector_chord_in_the_pickers_search_inspects_the_workspace": [],

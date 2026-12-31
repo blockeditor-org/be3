@@ -31,12 +31,16 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         },
     )?;
     host.signs_in(server)?;
+    host.run(&["tap", "TreeItem \"My files\""])?;
+    host.wait("#dock.back")?;
     host.imports("import", settings, NOTES, &notes(COUNT))?;
+    host.run(&["back"])?;
+    host.wait("#file-tree.host-menu")?;
     for glass in ["Off", "On"] {
         host.sets_glass(glass)?;
         let name = format!("glass-{}", glass.to_lowercase());
         host.slides_a_page(&name)?;
-        host.run(&["tap", "#dock.pin.child.file-tree.new"])?;
+        host.run(&["tap", "#file-tree.new"])?;
         host.run(&["wait", GRIP])?;
         host.run(&["pause", "1000"])?;
         host.run(SETTLE)?;
@@ -67,7 +71,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
 
 impl Host {
     fn opens_display_settings(&mut self) -> Result<(), String> {
-        self.run(&["tap", "#file-tree.host-menu"])?;
+        self.files_does("host-menu")?;
         self.run(&["wait", "#host.menu.settings"])?;
         self.run(&["tap", "#host.menu.settings"])?;
         self.run(&["wait", "#settings.display"])?;
@@ -78,7 +82,7 @@ impl Host {
     fn closes_display_settings(&mut self) -> Result<(), String> {
         self.run(&["back"])?;
         self.run(&["back"])?;
-        self.run(&["wait", "#dock.pin.child.file-tree.new"])?;
+        self.run(&["wait", "#file-tree.search"])?;
         self.run(&["pause", "10000"])?;
         self.run(SETTLE).map(drop)
     }

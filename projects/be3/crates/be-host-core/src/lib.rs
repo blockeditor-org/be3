@@ -707,7 +707,6 @@ impl StackState {
             Some(listed) if listed == open => {}
             Some(listed) => {
                 self.organization = Some(listed);
-                self.publish_standing();
             }
             None => {
                 self.choose_organization_of(self.account.clone());
@@ -1194,7 +1193,7 @@ impl StackState {
     /// What the organization open needs each frame while its block stack runs, whoever runs it
     /// (be-host's frame, the stack's instance): the organizations listed again once the stack
     /// connects, the contacts and share links polled, an organization a share link opened
-    /// elsewhere opened, and what its editors watch of the account (its contacts, storage and
+    /// elsewhere opened, and what its editors watch of the account (its standing, contacts, storage and
     /// mutes, what its settings keep offline, the reads kinds' layers) published, `changes`
     /// being what the block stack changed since the last call.
     pub fn serve_open(&mut self, changes: &be_host_stack::Changes) {
@@ -1214,6 +1213,7 @@ impl StackState {
         let ready = self.organization.as_ref().is_some_and(|organization| {
             be_host_stack::installed_for(self.account.id, organization.id)
         });
+        self.publish_standing(ready.then_some(&status));
         let local = self.account.server == ServerLocation::Local;
         let base = accounts::server_address(&self.server_url);
         self.contacts.poll(&base, ready, local);
@@ -1407,16 +1407,27 @@ impl StackState {
         })
     }
 
-    /// Tells the editors what the organization open says of the account, as its stack starts and
-    /// as its role changes.
-    pub fn publish_standing(&self) {
+    /// Tells the editors what the organization open says of the account, and how its stack stands
+    /// (`status`), once it runs.
+    fn publish_standing(&self, status: Option<&be_host_stack::Status>) {
+        use be_wasm_stack_api::SyncState;
+        let open = self.organization.as_ref();
+        let several = self.organizations.len() > 1;
         let link_base = match self.server_url.is_empty() {
             true => String::new(),
             false => accounts::server_address(&self.server_url),
         };
         be_host_base::watches::publish::<be_sdk_api::StandingWatch>(&be_sdk_api::AccountStanding {
-            role: self.organization.as_ref().map(|_| self.role()),
+            role: open.map(|_| self.role()),
             link_base,
+            among: open.filter(|_| several).map(|open| open.name.clone()),
+            held_up: status.is_some_and(|status| {
+                let sends = matches!(
+                    status.sync_state(),
+                    SyncState::Saved | SyncState::Connecting | SyncState::Syncing
+                );
+                status.unsent > 0 || !sends
+            }),
         });
     }
 

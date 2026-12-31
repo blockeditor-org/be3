@@ -393,7 +393,8 @@ impl DockHostLayout {
             | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
-            | DockRequest::PlaceWindow(..) => None,
+            | DockRequest::PlaceWindow(..)
+            | DockRequest::Switch => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -438,6 +439,11 @@ impl DockHostLayout {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
             DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
+            DockRequest::Switch => {
+                if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+                    dock.switch();
+                }
+            }
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }

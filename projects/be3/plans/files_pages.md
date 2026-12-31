@@ -31,21 +31,6 @@ as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My file
 - A dock made wider from Home shows the tab its panes showed last.
 - The path stands above the page's title, and no longer in the tab.
 
-## Home
-
-- Recent: what the shell keeps, a tab with two documents as one entry. Beside a tab bar it leaves out the open ones
-  (projects/be3/decisions/a_tab_holds_documents_and_is_the_same_on_a_phone.md). Pictures of the blocks as cards on a
-  narrow dock, rows in the sidebar. "See all" opens the list of the switcher.
-- Pinned: the pins of every workspace, once each.
-- Places: the workspaces, Unfiled, Shared with me, Recently deleted, the last three also when empty. In the sidebar
-  they are a tree; on a narrow dock they are rows with their count, and a press opens the page.
-- Recent and Pinned fold, which is remembered. A section with nothing in it is not listed.
-- System is in the account's menu, under Settings. A guest sees Shared with me alone and no New. With more than one
-  organization its name stands under "Files", and the account's menu switches.
-- What waits to be sent, and being offline: a dot on the account's button, and the first row of its menu.
-- A place or folder that can be added to has a plus. "Show only this in sidebar" in a folder's menu makes it the root of
-  the tree, for this window, and "All files" takes it back.
-
 ## A folder's page
 
 - Path, icon, name, the order, list or grid, More, and New, which names where it adds. On a narrow dock New and Search
@@ -78,11 +63,9 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 ## Steps
 
-2. **Home.** Unfiled, Shared with me and Recently Deleted are pages already, by the block of each
-   (`be_block::FilesSection`): Places opens those.
 3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
    rows in a page, the path in the tab).
-5. **The selection's bar, and what Panels says.** Depends on: step 3 (Pin: step 2).
+5. **The selection's bar, and what Panels says.** Depends on: step 3.
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
 Each step updates the decisions it changes (`file_tree_arrangements_live_in_the_view.md`: View is on the page itself)

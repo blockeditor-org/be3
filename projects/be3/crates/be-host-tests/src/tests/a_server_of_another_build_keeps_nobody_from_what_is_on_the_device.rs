@@ -5,7 +5,7 @@ fn switch_to(host: &mut HostTest, name: &str) {
     files_does(host, "host-menu");
     host.click("#host.menu.switch-organization");
     host.click(&format!("Button \"{name}\""));
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 }
 
 /// A device whose server was updated before it is only offline to it: started again it opens its

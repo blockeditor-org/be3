@@ -11,6 +11,7 @@ fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     lose_a_canvas_edits(&server, &mut one);
 
     other.synced();
+    goes_into(&mut other, "My files");
     other.click("TreeItem \"Canvas\"");
     other.wait(EDITS_LOST);
     // The page and the notice slide in.
@@ -25,7 +26,7 @@ fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     );
     other.click("#dock.back");
     other.pause(1000);
-    other.wait("#file-tree.filter");
+    other.wait("#file-tree.search");
     other.close();
     one.close();
 }

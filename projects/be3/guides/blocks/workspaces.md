@@ -30,12 +30,22 @@ it holds every block whose parent names it (projects/be3/guides/blocks/server.md
 Liveness), so making a block there edits nothing anyone else must be able to
 edit.
 
-The files pane (`projects/be3/crates/be-app-file-tree`) shows a section per visible
-workspace (My files first, never another account's), Unfiled below My files,
-Shared with me (`BlockQuery::Shared`), Recently Deleted, and System (the
-account's own `SYSTEM_TYPES` roots, for debugging). To a guest (`Editor::role`) it shows Shared
-with me alone, holding everything the guest reaches there, and no New button: a guest makes
+Home, the files' first page (`HomePage`, `projects/be3/crates/be-app-file-tree`), is the sidebar where the dock is
+wide or medium and a page of its own where it is narrow: a button that opens the search (Ctrl+K's picker,
+`PickPurpose::GoTo`), Recent, Pinned (the pins of every workspace, once each) and Places: a row per
+visible workspace (My files first, never another account's), New workspace, Unfiled, Shared with me
+(`BlockQuery::Shared`) and Recently deleted, which are listed when empty too. The sidebar has them as
+a tree, whose rows that hold others have a plus; "Show only this in sidebar" in a folder's menu makes that
+folder its root, for that window. A narrow Home has them as rows with their counts, and Recent as
+cards. To a guest (`Editor::role`) Places is Shared with me alone, holding everything the guest
+reaches there, and nothing offers New: a guest makes
 nothing in the organization but its own settings (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
+System, the account's own `SYSTEM_TYPES` roots, is a page the host menu opens. The account's button on Home
+opens that menu, and has a dot while something waits to be sent or the device is offline
+(`StandingWatch`).
+
+Shared with me and Recently deleted are pages as a folder is, so each is a derived block of the account's
+(`be_block::FilesPage`), as Unfiled is, with no content and in no list. Pressing one opens its page.
 A row whose block has
 something unread (`BlockInfo::unread`, a chat's new messages) carries its count
 as a badge at its end, as a messaging app's conversation list does.
@@ -121,7 +131,7 @@ UUIDv7, the host's imports included), each row saying which app made the block
 app creates, imports or copies and strips from what an app sends) and where it
 is used, from its backrefs other than views (an open tab) and system blocks,
 or "Not used anywhere". Its
-menu offers "Move unused to Recently Deleted"; nothing is deleted
+menu offers "Move unused to Recently deleted"; nothing is deleted
 automatically. Deleting from Unfiled detaches the block with `DELETED_FROM`
 naming Unfiled, and Restore puts it back; a restored block whose place is gone
 goes to Unfiled.
@@ -261,10 +271,11 @@ most: opening a document of a closed tab, in the editor its view was of
 kept (the text app's scroll position and caret) survives going back on a phone
 or a restart. The views of a tab pushed off the end are detached.
 
-The files list them first, 5 of them, with a row that unfolds the rest, reading the
-view state of the block their own view is in: on a phone all of them, and
-elsewhere the closed ones, since the tab bar beside the files shows the others
-and the files then stay still as tabs are opened and switched between. While a
+Home lists them first, reading the
+view state of the block its own view is in: on a narrow dock the last two of all of them, and
+beside the tabs 5 of the closed ones, since the tab bar there shows the others
+and the files then stay still as tabs are opened and switched between. "See all" opens the
+switcher (`Editor::show_tabs`). While a
 pointer is over the files the list waits, so no row moves from under it.
 They ask for one as
 `open_block_via(view, VIEW_TYPE, session)`, and the shell shows it or puts it

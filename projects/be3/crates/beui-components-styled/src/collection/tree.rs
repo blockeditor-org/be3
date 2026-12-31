@@ -43,6 +43,9 @@ pub enum TreeSize {
     Compact,
     /// Tall enough to tap, with room for a second line, and no gap between them.
     Comfortable,
+    /// Taller still, each led by an [`IconTile`](crate::IconTile) at the edge: for a few rows that each
+    /// open elsewhere, none of them others beneath it.
+    Large,
 }
 
 impl From<MainPointer> for TreeSize {
@@ -115,6 +118,13 @@ fn metrics(size: TreeSize) -> Metrics {
             chevron: Size::Lg.px(),
             glyph: TextSize::Name,
         },
+        TreeSize::Large => Metrics {
+            row: Size::Xl3,
+            indent: 0.0,
+            spacing: 0.0,
+            chevron: 0.0,
+            glyph: TextSize::Name,
+        },
     }
 }
 
@@ -151,7 +161,7 @@ where
     let sized = create_memo(move || metrics(size.get()));
     let spacing = create_memo(move || match size.get() {
         TreeSize::Compact => GAP,
-        TreeSize::Comfortable => Space::None,
+        TreeSize::Comfortable | TreeSize::Large => Space::None,
     });
     let height = use_text_room(create_memo(move || sized.get().row));
     provide_context(Within { size, row: height });

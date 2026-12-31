@@ -16,7 +16,7 @@ enum Display
 struct Folded
   1 retired orphans_open
   2 shared_closed
-  3 system_open
+  3 retired system_open
   4 unfiled_open
   5 recent_closed
   6 deleted_open

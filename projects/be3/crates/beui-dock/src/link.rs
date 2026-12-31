@@ -276,6 +276,8 @@ pub enum DockRequest {
     /// Puts the floating window holding the tab at a place, showing it unless the place is
     /// `Hidden`.
     PlaceWindow(TabId, DockWindowPlace),
+    /// Opens the list of its tabs, where it shows one at a time.
+    Switch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -782,6 +784,7 @@ impl JoinedLink {
             }
             DockRequest::GiveKeyboard(tab) => DockRequest::GiveKeyboard(self.outer(tab)?),
             DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
+            DockRequest::Switch => DockRequest::Switch,
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {
                     let fullscreen = above.as_ref()?.fullscreen?;

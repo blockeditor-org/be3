@@ -9,7 +9,7 @@ fn a_new_block_undone_is_deleted_and_made_again() {
     let mut fixture = phone();
     my_files(&mut fixture, Vec::new());
     fixture.settle();
-    fixture.test.pick_menu("file-tree.new-workspace");
+    fixture.test.click("file-tree.new-workspace.row");
     fixture.settle();
     fixture.test.key(Key::Escape, Modifiers::NONE);
     fixture.settle();

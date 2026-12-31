@@ -19,9 +19,8 @@ says. When the guest leaves (its last grant falls), its shell's blocks are
 forgotten with it, their commits, objects and charges too
 (`share_links::drop_idle_guest`, `ServerStore::forget_blocks`).
 
-be-host skips My files and Unfiled for a guest, and its files pane shows only
-Shared with me, which holds everything the guest reaches there; the New button
-is hidden. Apps learn the account's standing from the `role` watch
+be-host skips My files and Unfiled for a guest, and its Home has only
+Shared with me, which holds everything the guest reaches there; nothing offers New. Apps learn the account's standing from the `role` watch
 (`account-role`: member, administrator, guest).
 
 ## Why

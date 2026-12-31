@@ -34,7 +34,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         host.click("TreeItem \"Canvas\"");
         host.wait("Pane \"Canvas\"");
         host.pause(600);
-        assert!(!host.shown("SearchInput \"Search Inner\""));
+        assert!(!host.shown("Button \"New in Inner\""));
         host.click(leaves);
         lists_what_is_in(&mut host, "Inner");
         host.click(back);
@@ -50,7 +50,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         lists_what_is_in(&mut host, "Outer");
         let first = if phone { "Files" } else { "My files" };
         goes_up_to(&mut host, first);
-        lists_what_is_in(&mut host, if phone { "files" } else { first });
+        lists_what_is_in(&mut host, if phone { "Unfiled" } else { first });
         assert!(!host.shown(back), "nothing lies beneath them");
         host.close();
     }

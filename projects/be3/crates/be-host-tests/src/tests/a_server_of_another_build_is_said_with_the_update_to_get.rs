@@ -68,7 +68,7 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
     host.run(&["back"]);
     host.run(&["back"]);
     host.click("#account.open.Dev");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 
     host.served_by_another_build(false);
     host.synced();

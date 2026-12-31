@@ -20,10 +20,12 @@ fn pressing_another_person_in_a_text_or_a_canvas_goes_to_them() {
     one.key("ctrl+End");
     one.synced();
     other.synced();
+    goes_into(&mut other, "My files");
     other.click("TreeItem \"Line 1\"");
     // The page slides in with its bar.
     other.wait("#dock.back");
     other.wait_still("#dock.back");
+    other.pause(600);
     other.wait("Label value=\"Line 1\"");
     other.gone("Label value=\"Line 80\"");
     other.wait(PERSON);
@@ -33,8 +35,8 @@ fn pressing_another_person_in_a_text_or_a_canvas_goes_to_them() {
     other.run(&["settle"]);
     other.snapshot("pressing_another_person_on_a_phone_goes_to_them_in_a_text");
     other.click("#dock.back");
-    other.wait("#file-tree.filter");
-    other.wait_still("#file-tree.filter");
+    other.wait("#file-tree.search");
+    other.wait_still("#file-tree.search");
 
     add_to_my_files(&mut one, "Canvas");
     one.wait("#infinite-canvas.canvas");

@@ -1,13 +1,13 @@
 use be_sdk_api::{AccountStanding, StandingWatch};
+use be_sdk_beui::be_block_content::VIEW_TYPE;
 use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery};
 
 use super::*;
 
 #[test]
 fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
-    let mut fixture = phone();
+    let mut fixture = section_page(SHARED, VIEW_TYPE, true);
     let plan = Uuid::from_u128(5);
-    my_files(&mut fixture, Vec::new());
     let mut given = BlockInfo::new(
         plan,
         Uuid::from_u128(7),

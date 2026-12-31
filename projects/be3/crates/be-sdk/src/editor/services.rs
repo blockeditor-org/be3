@@ -46,6 +46,18 @@ impl Editor {
             .map(|standing| standing.unwrap_or_default().link_base)
     }
 
+    /// The name of the organization open, where the account is in several.
+    pub fn organization_among(&self) -> Live<Option<String>> {
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.and_then(|standing| standing.among))
+    }
+
+    /// Whether the account's changes can't be sent now, or some were refused.
+    pub fn held_up(&self) -> Live<bool> {
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.is_some_and(|standing| standing.held_up))
+    }
+
     pub fn client_id(&self) -> Uuid {
         self.host().client_id()
     }
