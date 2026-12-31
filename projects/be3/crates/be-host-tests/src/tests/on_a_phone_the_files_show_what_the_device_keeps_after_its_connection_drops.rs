@@ -17,6 +17,7 @@ fn on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops() 
     phone.unreachable();
     phone.run(&["--no-settle", "back"]);
     phone.pause(1_000);
+    goes_into(&mut phone, "My files");
     phone.wait("TreeItem \"Recipes\"");
     phone.gone("#editor.loading");
 

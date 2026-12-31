@@ -29,6 +29,7 @@ fn on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files() {
         host.run(&["back"]);
         host.pause(600);
     }
+    goes_into(&mut host, "My files");
     let mut from_the_files = Vec::new();
     for name in ["Text", "Canvas"] {
         let row = file_row(&mut host, name);

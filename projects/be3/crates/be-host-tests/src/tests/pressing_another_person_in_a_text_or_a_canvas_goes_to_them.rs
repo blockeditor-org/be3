@@ -20,6 +20,7 @@ fn pressing_another_person_in_a_text_or_a_canvas_goes_to_them() {
     one.key("ctrl+End");
     one.synced();
     other.synced();
+    goes_into(&mut other, "My files");
     other.click("TreeItem \"Line 1\"");
     // The page slides in with its bar.
     other.wait("#dock.back");

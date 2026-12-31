@@ -14,6 +14,7 @@ fn on_a_phone_a_closed_texts_picture_goes_with_its_tab() {
     host.pause(600);
     host.gone("Pane \"Text\"");
 
+    goes_into(&mut host, "My files");
     let kept: Vec<u64> = (0..4)
         .map(|_| {
             host.run(&["tap", "TreeItem \"Hello\""]);

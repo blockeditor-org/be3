@@ -14,6 +14,7 @@ fn on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_lo
     host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
+    goes_into(&mut host, "My files");
     host.wait("TreeItem \"A line of the text.\"");
     host.run(&["step", "on"]);
     host.run(&["hold", "be3.text"]);

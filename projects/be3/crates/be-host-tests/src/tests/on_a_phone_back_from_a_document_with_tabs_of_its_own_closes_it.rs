@@ -10,7 +10,7 @@ fn on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it() {
     host.wait("#demo.catalog.Docking");
     host.run(&["back"]);
     host.pause(1000);
-    host.wait("TreeItem \"beui demo\"");
+    host.wait("TreeItem \"My files\"");
     nothing_open(&mut host);
     host.close();
 }

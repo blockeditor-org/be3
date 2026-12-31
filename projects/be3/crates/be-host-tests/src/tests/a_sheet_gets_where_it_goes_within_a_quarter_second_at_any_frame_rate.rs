@@ -68,7 +68,6 @@ fn swipe(host: &mut HostTest, from: f32, far: f32, lasts: u32, frame: u32) {
     host.run(&["--no-settle", "touch", "up"]);
 }
 
-const FILES_MENU: &str = "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more";
 
 /// Has `opens` raise a sheet and a quick, short swipe lower it, in frames of `frame`
 /// milliseconds: how it rose.
@@ -99,7 +98,7 @@ fn a_sheet_gets_where_it_goes_within_a_quarter_second_at_any_frame_rate() {
     host.pause(500);
     let [fast, slow] = [8, 16].map(|frame| {
         let rose = rises_and_leaves(&mut host, "#dock.menu", frame);
-        host.run(&["tap", FILES_MENU]);
+        holds_a_place(&mut host, "My files");
         host.wait_still("#sheet.handle");
         rises_and_leaves(&mut host, "MenuItem \"Icon and color…\"", frame);
         rose

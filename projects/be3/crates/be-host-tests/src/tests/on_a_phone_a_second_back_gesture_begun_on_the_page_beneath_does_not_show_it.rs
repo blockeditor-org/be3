@@ -34,6 +34,7 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["foreground"]);
     host.run(&["tap", "#dock.back"]);
     host.pause(600);
+    goes_into(&mut host, "My files");
     let row = file_row(&mut host, "Text");
     host.run(&["tap", &row]);
     host.pause(1000);

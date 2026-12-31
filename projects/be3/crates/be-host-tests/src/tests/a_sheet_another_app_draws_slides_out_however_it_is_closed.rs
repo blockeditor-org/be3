@@ -77,10 +77,7 @@ fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
         &["key", "Escape"],
         &["back"],
     ] {
-        host.run(&[
-            "tap",
-            "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more",
-        ]);
+        holds_a_place(&mut host, "My files");
         host.wait_still("#sheet.handle");
         host.run(&["tap", "MenuItem \"Icon and color…\""]);
         is_caught(&mut host, "#rename.search");

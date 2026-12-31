@@ -5,7 +5,7 @@ use super::*;
 fn on_a_phone_a_sheet_dims_the_page_out_to_the_screens_edges() {
     let mut host = HostTest::start(Options::default());
     host.restart_on_a_phone("TreeItem \"My files\"");
-    host.click("#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more");
+    holds_a_place(&mut host, "My files");
     host.pause(900);
     host.snapshot("on_a_phone_a_sheet_dims_the_page_out_to_the_screens_edges");
     host.close();

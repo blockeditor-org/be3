@@ -68,6 +68,7 @@ mod a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_
 mod a_file_dragged_out_of_the_panel_over_a_page_closes_it_and_is_dropped_there;
 mod a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped;
 mod a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_is;
+mod a_files_menu_row_keeps_its_highlight_when_the_pointer_leaves;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
@@ -440,7 +441,6 @@ mod the_canvas_menu_ticks_its_grid_and_profile_in_submenus;
 mod the_canvas_zoom_bar_floats_at_any_corner_and_stays_there;
 mod the_desktop_is_one_space_across_its_displays;
 mod the_desktop_shows_a_view_on_each_display_and_locks_them_all;
-mod the_files_new_menu_row_keeps_its_highlight_when_the_pointer_leaves;
 mod the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer;
 mod the_inspector_chord_in_the_pickers_search_inspects_the_workspace;
 mod the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children;
@@ -1074,8 +1074,12 @@ fn open_add_to_my_files(host: &mut HostTest) {
     host.click(&add);
 }
 
+/// The plus of the row of My files in Home, or New of its page on a phone.
 fn add_to_my_files_button(host: &mut HostTest) -> String {
     host.wait("#file-tree.search");
+    if host.shown("#dock.switch") && host.shown("Button \"New in My files\"") {
+        return "#file-tree.new".to_owned();
+    }
     row_part(host, "My files", "add")
 }
 
@@ -1087,11 +1091,12 @@ fn files_button(host: &mut HostTest, action: &str) -> String {
         "new-workspace" => "#file-tree.new-workspace.row".to_owned(),
         _ => format!("#file-tree.{action}"),
     };
-    if host.shown(&on_page) {
+    // Not a test id that goes on after it.
+    if host.shown(&format!("{on_page} ")) {
         return on_page;
     }
     let pinned = files_bar(host).map(|bar| format!("{bar}.pin.child.file-tree.{action}"));
-    match pinned.filter(|pinned| host.shown(pinned)) {
+    match pinned.filter(|pinned| host.shown(&format!("{pinned} "))) {
         Some(pinned) => pinned,
         None if action == "new" => add_to_my_files_button(host),
         None => panic!("the files do not offer {action}:\n{}", host.tree()),
@@ -1142,6 +1147,16 @@ fn goes_into(host: &mut HostTest, name: &str) {
     let row = file_row(host, name);
     host.click(&row);
     lists_what_is_in(host, name);
+}
+
+/// Holds the row of the place `name` in a phone's Home, which has its menu that way alone.
+fn holds_a_place(host: &mut HostTest, name: &str) {
+    let row = file_row(host, name);
+    let (x, y, width, height) = host.place(&row);
+    let at = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
+    host.run(&["touch", "down", &at]);
+    host.pause(800);
+    host.run(&["touch", "up"]);
 }
 
 /// Waits until the page of the container `name` shows, and it alone but for the sidebar.
