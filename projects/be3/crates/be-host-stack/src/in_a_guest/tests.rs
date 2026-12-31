@@ -323,6 +323,11 @@ impl Served {
 
     /// Opens `block`'s editor in the root's instance `INSTANCE`, by a grant named "editor".
     fn open(&mut self, block: Uuid) -> (be_wasm_stack_api::OpenedEditor, App) {
+        self.open_for(block, false)
+    }
+
+    /// `open`, for a `preview` of the block or not.
+    fn open_for(&mut self, block: Uuid, preview: bool) -> (be_wasm_stack_api::OpenedEditor, App) {
         let app = self.grant("editor");
         let shown = be_wasm_stack_api::Shown::Block(be_wasm_stack_api::ShownBlock {
             block,
@@ -333,7 +338,7 @@ impl Served {
             &mut self.connection,
             INSTANCE,
             shown,
-            false,
+            preview,
             "editor".to_owned(),
         );
         (self.answer(opening).expect("the editor opens"), app)

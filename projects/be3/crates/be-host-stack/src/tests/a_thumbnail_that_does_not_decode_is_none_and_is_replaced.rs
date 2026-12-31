@@ -33,13 +33,17 @@ fn a_thumbnail_that_does_not_decode_is_none_and_is_replaced() {
     assert_eq!(before.kept, None);
     let header = be_block::ThumbnailHeader {
         source: before.source.expect("the block has content"),
-        nested: Vec::new(),
         app: "be3.counter".to_owned(),
         light: false,
         width: 2,
         height: 1,
     };
-    let kept = runtime().block_on(thumbnails::keep(block, header, b"a picture".to_vec()));
+    let kept = runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        b"a picture".to_vec(),
+    ));
     assert_eq!(kept, Ok(()));
     flush_and_send();
     let kept = read().kept.expect("the new one is read");

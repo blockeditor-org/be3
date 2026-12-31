@@ -190,6 +190,8 @@ pub struct Frame {
     pub backdrop: Option<be_sdk_api::accessibility::Color>,
     /// What the view shows still waits for something (`presented-frame.loading`).
     pub loading: bool,
+    /// It lacks something for good (`presented-frame.failed`).
+    pub failed: bool,
     /// The slabs of effects the host draws under it, in the points of what is drawn of it
     /// (`presented-frame.effects`). One whose slabs changed has `changed`.
     pub effects: Vec<EffectSlab>,

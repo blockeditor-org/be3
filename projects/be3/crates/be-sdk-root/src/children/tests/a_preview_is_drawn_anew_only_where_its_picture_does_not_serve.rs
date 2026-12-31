@@ -46,7 +46,7 @@ fn a_preview_is_drawn_anew_only_where_its_picture_does_not_serve() {
             large,
             place: be_lib_geometry::vec2(100.0, 50.0),
             light,
-            nested: Vec::new(),
+            given: Vec::new(),
         })
     };
     assert_eq!(next(failed(false, light), (100.0, 50.0)), Turn::Stay);

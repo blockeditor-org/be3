@@ -28,6 +28,7 @@ mod a_focused_beui_child_gets_the_whole_frame_not_just_its_embedded_rect;
 mod a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view;
 mod a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows;
 mod a_page_left_loading_leaves_the_view_of_another_done;
+mod a_preview_waits_for_the_content_of_every_block_it_reads;
 mod a_preview_waits_for_what_it_draws_and_a_page_for_its_panes;
 mod a_root_arranges_a_childs_bars_once_it_holds_them;
 mod a_root_changes_the_tree_of_the_dock_the_user_changed;
@@ -433,6 +434,7 @@ impl crate::BeuiRoot for DockedRoot {
 struct Waits {
     panes: [beui::reactive::Signal<bool>; 2],
     picture: beui::reactive::Signal<bool>,
+    picture_fails: beui::reactive::Signal<bool>,
 }
 
 struct LoadingRoot;
@@ -449,10 +451,15 @@ impl crate::BeuiRoot for LoadingRoot {
         let waits = Waits {
             panes: [create_signal(true), create_signal(true)],
             picture: create_signal(true),
+            picture_fails: create_signal(false),
         };
         WAITS.set(Some(waits));
         let [first, second] = waits.panes;
-        crate::hold_picture_while(move || waits.picture.get());
+        crate::hold_picture_until(move || match waits.picture.get() {
+            true if waits.picture_fails.get() => Err(Pending::Failed(String::new())),
+            true => Err(Pending::Loading),
+            false => Ok(()),
+        });
         view! {
             <beui::styled::Root>
                 <Docking layout>
@@ -481,7 +488,11 @@ impl crate::BeuiRoot for LoadingRoot {
         use beui::reactive::*;
         let _ = editor;
         let waits = WAITS.get().expect("the frame is built first");
-        crate::hold_picture_while(move || waits.picture.get());
+        crate::hold_picture_until(move || match waits.picture.get() {
+            true if waits.picture_fails.get() => Err(Pending::Failed(String::new())),
+            true => Err(Pending::Loading),
+            false => Ok(()),
+        });
         view! {
             <beui::styled::Frame />
         }

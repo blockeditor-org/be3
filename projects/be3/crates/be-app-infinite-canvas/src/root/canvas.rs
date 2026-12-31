@@ -731,10 +731,7 @@ fn PlaneItem(
             scales=true
         >
             <Canvas view>
-                <ForEach
-                    value={held}
-                    key={|piece: &Piece| piece.key()}
-                >|piece: ReadSignal<Piece>|
+                <ForEach value={held} key={|piece: &Piece| piece.key()}>|piece: ReadSignal<Piece>|
                     <PieceItem state piece chrome />
                 </ForEach>
             </Canvas>

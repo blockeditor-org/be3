@@ -78,6 +78,16 @@ impl<H: ServingHost + Default> ServedApp<H> {
         );
     }
 
+    /// Counts what the editor `instance`, just opened to draw a picture, is given of other blocks.
+    pub fn count_given(&mut self, instance: EditorInstanceId) {
+        self.serving.count_given(instance);
+    }
+
+    /// What the editor `instance` was given so, if that is counted.
+    pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
+        self.serving.given(instance)
+    }
+
     /// Serves an editor of an artifact (`InstanceRole::Artifact`, or of its settings) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
     /// its settings view shows them, for a copy of its own the person edits.

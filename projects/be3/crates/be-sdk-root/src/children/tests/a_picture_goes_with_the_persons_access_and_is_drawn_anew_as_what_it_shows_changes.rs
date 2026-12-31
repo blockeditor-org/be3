@@ -1,26 +1,30 @@
-use be_wasm_stack_api::{NestedPicture, PreviewedHead};
+use be_wasm_stack_api::{Given, GivenNow, GivenOf, PreviewedHeads};
 use thumbnails::{Contents, Thumb, Turn};
 
 use super::*;
 
 /// The stack says the heads of `blocks` are these.
 fn heads(blocks: &[(u8, &[u8])]) {
-    let heads = blocks.iter().map(|(block, head)| PreviewedHead {
-        block: Uuid::from_bytes([*block; 16]),
-        head: head.to_vec(),
+    let given = blocks.iter().map(|(block, head)| GivenNow {
+        of: GivenOf::Content(Uuid::from_bytes([*block; 16])),
+        now: head.to_vec(),
     });
-    thumbnails::previewed_at(heads.collect());
+    thumbnails::previewed_at(PreviewedHeads {
+        generation: 1,
+        given: given.collect(),
+        editors: Vec::new(),
+    });
 }
 
 #[test]
 fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_changes() {
     let child = queued(1);
-    let inside = NestedPicture {
-        block: Uuid::from_bytes([2; 16]),
-        source: Some(b"its content".to_vec()),
+    let inside = Given {
+        of: GivenOf::Content(Uuid::from_bytes([2; 16])),
+        was: b"first".to_vec(),
     };
     let of = Rc::new(Contents {
-        nested: vec![inside.clone()],
+        given: vec![inside.clone()],
         ..Contents::default()
     });
     let kept = thumbnails::Picture {
@@ -62,12 +66,12 @@ fn a_picture_goes_with_the_persons_access_and_is_drawn_anew_as_what_it_shows_cha
         large: false,
         place: be_lib_geometry::vec2(100.0, 100.0),
         light: crate::settings::light(),
-        nested: vec![inside],
+        given: vec![inside],
     });
     thumbnails::read_at(&child.editor, b"two");
-    heads(&[(1, b"two"), (2, b"broken")]);
+    heads(&[(1, b"two"), (2, b"first")]);
     assert_eq!(next(), Turn::Stay);
-    heads(&[(1, b"three"), (2, b"broken")]);
+    heads(&[(1, b"three"), (2, b"first")]);
     assert_eq!(next(), Turn::Ask);
     // Or one it placed, which its render may have failed for.
     let block = Uuid::from_bytes([1; 16]);

@@ -471,7 +471,7 @@ pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
 /// (`crate::loading::Loads`).
 #[component]
 fn WaitingForPicture() -> NodeId {
-    crate::loading::hold_picture_while(|| true);
+    crate::loading::hold_picture_until(|| Err(Pending::Loading));
     view! {
         <Frame />
     }

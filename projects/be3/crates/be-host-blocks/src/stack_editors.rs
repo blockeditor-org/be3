@@ -12,7 +12,8 @@ use be_sdk_manifest::AppManifest;
 use be_wasm_ops::ids::BlockId;
 use be_wasm_sandbox_api::served::guest::Served;
 use be_wasm_stack_api::{
-    BrokenApp, EditorApp, OpenedEditor, PlacedAfter, Shown, ShownBlock, ShownChild,
+    BrokenApp, EditorApp, EditorGiven, GivenOf, OpenedEditor, OpenedIn, PlacedAfter, Shown,
+    ShownBlock, ShownChild,
 };
 use uuid::Uuid;
 
@@ -770,7 +771,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         match opening {
             Opening::Block(block) => {
-                serving.open(opened, InstanceRole::Editor(editor, block), device)
+                serving.open(opened, InstanceRole::Editor(editor, block), device);
+                if preview {
+                    serving.count_given(opened);
+                }
             }
             Opening::Creation(target) => {
                 let role = InstanceRole::Creation(target.editor, Arc::clone(&target.template));
@@ -925,8 +929,33 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key, why);
     }
 
-    fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
+    fn previewed(&self) -> std::collections::BTreeSet<GivenOf> {
         self.placed.previewed()
+    }
+
+    fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf> {
+        self.placed.drawn_from()
+    }
+
+    fn given(&self) -> Vec<EditorGiven> {
+        let previews = self.opened.iter().filter(|(_, opened)| opened.preview);
+        let mut given: Vec<EditorGiven> = previews
+            .filter_map(|((instance, editor), _)| {
+                let given = self
+                    .served
+                    .get(instance)?
+                    .given(EditorInstanceId(*editor))?;
+                Some(EditorGiven {
+                    editor: OpenedIn {
+                        instance: *instance,
+                        editor: *editor,
+                    },
+                    given,
+                })
+            })
+            .collect();
+        given.sort_by_key(|given| (given.editor.instance, given.editor.editor));
+        given
     }
 
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {

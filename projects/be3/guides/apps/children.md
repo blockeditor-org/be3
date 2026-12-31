@@ -136,11 +136,12 @@ painted while their view still waited for something it shows
 (`presented-frame.loading`: any view of an editor that has yet to say its first word, which waits
 for its content (`EditorSession::opening`), and what be-sdk-beui counts by its `Loads`: each `LoadingPane` in that view, not
 one in another view of the same editor, and in a preview each child preview still
-waiting for its picture, the editor's own content and a blob's payload until they
-arrive, and whatever an app holds it for with `hold_picture_while`, as a PDF does until
-its page is rendered; what could not be read, offline say, holds one too, so a failure
-is never kept), which
-be-sdk-root reads as `Embedded::loading`, so a picture kept as a thumbnail is
+waiting for its picture, each block's content, blob's payload and listing it reads until they
+arrive, and whatever an app holds it for with `hold_picture_until`, as a PDF does until
+its page is rendered), which
+be-sdk-root reads as `Embedded::loading`, and apart from them those that lack something for good
+(`presented-frame.failed`: what failed rather than loads, a `FailedPane`), whose pictures show but are not
+kept, so a picture kept as a thumbnail is
 taken from a frame that shows the content. One whose editor draws no
 preview runs no app, and its placer draws the block's label
 (`ChildPreview::Label`). An editor is opened as a preview or to work in

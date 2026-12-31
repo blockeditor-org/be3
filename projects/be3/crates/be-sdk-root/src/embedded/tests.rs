@@ -190,6 +190,7 @@ fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<He
             sequence,
             painted: screens,
             loading: Vec::new(),
+            failed: Vec::new(),
             effects: Vec::new(),
         }),
         input_waiting: false,

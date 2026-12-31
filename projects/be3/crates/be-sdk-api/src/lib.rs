@@ -911,6 +911,9 @@ pub mod types {
         /// a picture of a view to keep (a thumbnail) waits for a frame that
         /// does not list it.
         pub loading: Vec<crate::ScreenId>,
+        /// The screens of `painted` whose view lacks something it shows for good (content that does
+        /// not open), and says so in its place: a picture of one shows, but is not kept.
+        pub failed: Vec<crate::ScreenId>,
         /// What the host draws beneath the screens of `painted` that lie on effects it offered
         /// (`screen-request.effects`). They are of the picture painted: the host shows, keeps and
         /// drops them with it.

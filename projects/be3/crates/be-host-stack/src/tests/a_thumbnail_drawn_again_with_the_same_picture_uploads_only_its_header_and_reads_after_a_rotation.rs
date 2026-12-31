@@ -9,13 +9,17 @@ fn read(block: Uuid) -> thumbnails::Read {
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
     let header = be_block::ThumbnailHeader {
         source,
-        nested: Vec::new(),
         app: "be3.text".to_owned(),
         light: false,
         width: 2,
         height: 1,
     };
-    let written = runtime().block_on(thumbnails::keep(block, header, picture.to_vec()));
+    let written = runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        picture.to_vec(),
+    ));
     assert_eq!(written, Ok(()), "the thumbnail is written");
     flush_and_send();
 }

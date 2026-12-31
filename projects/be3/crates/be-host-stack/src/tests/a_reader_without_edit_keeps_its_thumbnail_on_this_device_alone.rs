@@ -8,13 +8,17 @@ fn read(block: Uuid) -> thumbnails::Read {
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
     let header = be_block::ThumbnailHeader {
         source,
-        nested: Vec::new(),
         app: "be3.counter".to_owned(),
         light: false,
         width: 2,
         height: 1,
     };
-    runtime().block_on(thumbnails::keep(block, header, picture.to_vec()))
+    runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        picture.to_vec(),
+    ))
 }
 
 /// One who may read a block but not edit it draws its thumbnail as anyone does, and keeps it

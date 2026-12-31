@@ -201,6 +201,7 @@ impl Surfaces {
                 sequence,
                 painted,
                 loading: ran.loading,
+                failed: ran.failed,
                 effects: ran.effects,
             });
         }

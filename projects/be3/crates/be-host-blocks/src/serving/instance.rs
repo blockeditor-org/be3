@@ -88,6 +88,10 @@ impl Serving {
             return false;
         };
         entry.state.published.watch(open, self.published.get(&open));
+        // What the account is, and what links are made from, says nothing of a block.
+        if open != <be_sdk_api::StandingWatch as be_sdk_api::ops::Watched>::OPEN {
+            self.given_other(instance);
+        }
         true
     }
 
@@ -304,6 +308,30 @@ impl Serving {
                     .push(call.refuse(OpError::Unsupported));
                 false
             }
+        }
+    }
+}
+
+/// What an editor that draws a picture is given of other blocks (`be_host_stack::given`).
+impl Serving {
+    /// Counts from now on what `instance` is given.
+    pub fn count_given(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.given = Some(be_host_stack::given::Counted::default());
+        }
+    }
+
+    /// What `instance` was given, if that is counted.
+    pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
+        Some(self.blocks.get(&instance)?.given.as_ref()?.given())
+    }
+
+    /// `instance` is given what is not told apart.
+    pub(super) fn given_other(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance)
+            && let Some(given) = &mut entry.given
+        {
+            given.other();
         }
     }
 }

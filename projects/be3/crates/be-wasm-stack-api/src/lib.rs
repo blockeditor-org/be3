@@ -845,18 +845,33 @@ pub mod types {
         pub app: String,
         /// Whether it was drawn in a light theme: it is shown in one like it alone.
         pub light: bool,
-        /// The blocks whose own previews it shows inside it.
-        pub nested: Vec<NestedPicture>,
+        /// What it may show of other blocks: nothing in one that is shared.
+        pub given: Vec<Given>,
     }
 
-    /// A block shown inside a thumbnail's picture, and the content it was drawn from there (its
-    /// own `thumbnail-read.source` then, empty for one with none), or none for one that shows as
-    /// its label alone.
+    /// Something of another block than its own that the editor drawing a picture was given, which
+    /// the picture may show.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct NestedPicture {
-        pub block: BlockId,
-        pub source: Option<Vec<u8>>,
+    pub struct Given {
+        pub of: GivenOf,
+        /// How that stood then (`given-now.now`), empty for a block that could not be read.
+        pub was: Vec<u8>,
+    }
+
+    /// What of another block an editor was given.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum GivenOf {
+        /// A block's content, or a preview of it, by its head.
+        Content(BlockId),
+        /// That the person may read a block, whose name shows.
+        Access(BlockId),
+        /// The blocks a query (the app protocol's `block-query`, encoded) lists, with their names
+        /// and all else a `block-info` says, by a hash.
+        Listing(Vec<u8>),
+        /// Anything else, which is not followed.
+        Other,
     }
 
     /// What the root drew as a block's thumbnail (`keep-thumbnail`).
@@ -867,9 +882,9 @@ pub mod types {
         pub app: String,
         /// The content it was drawn from, as `thumbnail` answered before the drawing began.
         pub source: Vec<u8>,
-        /// Every block whose own preview it shows inside it, the largest first, by which the stack
-        /// decides whether every reader of its block may see the picture.
-        pub nested: Vec<NestedPicture>,
+        /// What the previews inside it may show, their own blocks' content among it, which the
+        /// stack adds to what it gave the editor that drew it (`editor-given`).
+        pub given: Vec<Given>,
         /// Whether it was drawn in a light theme.
         pub light: bool,
         pub width: u32,
@@ -899,19 +914,28 @@ pub mod types {
         /// Which change of it this is, which the next `previewed-heads` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// Each block whose head the stack knows, once, with the blocks inside their pictures
-        /// (`shown-child.nested`).
-        pub heads: Vec<PreviewedHead>,
+        /// How the content of each block shown as a preview stands now, and what their pictures
+        /// were drawn from (`shown-child.given`), each once, where the stack knows it.
+        pub given: Vec<GivenNow>,
+        /// What each editor open for a preview was given so far.
+        pub editors: Vec<EditorGiven>,
     }
 
-    /// The head of one block shown as a preview.
+    /// How something a picture was drawn from stands: one drawn as it stood otherwise is stale.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct PreviewedHead {
-        pub block: BlockId,
-        /// Its newest commit the stack knows: empty once the person cannot read the block, as it
-        /// was deleted or is shared with them no more, when no picture of it is shown.
-        pub head: Vec<u8>,
+    pub struct GivenNow {
+        pub of: GivenOf,
+        /// Empty for a block the person cannot read any more: no picture given it is shown.
+        pub now: Vec<u8>,
+    }
+
+    /// What the stack gave an editor of other blocks than its own.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorGiven {
+        pub editor: OpenedIn,
+        pub given: Vec<Given>,
     }
 
     /// A secret the host hands the person once, as the answer to the command
@@ -1610,9 +1634,9 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
-        /// The blocks whose previews that picture shows inside it: their heads are told with its
-        /// own block's (`previewed-heads`). None while its editor draws it, which places them.
-        pub nested: Vec<BlockId>,
+        /// What that picture was drawn from of other blocks: how that stands is told with its own
+        /// block's head (`previewed-heads`). None while its editor draws it.
+        pub given: Vec<GivenOf>,
         /// For a child sized by what it draws (one placed to fit its content,
         /// `child-placement.fit`, a dialog, or a host panel), the room it took
         /// once it drew, in its placer's view's points, which its placer reads
@@ -1690,6 +1714,7 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
+    use super::types::OpenedIn;
     use super::types::PlacedAfter;
     use super::types::PreviewedHeads;
     use super::types::PushedNotification;
@@ -1863,12 +1888,13 @@ pub mod stack {
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn previewed_heads(seen: u64) -> PreviewedHeads;
-        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn`: shared with the
-        /// block's other readers where this account may edit it and the one shared is not a
-        /// current one for the other theme, else kept for this device alone. Answers why it was
-        /// not kept.
+        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn` by `editor`, still open:
+        /// shared with the block's other readers where that was given nothing of any other block,
+        /// this account may edit it and the one shared is not a current one for the other theme,
+        /// else kept for this device alone. Answers why it was not kept.
         async fn keep_thumbnail(
             block: BlockId,
+            editor: OpenedIn,
             drawn: DrawnThumbnail,
             picture: Vec<u8>,
         ) -> Result<(), String>;
@@ -2062,12 +2088,12 @@ pub use types::{
     AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
     ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
     CoreView, CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
-    FoundApp, GatewayToken, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
-    HostingStands, Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps,
-    KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea, NestedPicture, NewAccount,
-    NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PlacedAfter, PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow,
+    EditorGiven, FoundApp, GatewayToken, Given, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
+    HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, Keeps, KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea,
+    NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
+    OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
+    PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHeads, ProfileRow,
     Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount,
     ServerError, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess,
     ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview,

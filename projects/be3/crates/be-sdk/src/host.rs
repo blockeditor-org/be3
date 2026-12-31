@@ -798,7 +798,13 @@ impl Host {
     }
 
     pub fn set_block_content(&self, content: HostContent) {
+        self.heard_content.set(true);
         self.update_content(None, ToEditor::Snapshot(content.snapshot()));
+    }
+
+    /// The same of another block that the editor reads.
+    pub fn set_content_of(&self, block: Uuid, content: HostContent) {
+        self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
     }
 
     /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's

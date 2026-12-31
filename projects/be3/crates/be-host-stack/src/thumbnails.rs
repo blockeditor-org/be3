@@ -17,11 +17,14 @@ use be_block_client::{Peer, Write};
 use be_block_commit::CommitId;
 use be_block_content::{BlockContent, BlockMetadata, THUMBNAIL, be_block_model::BlockRef};
 use be_block_graph::{BlockParent, THUMBNAIL_TYPE};
+use be_wasm_schema::Schema;
+use be_wasm_stack_api::{Given, GivenOf};
 use uuid::Uuid;
 
 use super::{
     Request, Shared,
     calls::{Ask, At, LoopAsk, Unmade, call, from_loop},
+    given,
     version::Reach,
     worker::Store,
 };
@@ -44,12 +47,15 @@ pub struct Kept {
     pub header: ThumbnailHeader,
     /// The picture, as PNG.
     pub picture: Vec<u8>,
-    /// Whether it shows the content the block's head holds now (its `source`, and each of its
-    /// `nested` blocks'): one that does not is still shown while a new one is drawn.
+    /// Whether it shows the content the block's head holds now (its `source`), and what it was drawn
+    /// from besides (`given`) stands as it did: one that does not is still shown while a new one is
+    /// drawn.
     pub current: bool,
+    /// What it may show of other blocks: nothing in a shared one.
+    pub given: Vec<Given>,
 }
 
-/// Why a thumbnail is not kept: the account may not read the block, or one shown inside it.
+/// Why a thumbnail is not kept: the account may not read the block, or one it may show.
 pub const MAY_NOT_READ: &str = "only someone who may read a block keeps a thumbnail of it";
 
 /// Why a thumbnail is not written yet: the block is open with edits not saved, which a define
@@ -72,10 +78,12 @@ pub fn read(block: Uuid, light: bool) -> impl Request<Result<Read, String>> {
 
 /// Keeps `picture` (PNG), which the editor of the app `header` names drew of the block's content
 /// from the header's `source` (as a read before the drawing began answered it, so edits made while
-/// it was drawn leave it stale rather than wrongly current), as the block's thumbnail.
+/// it was drawn leave it stale rather than wrongly current), as the block's thumbnail. It is shared
+/// only if that editor was `given` nothing of any other block.
 pub fn keep(
     block: Uuid,
     header: ThumbnailHeader,
+    given: Vec<Given>,
     picture: Vec<u8>,
 ) -> impl Request<Result<(), String>> {
     // One at a time, so that no two make one each. Offline the device keeps it; and it holds up no
@@ -85,7 +93,7 @@ pub fn keep(
         ..Ask::of("thumbnail")
     };
     call(ask, async move |at: At| {
-        let written = write(&at, block, header, picture).await;
+        let written = write(&at, block, header, given, picture).await;
         written.map_err(Unmade::Refused)
     })
 }
@@ -214,15 +222,6 @@ async fn kept_and_source(
     };
     let kept = kept(peer, shared, block, source.as_ref()).await?;
     let serves = |kept: &Kept| kept.current && kept.header.light == light;
-    let kept = match kept {
-        Some(kept)
-            if kept.header.nested.len() <= MAX_NESTED
-                && all_readable(peer, shared, &kept.header).await =>
-        {
-            Some(kept)
-        }
-        _ => None,
-    };
     // A shared thumbnail that serves wins over the one this device keeps for itself.
     if kept.as_ref().is_some_and(serves) {
         return Ok(Read { head, kept, source });
@@ -249,9 +248,19 @@ pub(crate) fn chosen(shared: Option<Kept>, here: Option<Kept>, light: bool) -> O
     }
 }
 
+/// A thumbnail this device keeps for itself, with what it was drawn from of other blocks: how a
+/// content stood is the `source` it had, as a thumbnail's own.
+#[derive(Schema)]
+#[schema(unfrozen)]
+struct KeptHere {
+    given: Vec<Given>,
+    thumbnail: Vec<u8>,
+}
+
 /// The thumbnail this device keeps for itself of `block` (one drawn by an account that may
-/// not edit it, or for the theme the shared one is not for, projects/be3/guides/blocks/host.md,
-/// "Thumbnails"), current while its `source` is `now`.
+/// not edit it, from more than the block, or for the theme the shared one is not for,
+/// projects/be3/guides/blocks/host.md, "Thumbnails"), current while its `source` is `now` and what it
+/// was given stands as it did.
 async fn kept_here(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
@@ -259,172 +268,89 @@ async fn kept_here(
     now: Option<&Vec<u8>>,
 ) -> Option<Kept> {
     let (source, bytes) = peer.local_thumbnail(block)?;
-    let content = ThumbnailContent::decode(&bytes).ok()?;
-    let header = content.header().clone();
-    if !all_readable(peer, shared, &header).await {
-        // Forgotten, under the lock a write keeps it under, once one is known to be out of reach.
-        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        if (header.nested.iter()).any(|nested| unreadable(&held, nested.block)) {
-            let _ = peer.forget_local_thumbnail(block);
+    let KeptHere {
+        mut given,
+        thumbnail,
+    } = be_wasm_ops::decode(&bytes)?;
+    let content = ThumbnailContent::decode(&thumbnail).ok()?;
+    let mut unlisted = 0;
+    for block_given in blocks_given(&given) {
+        let listed = {
+            let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            (held.graph.get(block_given)).map(|node| node.access.can_view())
+        };
+        let readable = match listed {
+            Some(readable) => Some(readable),
+            None if unlisted < MOST_ASKED => {
+                unlisted += 1;
+                let summary = peer.summary(block_given).await;
+                summary.ok().map(|summary| summary.access.can_view())
+            }
+            None => None,
+        };
+        match readable {
+            Some(true) => {}
+            // It would show what this account may read no more.
+            Some(false) => {
+                let _ = peer.forget_local_thumbnail(block);
+                return None;
+            }
+            None => return None,
         }
-        return None;
     }
-    // What it shows beyond the largest is not followed.
-    let mut followed = header.clone();
-    followed.nested.truncate(MAX_NESTED);
+    let header = content.header().clone();
+    let mut current = header.source == source && now == Some(&source);
+    for item in &mut given {
+        let stands = given::now(&item.of);
+        match &item.of {
+            GivenOf::Content(block) if !item.was.is_empty() => {
+                let head = head(peer, *block).await.ok().flatten();
+                current &= source_in(peer, *block, head).await == item.was;
+                // What it stood at, for the pictures it is drawn in (`write`).
+                item.was = stands.unwrap_or_default();
+            }
+            GivenOf::Access(_) | GivenOf::Other => {}
+            // One not known yet is told once it is (`previewed-heads`).
+            GivenOf::Content(_) | GivenOf::Listing(_) => {
+                current &= stands.is_none_or(|stands| stands == item.was);
+            }
+        }
+    }
     Some(Kept {
-        current: header.source == source && still(peer, &followed, now).await,
+        current,
         header,
         picture: content.data().to_vec(),
+        given,
     })
 }
 
-/// Whether a thumbnail with `header` still shows its block's content `now` and what it shows of
-/// other blocks.
-async fn still(peer: &Peer<Store>, header: &ThumbnailHeader, now: Option<&Vec<u8>>) -> bool {
-    current(header, now, |nested| async move {
-        source(peer, nested).await.ok().flatten()
-    })
-    .await
-}
+/// How many blocks a picture was given that the mirror does not list are asked of the server, before
+/// it is drawn anew instead.
+const MOST_ASKED: usize = 32;
 
-/// What decides who reads a block: its place, whether only its author does, and whether this
-/// account may.
-struct Place {
-    parent: Option<BlockParent>,
-    owner_only: bool,
-    readable: bool,
-}
-
-/// Where `block` is, as the mirror has it, else as the peer hears of it.
-async fn place(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) -> Option<Place> {
-    let listed = {
-        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.graph.get(block).map(|node| Place {
-            parent: node.parent,
-            owner_only: node.owner_only,
-            readable: node.access.can_view(),
+/// The blocks that `given` shows and that could be read then.
+fn blocks_given(given: &[Given]) -> std::collections::BTreeSet<Uuid> {
+    let readable = given.iter().filter(|given| !given.was.is_empty());
+    readable
+        .filter_map(|given| match given.of {
+            GivenOf::Content(block) | GivenOf::Access(block) => Some(block),
+            GivenOf::Listing(_) | GivenOf::Other => None,
         })
+        .collect()
+}
+
+/// `source_at` of a block that may be read, as `KeptHere` has it.
+async fn source_in(peer: &Peer<Store>, block: Uuid, head: Option<CommitId>) -> Vec<u8> {
+    let Some(head) = head else {
+        return given::NO_CONTENT.to_vec();
     };
-    if listed.is_some() {
-        return listed;
+    match source_at(peer, block, head).await {
+        Ok(source) => source.unwrap_or_else(|| given::NO_CONTENT.to_vec()),
+        Err(_) => given::UNKNOWN.to_vec(),
     }
-    let summary = peer.summary(block).await.ok()?;
-    Some(Place {
-        parent: summary.parent,
-        owner_only: summary.owner_only,
-        readable: summary.access.can_view(),
-    })
 }
 
-/// Whether this account may read every block that a thumbnail with `header` shows inside it. One
-/// that shows any other is never answered: that block was moved out of the pictured one, or its
-/// access taken, since the picture was drawn.
-async fn all_readable(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
-    header: &ThumbnailHeader,
-) -> bool {
-    for nested in &header.nested {
-        let place = place(peer, shared, nested.block).await;
-        if !place.is_some_and(|place| place.readable) {
-            return false;
-        }
-    }
-    true
-}
-
-/// Whether the mirror has `block` as one this account may not read.
-fn unreadable(held: &Shared, block: Uuid) -> bool {
-    (held.graph.get(block)).is_some_and(|node| !node.access.can_view())
-}
-
-/// Whether everyone who may read `root` may read `block`: it is `root` or lies below it, where
-/// access is only ever added, and neither it nor what is between them is its author's alone.
-async fn read_with(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    root: Uuid,
-) -> bool {
-    let mut current = block;
-    for _ in 0..DEEPEST {
-        if current == root {
-            return true;
-        }
-        match place(peer, shared, current).await {
-            Some(Place {
-                parent: Some(BlockParent::Block(parent)),
-                owner_only: false,
-                readable: true,
-            }) => current = parent,
-            _ => return false,
-        }
-    }
-    false
-}
-
-/// How far below its block a block that a shared picture shows is looked for.
-const DEEPEST: usize = 32;
-
-/// Whether the picture of `block` that `header` describes may be shared, which everyone who reads
-/// `block` then sees: only if each of them may read all it shows inside it (`read_with`), as far as
-/// is known. Nor is one shared that lacks something its other readers may see: what `block`
-/// references and this account only knows exists.
-async fn shareable(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    header: &ThumbnailHeader,
-) -> bool {
-    {
-        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let node = held.graph.get(block);
-        let mut references = node
-            .iter()
-            .flat_map(|node| node.references.iter().flatten());
-        if header.nested.len() > MAX_NESTED || references.any(|block| unreadable(&held, *block)) {
-            return false;
-        }
-    }
-    for nested in &header.nested {
-        if !read_with(peer, shared, nested.block, block).await {
-            return false;
-        }
-    }
-    true
-}
-
-/// The most nested blocks a shared thumbnail names, and the most followed of any: the largest.
-pub(crate) const MAX_NESTED: usize = 16;
-
-/// Whether a thumbnail with `header` shows its block's content `now` and each nested block's
-/// content as `source_of` reads it. A header naming more than `MAX_NESTED` is no current one,
-/// and none of them is read: a thumbnail is anyone's who may edit its block to write, and each
-/// is a read of that block's head, which may be a round trip.
-pub(crate) async fn current<F, Read>(
-    header: &ThumbnailHeader,
-    now: Option<&Vec<u8>>,
-    mut source_of: F,
-) -> bool
-where
-    F: FnMut(Uuid) -> Read,
-    Read: std::future::Future<Output = Option<Vec<u8>>>,
-{
-    if now != Some(&header.source) || header.nested.len() > MAX_NESTED {
-        return false;
-    }
-    for nested in &header.nested {
-        if let Some(source) = &nested.source
-            && source_of(nested.block).await.unwrap_or_default() != *source
-        {
-            return false;
-        }
-    }
-    true
-}
-
-/// `block`'s kept thumbnail, current while its `source` is `now`.
+/// `block`'s shared thumbnail, current while its `source` is `now`.
 async fn kept(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
@@ -453,11 +379,11 @@ async fn kept(
         return Ok(None);
     };
     let header = content.header().clone();
-    let current = still(peer, &header, now).await;
     Ok(Some(Kept {
+        current: now == Some(&header.source),
         header,
         picture: content.data().to_vec(),
-        current,
+        given: Vec::new(),
     }))
 }
 
@@ -465,6 +391,7 @@ async fn write(
     at: &At,
     block: Uuid,
     header: ThumbnailHeader,
+    mut given: Vec<Given>,
     picture: Vec<u8>,
 ) -> Result<(), String> {
     let (peer, shared) = (&at.peer, &at.shared);
@@ -479,34 +406,41 @@ async fn write(
         return Err(TOO_LARGE.to_owned());
     }
     // One who may not edit the block keeps the picture for this device alone: a picture they
-    // drew is not for every reader. Nor is one that shows what not every reader may see. So is one
+    // drew is not for every reader. Nor is one that may show anything of another block. So is one
     // drawn beside a shared one for the other theme that others go on reading.
-    let here = !may_edit || !shareable(peer, shared, block, &header).await || {
+    let here = !may_edit || !given.is_empty() || {
         let now = source(peer, block).await?;
         let kept = kept(peer, shared, block, now.as_ref()).await?;
-        match kept {
-            Some(kept) if kept.current && kept.header.light != header.light => {
-                all_readable(peer, shared, &kept.header).await
-            }
-            _ => false,
-        }
+        kept.is_some_and(|kept| kept.current && kept.header.light != header.light)
     };
     let source = header.source.clone();
-    let nested: Vec<Uuid> = header.nested.iter().map(|nested| nested.block).collect();
     let content = ThumbnailContent::new(header, picture);
     if here {
-        if !all_readable(peer, shared, content.header()).await {
-            return Err(MAY_NOT_READ.to_owned());
+        for item in &mut given {
+            if let GivenOf::Content(block) = item.of
+                && !item.was.is_empty()
+            {
+                let head = head(peer, block).await?;
+                let was = head.map_or_else(|| given::NO_CONTENT.to_vec(), given::head_bytes);
+                item.was = match was == item.was {
+                    true => source_in(peer, block, head).await,
+                    // Edited while it was drawn.
+                    false => given::UNKNOWN.to_vec(),
+                };
+            }
         }
-        let encoded = content.encode();
+        let shows = blocks_given(&given);
+        let encoded = be_wasm_ops::encode(&KeptHere {
+            given,
+            thumbnail: content.encode(),
+        });
         // Checked and kept under the mirror's lock, so a read that finds the block no longer
         // readable, and forgets its picture under the same lock, never runs between them.
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let readable = held
-            .graph
-            .get(block)
-            .is_some_and(|node| node.access.can_view());
-        if !readable || nested.iter().any(|nested| unreadable(&held, *nested)) {
+        let unreadable =
+            |block: Uuid| (held.graph.get(block)).is_some_and(|node| !node.access.can_view());
+        if held.graph.get(block).is_none() || unreadable(block) || shows.into_iter().any(unreadable)
+        {
             return Err(MAY_NOT_READ.to_owned());
         }
         return peer

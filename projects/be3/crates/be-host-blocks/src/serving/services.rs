@@ -498,6 +498,10 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return self.refuse(call, OpError::Canceled);
         }
+        // Its app's own files say nothing of a block.
+        if !matches!(call, Call::ReadData { .. } | Call::ListData { .. }) {
+            self.given_other(instance);
+        }
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
             return self.refuse(call, OpError::Denied);
         }

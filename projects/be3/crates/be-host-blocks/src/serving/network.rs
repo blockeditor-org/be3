@@ -105,6 +105,7 @@ impl Serving {
             self.services.answers.push(refused);
             return;
         }
+        self.given_other(instance);
         match call {
             Call::OpenUrl { reply, .. }
                 if self.previewing(instance) || self.hosting(instance).is_some() =>

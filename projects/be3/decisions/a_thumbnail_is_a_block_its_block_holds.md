@@ -4,7 +4,7 @@ A block's picture for the files' tiles and other previews is a block of
 `be_block_graph::THUMBNAIL_TYPE` under the block it pictures, named by the block's
 `THUMBNAIL` metadata reference and held like a search index (projects/be3/guides/blocks/host.md,
 "Thumbnails"). It is current while its header's `source` (the manifest root the block's head
-holds), `nested` blocks and `app` are still the block's, and drawn again only when a place
+holds) and `app` are still the block's, and drawn again only when a place
 shows it and finds it stale. Its header also says whether it was drawn in a light theme: a picture for a
 theme of the other kind is kept beside it, on the device that drew it alone, while it is current.
 
@@ -14,9 +14,11 @@ theme of the other kind is kept beside it, on the device that drew it alone, whi
   replace the thumbnail's content and never touch the source.
 - The server knows it by its type and parent, so it holds it to exactly its source's access:
   it is never readable by someone who cannot read the block.
-- It is shared only if whoever reads its block may read every block it shows. A canvas holds blocks
-  of others by reference, and its editor may read more than its readers. Such a picture stays on the
-  device that drew it.
+- It is shared only if the editor that drew it was given nothing of any other block: no content, name,
+  nor what a listing says. Whoever reads the block may then read all its picture shows, whatever is
+  moved, shared or taken back later. Any other (a folder's, a board's, a text's that names a block it
+  links to) stays on the device that drew it, which draws it once. The stack counts what it gave, so
+  no app can forget to say.
 - Keying it on the content alone keeps a rename, a define (the `THUMBNAIL` define itself) or a
   settings change from making it stale.
 - Drawing only for a place that asks makes the cost follow what is looked at.
@@ -38,6 +40,10 @@ theme of the other kind is kept beside it, on the device that drew it alone, whi
   thumbnail keeps its look until its content changes.
 - **Drawing on every head change, or a whole folder when it opens.** Only a place that asks
   draws.
+- **Sharing a picture of other blocks where all its readers may read them.** What is beneath a block
+  may be read by its readers, but a picture shows names, rows and labels besides the blocks inside it, a
+  block may be moved out or a grant taken back after the picture is stored, and one waiting in the outbox
+  goes out unchecked. Each needed a rule of its own.
 - **A picture for each set of readers**, or one drawn with what not all may read left out: what each
   reader may read changes with no edit of the block, and the editor's app cannot draw as another.
 - **Viewers writing shared thumbnails.** Someone who cannot change a block would change what

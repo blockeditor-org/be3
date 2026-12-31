@@ -38,6 +38,14 @@ impl<T: 'static> LiveExt<T> for Live<T> {
         let heard = live
             .kept(|| Heard::kept(&live))
             .unwrap_or_else(|| Rc::new(Heard::of(&live)));
+        // A preview that reads it would be kept without what it is about to say.
+        if arrival(&live, &live.current()) == Err(Pending::Loading) {
+            let (live, changed) = (live.clone(), heard.changed.handle());
+            crate::loading::hold_picture_until(move || {
+                changed.track();
+                arrival(&live, &live.current())
+            });
+        }
         create_memo(move || heard.read(&live))
     }
 }

@@ -333,8 +333,14 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     let pages = Pages::new();
     let shown = pages.shown();
     // The page is rendered on another thread, after its bytes came.
-    be_sdk_beui::hold_picture_while(move || {
-        shown.with(|shown| shown.tiles.is_empty() && shown.error.is_none())
+    be_sdk_beui::hold_picture_until(move || {
+        shown.with(
+            |shown| match shown.tiles.is_empty() && shown.error.is_none() {
+                true => Err(Pending::Loading),
+                // One that cannot be drawn says so on every device.
+                false => Ok(()),
+            },
+        )
     });
     let performance = editor.measure(format!("PDF preview ({})", editor.block_id()));
     let placed = editor.placed().signal();

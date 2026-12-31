@@ -37,12 +37,14 @@ where
         projections.insert(key, Box::new(owned));
         projection
     });
-    // Read where it is asked for: an editor shows its own content, so a `Loaded` it is asked for
-    // under holds until the content arrives, however the editor reads it later (in an effect, a
-    // callback, a painting).
-    if block == editor.block_id() && untrack(|| projection.ready()) == Err(Pending::Loading) {
-        crate::loading::hold_picture_while(move || projection.ready().is_err());
-    }
+    // A preview it is asked for in holds until the content arrives, however it is read later (in an
+    // effect, a callback, a painting), its own or another block's. It only looks: a read would have
+    // the nearest `Loading` wait.
+    crate::loading::hold_picture_until(move || {
+        let held = projection.inner();
+        held.arrived.track();
+        arrival(&held.live, held.found.as_ref())
+    });
     projection
 }
 
@@ -454,10 +456,12 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// reads its visible content: a header edited since the snapshot (the size and thumbhash an
     /// image records) moves where the payload starts.
     ///
-    /// A preview it is asked for in waits for it (`hold_picture_while`).
+    /// A preview it is asked for in waits for it (`hold_picture_until`).
     pub fn payload(&self) -> AsyncMemo<Payload> {
         let payload = self.read_payload();
-        crate::loading::hold_picture_while(move || payload.with(Result::is_err));
+        crate::loading::hold_picture_until(move || {
+            payload.with(|payload| payload.as_ref().map(drop).map_err(Clone::clone))
+        });
         payload
     }
 

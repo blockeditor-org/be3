@@ -12,8 +12,8 @@ fn a_picture_that_lacks_what_it_should_show_is_not_its_blocks() {
         *inner.editor.showing.borrow_mut() = showing;
         *inner.editor.thumbnail.borrow_mut() = thumb;
         outer.editor.nested.borrow_mut().shown = vec![inner];
-        let contents = thumbnails::contents(&outer, Vec::new());
-        assert_eq!(contents.nested.len(), 1, "it says its name at the least");
+        let contents = thumbnails::contents(&outer);
+        assert_eq!(contents.given.len(), 1, "it says its name at the least");
         contents.whole
     };
     let kept = picture((384.0, 384.0));
@@ -40,7 +40,7 @@ fn a_picture_that_lacks_what_it_should_show_is_not_its_blocks() {
         large: false,
         place: be_lib_geometry::vec2(100.0, 100.0),
         light: false,
-        nested: Vec::new(),
+        given: Vec::new(),
     });
     assert!(!whole(Showing::Label, failed));
 
@@ -63,7 +63,7 @@ fn a_picture_that_lacks_what_it_should_show_is_not_its_blocks() {
         *inner.editor.thumbnail.borrow_mut() = Thumb::Live;
         let block = inner.block;
         outer.editor.nested.borrow_mut().shown = vec![inner];
-        let contents = thumbnails::contents(&outer, Vec::new());
+        let contents = thumbnails::contents(&outer);
         assert!(contents.whole);
         (block, contents.above)
     };

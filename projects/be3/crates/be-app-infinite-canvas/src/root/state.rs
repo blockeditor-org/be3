@@ -866,13 +866,15 @@ impl CanvasState {
         });
         // The blocks made under it are known by their type as soon as the host makes them,
         // before its own content lists them as references: a block made of a dropped file
-        // has the type the host's types chose for it.
-        let made = editor.blocks(BlockQuery::Children(editor.block_id()));
-        let children = create_memo(move || made.get());
+        // has the type the host's types chose for it. Nothing is made in a preview, and one that
+        // listed them would never be shared (projects/be3/guides/blocks/host.md, "Thumbnails").
+        let made = (!preview).then(|| editor.blocks(BlockQuery::Children(editor.block_id())));
+        let children = create_memo(move || made.as_ref().map(|made| made.get()));
         let types = create_memo(move || {
             let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
                 children
                     .iter()
+                    .flatten()
                     .flatten()
                     .map(|child| (child.id, child.block_type))
                     .collect()

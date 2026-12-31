@@ -6,7 +6,7 @@ use be_sdk_api::{
     EditorInstanceId, EditorState, InteractionMode, ResizeMode, ViewId,
 };
 use be_sdk_manifest::EditorManifest;
-use be_wasm_stack_api::{Shown, ShownChild, ShownPreview};
+use be_wasm_stack_api::{GivenOf, Shown, ShownChild, ShownPreview};
 use uuid::Uuid;
 
 use crate::served_app::ServedApp;
@@ -271,19 +271,26 @@ impl Placed {
         Some(be_sdk_api::ChildId(placed.find(shows)?.child))
     }
 
-    /// The blocks shown as previews, and those inside their pictures, each once.
-    pub fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
-        self.shown
-            .values()
-            .flatten()
-            .filter(|child| child.preview == ShownPreview::View)
-            .flat_map(|child| {
-                let own = match &child.shows {
-                    Some(Shown::Block(shown)) => Some(shown.block),
-                    _ => None,
-                };
-                own.into_iter().chain(child.nested.iter().copied())
+    /// The children shown as previews.
+    fn previews(&self) -> impl Iterator<Item = &ShownChild> {
+        let shown = self.shown.values().flatten();
+        shown.filter(|child| child.preview == ShownPreview::View)
+    }
+
+    /// The content of the blocks shown as previews, each once.
+    pub fn previewed(&self) -> std::collections::BTreeSet<GivenOf> {
+        self.previews()
+            .filter_map(|child| match &child.shows {
+                Some(Shown::Block(shown)) => Some(GivenOf::Content(shown.block)),
+                _ => None,
             })
+            .collect()
+    }
+
+    /// What their pictures were drawn from of other blocks, each once.
+    pub fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf> {
+        self.previews()
+            .flat_map(|child| child.given.iter().cloned())
             .collect()
     }
 

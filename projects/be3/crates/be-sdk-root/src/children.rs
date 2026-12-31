@@ -2251,7 +2251,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
-                            nested: Vec::new(),
+                            given: Vec::new(),
                             room: report.size.map(|size| ViewSize {
                                 width: size.x,
                                 height: size.y,
@@ -2295,7 +2295,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
-                            nested: Vec::new(),
+                            given: Vec::new(),
                             room: None,
                             card: false,
                             frame: Vec::new(),
@@ -2325,7 +2325,7 @@ impl Children {
                             reopens: false,
                             preview: ShownPreview::None,
                             picture: None,
-                            nested: Vec::new(),
+                            given: Vec::new(),
                             room: None,
                             card: false,
                             frame: Vec::new(),
@@ -2568,7 +2568,7 @@ impl Children {
                         let instance = hosted.as_ref().map(|(app, _)| app.instance());
                         pictures::named(self.instance, child.child.0, instance, picture)
                     }),
-                    nested: thumbnails::nested(child),
+                    given: thumbnails::given(child),
                     room: child.room(),
                     card: hosted
                         .as_ref()
@@ -2606,7 +2606,7 @@ impl Children {
                     reopens: false,
                     preview: ShownPreview::None,
                     picture: None,
-                    nested: Vec::new(),
+                    given: Vec::new(),
                     room: None,
                     card: false,
                     frame: Vec::new(),

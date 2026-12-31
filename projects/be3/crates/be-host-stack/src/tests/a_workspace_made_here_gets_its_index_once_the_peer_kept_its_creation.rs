@@ -22,7 +22,6 @@ fn a_workspace_made_here_gets_its_index_once_the_peer_kept_its_creation() {
         held: true,
         unplaced: None,
         sets_access: false,
-        owner_only: false,
         size: 0,
         tree_size: 0,
         changed: 0,

@@ -63,6 +63,8 @@ pub struct Report {
     /// What the view shows still waits for something (its content, a child's picture), so a
     /// picture of it now would show a placeholder (`presented-frame.loading`).
     pub loading: bool,
+    /// It lacks something for good (`presented-frame.failed`).
+    pub failed: bool,
     /// The slabs of the effect the host draws under the view's window, in its points.
     pub effects: Vec<EffectSlab>,
 }

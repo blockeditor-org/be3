@@ -721,8 +721,10 @@ pub struct Keep {
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
-    /// The blocks whose previews it shows inside it, the largest first.
-    pub nested: Vec<be_wasm_stack_api::NestedPicture>,
+    /// The editor that drew it, as the stack knows it.
+    pub editor: be_wasm_stack_api::OpenedIn,
+    /// What it may show of other blocks.
+    pub given: Vec<be_wasm_stack_api::Given>,
     /// Whether it was drawn in a light theme.
     pub light: bool,
     /// Whether it is for its place alone, and only offered to its placer.
@@ -844,7 +846,7 @@ impl Stack {
                         current: kept.current,
                         app: kept.app,
                         light: kept.light,
-                        nested: kept.nested,
+                        given: kept.given,
                     }),
                 None => None,
             };
@@ -875,13 +877,19 @@ impl Stack {
                 let drawn = be_wasm_stack_api::DrawnThumbnail {
                     app: keep.app,
                     source: keep.source,
-                    nested: keep.nested,
+                    given: keep.given,
                     light: keep.light,
                     width,
                     height,
                 };
                 let written = stack.ask(|connection| {
-                    stack::keep_thumbnail(connection, keep.block, drawn, picture.picture)
+                    stack::keep_thumbnail(
+                        connection,
+                        keep.block,
+                        keep.editor,
+                        drawn,
+                        picture.picture,
+                    )
                 });
                 be_wasm_ops::guest::spawn(async move {
                     let _ = written.await;
@@ -1021,8 +1029,8 @@ pub struct KeptThumbnail {
     pub app: String,
     /// Whether it was drawn in a light theme.
     pub light: bool,
-    /// The blocks whose previews it shows inside it.
-    pub nested: Vec<be_wasm_stack_api::NestedPicture>,
+    /// What it may show of other blocks.
+    pub given: Vec<be_wasm_stack_api::Given>,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
@@ -1571,7 +1579,7 @@ pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
         |heads| heads.generation,
         move |heard| {
             if let Heard::Said(heads) = heard {
-                crate::children::thumbnails::previewed_at(heads.heads);
+                crate::children::thumbnails::previewed_at(heads);
                 wake();
             }
         },

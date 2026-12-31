@@ -323,6 +323,8 @@ struct State {
     /// The screens whose last frame was painted while their view still waited for something it
     /// shows (`presented-frame.loading`).
     loading: HashSet<ScreenId>,
+    /// Those whose last frame lacks something for good (`presented-frame.failed`).
+    failed: HashSet<ScreenId>,
     /// The screen each surface showed when last painted, kept once the screen goes, so the
     /// release of a press on it still reaches the app.
     surfaces: HashMap<u32, ScreenPlacement>,
@@ -630,6 +632,7 @@ impl Embedded {
             painted_of: HashMap::default(),
             asked_light: false,
             loading: HashSet::default(),
+            failed: HashSet::default(),
             surfaces: HashMap::default(),
             slabs: HashMap::default(),
             windows: HashMap::default(),
@@ -1833,6 +1836,17 @@ impl Embedded {
     /// it shows: a picture of it to keep (a thumbnail) waits for a frame that did not.
     pub fn loading(&self, screen: ScreenId) -> bool {
         self.state.borrow().loading.contains(&screen)
+    }
+
+    /// Whether its screen `screen` was last painted lacking something for good.
+    pub fn failed(&self, screen: ScreenId) -> bool {
+        self.state.borrow().failed.contains(&screen)
+    }
+
+    /// Its screen `screen` was painted lacking something for good.
+    #[cfg(test)]
+    pub(crate) fn fails(&self, screen: ScreenId) {
+        self.state.quietly().failed.insert(screen);
     }
 
     /// The layer showing `screen` with its top left at `origin` in its window's points, once
@@ -3518,6 +3532,7 @@ impl State {
                 self.presents.retain(|screen, _| laid_out(screen));
                 self.painted_of.retain(|screen, _| laid_out(screen));
                 self.loading.retain(laid_out);
+                self.failed.retain(laid_out);
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
@@ -3736,6 +3751,10 @@ impl State {
                         told |= match presented.loading.contains(&placement.screen) {
                             true => self.loading.insert(placement.screen),
                             false => self.loading.remove(&placement.screen),
+                        };
+                        match presented.failed.contains(&placement.screen) {
+                            true => self.failed.insert(placement.screen),
+                            false => self.failed.remove(&placement.screen),
                         };
                     }
                     let mut slabs: HashMap<ScreenId, Vec<EffectSlab>> = (presented.effects)

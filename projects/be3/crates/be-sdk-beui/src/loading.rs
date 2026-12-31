@@ -17,7 +17,14 @@ use crate::{ChildState, Editor, LiveExt};
 #[derive(Clone, Default)]
 pub(crate) struct Loads {
     panes: Rc<RefCell<Vec<NodeId>>>,
-    pictures: Option<Rc<Cell<u32>>>,
+    pictures: Option<Rc<Lacks>>,
+}
+
+/// How much a preview's picture lacks, still on its way or for good.
+#[derive(Default)]
+struct Lacks {
+    loading: Cell<u32>,
+    failed: Cell<u32>,
 }
 
 impl Loads {
@@ -32,8 +39,13 @@ impl Loads {
         let shows = |pane: &NodeId| {
             document.node_rect(*pane).is_some() && document.window_of(*pane) == window
         };
-        self.pictures.as_ref().is_some_and(|held| held.get() > 0)
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks.loading.get() > 0)
             || self.panes.borrow().iter().any(shows)
+    }
+
+    /// Whether a preview lacks something for good (`presented-frame.failed`).
+    pub(crate) fn failed(&self) -> bool {
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks.failed.get() > 0)
     }
 
     /// Counts `pane` while the calling scope lives, in the view that provides `Loads`, if any.
@@ -45,21 +57,31 @@ impl Loads {
     }
 }
 
-/// Leaves the preview it is called in waiting while `waits` answers so: a frame it draws until
-/// then is not kept as its block's thumbnail. What could not be read yet (offline, or a part this
-/// device does not hold) is waited for too, as it may still come. An editor's own content and a
-/// blob's payload are waited for already (`EditorExt::content_signal`, `ContentProjection::payload`):
-/// this is for what is made from them later than the frame they arrive in.
-pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
-    let Some(held) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
+/// Leaves the preview it is called in waiting while `ready` says that what it shows is
+/// `Pending::Loading`: a frame it draws until then is not kept as its block's thumbnail. One that
+/// `Pending::Failed` shows as it is, but is not kept either. A block's content, a
+/// blob's payload and a listing are waited for already (`EditorExt::content_signal`,
+/// `ContentProjection::payload`, `LiveExt::signal`): this is for what is made from them later than the frame they arrive in.
+pub fn hold_picture_until(ready: impl Fn() -> Ready<()> + 'static) {
+    let Some(lacks) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
         return;
     };
     create_binding(move || {
-        if waits() {
-            held.set(held.get() + 1);
-            let held = Rc::clone(&held);
-            on_cleanup(move || held.set(held.get().saturating_sub(1)));
-        }
+        let failed = match ready() {
+            Ok(()) => return,
+            Err(Pending::Loading) => false,
+            Err(Pending::Failed(_)) => true,
+        };
+        let lacks = Rc::clone(&lacks);
+        let held = move |lacks: &Lacks, change: fn(u32) -> u32| {
+            let count = match failed {
+                true => &lacks.failed,
+                false => &lacks.loading,
+            };
+            count.set(change(count.get()));
+        };
+        held(&lacks, |count| count + 1);
+        on_cleanup(move || held(&lacks, |count| count.saturating_sub(1)));
     });
 }
 
@@ -89,10 +111,11 @@ pub(crate) struct Failing(pub(crate) Editor);
 
 /// Why something cannot be shown, with a button to try again while a listing the editor reads
 /// failed: content that does not open says itself what may be done about it. A preview with one
-/// waits, so that it is not kept as its block's thumbnail.
+/// is not kept as its block's thumbnail.
 #[component]
 pub fn FailedPane(error: String) -> NodeId {
-    hold_picture_while(|| true);
+    let failed = error.clone();
+    hold_picture_until(move || Err(Pending::Failed(failed.clone())));
     let editor = use_context::<Failing>().map(|Failing(editor)| editor);
     let failing = editor.map(|editor| editor.failing().signal());
     let again = move || {

@@ -25,10 +25,10 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
-    EditorApp, EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NestedPicture,
-    NotOpened, OpenableBlock, OpenedEditor, Opening, OpeningFailure, PlacedAfter, PreviewedHead,
-    PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig,
-    StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    EditorApp, EditorAsks, EditorGiven, GivenNow, GivenOf, HeadlessEditor, HeadlessEditors,
+    HostedBlock, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
+    PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild, StackStateShown,
+    StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -139,7 +139,11 @@ pub trait Editors {
     /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
     fn host(&mut self, block: Uuid, block_type: Uuid);
     /// The blocks the root shows as previews (`previewed-heads`), each once.
-    fn previewed(&self) -> std::collections::BTreeSet<Uuid>;
+    fn previewed(&self) -> std::collections::BTreeSet<GivenOf>;
+    /// What the pictures it shows as previews were drawn from of other blocks, each once.
+    fn drawn_from(&self) -> std::collections::BTreeSet<GivenOf>;
+    /// What each editor open for a preview was given of other blocks so far.
+    fn given(&self) -> Vec<EditorGiven>;
     /// Stops hosting `block`, kept hosting (`core-command.stop-hosting`).
     fn stop_hosting(&mut self, block: Uuid);
     /// Why its editors' work keeps a driver waiting (`in-step.busy`): the transfers of blocks
@@ -320,6 +324,8 @@ struct Served {
     editor_asks: Watch<EditorAsks>,
     /// The heads of the blocks shown as previews (`previewed-heads`).
     previewed_heads: Watch<PreviewedHeads>,
+    /// How what it tells of stood last, read again once the graph changed.
+    stands: RefCell<(crate::ChangeWatch, Stands)>,
     /// Whether a hurried stretch is under way (`Lifecycle::Hurried` until `Unhurried`): the stack
     /// seals what its blocks owe as each step ends, and an owed seal is work to wait for.
     hurried: std::cell::Cell<bool>,
@@ -356,6 +362,9 @@ struct Served {
     /// The id the next `make-secret` call is handed to the core with.
     next_secret: std::cell::Cell<u64>,
 }
+
+/// How each thing the root's previews were drawn from stood last, none for one not known.
+type Stands = std::collections::BTreeMap<GivenOf, Option<Vec<u8>>>;
 
 /// A value its spawner watches: answered once a step counted it, then each time it changes.
 struct Watch<T> {
@@ -601,6 +610,7 @@ impl Stack {
             in_step: Watch::default(),
             editor_asks: Watch::default(),
             previewed_heads: Watch::default(),
+            stands: RefCell::default(),
             hurried: std::cell::Cell::new(false),
             away: std::cell::Cell::new(false),
             block_types: Watch::default(),
@@ -820,8 +830,46 @@ impl Stack {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
         });
-        let previewed = self.0.editors.borrow().previewed();
-        self.0.previewed_heads.count(heads_of(previewed));
+        self.count_previewed();
+    }
+
+    /// Counts how what the root shows as previews stands (`previewed-heads`).
+    fn count_previewed(&self) {
+        let (previewed, drawn_from, editors) = {
+            let editors = self.0.editors.borrow();
+            (editors.previewed(), editors.drawn_from(), editors.given())
+        };
+        // The blocks shown are listed by what shows them; what is inside their pictures, by this.
+        let listed = drawn_from.iter().filter_map(crate::given::listed_by);
+        crate::want(crate::Owner::Previews, listed.collect());
+        let mut stands = self.0.stands.borrow_mut();
+        let (changes, stands) = &mut *stands;
+        let changed = changes.take().graph;
+        stands.retain(|of, _| drawn_from.contains(of) || previewed.contains(of));
+        let mut given = Vec::new();
+        for of in previewed.union(&drawn_from) {
+            let held = stands.get(of);
+            let now = match held {
+                Some(held) if !changed => held.clone(),
+                _ => crate::given::now(of).or_else(|| {
+                    // One that is listed no more was taken away, where it was before.
+                    let was = held.cloned().flatten()?;
+                    (!matches!(of, GivenOf::Listing(_)))
+                        .then(Vec::new)
+                        .or(Some(was))
+                }),
+            };
+            stands.insert(of.clone(), now.clone());
+            given.extend(now.map(|now| GivenNow {
+                of: of.clone(),
+                now,
+            }));
+        }
+        self.0.previewed_heads.count(PreviewedHeads {
+            generation: 0,
+            given,
+            editors,
+        });
     }
 
     /// Counts whether the person's changes are saved, that they are only once they have been for
@@ -1187,15 +1235,13 @@ impl stack::Guest for Stack {
                 current: kept.current,
                 light: kept.header.light,
                 app: kept.header.app,
-                nested: (kept.header.nested.into_iter())
-                    .map(|nested| NestedPicture {
-                        block: nested.block,
-                        source: nested.source,
-                    })
-                    .collect(),
+                given: kept.given,
             });
             Ok(ThumbnailRead {
-                head: read.head.map(head_bytes).unwrap_or_default(),
+                head: match read.head {
+                    Some(head) => crate::given::head_bytes(head),
+                    None => crate::given::now(&GivenOf::Content(block)).unwrap_or_default(),
+                },
                 source: read.source.unwrap_or_default(),
                 kept,
             })
@@ -1209,25 +1255,36 @@ impl stack::Guest for Stack {
     fn keep_thumbnail(
         &self,
         block: Uuid,
+        editor: OpenedIn,
         drawn: DrawnThumbnail,
         picture: Vec<u8>,
     ) -> LocalFuture<Result<(), String>> {
-        let nested = drawn
-            .nested
-            .into_iter()
-            .map(|nested| be_block::NestedSource {
-                block: nested.block,
-                source: nested.source,
-            });
+        let open = self.0.editors.borrow().given();
+        let Some(open) = open.into_iter().find(|open| open.editor == editor) else {
+            return Box::pin(async { Err("the editor that drew it is closed".to_owned()) });
+        };
+        let mut given = open.given;
+        for mut item in drawn.given {
+            if given.iter().any(|held| held.of == item.of) {
+                continue;
+            }
+            // The root says of a label only that it shows.
+            if let GivenOf::Access(_) = item.of {
+                item.was = crate::given::now(&item.of).unwrap_or_default();
+            }
+            given.push(item);
+        }
         let header = be_block::ThumbnailHeader {
             source: drawn.source,
-            nested: nested.collect(),
             app: drawn.app,
             light: drawn.light,
             width: drawn.width,
             height: drawn.height,
         };
-        waited(&self.0, crate::thumbnails::keep(block, header, picture))
+        waited(
+            &self.0,
+            crate::thumbnails::keep(block, header, given, picture),
+        )
     }
 
     fn store_dropped(
@@ -1535,31 +1592,6 @@ fn waited<T: 'static>(
         drop(served);
         answer
     })
-}
-
-/// The heads of `blocks` the graph holds, none of one this account cannot read (`previewed-heads`).
-fn heads_of(blocks: std::collections::BTreeSet<Uuid>) -> PreviewedHeads {
-    let heads = crate::with_seen(|seen| {
-        blocks
-            .into_iter()
-            .filter_map(|block| {
-                let readable = (seen.graph.get(block)).filter(|node| node.access.can_view());
-                let head = match readable {
-                    Some(node) => head_bytes(node.head?),
-                    None => Vec::new(),
-                };
-                Some(PreviewedHead { block, head })
-            })
-            .collect()
-    });
-    PreviewedHeads {
-        generation: 0,
-        heads: heads.unwrap_or_default(),
-    }
-}
-
-fn head_bytes(head: be_block_commit::CommitId) -> Vec<u8> {
-    head.hash().as_bytes().to_vec()
 }
 
 /// The stack's notices as they stand, each with its report and link, which the root offers.

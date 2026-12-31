@@ -160,6 +160,8 @@ pub struct InstanceBlocks {
     /// Whether the answers to its searches may have changed since they were offered.
     searches_due: bool,
     version_sent: Option<u64>,
+    /// What it was given of other blocks, for an editor that draws a picture.
+    given: Option<be_host_stack::given::Counted>,
     pub stale: bool,
 }
 
@@ -471,6 +473,7 @@ impl InstanceBlocks {
             searches: std::collections::BTreeMap::new(),
             searches_due: true,
             version_sent: None,
+            given: None,
             stale: true,
             content: match &role {
                 // A host component is attached to its block's replica as an editor is.
@@ -527,20 +530,23 @@ impl InstanceBlocks {
                     });
                     sizes
                 })),
-                _ => BlockValue::Blocks(listed.map(|()| {
-                    let mut blocks = be_host_stack::app_graph::answer(query);
+                _ => {
+                    let mut blocks = listed.map(|()| be_host_stack::app_graph::answer(query));
+                    if let (Some(given), Some(own)) = (&mut self.given, self.role.block()) {
+                        given.listed(own.id, query, &blocks);
+                    }
                     if reads {
-                        for block in &mut blocks {
+                        for block in blocks.iter_mut().flatten() {
                             block.access = block.access.min(be_sdk_api::AccessLevel::View);
                         }
                     }
                     Serving::translated(scope, false, |visit| {
-                        for block in &mut blocks {
+                        for block in blocks.iter_mut().flatten() {
                             block.visit_block_ids(visit);
                         }
                     });
-                    blocks
-                })),
+                    BlockValue::Blocks(blocks)
+                }
             };
             self.held.offer(subject, &value);
         }

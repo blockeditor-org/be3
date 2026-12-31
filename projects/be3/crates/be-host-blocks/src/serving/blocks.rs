@@ -460,7 +460,11 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return false;
         };
         self.serving.owners.insert(op, instance);
-        if entry.role.block().is_some_and(|own| own.id == block) || !allowed {
+        let own = entry.role.block().is_some_and(|own| own.id == block);
+        if !own && let Some(given) = &mut entry.given {
+            given.content(block);
+        }
+        if own || !allowed {
             return true;
         }
         let kept = entry
@@ -541,6 +545,19 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return false;
         };
         self.serving.owners.insert(op, instance);
+        // What it lists is counted as it is offered (`offer_blocks`).
+        let mut other = false;
+        if let Some(given) = &mut entry.given {
+            match subject {
+                Subject::Block(BlockSubject::Blocks(_)) | Subject::Shows => {}
+                Subject::Block(BlockSubject::Head(block)) => {
+                    if entry.role.block().is_none_or(|own| own.id != block) {
+                        given.content(block);
+                    }
+                }
+                _ => other = true,
+            }
+        }
         match subject {
             Subject::Block(BlockSubject::Blocks(_) | BlockSubject::Sizes(_)) => {
                 entry.blocks_due = true
@@ -556,6 +573,9 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             Subject::Block(BlockSubject::History(_) | BlockSubject::Members) | Subject::Shows => {}
         }
         entry.stale = true;
+        if other {
+            self.serving.given_other(instance);
+        }
         true
     }
 

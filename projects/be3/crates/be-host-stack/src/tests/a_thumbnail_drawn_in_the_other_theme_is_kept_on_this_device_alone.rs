@@ -1,5 +1,4 @@
 use super::*;
-use be_block_graph::BlockParent;
 
 fn read(block: Uuid, light: bool) -> thumbnails::Kept {
     let read = runtime().block_on(thumbnails::read(block, light));
@@ -13,17 +12,21 @@ fn source(block: Uuid) -> Vec<u8> {
     read.source.expect("a block with content has a source")
 }
 
-/// Keeps `picture` as drawn in a theme that is `light` or not, showing `nested` inside it.
-fn write(block: Uuid, light: bool, nested: Vec<be_block::NestedSource>, picture: &[u8]) {
+/// Keeps `picture` as drawn in a theme that is `light` or not.
+fn write(block: Uuid, light: bool, picture: &[u8]) {
     let header = be_block::ThumbnailHeader {
         source: source(block),
-        nested,
         app: "be3.counter".to_owned(),
         light,
         width: 2,
         height: 1,
     };
-    let kept = runtime().block_on(thumbnails::keep(block, header, picture.to_vec()));
+    let kept = runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        picture.to_vec(),
+    ));
     assert_eq!(kept, Ok(()));
     flush_and_send();
 }
@@ -34,20 +37,15 @@ fn write(block: Uuid, light: bool, nested: Vec<be_block::NestedSource>, picture:
 fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     let harness = Harness::start();
     harness.connect();
-    let counter = |count, parent| {
-        let block = Uuid::new_v4();
-        make_in(block, CounterContent::CONTENT_TYPE, parent);
-        open(block, CounterContent::CONTENT_TYPE);
-        wait_for_count(block, 0);
-        add(block, count);
-        wait_for_count(block, count);
-        flush_and_send();
-        block
-    };
-    let block = counter(5, BlockParent::Detached);
-    let inside = counter(1, BlockParent::Block(block));
-    write(block, false, Vec::new(), b"dark");
-    write(block, true, Vec::new(), b"light");
+    let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_for_count(block, 0);
+    add(block, 5);
+    wait_for_count(block, 5);
+    flush_and_send();
+    write(block, false, b"dark");
+    write(block, true, b"light");
     assert_eq!(read(block, false).picture, b"dark");
     let light = read(block, true);
     assert_eq!(light.picture, b"light");
@@ -59,22 +57,12 @@ fn a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone() {
     let stale = read(block, true);
     assert!(!stale.current);
     assert_eq!(stale.picture, b"light", "shown until it is drawn anew");
-    let shows = |source| be_block::NestedSource {
-        block: inside,
-        source: Some(source),
-    };
-    write(block, true, vec![shows(source(inside))], b"light again");
+    write(block, true, b"light again");
     assert!(read(block, true).current);
     assert_eq!(
         read(block, false).picture,
         b"light again",
         "it is the shared one now"
     );
-
-    // What it shows of another block is part of what it shows.
-    add(inside, 1);
-    wait_for_count(inside, 2);
-    flush_and_send();
-    assert!(!read(block, true).current);
     drop(harness);
 }

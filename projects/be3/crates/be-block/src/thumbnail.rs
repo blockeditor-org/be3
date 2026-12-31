@@ -15,7 +15,7 @@ pub const THUMBNAIL_PIXELS: u32 = 384;
 pub const MAX_THUMBNAIL_BYTES: u64 = 1024 * 1024;
 
 /// What a thumbnail's picture shows: the content it was drawn from, and the editor that drew it.
-/// A picture whose `source`, `nested` blocks and `app` are still the block's is current.
+/// A picture whose `source` and `app` are still the block's is current.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ThumbnailHeader {
@@ -23,9 +23,6 @@ pub struct ThumbnailHeader {
     /// rename, a define (the `THUMBNAIL` define itself included) or a settings change leaves it
     /// current.
     pub source: Vec<u8>,
-    /// Each block whose own preview the picture shows inside it (a canvas's images), with the
-    /// hash of that block's manifest root then.
-    pub nested: Vec<NestedSource>,
     /// The manifest id of the app whose editor drew it.
     pub app: String,
     /// Whether it was drawn in a light theme: it has no background, so what is written in it is
@@ -33,15 +30,6 @@ pub struct ThumbnailHeader {
     pub light: bool,
     pub width: u32,
     pub height: u32,
-}
-
-/// A block drawn inside a thumbnail's picture, and the content it was drawn from: none for one
-/// that shows as its label alone.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
-pub struct NestedSource {
-    pub block: Uuid,
-    pub source: Option<Vec<u8>>,
 }
 
 pub struct ThumbnailFile;
