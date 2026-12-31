@@ -27,7 +27,7 @@ use beui_view::types::Align;
 use beui_view::types::Area;
 use beui_view::types::MainPointer;
 use beui_view::types::PickedFile;
-use beui_view::types::{Rect, TextScale, Vec2};
+use beui_view::types::{TextScale, Vec2};
 
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
@@ -112,11 +112,7 @@ pub fn TextArea(
     let block = block.unwrap_or_else(blank_widget);
     let selected_widget = selected_widget.unwrap_or_else(blank_widget);
     view! {
-        <unstyled::TextContextMenu
-            state={state}
-            disabled
-            read_only
-        >|open_menu: Callback<Option<Rect>>|
+        <unstyled::TextContextMenu state={state} disabled read_only>||
             <TextMenuParts grow=1.0>
                 <unstyled::TextArea
                     @node_ref=&surface
@@ -153,7 +149,6 @@ pub fn TextArea(
                     on_widget_press={on_widget_press}
                     on_focus_change={on_focus_change}
                     on_image_paste={on_image_paste}
-                    on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
                     block={block}
                     selected_widget={selected_widget}
                     emoji_menu={emoji_menu()}

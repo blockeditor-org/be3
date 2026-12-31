@@ -1297,6 +1297,7 @@ fn SignInForm() -> NodeId {
         <Form on_submit={move || signed_in.set(format!("Signed in as {}", email.get_untracked()))}>
             <Field label="Email">
                 <TextInput
+                    @test_id="demo.sign_in.email"
                     value={email}
                     label="Email"
                     kind=InputKind::Email

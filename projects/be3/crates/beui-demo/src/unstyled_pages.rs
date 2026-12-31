@@ -2016,7 +2016,7 @@ fn PlainNote() -> NodeId {
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius=Radius::Md
         >
-            <unstyled::TextContextMenu state>|open_menu: Callback<Option<Rect>>|
+            <unstyled::TextContextMenu state>||
                 <List spacing=Space::None>
                     <ListItem grow=1.0>
                         <unstyled::TextArea
@@ -2046,7 +2046,6 @@ fn PlainNote() -> NodeId {
                                     <PopupPanel>{rows}</PopupPanel>
                                 },
                             )}
-                            on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
                         />
                     </ListItem>
                     <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|

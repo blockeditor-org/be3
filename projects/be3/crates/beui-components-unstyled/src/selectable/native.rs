@@ -23,7 +23,7 @@ use beui_view::selection::{
 use beui_view::types::CaretHandle;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
-use beui_view::types::{KeyPress, PointerPress};
+use beui_view::types::{FingerClaim, KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::types::{handle_reached, on_handle, toolbar_anchor};
 
@@ -1063,7 +1063,7 @@ pub(super) fn NativeSelectable(
             @node_ref=&focusable
             tab_stop=false
             touch_target={Area::Text}
-            takes={move || drag_on.claim()}
+            takes={move || drag_on.claim(FingerClaim::after_hold().within(Area::CaretHandles))}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >
             {children}
