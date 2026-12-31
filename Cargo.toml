@@ -2,7 +2,6 @@
 members = [
     # Each project's Rust crates (projects/monorepo/guides/projects.md).
     "projects/be3/crates/*",
-    "projects/cvl2/crates/*",
     "projects/monorepo/crates/*",
 ]
 resolver = "3"

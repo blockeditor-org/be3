@@ -1,0 +1,70 @@
+// Compiles a dice game to JavaScript that can be played in a terminal.
+
+(Bool, Text, List, Integer, file, if, match) := #import("std")
+(Chunk, Function, Local, Node, Target, error, ref, slots) := #import("std/target")
+(Op) := #import("./dice")
+
+variable := (local: Local) Text :: "\(local.name)_\(local.id)"
+
+label := (local: Local) Text :: "leave_\(local.id)"
+
+value := (node: Node(Op)) Chunk :: match(node
+  (.local(local)) "\(variable(local))"
+  (.integer(n)) "\(n)"
+  (.text(text)) "\(text.quoted())"
+  (.use(it)) ref(it)
+  (.call(function, arguments)) "\(ref(function))(\(Chunk.between(arguments.map(value), ", ")))"
+  (.emit(op, xs)) instruction(node, op, xs.map(value))
+  (_) error(node, "this can't be used as a value in JavaScript")
+)
+
+instruction := (node: Node(Op), op: Op, xs: List(Chunk)) Chunk :: match(op
+  (.number(n)) "\(n)"
+  (.add) "(\(xs.get(0)) + \(xs.get(1)))"
+  (.subtract) "(\(xs.get(0)) - \(xs.get(1)))"
+  (.equal) "(\(xs.get(0)) === \(xs.get(1)))"
+  (.atLeast) "(\(xs.get(0)) >= \(xs.get(1)))"
+  (.less) "(\(xs.get(0)) < \(xs.get(1)))"
+  (.and) "(\(xs.get(0)) && \(xs.get(1)))"
+  (.or) "(\(xs.get(0)) || \(xs.get(1)))"
+  (.roll) "roll()"
+  (.state) "state(\(xs.get(0)))"
+  (.perPlayer) "perPlayer(\(xs.get(0)))"
+  (.read) "\(xs.get(0)).get()"
+  (.assign) "\(xs.get(0)).set(\(xs.get(1)))"
+  (.passTurn) "passTurn()"
+  (.win) "win()"
+  (_) error(node, "this can't be used as a value in JavaScript")
+)
+
+steps := (node: Node(Op)) Chunk :: match(node
+  (.steps(list)) Chunk.joined(list.map(steps))
+  (.let(name, it)) "const \(variable(name)) = \(value(it)); "
+  (.exit(name, body)) "\(label(name)): { \(steps(body))} "
+  (.leave(name, _)) "break \(label(name)); "
+  (.block(_, body)) steps(body)
+  (.unit) ""
+  (.emit(op, xs)) match(op
+    (.if) "if (\(value(xs.get(0)))) { \(steps(xs.get(1)))} else { \(steps(xs.get(2)))} "
+    (.repeat) "for (;;) { \(steps(xs.get(0)))} "
+    (.choose) "if (choose(\(value(xs.get(0))), \(value(xs.get(1))))) { \(steps(xs.get(2)))} else { \(steps(xs.get(3)))} "
+    (_) "\(value(node)); "
+  )
+  (_) "\(value(node)); "
+)
+
+unit := (f: Function(Op)) Chunk :: if(f.isFunction) {
+  names := Chunk.between(f.parameters.map((p) Chunk.text(variable(p))), ", ")
+  "function \(ref(f.self))(\(names)) { \(if(f.returns) { "return \(value(f.body)); " } else { steps(f.body) })}\n"
+} else {
+  "const \(ref(f.self)) = \(value(f.body));\n"
+}
+
+javascript := Target(Op)(
+  unit: unit
+  layout: slots(padding: " ", order: .any)
+  first: runtime
+  last: (main) "setImmediate(\(ref(main)));\n"
+)
+
+runtime := Chunk :: file("./runtime.js")

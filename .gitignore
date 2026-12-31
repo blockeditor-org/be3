@@ -11,6 +11,8 @@ shelley.db*
 /.agent-credentials
 /.deps-storage-key
 /dist/
+.cvl/
+/projects/cvl/examples/out/
 __pycache__/
 /projects/be3/buck/android/ci-keystore.base64
 /projects/be3/buck/android/release-keystore.base64

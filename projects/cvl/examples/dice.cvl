@@ -1,0 +1,59 @@
+// The words of a dice game. Each one is an instruction. The two compilers decide what they mean.
+
+(Bool, Integer, List, Never, Text, Type, emit, enum, type) := #import("std")
+
+Op := enum(
+  number: (Integer) Op
+  .add
+  .subtract
+  .equal
+  .atLeast
+  .less
+  .and
+  .or
+  .if
+  .repeat
+  .choose
+  .roll
+  .state
+  .perPlayer
+  .read
+  .assign
+  .passTurn
+  .win
+)
+
+Logic := type(
+  and: (a: Logic, b: Logic) Logic :: emit(Op.and, (a, b))
+  or: (a: Logic, b: Logic) Logic :: emit(Op.or, (a, b))
+)
+
+Number := type(
+  number: (n: Integer) Number :: emit(Op.number(n))
+  add: (a: Number, b: Number) Number :: emit(Op.add, (a, b))
+  subtract: (a: Number, b: Number) Number :: emit(Op.subtract, (a, b))
+  equal: (a: Number, b: Number) Logic :: emit(Op.equal, (a, b))
+  atLeast: (a: Number, b: Number) Logic :: emit(Op.atLeast, (a, b))
+  less: (a: Number, b: Number) Logic :: emit(Op.less, (a, b))
+)
+
+State := (T: Type) Type :: type(
+  read: (state: State(T)) T :: emit(Op.read, (state))
+  assign: (state: State(T), value: T) () :: emit(Op.assign, (state, value))
+)
+
+state := (T: Type = _, value: T) State(T) :: emit(Op.state, (value))
+
+perPlayer := (T: Type = _, value: T) State(T) :: emit(Op.perPlayer, (value))
+
+if := (condition: Logic, then: () (), else: () ()) () :: emit(Op.if, (condition, then, else))
+
+repeat := (body: () ()) Never :: emit(Op.repeat, (body))
+
+choose := (first: Text, second: Text, then: () (), or: () ()) () :: emit(Op.choose, (first, second, then, or))
+
+roll := () Number :: emit(Op.roll)
+
+passTurn := () () :: emit(Op.passTurn)
+
+win := () Never :: emit(Op.win)

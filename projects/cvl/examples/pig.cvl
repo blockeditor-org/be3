@@ -1,0 +1,42 @@
+(exit) := #import("std")
+(output) := #import("std/target")
+(choose, if, passTurn, perPlayer, repeat, roll, state, win, Number) := #import("./dice")
+(javascript) := #import("./dice-js")
+(rulebook) := #import("./dice-rules")
+
+score "your score" := perPlayer(Number :: 0)
+
+turnTotal "the turn total" := state(Number :: 0)
+
+main "play Pig" := () {
+  repeat {
+    takeTurn()
+    if(score.* >= 100) {
+      win()
+    }
+    passTurn()
+  }
+}
+
+takeTurn "take a turn" := () {
+  turnTotal = 0
+  exit((endTurn "end your turn": _) {
+    repeat {
+      choose("roll the die", "hold") {
+        die "the number you rolled" := roll()
+        if(die == 1) {
+          endTurn()
+        }
+        turnTotal += die
+      } or {
+        score += turnTotal.*
+        endTurn()
+      }
+    }
+  })
+}
+
+build := (
+  output("out/pig.js", javascript, main)
+  output("out/pig.md", rulebook, main)
+)
