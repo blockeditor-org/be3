@@ -292,8 +292,7 @@ fn walk<'a>(held: &'a [BlockSummary]) -> Result<Vec<&'a BlockSummary>, NotAttach
             summary.parent,
             Some(BlockParent::Root | BlockParent::Detached)
         );
-        summary.owner_only
-            || [THUMBNAIL_TYPE, SEARCH_INDEX_TYPE].contains(&kind)
+        [THUMBNAIL_TYPE, SEARCH_INDEX_TYPE].contains(&kind)
             || (top && kind == SETTINGS_TYPE)
             || (top && kind != UNFILED_TYPE && !be_block::is_workspace_type(kind))
     };
