@@ -2285,6 +2285,8 @@ impl Versions {
             )
             .await;
         let mut blocks: HashSet<Uuid> = [checkout, repository].into_iter().collect();
+        // Those a move took out may be edited still (`strays`).
+        blocks.extend(state.clean.keys());
         if let Some(BlockRef(root)) = state.root {
             blocks.extend(with_graph(context.shared, |graph| graph.subtree(root)));
         }
