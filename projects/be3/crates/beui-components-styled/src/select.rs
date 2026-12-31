@@ -9,6 +9,7 @@ use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::{SearchField, highlight};
 use crate::sheet::AnchoredSheet;
+use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -114,7 +115,7 @@ fn TriggerFace(
         )))
     });
     let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::Surface,
+        true => ColorRole::State(StateShade::Unavailable),
         false => ColorRole::Control,
     });
     let text_color = create_memo(move || match disabled.get() || empty.get() {

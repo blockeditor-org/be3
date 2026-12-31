@@ -122,6 +122,6 @@ fn fill_for(place: Place, pressed: bool, hovered: bool) -> ColorRole {
     } else if place.plain() {
         ColorRole::None
     } else {
-        ColorRole::Surface
+        ColorRole::State(StateShade::Outlined)
     }
 }
