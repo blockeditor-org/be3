@@ -138,30 +138,18 @@ every editor hears as the shell says it, `Shell::set_phone_layout`).
 
 ## Pan and zoom
 
-`capabilities.pan_and_zoom` means the content has a view of its own. The host
-owns that camera (projects/be3/guides/pan_and_zoom.md;
-projects/be3/decisions/pan_and_zoom_camera_belongs_to_the_host.md): `editor.canvas()` is
-the `CanvasView` a beui `Canvas` takes, in the points of the canvas the editor
-names with `editor.name_canvas(&node_ref)`, and `editor.scale()` the zoom, both
-set before every frame. The editor keeps no zoom or offset of its own and
-asks to move the view with `editor.pan`, `zoom`, `reveal`, `fit` and
-`keep_fitted`.
+An editor whose content is a world to pan and zoom makes a camera of its own,
+`editor.camera(Camera::new(fit))`, and shows the world in a `PanZoom`
+(projects/be3/guides/pan_and_zoom.md, A camera of the editor's own; the map, the games, the PDF).
+The frame then has the zoom actions and `ZoomBar`, and keeps where the person moved it. The host has
+no part in it, and the manifest says nothing of it.
 
-The host answers against whatever shows the instance, so the same controls
-zoom a tab or, inside an infinite canvas, the canvas around it. A zoom readout
-is true either way as long as it is read from the view it was given.
+`capabilities.pan_and_zoom` is for an editor whose camera the host still owns, which is the
+infinite canvas alone (the same guide, What the editor is given and asks for).
 
 A `Canvas` places items; it does not transform them, so text inside keeps its
 size. An editor whose content should grow with the zoom sizes its text by the
 scale. A `Canvas` never told its view fills its space at scale one.
-
-Wheel, pinch and middle- or space-drag over the content belong to the host,
-read once for the outermost view under the pointer (a wheel over a block in a
-canvas moves the canvas). `capabilities.pan` picks the gestures: `TwoFinger`
-(default), `None`, or `OneFinger`, which also pans on a plain drag: the press
-goes to the editor, which calls `editor.pan_drag()` when it pressed on nothing
-of its own, and the host then cancels the pointer in the editor and pans with
-no round trip. The map, game board and PDF editor do this.
 
 ## Making a new block
 

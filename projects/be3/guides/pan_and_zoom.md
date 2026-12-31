@@ -89,9 +89,8 @@ paints or takes a press: a sidebar appearing beside the canvas, as on taking the
 frame, leaves the world where the host's camera shows it. A point the pointer
 gives is in the canvas's points once the canvas's corner is taken off it, and
 `editor.canvas_rect()` is that corner's rect: it changes in the same layout as
-`editor.canvas()`, so a conversion never mixes a new camera with an old corner
-(the PDF, the map, the games). Don't take off `editor.placed()` or
-`content_rect()`'s corner: those follow the content, which reports a frame
+`editor.canvas()`, so a conversion never mixes a new camera with an old corner.
+Don't take off `editor.placed()` or `content_rect()`'s corner: those follow the content, which reports a frame
 later, and don't fold a measured rect's corner into a view either. A layer drawn
 over the canvas with no view of its own is in the canvas's points when it starts
 at the canvas's corner; subtract `canvas_rect()`'s corner from rects in the
@@ -101,7 +100,7 @@ frame's points to draw them there.
 
 What to fit is the editor's; keeping it fitted is the host's.
 `editor.keep_fitted(|| Some(fit))`, called once, declares a `Fit`:
-`Fit::World` (content laid out inside the world: image, map, games),
+`Fit::World` (content laid out inside the world),
 `Fit::Area(rect)` (a rectangle of the world: a PDF page), or `Fit::Centre`
 (the world's centre at scale one: the infinite canvas's origin). It sends
 `ViewChange::KeepFitted` only when that changes, and the host re-fits in the
@@ -293,8 +292,7 @@ embedded `ChildBlock` sits in an ordinary item.
 ## The whole frame, and staying transparent
 
 Focused into, a pan-and-zoom editor is handed the whole ancestor frame, not
-its card's footprint, so its chrome has room (the example's card list is a
-220-point dock pane) while its content stays where the camera puts it. The
+its card's footprint, so its chrome has room while its content stays where the camera puts it. The
 root keeps the last painting where it was made for until the editor painted at the
 new size, both on takeover and when handing the frame back, rather than stretching it
 (projects/be3/guides/apps/runtime.md, Late answers and idle editors).

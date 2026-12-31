@@ -177,7 +177,7 @@ cleared to its `Root`'s `clear_color`.
 The counter editor is the smallest; checklist a larger retained document;
 the deterministic game a block made with another beneath it; the
 presentation children, playback and a preview; the pan-and-zoom example a
-camera with nothing stored; `projects/be3/crates/be-app-example-triangle` an app with no UI
+camera of its own with nothing stored; `projects/be3/crates/be-app-example-triangle` an app with no UI
 framework.
 
 ### Testing
