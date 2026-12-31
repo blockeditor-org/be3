@@ -1491,7 +1491,8 @@ impl LostRevocation {
     }
 
     async fn losing(lose: Lose) -> Self {
-        Self::losing_after(lose, false).await
+        // Too much for a test's stack in a debug build.
+        Box::pin(Self::losing_after(lose, false)).await
     }
 
     /// As `losing`, and with `carol_first` the owner granted carol View in the team too, and the
