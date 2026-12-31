@@ -26,14 +26,15 @@ the merge.
   replica's origin), and what goes on from it does, until a seal of the run its merge started. A
   merge with a side that counts more of the order replays those of its further entries too
   (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
-  is the commit's own. A build that does not know the field refuses the commit, as it would count
+  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does not know the field refuses the commit, as it would count
   the edit twice in silence.
 - **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
   far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
   such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them
-  which holds just those the order took (`CommitStore::holding_unanswered`): there is one, as a commit
-  that marks edits holds nothing else past its parent. Where the state no longer names the origin,
-  what waits is set aside (`Aside::Uncombined`).
+  which holds A and just those the order took past it (`CommitStore::holding_unanswered`): a commit
+  that marks edits holds nothing else past its parent, and a session's merge what it merged. Where
+  no commit holds just that, or the state no longer names an origin, what waits is set aside
+  (`Aside::Uncombined`).
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.

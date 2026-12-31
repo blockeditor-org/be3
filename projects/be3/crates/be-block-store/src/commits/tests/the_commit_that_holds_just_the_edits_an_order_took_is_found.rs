@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
     let store = store();
-    let holding = |parent, through, offline: bool| {
+    let holding_of = |origin, parent, through, offline: bool| {
         let seal = SealedThrough {
             run: Run {
                 order: 9,
@@ -20,27 +20,17 @@ fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
             .with_sealed_through(offline.then_some(seal))
             .with_unanswered(Some(Unanswered {
                 run: FIRST,
-                origin: 5,
+                origin,
                 through,
             }));
         store.put(KEY, &commit).unwrap()
     };
+    let holding = |parent, through, offline| holding_of(5, parent, through, offline);
     let on = sealed(&store, 1, &[commit(&store, "base\n", 1_000, None)]);
     let first = holding(on, 3, true);
     let second = holding(first, 6, true);
     let head = commit(&store, "own\n", 3_000, Some(second));
-    let shared = |after| SharedEntries {
-        order: FIRST.order,
-        after: Some((0, after)),
-        through: (0, 1),
-        unanswered: store.unanswered(first).unwrap(),
-        to: (0, 9),
-    };
-    let found = |head, through| {
-        store
-            .holding_unanswered(head, on, &shared(1), through)
-            .unwrap()
-    };
+    let found = |head, through| store.holding_unanswered(head, on, &[(5, through)]).unwrap();
 
     // None of them, one, both, and what the order numbered of the origin since.
     for (through, holds) in [(0, on), (2, on), (3, first), (6, second), (8, second)] {
@@ -58,9 +48,37 @@ fn the_commit_that_holds_just_the_edits_an_order_took_is_found() {
     for through in [6, 9] {
         assert_eq!(found(last, through), None, "through {through}");
     }
-    // Nor does one where both sides hold more of the order than the commit they go on from.
-    let past = store.holding_unanswered(head, on, &shared(0), 0);
-    assert_eq!(past.unwrap(), None);
+    // A session's merge of them into the order holds them too, and what is sealed on it more.
+    let later = sealed(&store, 2, &[commit(&store, "base\n", 1_000, Some(on))]);
+    let from_later = |head, through| {
+        store
+            .holding_unanswered(head, later, &[(5, through)])
+            .unwrap()
+    };
+    let both = merged(&store, &[later, second]);
+    let head = commit(&store, "own\n", 5_000, Some(both));
+    for (through, holds) in [(2, Some(later)), (3, None), (6, Some(both))] {
+        assert_eq!(from_later(head, through), holds, "through {through}");
+    }
+    let own = commit(&store, "own\n", 3_000, Some(second));
+    let more = merged(&store, &[later, own]);
+    assert_eq!(from_later(more, 6), None);
+    // Those of two origins, one sealed on the other's.
+    let other = holding_of(6, second, 2, true);
+    let two = |of_first, of_other| {
+        let taken = [(5, of_first), (6, of_other)];
+        store.holding_unanswered(other, on, &taken).unwrap()
+    };
+    for (of_first, of_other, holds) in [
+        (0, 0, Some(on)),
+        (3, 0, Some(first)),
+        (6, 0, Some(second)),
+        (6, 2, Some(other)),
+        (3, 2, None),
+        (0, 2, None),
+    ] {
+        assert_eq!(two(of_first, of_other), holds, "{of_first} and {of_other}");
+    }
     // A head that does not go on from there.
     assert_eq!(found(commit(&store, "other\n", 1_000, None), 3), None);
 }
