@@ -72,7 +72,7 @@ const GAP: Space = Space::Custom(Stroke::Hairline.px());
 /// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
 const PLATE_REACH: f32 = 16.0;
 /// The rounding of a page in a corner of its window, within the edge its plate leaves around it.
-const PAGE_RADIUS: Radius = WINDOW_RADIUS.within(PLATE_EDGE.px());
+const PAGE_RADIUS: Radius = Radius::Card;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const SHOWN_TAB_RADIUS: Radius = Radius::Row;
@@ -661,7 +661,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         false => Material::Seam,
     });
     // The edge of its glass parts a window from what is beneath it, and this does where it has none.
-    let border = window.then(|| Border::new(ColorRole::Edge).offset(Stroke::Hairline));
+    let border = window.then(|| Border::EDGE.offset(Stroke::Hairline));
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
