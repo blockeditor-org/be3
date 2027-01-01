@@ -35,7 +35,11 @@ fn the_sections_of_the_files_open_without_the_network() {
             BlockQuery::Children(settings.into()),
         ] {
             let told = be_host_stack::app_graph::answer(list);
-            assert!(!told.iter().any(|info| blocks.contains(&info.block_id.into())));
+            assert!(
+                !told
+                    .iter()
+                    .any(|info| blocks.contains(&info.block_id.into()))
+            );
         }
         core.stop();
         be_host_stack::stop_and_wait();

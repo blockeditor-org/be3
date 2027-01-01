@@ -1,6 +1,6 @@
 use be_block::{
-    FilesSection, OrganizationPolicies, OrganizationPoliciesContent, SettingsContent, WORKSPACE_TYPE,
-    WhoMay,
+    FilesSection, OrganizationPolicies, OrganizationPoliciesContent, SettingsContent,
+    WORKSPACE_TYPE, WhoMay,
 };
 use be_block_commit::CommitId;
 use be_block_content::{BlockContent, Root};
