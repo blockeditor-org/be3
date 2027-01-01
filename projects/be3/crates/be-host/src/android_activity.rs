@@ -14,8 +14,7 @@ pub(crate) fn waits_for(what: &str) {
     }
 }
 
-/// Logs that the root shows what it opened, once each time the app comes to the front:
-/// scripts/android-emulator waits for it.
+/// Logs that the root shows what it opened: scripts/android-emulator waits for it.
 pub(crate) fn shows() {
     eprintln!("be-host: the root shows");
 }

@@ -206,16 +206,21 @@ pictured() {
     return 1
 }
 
-# How often be-host said that its root shows: once each time it comes to the front, once the root
-# shows what it opened: its menu beside the bar that it loads is not that (be-host's
-# src/android_activity.rs).
-shows() { grep -c 'be-host: the root shows' "$OUT_DIR/logcat.txt" || true; }
+# Whether be-host said that its root shows what it opened: its menu beside the bar that it loads is
+# not that (be-host's src/android_activity.rs).
+shows() { grep -q 'be-host: the root shows' "$OUT_DIR/logcat.txt"; }
 
-# Whether the root shows again, having shown $1 times before it was left.
+# How often the app's own window was drawn on a surface it had not had: once for each activity that
+# showed it, and each time one came back (beui-platform-android's src/activity.rs). That is not
+# the app coming to the front: started again at once, its new activity shows before the last one
+# stopped, and the app never left.
+surfaces_shown() { grep -c 'beui: window 0 shows on a new surface' "$OUT_DIR/logcat.txt" || true; }
+
+# Whether the app shows on another surface, having shown on $1 before it was left.
 shows_again() {
     local i
     for i in $(seq 1 30); do
-        [ "$(shows)" -le "$1" ] || return 0
+        [ "$(surfaces_shown)" -le "$1" ] || return 0
         sleep 1
     done
     return 1
@@ -224,7 +229,7 @@ shows_again() {
 # Whether the app, shown in process $1, goes behind on Back and draws again when it is brought back.
 leave_and_return() {
     local i behind=false before
-    before="$(shows)"
+    before="$(surfaces_shown)"
     "$ADB" shell input keyevent BACK
     for i in $(seq 1 30); do
         if ! grep -q "topResumedActivity=.*$PACKAGE/" <<< "$("$ADB" shell dumpsys activity activities)"; then
@@ -239,7 +244,7 @@ leave_and_return() {
     elif ! grep -q 'Status: ok' <<< "$(timeout 60 "$ADB" shell "$START -W" 2>&1)"; then
         echo "shown, but does not draw when it is brought back"
     elif ! shows_again "$before"; then
-        echo "shown, but its root does not show when it is brought back"
+        echo "shown, but nothing is drawn on its new surface when it is brought back"
     elif ! pictured; then
         echo "shown, but is one plain colour when it is brought back"
     elif [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r')" != "$1" ]; then
@@ -387,7 +392,7 @@ launch() {
                 status="died"
                 break
             fi
-            if [ "$(shows)" -gt 0 ]; then
+            if shows; then
                 if pictured; then
                     status="$(leave_and_return "$pid")"
                 else

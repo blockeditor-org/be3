@@ -388,8 +388,7 @@ pub struct RootShell {
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
-    /// Whether the root showed what it opened since the app last came to the front,
-    /// which the log says once (`android_activity::shows`).
+    /// Whether the root showed what it opened, which the log says once (`android_activity::shows`).
     #[cfg(target_os = "android")]
     shows: bool,
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
@@ -2673,10 +2672,6 @@ impl beui::native::Program for RootShell {
             if let Some(reports) = &mut self.reports {
                 reports.in_front(Some(&device));
             }
-        }
-        #[cfg(target_os = "android")]
-        if let be_lib_window_system::app::Lifecycle::Foreground = change {
-            self.shows = false;
         }
         self.tell_lifecycle(match change {
             be_lib_window_system::app::Lifecycle::Background { .. } => Lifecycle::Background,
