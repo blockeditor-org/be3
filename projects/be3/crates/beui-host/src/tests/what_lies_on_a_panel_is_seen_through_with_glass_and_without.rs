@@ -1,4 +1,5 @@
 use super::*;
+use beui_components_styled::state_shade::StateShade;
 
 #[test]
 fn what_lies_on_a_panel_is_seen_through_with_glass_and_without() {
@@ -32,6 +33,9 @@ fn what_lies_on_a_panel_is_seen_through_with_glass_and_without() {
                         <styled::TextInput value="" placeholder="Not written" />
                         <styled::TextInput value="Not to be changed" disabled=true />
                         {select()}
+                        <unstyled::Container>|_|
+                            <styled::DateTimePicker value=None disabled=true />
+                        </unstyled::Container>
                         <styled::Checkbox label="A box" checked=false />
                         <styled::Switch label="A switch" on=false />
                         <styled::Slider label="A slider" value=0.4 />
@@ -39,6 +43,14 @@ fn what_lies_on_a_panel_is_seen_through_with_glass_and_without() {
                             {tile("One", false)}
                             {tile("Two", true)}
                         </styled::List>
+                        <styled::Frame
+                            fill={styled::ColorRole::State(StateShade::Hover)}
+                            padding=styled::Space::Sm
+                        >
+                            <styled::List direction=Direction::Horizontal spacing=styled::Space::Sm>
+                                <styled::Button label="On a row pointed at" />
+                            </styled::List>
+                        </styled::Frame>
                         <styled::List direction=Direction::Horizontal spacing=styled::Space::Sm>
                             <styled::Button @test_id="button" label="Cancel" />
                             <styled::Button label="Save" role=ButtonRole::Primary />
