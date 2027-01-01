@@ -45,6 +45,11 @@ struct DisplaySettings
   16 glass
   17 text_points
 
+enum FilesSection
+  1 Unfiled
+  2 Shared
+  3 Deleted
+
 struct Home
   1 landing
   2 pinned
