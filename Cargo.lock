@@ -2793,6 +2793,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-sdk-formula"
+version = "0.1.0"
+dependencies = [
+ "be-block-model",
+ "be-lib-datetime",
+ "be-type-database",
+ "uuid",
+]
+
+[[package]]
 name = "be-sdk-library-base"
 version = "0.1.0"
 dependencies = [

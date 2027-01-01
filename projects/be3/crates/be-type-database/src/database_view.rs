@@ -33,7 +33,7 @@ impl ColumnRef {
     }
 
     /// The column of `new` where it is one of `old`.
-    fn relinked(self, old: Uuid, new: Uuid) -> Option<Self> {
+    pub(crate) fn relinked(self, old: Uuid, new: Uuid) -> Option<Self> {
         match self {
             Self::Inverse(InverseRef { database, field }) if database == old => {
                 Some(Self::inverse(new, field))

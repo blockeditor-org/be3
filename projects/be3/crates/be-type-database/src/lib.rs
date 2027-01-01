@@ -1,6 +1,7 @@
 pub mod database;
 pub mod database_schema;
 pub mod database_view;
+pub mod formula;
 
 pub use database::{Database, DatabaseContent};
 pub use database_schema::{DatabaseSchema, DatabaseSchemaContent};

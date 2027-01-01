@@ -51,37 +51,37 @@ for all its cells, which a cell's win over.
 
 Depends on: none.
 
-The engine is a crate without a UI. A formula belongs to a field (every row) or to one cell. References are kept
-by the ids of table, field and row, shown as names, and typed as names or as A1; copied and filled, those by A1 move
-along and names stay. Results are worked out and never saved. A cycle is an error that says so, as is a reference to
-what is gone or may not be read. A change works out only what depends on it.
+The engine is there, be-sdk-formula, and how a formula is stored, `be_type_database::formula`
+(projects/be3/guides/formulas.md). No table holds one yet, and nothing of it is frozen: it is once a table holds one, the grammar with it.
 
-**How one is stored.** A formula is text with ids in it: a list of pieces, `Text` as typed, or a reference to a column (this row or
-all), a cell or a range. It is not a tree, which would freeze the grammar, nest as deep as the formula, and be unreadable
-to a build that lacks one part. It is set whole. A cell's is a further kind of `DatabaseValue`, a field's a critical field of `SchemaField`.
+**Left to store it.** A cell's is a further kind of `DatabaseValue`, a field's a critical field of `SchemaField`, each set whole.
 
-- *The grammar comes first*, with a list of recorded texts and the result of each, before any formula is frozen: every operator
-  and which binds tighter (`-2^2`, `5%`), numbers (`1e5`), `TRUE`, and errors. What a text means never changes after. New syntax is only what was an
-  error, and a function that is to do something else gets another name.
-- Each `Text` is whole tokens, and each reference is one operand. Length and depth have limits from the start.
-- The text is in one form whatever the language it is typed in: English function names, `.` for decimals, `,` between arguments.
-- A word that names something as it is typed becomes a reference. Any other stays text for good and is an error, which must not look like
-  a reference where it is shown. A function a build does not know is a word in the text, which it can still show and edit.
-- A reference names its column by a `ColumnRef`, not by a `Uuid`, so that an inverse column can be named. The formula's own table is named
-  one way only, by none. A choice has a piece of its own, as its name changes.
-- `$` says what a copy or a fill moves, of a whole column too.
-- Settle what a cell reference and `This` mean in a field's formula, and `This` in another table.
-- Clearing the last cell removes the blank rows at the end, which would break `=A10` for good, and `=A10` may be typed before there is a
-  tenth row. Rows that a formula names have to stay, or be made.
-- A range is all between its two corners, and follows those rows and fields. Deleting one moves the corner inwards in the formulas
-  of the same table. Elsewhere the range is an error that says so.
-- Another table is named by a `BlockRef`, so a copy's formulas name the copy. Deleting a table leaves the formulas that name it, which say
-  that it is gone. A paste from another organization leaves the reference as text.
+- A copy's formulas name the copy (`Formula::relinked`, from `child_edit`). Deleting a table leaves the formulas that name it, so a
+  `BlockRef` in one is no reason to drop it. A paste from another organization leaves the reference as text.
+- Whoever deletes a row or a field sets the table's own formulas to `Book::without`, in the same step, which moves the corner of
+  a range inwards.
+- Whoever shows a table puts it and each table its formulas name in a `Book`, those that are gone or may not be read too, with the
+  fields in the table's own order and the inverse columns after them. Before a typed formula is read, every table it could name has to be there.
+
+**Settled:**
+
+- *A cell named in a field's formula* is that one cell in every row, by its id, with or without a `$`. What follows the row is a column.
+- *`This`* is only ever of the formula's own table. A column of another is all its rows.
+- *`=A10` before there is a tenth row*: `Book::read` says how many rows the table needs (`Typed::needs`). Whoever keeps the formula makes them in
+  the same step, as `Database::set_cell` does for a cell past the end, and reads it again. In a table they may not edit, or over 1,000 rows
+  on, it stays a word and an error.
+- *Blank rows at the end stay* when a cell is cleared if a formula of the table itself names one, or if another table refers to this one
+  at all: its formulas may, and are not at hand. A few blank rows are less than a broken formula. `Database::set_cell` is told which.
+- *A cell with several links* is a text of their names.
+- *An error of a word or a function that is not known* is not caught by `IFERROR`, unlike in the design: a later build that knows the function
+  would come to something else.
+- *A loop* is one whichever branch is taken, unlike in the design, so that it does not come and go with the values.
 
 What it does where it is shown:
 
 - A1's row numbers are the table's own order, so that A1 names one cell in every view. A sorted view shows numbers out of
   order.
+- A word that named nothing must not look like a reference (`SpanKind::Unknown`).
 - A cell of its own in a field with a formula wins, and is marked.
 - *Totals* below a column are kept by the view, a map like `widths`: the name of a function, worked out by the same engine over the rows shown.
 - Sorting, grouping and filtering take a formula's result.
