@@ -325,7 +325,8 @@ first what detaching means, how much there is, the room left (`host.free-storage
 a browser what is left of the origin's quota) and what stays with the account. "Detach" makes the local account's id and
 identity and keeps them on the device (`AccountStore::detaching`), which a restart goes on from; the files are
 then fetched, over as many connections as it takes, and given to it. Cancel opens the account as it was until
-they are being given (`Going::cancel`).
+they are being given (`Going::cancel`), and again where that failed (a full disk), which the page says with
+another try offered; what the local account had been given by then goes with it (`StackEvent::GivenUp`).
 
 The local account joins the list of accounts (`Book::keep_local`) only when it has everything, which is when the account
 counts as detached. The account on the server is forgotten on the device after that, as by logging out, and a stop
