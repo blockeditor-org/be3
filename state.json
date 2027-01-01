@@ -742,14 +742,14 @@
       "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan.",
       "plan": "book_reader",
       "branch": "b/88-beui-measures-a-text-of",
-      "builder": null,
+      "builder": "home",
       "after": [
         85
       ],
       "hold": null,
       "no_review": false,
-      "stage": "queued",
-      "since": 1798824307,
+      "stage": "working",
+      "since": 1798832066,
       "review": null,
       "commit": null,
       "report": "",
