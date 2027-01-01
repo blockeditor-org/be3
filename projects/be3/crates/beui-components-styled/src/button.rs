@@ -89,7 +89,6 @@ impl Place {
 
     pub(crate) fn radius(self) -> Radius {
         match self {
-            Place::Bar(_) => Radius::Control,
             Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
             Place::Field => Radius::Row,
             _ => Radius::Control,
