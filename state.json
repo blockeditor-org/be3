@@ -168,7 +168,7 @@
       "id": 38,
       "title": "Unfiled, Shared with me and Recently deleted open as pages",
       "body": "The part of Home (step 2 of projects/be3/plans/files_pages.md) that doesn't need the new layout, so that Home itself is smaller: a section of the files opens in a tab as a page of its own, as a folder does.\n- A section is a **view block of the files' editor**, one per section and account, with an id known beforehand (derived, so that two devices, or an offline account taken online, have the same and equal ids merge harmlessly). Made without the network; in no list; can't be shared, renamed, moved or deleted; it has its own name and icon and opens with nothing from the server. Unfiled uses the block it has.\n- Its page is what a folder's page is, with the same rows, displays, selection and menus (the actions that make no sense in it left out: nothing is made or dropped in Recently deleted or Shared with me), and an empty state that says what would be here.\n- Opened today from the section's row in the files (Enter, double click, \"Open\", \"Open in new tab\"); Home will open them later. Back, Recent, the session and a restart treat it as any page.\n- Tests: known ids equal on two devices; offline from the first start; a restart with one open; attach with the same section in both accounts; paintings wide, on a phone, light, e-paper, empty.\nTake what you find in the way at its source; the plan and the guides (blocks/workspaces.md) say then what is there. Task 7 (b/files-beside-2) is changing the dock and the files' panes: stay out of the layout.",
-      "branch": "b/38-unfiled-shared-with-me-and",
+      "branch": "b/38-unfiled-shared-with-me-and-2",
       "builder": "home",
       "after": [],
       "hold": null,
