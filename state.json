@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -325,29 +325,6 @@
       "returned": null
     },
     {
-      "id": 58,
-      "title": "Sheets: styles of cells and columns",
-      "body": "Step 1's **Styles** of projects/be3/plans/sheets_in_the_canvas.md: bold, italic, alignment, colours by name and number formats, stored as the plan says, in the grid both apps share, with the controls for them. Take it out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
-      "plan": "sheets_in_the_canvas",
-      "branch": "b/58-sheets-styles-of-cells-and",
-      "builder": "canvas",
-      "after": [
-        42
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798834663,
-      "review": {
-        "commit": "3ce6e5fd0926a5fd680dadf6f2559d9c7872fd55",
-        "passed": true,
-        "notes": "Reviewed 3ce6e5fd09 (by reading; nothing built, paintings not looked at). All four things that had to be fixed are: a number the field refuses gives way to the one held, with a test; a step set on a percent field is taken as it is and only the default is a hundredth, with a test of each; a column of a newer field disables the style controls, with a painting; and database_value_text writes a number as its field says, so the filters have no case of their own and be prints the plain number through held_text. The simpler change_value, the Align icon and \",123\" are right too.\n\nSuggestions, not blocking:\n- Nothing tests that a filter on a percent or currency column names its number so. A line for database_value_text in a_number_is_written_as_its_cell_or_its_field_says would hold it.\n- GridLook::align still has two ways to say the start, None and Some(Start).\n- Blank lines past the last row still cannot be styled before something is typed there."
-      },
-      "commit": "3ce6e5fd0926a5fd680dadf6f2559d9c7872fd55",
-      "report": "Task 58: styles of cells and columns (b/58-sheets-styles-of-cells-and)\n\n**What it does**\n- Cells and whole columns of a table can be bold, italic, aligned, coloured, highlighted (`ChoiceColor`) and have a number format: percent, currency (12 offered, any ISO code is shown), decimals, grouped thousands.\n- The cell bar has the controls. Ctrl+B and Ctrl+I work in the grid. With a column selected whole, the field says it, the cells' own of that part go, and rows made later have it.\n- Styles go along with copy, paste and fill, in the same undo step as the values. Clearing a cell leaves them.\n- Typing `5%` or `€1,234.5` in a number cell sets the number and how that cell writes it. A plain number typed in a percent cell is a percent. The bar, a row's fields and filters read and write a number as the cell does, and lists show its format. Halves are rounded up by the digits written (1.005 is 1.01).\n- On a phone the value's field in the bar is narrower, so the first controls are in view and the bar scrolls to the rest. \"Select a cell\" now stands in the field's place, so the controls stay put when a cell is selected.\n\n**How it is stored**\n- `DatabaseRow` has a map by field for each part, and `SchemaField` a field for each part, none of them critical. One map of all parts was refused by the Schema check: a field that drops what it can't read may not hold a growing enum.\n- A number format or a part of a later build locks nothing, is kept, and is drawn plain.\n\n**Where it differs from the design**\n- Negative numbers are not red: red in our grid means a value that doesn't suit its column.\n- € and % are in a number menu, not buttons of their own. There is no chart button (step 3).\n- Inverse columns are styled per cell only, as they have no field of their own in the table.\n- On e-paper a selected cell is black with white text as before, whatever its colours: none could be read there. Elsewhere a highlight shows through the selection.\n\n**In beui**\n- `NumberInput` takes `NumberWords`, how a number is written and read where not as plain digits. Its `drag` can change while it stands, as a step of a percent is a hundredth.\n- A scrub in tenths no longer shows digits such as 1.3000000000000003.\n\n**Tests run**: be-type-database (43) and beui-demo (210) whole before the review's fixes; be-sdk-ui-database (10), be-sdk-database-view (27) and be-app-database (83) whole after them, with beui-host's and the demo's number and grid tests and the canvas's component and number tests. The database's and canvas's wasm modules, and map, settings, text, video, beui-tests, beui-inspector, be-host-blocks, and be-host-stack were compiled, not run; be-tool-cli's tests were run. No host test was run: none styles a table.\n\n**Plan**: the step is out of sheets_in_the_canvas.md; the other steps keep their numbers, which freezing_block_types.md names.\n**Noticed**: the CLI (tracker.rs) now also reads `1,234` and `5%` as numbers, as it shares the parser.\n- A styled row cleared at the table's end goes, and its style with it, as any blank one does.\n- Blank lines past the last row can't be styled before something is typed there; the controls are disabled.",
-      "returned": null
-    },
-    {
       "id": 60,
       "title": "Sheets: formulas and totals in tables",
       "body": "The rest of step 2 of projects/be3/plans/sheets_in_the_canvas.md: formulas of a column and of a cell in the database app, typing them by name, by A1 and by pointing, filling and copying them, totals under a column, sorting and filtering by results. Take step 2 out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
@@ -423,29 +400,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 75,
-      "title": "The factory's page shows pictures of each task, and the paint review goes",
-      "body": "Asked for by the user, who no longer uses the paint review: whoever finishes a task picks a few pictures that show what it changed, before and after, and the user sees them on the factory's page.\n\n- **Handing in**: `submit` takes the pictures with the report, each with one line that says what to look at: a painting by its path (its before is the merge base's, its after the branch's; a new one has no before; a frame of a recording may be named), or an image file, or two, of a screenshot. It draws the paintings, uploads what it made to where the paint previews go today (the be-previews storage and its public address, be3/guides and ci.yml; named by their content's hash) and keeps only the addresses, the lines and the sizes in the state. A builder's session reaches the storage through its proxy, as this one does: try it first, and say what is missing if it doesn't. Paintings that CI makes anew can differ a little from the branch's; that is fine.\n- protocol.md: a task that changes what a person sees hands in two to five pictures that stand for it, not every painting, a phone's and a light one among them where they matter; one that changes nothing visible has none, and the report doesn't say so. They are public: nothing of a private recording or report. reviewer.md: the reviewer looks at them, and says so if they don't show the change.\n- **The page** (projects/monorepo/servers/build/factory): a task shows its pictures, before beside after (one above the other on a phone), pressed to see them large, with a quick way to switch between the two in place; and one view of the newest pictures of all tasks, landed and waiting, which is what the user will look at most. A task's pictures stay after it landed. Loaded only once they come into view.\n- **The old system goes whole**: be-tool-paint-review, -manifest and -web, the previews in be-tool-local (previews.rs, web_page/paint_review.js, what of ci.rs is for them), the steps of ci.yml that render, upload and comment them and its pull request comment about paintings, their lines in plans.bzl, members.bzl, profile.bzl and the fix rules, and the guides' words on them. What else the summary comment says (the lines of code) stays if it can stand alone. Keep `rasterize`. be-previews' old files may stay. ci.yml also runs on open pull requests whose checkout lacks this: nothing there may misbehave; their CI failing is fine.\n\nSay in the report how many lines went and how much time CI saves.",
-      "plan": null,
-      "branch": "b/75-pictures-3",
-      "builder": "glass",
-      "after": [
-        64
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798833580,
-      "review": {
-        "commit": "eb4b24774a82a0f2c1b4cbff16ae4ec1f580481c",
-        "passed": true,
-        "notes": "Reviewed b/75-pictures-3 at eb4b24774a by reading, its whole diff against main's 810dca3a2c; I ran no tests.\n\nMended: the branch undoes nothing of main any more. It touches exactly the files 75 and 76 touched on their own bases, with the same changes but for the two fixes and the lock's hash, and its first commit is 76's reviewed change. Each project draws its pictures in a directory of its own, and be-tool-local/BUCK no longer speaks of the paint previews.\n\nSuggestions, not blocking:\n- No test draws paintings of two projects in one call, which is what the new directories are for.\n- 76 is in batch 70: land this after it, and if 76 comes back changed, this branch's first commit must follow it.\n- Settle whether pictures should outlast the last 100 landed tasks, about two days at 56 a day.\n- The report should say that state.json's version goes from 4 to 5 when this lands, why `pictures` is its own command and not part of `submit`, and the lines removed and CI time saved, which the task asks for."
-      },
-      "commit": "eb4b24774a82a0f2c1b4cbff16ae4ec1f580481c",
-      "report": "Task 75 is done on b/75-pictures-3: a task shows its pictures on the factory's page, and the paint review is gone.\n\nWHEN IT LANDS, three things are yours:\n1. The state's version goes from 4 to 5. Only the number changes: on factory/state, jq '.version = 5' state.json. An older factory would drop the pictures when it writes the state, so the number keeps it out.\n2. The page needs a deploy of the build server to show (projects/monorepo/guides/servers.md). I did not deploy it. It reads states with and without pictures.\n3. Builders must read protocol.md again: step 3 is new.\nIt lands with or after 76: its first commit is 76's change as one commit, which `run` should skip once 76 is on main. If 76 comes back changed, that commit has to follow it.\n\nWhat differs from the task: the pictures are a command of their own, `./scripts/factory pictures \"PAINTING[#FRAME]: WHAT TO LOOK AT\" \"BEFORE.png AFTER.png: WHAT TO LOOK AT\"`, not an argument of `submit`, because the reviewer has to see them before the task is handed in. Run again, it replaces them all; `show ID` prints their addresses. be3 draws its paintings with `./scripts/buck run //projects/be3:changed`.\n\nThe storage works through a builder's proxy. What was missing: be-tool-storage trusted only the web's own certificates, not the machine's, so every call failed here; it now trusts both. Tried for real from this session: paintings drawn before and after, encoded as WebP, uploaded, and shown by the page. 19 s for three paintings in a first call that included a build, 2.4 s for two more.\n\nThe page opens on Pictures, the newest of all tasks, landed and waiting; Work is what it was. Pressed, a picture fills the window, and a press, Before/After or the up and down arrows switch in place. Looked at in Chromium wide, wide and dark, and on a phone, with real paintings in a copy of the real state. This task's own pictures could not go on the board, which is still at version 4; they are in the message of the commit \"a task shows pictures of what it changed\".\n\nLines: 3,600 or so went and about 850 came, generated files aside. Three crates are gone. The summary comment keeps the lines of code, the unsafe counts and the flaky paintings.\n\nCI time, estimated from the logs of earlier runs, not measured on a run with this change: the drawing step took about 32 s in batch 68 (71 paintings), 4 to 5 s in batch 64 and 1 to 2 s with none, and its upload up to 4 s. The build also no longer fetches the 280 MB browser rasterizer and the review site, out of 350 to 370 MB, unless something else needs them, and no longer compiles and tests the three crates.\n\nTests, all passing on what is pushed but for formatting: be-tool-factory, be-tool-storage, be-tool-verify, be-tool-local, be-tool-build-helper, be-tool-fix-rust-source, beui-paint-snapshot. The `:fix` of the two crates changed last passes too; those of the others passed before the rebuild on main. The reports part of CI's build was built, and its tool wrote a right comment.md. ci.yml itself has not run.\n\nThe first review failed rightly: I had put 76's old tree on a newer main, which undid what had landed. The branch was rebuilt from main's tip, and the second review checked its whole diff.\n\nTo decide, and for the backlog:\n- The state keeps the last 100 landed tasks, so at today's pace a task's pictures leave the page after about two days. The images stay in the storage. If the user wants them longer, raise LANDED in state.rs; each task with pictures adds about a kilobyte to the state.\n- No test draws paintings of two projects in one call; only be3 has a `changed` command today.\n- An open pull request whose checkout still has the paint review keeps making its summary artifact the old way. From reading ci.yml, its comment would have links to previews that were not uploaded, and nothing else goes wrong.",
       "returned": null
     },
     {
@@ -822,20 +776,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 71,
-    "pull": 1121,
-    "branch": "factory/batch/71",
-    "base": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-    "built": "22b968c5e8b06caa34ca6d9c56ed69e1e4e0e76c",
-    "tasks": [
-      58,
-      75
-    ],
-    "approved": "59274cde54eab8b4765dafbe5b8ee6fcfc6ba3e6",
-    "since": 1798835196,
-    "looked": 1798838219
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1271,6 +1212,20 @@
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
       "at": 1798835196
+    },
+    {
+      "id": 58,
+      "title": "Sheets: styles of cells and columns",
+      "batch": 71,
+      "commit": "59274cde54eab8b4765dafbe5b8ee6fcfc6ba3e6",
+      "at": 1798838259
+    },
+    {
+      "id": 75,
+      "title": "The factory's page shows pictures of each task, and the paint review goes",
+      "batch": 71,
+      "commit": "59274cde54eab8b4765dafbe5b8ee6fcfc6ba3e6",
+      "at": 1798838259
     }
   ]
 }
