@@ -136,8 +136,10 @@ platform stops (Android finishes its activity, the web closes the tab where
 allowed, an app's frame tells its host it stopped). A window closed from outside
 calls `Runner::os_close`; the web asks on `beforeunload`, where a refusal is
 the browser's leave-the-page prompt. A panic in the program stops the runner
-rather than unwinding through the event loop: the program hears `exiting`,
-and `Runner::finish` returns the panic as an error after releasing the screen.
+rather than unwinding through the event loop, and so does one in the renderer, as a
+surface comes or goes too: the program hears `exiting`, and `Runner::outcome` returns
+the panic as an error. Any other panic on Android's program thread aborts the process,
+whose activity would stay with nothing to draw it.
 A program that can survive a panic in one part catches it there.
 
 ## Unseen windows
