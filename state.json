@@ -18,7 +18,7 @@
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
-      "waiting": true
+      "waiting": false
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -157,9 +157,7 @@
       "body": "Steps 4 and 5 of projects/be3/plans/attaching_an_account.md, whole, and then the plan goes, with what is still worth doing in the backlog. In two or more commits, as they read best; hand in step 4 alone if it is done well before step 5.\nDecided: ids are never rewritten (decisions/the_same_id_is_the_same_file.md). Detaching comes with a warning that says plainly what it means, and first downloads everything, showing how far it is and what couldn't be had; nothing is taken from the device before all of it is there, and it goes on after a restart. Detaching, like every carry, makes a new data key. `take_over` belongs to step 5 alone. What the attach page says of files that stay behind holds here too: said by name, never left out silently.\nThe tests that matter: a detach stopped by a kill at each of its parts; offline in the middle; attach, detach and attach again with changes, moves and deletions on both sides; a file handed from one account to another.",
       "branch": "b/34-steps-4-and-5-of",
       "builder": "one",
-      "after": [
-        25
-      ],
+      "after": [],
       "hold": null,
       "stage": "queued",
       "since": 1798782052,
@@ -248,9 +246,7 @@
       "body": "What projects/be3/plans/the_look.md leaves after task 35: a repository's page (version control), the database's page around its grid (views' tabs, filter and display, the board, lists, a row's page), chat's attached blocks (plain links now), the video's clips (outlined now), the calendar's week (ruled by lines now). The grid of a table itself belongs to task 'One grid for both apps': leave spreadsheet.rs alone.\nThe same rules as task 35: light, dark, e-paper, wide and phone, large text; no app sets a colour, radius or size of its own; what several do by hand becomes one styled component; nothing moves as something is chosen; no new settings or functions. The step goes from the plan, and the plan with it if nothing is left.",
       "branch": "b/40-the-look-what-is-left",
       "builder": "glass",
-      "after": [
-        35
-      ],
+      "after": [],
       "hold": null,
       "stage": "queued",
       "since": 1798792685,
