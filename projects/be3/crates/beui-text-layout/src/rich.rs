@@ -940,6 +940,7 @@ impl RichLayout {
                 top += line.height;
                 let Some((_, reach, limit, ink)) = broke else {
                     if line.width > options.wrap_width {
+                        line.limit = line.width;
                         line.width = line.width.min(inked - origin + indent);
                     }
                     line.reach = inked - origin + indent - WRAP_SLACK;
