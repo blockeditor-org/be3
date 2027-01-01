@@ -67,6 +67,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -143,6 +144,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -220,6 +222,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -297,6 +300,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -374,6 +378,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -501,6 +506,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",
@@ -578,6 +584,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-block-fault-relay:be-block-fault-relay",
                 "//projects/be3/crates/be-block-model:be-block-model",
+                "//projects/be3/crates/be-block-session:be-block-session",
                 "//projects/be3/crates/be-host-server:be-host-server",
                 "//projects/be3/crates/be-host-stack-guest-testing:be-host-stack-guest-testing",
                 "//projects/be3/crates/be-lib-net:be-lib-net",

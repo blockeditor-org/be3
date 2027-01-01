@@ -20,8 +20,8 @@ impl BlockContent for Newer {
     }
 }
 
-/// A kill leaves an edit on this device alone, and meanwhile a newer build saves the block: it opens
-/// here, and nothing takes the edit into a commit. It is named rather than waited for.
+/// A kill leaves an edit on this device alone, and meanwhile a newer build saves the block: the
+/// edit can't be combined with that, so it waits here for good. It is named rather than waited for.
 #[test]
 fn a_detach_names_a_block_that_opens_but_whose_edits_cannot_be_saved() {
     let harness = Harness::start();

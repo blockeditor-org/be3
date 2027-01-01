@@ -6412,16 +6412,6 @@ impl<H: Host> Replicas<H> {
         })
     }
 
-    /// Whether the block's open replica takes none of the edits it is given into a commit, as it
-    /// says itself: what it opened or an edit does not read here, or others changed it in a way its
-    /// edits can't be combined with.
-    pub fn seals_nothing(&self, block: Uuid) -> bool {
-        self.replica_of(block).is_some_and(|(_, open)| {
-            let status = &open.status;
-            status.unreadable.is_some() || status.incompatible || status.uncombined
-        })
-    }
-
     pub fn status(&self, block: Uuid) -> Option<Status> {
         self.replica_of(block).map(|(_, open)| open.status.clone())
     }
