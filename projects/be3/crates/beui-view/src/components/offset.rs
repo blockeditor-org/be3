@@ -32,7 +32,8 @@ use crate::types::{ScrollPosition, Sides};
 /// one of what is shown comes in, the whole way where that is short, and else with a cut between them.
 /// Only the picture moves, so what is pressed or scrolled meanwhile is what is there. It keeps up with a
 /// held key, a drag and typing instead. Without `jumps` nothing is shown of the way: for one that moves
-/// what its content lies on too, as a sheet does.
+/// what its content lies on too, as a sheet does. On the HTML core only the browser's own scroll shows
+/// it, which a `Scroll` without stops is there.
 #[component]
 pub fn Offset(
     #[prop(default = 0.0)] offset: Prop<f32>,
