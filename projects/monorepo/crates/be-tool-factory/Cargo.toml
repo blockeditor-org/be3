@@ -10,6 +10,7 @@ name = "factory"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-snapshot-accept = { path = "../be-lib-snapshot-accept" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 

@@ -96,6 +96,8 @@ impl World {
         world.write("orchestrator", "Cargo.lock", "one\n");
         world.write("orchestrator", "projects/p/crates/a/a.rs", "a\n");
         world.write("orchestrator", "projects/p/crates/b/b.rs", "b\n");
+        world.write("orchestrator", "projects/p/crates/a/BUCK", "");
+        world.write("orchestrator", PAINTING, "painted\n");
         world.write("orchestrator", "scripts/buck", "exit 0\n");
         world.write(
             "orchestrator",
@@ -168,13 +170,23 @@ impl World {
 
     /// Adds a task and has ada do it, writing `text` to `path`, up to its hand-in.
     fn hand_in(&self, title: &str, path: &str, text: &str) -> u64 {
-        self.add(&format!("=== t: {title}\nbuilder: ada\n"));
-        self.ok("ada", &["next"]);
-        self.redo(path, text)
+        self.hand_in_all(title, &[(path, Some(text))])
     }
 
     /// What ada is working on, done and handed in.
     fn redo(&self, path: &str, text: &str) -> u64 {
+        self.redo_all(&[(path, Some(text))])
+    }
+
+    /// Adds a task and has ada do it, writing the files or deleting those without a text, up to
+    /// its hand-in.
+    fn hand_in_all(&self, title: &str, files: &[(&str, Option<&str>)]) -> u64 {
+        self.add(&format!("=== t: {title}\nbuilder: ada\n"));
+        self.ok("ada", &["next"]);
+        self.redo_all(files)
+    }
+
+    fn redo_all(&self, files: &[(&str, Option<&str>)]) -> u64 {
         let task = self.state().working("ada").unwrap().clone();
         let git = self.git("ada");
         git.run(&["fetch", "--quiet", "origin"]).unwrap();
@@ -187,7 +199,12 @@ impl World {
             "origin/main",
         ])
         .unwrap();
-        self.write("ada", path, text);
+        for (path, text) in files {
+            match text {
+                Some(text) => self.write("ada", path, text),
+                None => std::fs::remove_file(self.directory.join("ada").join(path)).unwrap(),
+            }
+        }
         git.run(&["add", "--all"]).unwrap();
         git.run(&["commit", "--quiet", "-m", &task.title]).unwrap();
         git.run(&["push", "--quiet", "--force", "origin", &task.branch])
@@ -196,6 +213,19 @@ impl World {
         self.ok("ada", &["review", &id, "pass"]);
         self.ok("ada", &["submit", "done"]);
         task.id
+    }
+
+    /// CI's autofixes of the batch, which write these files.
+    fn ci_writes(&self, files: &[(&str, &str)]) {
+        let git = self.git("orchestrator");
+        let tip = self.batch_tip();
+        git.run(&["switch", "--quiet", "--detach", &tip]).unwrap();
+        for (path, text) in files {
+            self.write("orchestrator", path, text);
+        }
+        let branch = self.state().batch.unwrap().branch;
+        let message = "style: apply the fixes from ./scripts/verify";
+        self.commit("orchestrator", &branch, message);
     }
 
     /// The tip of the batch CI is verifying.
@@ -236,6 +266,7 @@ fn woken(world: &World, session: &str) -> usize {
 
 const A: &str = "projects/p/crates/a/a.rs";
 const B: &str = "projects/p/crates/b/b.rs";
+const PAINTING: &str = "projects/p/crates/a/snapshots/a.paint";
 
 mod a_batch_is_made_again_when_main_moved;
 mod a_batch_lands_as_ci_verified_it;
@@ -248,15 +279,18 @@ mod a_landing_cut_short_after_its_push_is_recorded_by_the_next_run;
 mod a_review_is_of_what_the_task_said;
 mod a_sheet_changes_many_tasks_at_once;
 mod a_sheet_that_makes_no_sense_changes_nothing;
+mod a_snapshot_deleted_on_one_side_stays_deleted;
 mod a_state_of_another_version_is_refused;
 mod a_task_added_as_ready_wakes_nobody;
 mod a_task_moves_to_another_builder;
 mod a_task_of_the_batch_that_is_held_ends_it;
 mod a_task_that_conflicts_goes_back_and_the_rest_go_on;
+mod a_task_that_conflicts_in_more_than_snapshots_goes_back;
 mod generated_files_that_conflict_are_made_again;
 mod only_a_reviewed_commit_is_handed_in;
 mod only_cis_run_on_the_batchs_own_pull_request_counts;
 mod only_who_is_waiting_is_woken_and_once;
 mod snapshots_ci_accepted_wait_for_approval;
+mod snapshots_that_conflict_are_left_to_ci;
 mod the_batch_another_run_made_is_not_taken_for_the_one_that_landed;
 mod the_repository_is_read_from_any_url_of_origin;

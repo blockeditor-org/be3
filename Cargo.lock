@@ -3360,6 +3360,7 @@ dependencies = [
 name = "be-tool-factory"
 version = "0.1.0"
 dependencies = [
+ "be-lib-snapshot-accept",
  "serde",
  "serde_json",
 ]

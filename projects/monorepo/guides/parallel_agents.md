@@ -57,7 +57,8 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 - **`./scripts/factory run`** whenever it says to, a comment wakes you, or you marked something ready. It lands
   the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the
   reports of what landed, which no later command does: put what they say for the backlog there, or in a task.
-- **Decisions.** `run` stops at a batch in which CI accepted snapshots no branch did. Look at them in the
+- **Decisions.** `run` stops at a batch in which CI accepted snapshots no branch did; those that conflicted are
+  their task's change. Look at them in the
   pull request's summary comment, then `approve`, or `return ID WHY` the task that caused them. Ask the user
   only what you cannot decide.
 - `return ID WHY` also takes back a task whose review you disagree with, and `ready ID` lands one whatever its
@@ -92,8 +93,9 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   harmless, but the batch under way is made and verified again.
 - CI publishes a bootstrap on pull requests alone, and batches are pull requests, so a change to
   projects/monorepo/crates/be-tool-bootstrap lands as any other (projects/monorepo/guides/bootstrap.md).
-- Conflicts in what `./scripts/buckify` writes are settled by running it, and in snapshots by CI making them
-  again. Any other goes back to the task's builder.
+- Conflicts in what `./scripts/buckify` writes are settled by running it, and in the accepted snapshots of a
+  package by CI making them again: until then the batch has what was there first, and one that either side
+  deleted stays deleted. Any other goes back to the task's builder.
 - The APK of what landed is an artifact of main's CI run, which `run` links; the same run starts it in the
   emulator. It is not built for a batch.
 - CI's builds come behind everyone else's on the build server (projects/monorepo/guides/build_server.md, Builds

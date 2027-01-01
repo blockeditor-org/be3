@@ -70,6 +70,13 @@ pub fn accept(package: &Path, out: &Path) -> Accepted {
     accepted
 }
 
+/// The directory whose `snapshots/` holds `file`. Its snapshots are accepted only if it is a
+/// package, one with a BUCK.
+pub fn package_of(file: &Path) -> Option<&Path> {
+    let directory = file.parent()?;
+    (directory.file_name()? == "snapshots").then(|| directory.parent())?
+}
+
 /// The snapshots in `directory`: its files, sorted, but for the `.why` beside each changed one;
 /// none when it cannot be read.
 pub fn snapshots(directory: &Path) -> Vec<PathBuf> {

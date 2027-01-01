@@ -24,7 +24,8 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
    out, anything left undone, and anything noticed for the backlog.
 
 A task that comes back is the next one `next` gives you, with why. After a rebase that leaves its change as it was,
-`submit` takes the review it has; `submit` says when it needs a new one.
+`submit` takes the review it has; `submit` says when it needs a new one. Accepted paintings that conflict send no
+task back, so don't rebase for them alone: CI makes them again in the batch.
 
 If you cannot go on (the task makes no sense, or needs a decision), message the orchestrator, whose session
 `./scripts/factory status` shows, with `send_message` and `priority: "now"`, and end your turn. Send no other
