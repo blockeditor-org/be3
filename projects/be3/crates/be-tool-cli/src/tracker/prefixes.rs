@@ -2,7 +2,6 @@ use be_block::{PREFIXES, PrefixRegistryContent};
 use be_block_content::BlockContent;
 use be_block_graph::BlockParent;
 use be_block_store::ObjectStore;
-use be_type_database::database::DatabaseContent;
 use uuid::Uuid;
 
 use super::Tracker;
@@ -33,15 +32,8 @@ impl<S: ObjectStore> Tracker<S> {
         blocks: &[be_block_client::transfer::SavedBlock],
     ) -> Result<(), String> {
         for block in blocks {
-            if block.block_type != DatabaseContent::CONTENT_TYPE {
-                continue;
-            }
-            let prefix = block
-                .content
-                .as_deref()
-                .and_then(|bytes| DatabaseContent::decode(bytes).ok())
-                .map(|content| content.root().prefix)
-                .unwrap_or_default();
+            let prefix = block.metadata.get(&be_block_content::ROW_PREFIX);
+            let prefix = prefix.unwrap_or_default();
             if !prefix.trim().is_empty() {
                 self.register(block.id, &prefix).await?;
             }

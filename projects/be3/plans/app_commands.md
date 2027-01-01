@@ -189,19 +189,9 @@ For them to know no type:
 - **`edit`** opens the person's editor, which a wasm program cannot start. It becomes a verb of any block whose plain
   file is text: it reads that file, runs the editor, merges by lines with what changed meanwhile and has the block's
   type take it back (`Change::FromFile`). That is the code there now, without the text block named in it.
-- **Finding a row.** The registry of prefixes is the block stack's, and maps a prefix to blocks. `looks_like_row` moves
-  beside it, in be-block. `be` finds the block, and its program gets the id as its first argument. This adds no other
-  way to resolve one (projects/be3/decisions/database_prefixes_resolve_only_through_the_prefix_registry.md). `be` still
-  registers the databases it uploads or moves, by the prefix their metadata has (`ROW_PREFIX`).
-- **Moving and deleting** tell the parent's type with `Change::Child`, whatever it is; today `be` does it for folders
-  alone and refuses a row's page. The database already answers: the row lets go of its page, as in be-host. Where the
-  parent's content names the block nowhere, `be` takes the block out itself. A type that cannot list a block is still
-  refused as a place to move one into.
-- **`ls`** lists a database's pages like any children, where it now counts them apart and leaves them out of `--json`.
-  That is long for a database of thousands, which is accepted: `be Issues` prints its rows, and only `be Issues ls` its
-  children. To stay one request a level, `ls` counts what is inside only the blocks whose type takes children people add
-  (`adds_children`), so what is inside a page or a database is no longer counted. It prints the prefix of any block that
-  has one.
+- **Finding a row.** `be` finds the block through the registry of prefixes, and its program gets the id as its first
+  argument. This adds no other way to resolve one
+  (projects/be3/decisions/database_prefixes_resolve_only_through_the_prefix_registry.md).
 - **`be new TYPE NAME [--in TARGET]`** takes the place of `new-database`. TYPE is the name `ls` prints, or the type's id
   where two apps use one name. It makes the block with its type's blank content, and no more. What a database needs
   beside is a command of its own, run next: `setup [--prefix BE]` adds what is missing of a list view, a Title field and
@@ -286,13 +276,6 @@ websockets are refused; one runs behind a proxy that fills in the credentials, w
 whose server went away fails, and its edit is never sent; an edit the server refuses fails `be`; one on a hosted block
 does not host it; a module that stops is named; be-host refuses `Grant::Process`.
 
-### 3. `be`'s own verbs know no type
-
-Moving, deleting, `ls` and prefixes as above, and `looks_like_row` in be-block. `row_pages` and `refuse_row_page` go.
-
-Tests: a page deleted or moved with `be` leaves its row without one; an uploaded database is found by its prefix,
-without `be` decoding it.
-
 ### 4. The database's fields
 
 Depends on: step 2.
@@ -306,7 +289,7 @@ which others link to it. What `a_choice_option_takes_a_colour_an_icon_and_closes
 
 ### 5. The database's rows
 
-Depends on: steps 3 and 4.
+Depends on: step 4.
 
 `rows`, `new`, `import` and a row's verbs after its id, so `be ID` too. `pull-request` stays in `be` until step 6, with
 what it uses of `tracker.rs` (`show`, `update`, `closed_option` and reading the prefix).

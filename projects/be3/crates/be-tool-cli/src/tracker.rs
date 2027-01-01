@@ -581,58 +581,92 @@ impl<S: ObjectStore> Tracker<S> {
     }
 
     pub async fn place(&self, parent: BlockParent, child: Uuid) -> Result<(), String> {
-        self.relist(parent, ChildChange::Add(child)).await
-    }
-
-    async fn relist(&self, parent: BlockParent, change: ChildChange) -> Result<(), String> {
         let BlockParent::Block(parent) = parent else {
             return Ok(());
         };
-        let refused = || format!("{parent} cannot list blocks; do this in the app");
-        let content_type = self
-            .peer
-            .summary(parent)
-            .await
-            .map_err(explain)?
-            .content_type;
-        if be_block_type_host::plain_of(content_type) != be_block_type_host::Plain::Directory {
-            return Err(refused());
-        }
-        let mut listed = true;
+        let summary = self.peer.summary(parent).await.map_err(explain)?;
+        let content_type = summary.content_type;
         self.edit(parent, content_type, async |current| {
-            let changed = self
-                .types()
-                .await
-                .apply(content_type, current, CLIENT, Edit::Child(change))
-                .await?;
-            listed = changed.is_some();
-            Ok(changed)
+            let add = Edit::Child(ChildChange::Add(child));
+            let mut types = self.types().await;
+            let listed = types.apply(content_type, current, CLIENT, add).await?;
+            listed
+                .map(Some)
+                .ok_or_else(|| format!("{parent} cannot list blocks; do this in the app"))
         })
         .await?;
-        match listed {
-            true => Ok(()),
-            false => Err(refused()),
-        }
-    }
-
-    /// Refuses to move or delete a row's page apart from its row, which would leave the row
-    /// naming a page that is not beside it.
-    async fn refuse_row_page(&self, entry: &Entry) -> Result<(), String> {
-        let Some(parent) = entry.parent.block() else {
-            return Ok(());
-        };
-        let in_database = self
-            .entry(parent)
-            .await
-            .is_ok_and(|parent| parent.block_type == DatabaseContent::CONTENT_TYPE);
-        if in_database && self.row_pages(parent).await?.contains(&entry.id) {
-            return Err("a row's page goes with its row: `be ROW delete`".to_owned());
-        }
         Ok(())
     }
 
+    /// What `holder` holds once its type let go of `child`, or none where it names it nowhere.
+    async fn without(
+        &self,
+        holder: &Entry,
+        held: Option<Vec<u8>>,
+        child: &Entry,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let Some(held) = held else {
+            return Ok(None);
+        };
+        let content_type = holder.block_type;
+        let mut types = self.types().await;
+        let before = types.describe(content_type, &held).await?;
+        let named = before.references.contains(&child.id);
+        if !named && before.misread.is_none() {
+            return Ok(None);
+        }
+        let delete = Edit::Child(ChildChange::Delete(child.id));
+        let without = types
+            .apply(content_type, Some(held), CLIENT, delete)
+            .await?;
+        if !named {
+            return Ok(None);
+        }
+        if let Some(without) = without {
+            let after = types.describe(content_type, &without).await?;
+            if !after.references.contains(&child.id) {
+                return Ok(Some(without));
+            }
+        }
+        Err(format!(
+            "{} ({}) names {} and does not let go of it; take it out there in the app",
+            holder.label(),
+            holder.short,
+            child.label()
+        ))
+    }
+
+    /// The block `child` is in, which has to let go of it before it goes elsewhere.
+    async fn holder(
+        &self,
+        child: &Entry,
+        parent: Option<BlockParent>,
+    ) -> Result<Option<Entry>, String> {
+        let Some(parent) = parent.and_then(BlockParent::block) else {
+            return Ok(None);
+        };
+        match self.entry(parent).await {
+            Ok(holder) if holder.access.can_edit() => Ok(Some(holder)),
+            _ => Err(format!(
+                "{} is in a block this account may not change",
+                child.label()
+            )),
+        }
+    }
+
+    /// Has `holder` let go of `child`, and answers whether it named it.
+    async fn let_go(&self, holder: &Entry, child: &Entry) -> Result<bool, String> {
+        let mut named = false;
+        self.edit(holder.id, holder.block_type, async |held| {
+            let without = self.without(holder, held, child).await?;
+            named = without.is_some();
+            Ok(without)
+        })
+        .await?;
+        Ok(named)
+    }
+
     pub async fn move_block(&self, entry: &Entry, to: &Entry) -> Result<String, String> {
-        self.refuse_row_page(entry).await?;
         let from = self.peer.summary(entry.id).await.map_err(explain)?.parent;
         let into = BlockParent::Block(to.id);
         if from == Some(into) {
@@ -641,13 +675,19 @@ impl<S: ObjectStore> Tracker<S> {
         if self.lies_below(Some(entry.id), to.id).await || entry.id == to.id {
             return Err(format!("{} cannot move into itself", entry.label()));
         }
+        let holder = self.holder(entry, from).await?;
+        if let Some(holder) = &holder {
+            // Refused before anything changed.
+            let held = self.read_bytes(holder.id).await?;
+            self.without(holder, held, entry).await?;
+        }
         self.place(into, entry.id).await?;
         self.peer
             .set_parent(entry.id, into)
             .await
             .map_err(explain)?;
-        if let Some(from @ BlockParent::Block(_)) = from {
-            self.relist(from, ChildChange::Delete(entry.id)).await?;
+        if let Some(holder) = &holder {
+            self.let_go(holder, entry).await?;
         }
         self.invalidate().await;
         Ok(format!(
@@ -660,17 +700,17 @@ impl<S: ObjectStore> Tracker<S> {
     }
 
     pub async fn delete_block(&self, entry: &Entry) -> Result<String, String> {
-        self.refuse_row_page(entry).await?;
-        match self.peer.summary(entry.id).await.map_err(explain)?.parent {
-            Some(BlockParent::Block(parent)) => {
-                self.relist(BlockParent::Block(parent), ChildChange::Delete(entry.id))
-                    .await?;
-            }
-            _ => self
-                .peer
+        let parent = self.peer.summary(entry.id).await.map_err(explain)?.parent;
+        let let_go = match self.holder(entry, parent).await? {
+            Some(holder) => self.let_go(&holder, entry).await?,
+            None => false,
+        };
+        // What its parent named and names no more is deleted from there.
+        if !let_go {
+            self.peer
                 .set_parent(entry.id, BlockParent::Detached)
                 .await
-                .map_err(explain)?,
+                .map_err(explain)?;
         }
         let queued = !self.peer.is_attached();
         self.invalidate().await;
@@ -1475,11 +1515,6 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(format!("deleted {} {title}", loaded.database.short_id(row)))
     }
 
-    pub async fn row_pages(&self, database: Uuid) -> Result<Vec<Uuid>, String> {
-        let database = self.table(database).await?;
-        Ok(database.rows.iter().filter_map(|row| row.page()).collect())
-    }
-
     pub async fn page_of(
         &self,
         database: Uuid,
@@ -2008,25 +2043,4 @@ fn yes(setting: &str, value: &str) -> Result<bool, String> {
         "no" | "false" | "off" | "0" => Ok(false),
         _ => Err(format!("{setting} is yes or no, not {value}")),
     }
-}
-
-pub(crate) fn looks_like_row(text: &str) -> bool {
-    let Some((prefix, code)) = text.trim().rsplit_once('-') else {
-        return false;
-    };
-    !prefix.is_empty()
-        && prefix
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
-        && prefix
-            .chars()
-            .any(|character| character.is_ascii_alphabetic())
-        && is_code(code)
-}
-
-fn is_code(text: &str) -> bool {
-    text.len() == 6
-        && text
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
 }
