@@ -4,7 +4,7 @@ use be_host_recorder::Step;
 use be_sdk_api::debug::paintings as of_an_app;
 use be_wasm_ops::{Carried, Connection, FrameHead, Frames, Method, OpId, OpKind, Side, Started};
 use be_wasm_root_api::paintings::{self as of_the_root, WholeWindow};
-use be_wasm_sandbox_api::sandbox::embed::Call;
+use be_wasm_sandbox_api::sandbox::{self, embed::Call};
 use be_wasm_schema::Decode;
 use beui_paint_format::ScreenPaintings;
 
@@ -43,29 +43,31 @@ impl Instances {
         else {
             return None;
         };
+        // By its head alone: one that was open as the recording begins is without its arguments
+        // (`Replay::open`), which no call accepts.
+        if method == named(sandbox::METHODS, "#instance.next").id {
+            self.0.insert(parent?, op);
+            return None;
+        }
         let started = Started::new(op, parent, method, args.to_vec());
         if !Call::accepts(&started) {
             return None;
         }
         match Call::accept(&mut Connection::new(Side::Host), started)? {
-            Call::InstanceNext { this, .. } => {
-                self.0.insert(this.op(), op);
-                None
-            }
             Call::InstanceSend { this, frames, .. } => Some((this.op(), frames)),
             _ => None,
         }
     }
 
     /// What tells the guest that `instance` sent `frames`.
-    fn says(&mut self, instance: OpId, frames: Frames) -> Option<Vec<u8>> {
+    pub(crate) fn says(&mut self, instance: OpId, frames: Frames) -> Option<Vec<u8>> {
         let op = self.0.remove(&instance)?;
         let said: Result<Frames, String> = Ok(frames);
         Some(FrameHead::Complete { op, error: None }.frame(&Carried::of(&said)))
     }
 }
 
-fn method(of: &'static [Method], name: &str) -> Method {
+pub(crate) fn named(of: &'static [Method], name: &str) -> Method {
     let named = of.iter().find(|method| method.name.ends_with(name));
     *named.expect("the interface has the method")
 }
@@ -80,7 +82,7 @@ pub fn painted(
         true => of_the_root::METHODS,
         false => of_an_app::METHODS,
     };
-    let painted: Vec<u8> = asked(guest, method(asks, "#paintings"), app)?;
+    let painted: Vec<u8> = asked(guest, named(asks, "#paintings"), app)?;
     match painted.is_empty() {
         true => Ok(ScreenPaintings::default()),
         false => ScreenPaintings::decode(&painted),
@@ -90,7 +92,7 @@ pub fn painted(
 /// What the root says its window is where its replay stands, which ends it.
 pub fn window(root: &mut Played) -> Result<WholeWindow, String> {
     let window: Option<WholeWindow> =
-        asked(root, method(of_the_root::METHODS, "#window"), |_| None)?;
+        asked(root, named(of_the_root::METHODS, "#window"), |_| None)?;
     window.ok_or_else(|| "the root had drawn no frame".to_owned())
 }
 
@@ -100,7 +102,7 @@ fn asked<T: for<'any> Decode<'any>>(
     asks: Method,
     mut app: impl FnMut(OpId) -> Option<ScreenPaintings>,
 ) -> Result<T, String> {
-    let of_an_app = method(of_an_app::METHODS, "#paintings");
+    let of_an_app = named(of_an_app::METHODS, "#paintings");
     let start = FrameHead::Start {
         op: ASKED,
         parent: None,
