@@ -887,6 +887,20 @@ sends it. `Peer::write` does both.
   `Verified`, by this account (`Peer::is_now`), so its chats say "You" and a workspace's details in the
   files where it came from (`account.came-from`). Anyone else knows no key of it, nor does the server,
   and reads what it wrote as `Unverified`.
+- **Detaching an account from its server** (`be_block_type_host::detach`, `peer/gather.rs`): a new local
+  account is given the account's files, the way attaching gives them, once all of them are on the device.
+  `find` lists them from the server, never from what the device last heard: what lies under the tops this
+  account owns by their signed logs, the trash too, and apart from it what stays there, by name (`Found::others`)
+  or, where others keep a file in its workspaces private, by number. `gather` has the host take open edits into commits
+  (`Settles`), then fetches each file whole (`Peer::fetch_whole`): every version its history lists, and what it
+  holds for good, which of an account on a server only the server knows (`Query::HeldForGood`). It lists again
+  until the server has nothing newer. What it fetched stays in the store, so after a stop it goes on from
+  there. A file that can't be had, that others don't stop writing to (`TRIES`), or that has changes the
+  server doesn't take is named (`Lacking`), and nothing is detached. `detach` then gives the local account
+  everything in one write (`Peer::carry`), what lay in My files and Unfiled in its own, under a new
+  data key, so that what is written here later opens to nobody the file was shared with. The
+  versions the server thinned the history between are named by no commit that is here, so the local
+  account keeps their list (`Table::Older`). It keeps who the account was too (`Peer::keep_former`), whose entries say "You".
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the

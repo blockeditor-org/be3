@@ -700,7 +700,8 @@ as `after` for the ids past it. The client reads `rest`'s summaries with a
 `blocks` query (at most `MAX_SUMMARIES_ASKED` ids), which is also how it reads
 one block's summary: a block the caller may not know of reads as none, though
 `Query::Taken` tells any member which ids are there, since a creation is refused for
-one that is and a reference to it is kept. A block
+one that is and a reference to it is kept. `Query::HeldForGood` pages through the objects a block holds
+for good (`Hold::Lasting`), which none of its commits says, for a device that is to have all of it. A block
 that stays in a listing is on exactly one page; one that joins or leaves between
 pages has a `changed` past the first page's `Listed::sequence`.
 

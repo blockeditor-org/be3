@@ -1,5 +1,6 @@
 //! Having an account on a server go on without it, on this device alone
-//! (projects/be3/guides/blocks/client.md, "Detaching an account"): all its files are had here first
+//! (projects/be3/guides/blocks/client.md, "Detaching an account
+//! from its server"): all its files are had here first
 //! (`gather`), and then a local account is given them whole (`detach`).
 
 use std::collections::{HashMap, HashSet};
