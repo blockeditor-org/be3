@@ -78,7 +78,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 ## Steps
 
-2. **Home.**
+2. **Home.** Unfiled, Shared with me and Recently Deleted are pages already, by the block of each
+   (`be_block::FilesSection`): Places opens those.
 3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
    rows in a page, the path in the tab).
 5. **The selection's bar, and what Panels says.** Depends on: step 3 (Pin: step 2).

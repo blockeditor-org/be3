@@ -23,8 +23,9 @@ layered setting from an editor, and the settings for the device itself.
   administrator's client makes it on first opening a company organization
   (`Peer::ensure_organization_settings`); personal organizations have none.
 
-`be_block::my_files(organization, account)` and `be_block::unfiled(organization, account)` are
-the other derived ids: each account's My files and Unfiled, kept by the server for that account
+`be_block::my_files(organization, account)` and `be_block::FilesSection::block(organization, account)`
+are the other derived ids: each account's My files, and its Unfiled and the pages of Shared with me and
+Recently Deleted (projects/be3/guides/blocks/workspaces.md), kept by the server for that account
 alone.
 
 ## Kinds and resolution
