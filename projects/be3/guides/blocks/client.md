@@ -989,7 +989,9 @@ sends it. `Peer::write` does both.
   A commit whose edits the server's journal holds (`InJournals::journaled`: a seal of the
   server's order, an open replica's merge of one, a merge of such seals alone) is taken back
   instead, in the drain (`Drained::TakenBack`) or as it is published
-  (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
+  (`Peer::take_back_refused`), since a copy set aside would keep them twice. A merge takes back
+  what it brought in too, even what left the outbox before it (`Refs::taken_back`): an open
+  replica may be on that, and the server has neither (`Peer::left_head`). The replica makes
   no other seal or merge of the same until the order goes past it
   (`PublishOutcome::Refused`), as its next edit may make the content pass, a new lease (a
   reconnect) or other metadata for the block (`Replicas::described_anew`). One the drain took

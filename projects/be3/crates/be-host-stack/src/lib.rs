@@ -2322,13 +2322,15 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
 #[cfg(not(target_arch = "wasm32"))]
 fn stack_state(held: &Shared) -> String {
     format!(
-        "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
+        "\n  not in step with the server for: {:?}\n  \
+         connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
          commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, in the outbox: {} {:?}, draining it: {}\n  \
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
          search: {}\n  \
          open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
+        held.unsynced(),
         held.connected,
         held.reached,
         held.error,
