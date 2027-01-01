@@ -22,6 +22,7 @@ enum Grant
   6 Files
   7 Extension
   8 Sibling
+  9 Process
 
 enum GrantName
   1 Net
@@ -32,6 +33,7 @@ enum GrantName
   6 Sandbox
   7 Extension
   8 Sibling
+  9 Process
 
 struct HeldHeldNewArgs
   1 name
