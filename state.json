@@ -123,15 +123,15 @@
         11
       ],
       "hold": null,
-      "stage": "working",
-      "since": 1798778520,
+      "stage": "submitted",
+      "since": 1798788019,
       "review": {
         "commit": "0df403e0413161b3c8955c57200bcf6dc332f1e0",
         "passed": true,
         "notes": "Reviewed the move to b/12-the-heading-scrolls-away at 0df403e041, by comparing its change with the one reviewed at 71b49890b4; no tests were run by the reviewer. The change is the same but for what was asked: heading() goes by narrow_chrome alone, chrome_shown is gone, Heading::None is for previews only. git merge-tree with origin/main exits 0, with no conflict. The paintings are the same files as before. Doesn't block landing: a preview that was empty and gets its first content has no test that its picture shows again; the scroll's edge fade dims weekdays that stick at the top."
       },
-      "commit": null,
-      "report": "",
+      "commit": "0df403e0413161b3c8955c57200bcf6dc332f1e0",
+      "report": "Task 12 is done on b/12-the-heading-scrolls-away.\nOn a narrow window a database's heading, tabs and search scroll away with the rows in every kind of view; column heads, a month's weekday names and a week's day heads stay. What the keyboard goes to stops clear of what sticks above it, natively and in the HTML core. A preview whose block has nothing to picture (no_picture_while, presented-frame.empty, ShownPreview::Empty) is shown by its icon and name: checklist, database and its views, text, canvas, video, presentation, at every width.\nRan on this branch, all pass: be-app-database 78, be-sdk-root 192, be-sdk-api 64, be-sdk-beui 53, be-host-tests on_a_phone_the_tile, on_a_phone_every_kind and a_views_tile, beui-tests:web-test (every script and check, in Chromium), the :fix targets of the crates changed and be-host:web. Ran before the move onto today's main, all pass, not since: beui-host 1751, beui-demo 212, beui-tests 87, be-host-blocks 129, be-sdk 115, be-block 21, be-app-text, -infinite-canvas, -video, -presentation, -checklist, -file-tree, be-host-stack's thumbnail and picture tests, be-host-tests named on_a_phone, tile, preview, thumbnail and picture. The paintings of be-host-tests a_report_holds_a_picture* and on_a_phone_a_pages_bars_float*, on_a_phone_the_strip* differed on my run and are not accepted here: they looked out of date on main, in text weight and line height.\nIt changes the same files as task 11 (b/look-3d), with the old token names: whichever lands second needs the new ones.\nAlso cured: beui-tests:web-test failed in hydrating_for_a_finger, which looked for a font without its weight; only verify --thorough runs it.\nUndone, for the backlog: the edge fade of a scroll dims what sticks at its edge (weekday names on a phone); no test of a preview that was empty, gets its first content and shows its picture again, other than a database view's tile; a clip of an empty block in a video shows its icon and name in the player.",
       "returned": null
     },
     {
