@@ -4,23 +4,10 @@ use std::rc::Rc;
 use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
-use be_type_database::database_view::{ColumnRef, SortDirection};
+use be_type_database::database_view::SortDirection;
 use uuid::Uuid;
 
 pub type BlockLabels = be_sdk_ui_database::ValueLabels;
-
-pub fn next_sort(
-    current: Option<(ColumnRef, SortDirection)>,
-    column: ColumnRef,
-) -> Option<(ColumnRef, SortDirection)> {
-    match current {
-        Some((sorted, SortDirection::Ascending)) if sorted == column => {
-            Some((column, SortDirection::Descending))
-        }
-        Some((sorted, SortDirection::Descending)) if sorted == column => None,
-        _ => Some((column, SortDirection::Ascending)),
-    }
-}
 
 /// Where a row's value has it in a sorted view. Rows without one come last, or first in a
 /// descending view.

@@ -704,6 +704,7 @@ impl TableView {
     }
 
     /// The edit of the table whose rows link to this one's that has those of `value` link to `row`.
+    /// What is no link has nowhere to be kept, and leaves them as they are.
     fn inverse_edit(
         &self,
         inverse: &Inverse,
@@ -711,7 +712,11 @@ impl TableView {
         value: Option<CellValue>,
     ) -> Option<Edit> {
         let database = self.database_id.get_untracked()?;
-        let wanted = value.map_or_else(Vec::new, CellValue::links);
+        let wanted = match value {
+            Some(CellValue::Links(links)) => links,
+            Some(CellValue::Value(_)) => return None,
+            None => Vec::new(),
+        };
         let target = RowRef {
             database,
             row: row.as_uuid(),
@@ -736,56 +741,9 @@ impl TableView {
         (!edit.0.is_empty()).then_some(edit)
     }
 
-    /// Sets the cell, or clears it. The selection follows the line it is on: a blank one typed
-    /// in is a row then, and the last row, once blank, a blank line.
+    /// Sets the cell, or clears it.
     pub fn set_cell(&self, line: Line, field: Uuid, value: Option<CellValue>) {
-        let now = match (line, value) {
-            (Line::Row(row), Some(value)) => {
-                self.set_value(row, field, Some(value));
-                None
-            }
-            (Line::Row(row), None) => {
-                let left = self.clear_cell(row, field);
-                self.cleared.set(left.map(|left| (row, left)));
-                left
-            }
-            (Line::New(_), None) => None,
-            (Line::New(at), Some(value)) => self.fill_line(at, field, value),
-        };
-        let picked = self.cells.picked.get_untracked();
-        if let Some(picked) = picked.filter(|picked| picked.row == line)
-            && let Some(now) = now
-        {
-            self.cells.select(now, picked.column);
-        }
-    }
-
-    /// The blank line where the row was, if it was the last with something in it and is gone.
-    fn clear_cell(&self, row: ObjectId, field: Uuid) -> Option<Line> {
-        if untrack(|| self.is_locked(row, field)) {
-            return None;
-        }
-        let index = untrack(|| self.index(Line::Row(row)));
-        let edit = self
-            .database
-            .read(|database| Database::set_cell(database, self.made(), index, field, None))?;
-        self.database.operate(edit);
-        let left = self.rows.keys().with_untracked(Vec::len);
-        (!self.rows.contains(&row)).then(|| Line::New(index - left))
-    }
-
-    /// The row made of the blank line, with those the lines before it became.
-    fn fill_line(&self, at: usize, field: Uuid, value: CellValue) -> Option<Line> {
-        let index = untrack(|| self.index(Line::New(at)));
-        let edit = self.database.read(|database| {
-            Database::set_cell(database, self.made(), index, field, Some(value))
-        })?;
-        self.database.operate(edit);
-        let made = self
-            .rows
-            .keys()
-            .with_untracked(|ids| ids.get(index).copied());
-        made.map(Line::Row)
+        self.set_cells(vec![(line, field, value)]);
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {

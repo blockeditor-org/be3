@@ -77,6 +77,25 @@ pub fn shown_text(cell: &CellValue, field: &DatabaseField, labels: &ValueLabels)
     }
 }
 
+/// The text a cell is copied as, which `typed_cell` may read again. None where it shows words that
+/// stand for what it holds: a choice since deleted, or rows that can't be reached.
+pub fn copied_text(
+    cell: &CellValue,
+    field: &DatabaseField,
+    labels: &ValueLabels,
+) -> Option<String> {
+    let stands = match cell {
+        CellValue::Value(DatabaseValue::Enum(id)) => {
+            !field.enum_options.iter().any(|option| option.id == *id)
+        }
+        CellValue::Value(_) => false,
+        CellValue::Links(links) => links
+            .iter()
+            .any(|link| labels.unreachable.contains(&link.database)),
+    };
+    (!stands).then(|| shown_text(cell, field, labels))
+}
+
 pub fn database_value_text(
     value: &DatabaseValue,
     field: &DatabaseField,

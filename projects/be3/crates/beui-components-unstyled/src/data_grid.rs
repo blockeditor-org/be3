@@ -503,11 +503,14 @@ where
     let sheet = Sheet::new(selection, source, metrics, face, parts_test_id);
     create_effect(move || {
         // The end of the selection that moves, unless it is every row or column.
-        let whole = selection
-            .reach
-            .get()
-            .is_some_and(|reach| reach.row.is_none() || reach.column.is_none());
-        if let Some((row, column)) = selection.corner().filter(|_| !whole) {
+        let reach = selection.reach.get();
+        let whole = reach.is_some_and(|reach| reach.row.is_none() || reach.column.is_none());
+        if selection.picked.with(Option::is_none) || whole {
+            return;
+        }
+        // Rows that come and go do not bring it back into view, only its own row that comes late.
+        let corner = untrack(|| selection.corner()).or_else(|| selection.corner());
+        if let Some((row, column)) = corner {
             sheet.show(&GridArea::cell(row, column));
         }
     });

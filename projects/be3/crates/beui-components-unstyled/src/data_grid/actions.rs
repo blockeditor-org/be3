@@ -1,5 +1,6 @@
 //! What is done to the cells selected, by keys and from a menu.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use be_lib_window_system::clip::Clip;
@@ -7,7 +8,7 @@ use beui_view::reactive::*;
 use beui_view::types::Key;
 use beui_view::types::icons::{
     Glyph, ICON_ARROW_DOWN_TO_LINE, ICON_ARROW_RIGHT_TO_LINE, ICON_CLIPBOARD, ICON_COPY,
-    ICON_ERASER, ICON_SCISSORS,
+    ICON_ERASER, ICON_LIST_ORDERED, ICON_SCISSORS,
 };
 
 use super::{GridArea, GridEdit, GridKey, GridSelection, GridSource, cells_to_text};
@@ -99,6 +100,13 @@ fn deeds<R: GridKey, C: GridKey>(
             ICON_ARROW_RIGHT_TO_LINE,
             Chord::ctrl(Key::R),
             Rc::new(move || fill_from_first(selection, source, false)),
+        ),
+        deed(
+            "fill-series",
+            "Fill series",
+            ICON_LIST_ORDERED,
+            Chord::ctrl(Key::D).shift(),
+            Rc::new(move || fill_series(selection, source)),
         ),
         Deed {
             keys: vec![Chord::key(Key::Delete), Chord::key(Key::Backspace)],
@@ -208,30 +216,74 @@ fn fill_from_first<R: GridKey, C: GridKey>(
     source: GridSource<R, C>,
     down: bool,
 ) {
-    let Some(mut area) = selection.area.get_untracked() else {
+    let Some(selected) = selection.area.get_untracked() else {
         return;
     };
-    let along = match down {
-        true => &mut area.rows,
-        false => &mut area.columns,
+    let (mut area, mut from) = (selected.clone(), selected.clone());
+    let (along, first) = match down {
+        true => (&mut area.rows, &mut from.rows),
+        false => (&mut area.columns, &mut from.columns),
     };
-    if along.len() == 1 {
-        let Some(before) = along.start.checked_sub(1) else {
-            return;
-        };
-        along.start = before;
+    if along.len() > 1 {
+        along.start += 1;
     }
-    let first = along.start..along.start + 1;
-    let mut from = area.clone();
-    match down {
-        true => from.rows = first,
-        false => from.columns = first,
-    }
+    let Some(before) = along.start.checked_sub(1) else {
+        return;
+    };
+    *first = before..before + 1;
     if let Some(item) = copied(selection, source, &from).next() {
-        source.on_edit.call(GridEdit::Pasted {
-            area: area.clone(),
-            item,
-        });
-        selection.select_area(&area);
+        source.on_edit.call(GridEdit::Pasted { area, item });
+        selection.select_area(&selected);
+    }
+}
+
+/// Goes on from the cells selected that hold something over the blank ones selected after them,
+/// down or else across; with none blank, from the first row, or of one row from its first cell.
+fn fill_series<R: GridKey, C: GridKey>(selection: GridSelection<R, C>, source: GridSource<R, C>) {
+    let Some(to) = selection.area.get_untracked() else {
+        return;
+    };
+    let blank = |row: usize, column: usize| {
+        let cell = untrack(|| selection.cell_of(row, column));
+        cell.is_none_or(|cell| untrack(|| source.value.call(cell)).text.is_empty())
+    };
+    // Where the blank ones at the end of `places` begin.
+    let end = |places: &Range<usize>, blank: &dyn Fn(usize) -> bool| {
+        let held = places.clone().rev().find(|at| !blank(*at));
+        held.map(|last| last + 1)
+    };
+    let rows = end(&to.rows, &|row| {
+        to.columns.clone().all(|column| blank(row, column))
+    });
+    let columns = end(&to.columns, &|column| {
+        to.rows.clone().all(|row| blank(row, column))
+    });
+    let (Some(rows), Some(columns)) = (rows, columns) else {
+        return;
+    };
+    let mut from = to.clone();
+    if rows < to.rows.end {
+        from.rows.end = rows;
+    } else if columns < to.columns.end {
+        from.columns.end = columns;
+    } else if to.rows.len() > 1 {
+        from.rows.end = from.rows.start + 1;
+    } else {
+        from.columns.end = from.columns.start + 1;
+    }
+    fill(selection, source, from, to);
+}
+
+/// Goes on from `from` over the rest of `to`, which is selected then.
+pub(super) fn fill<R: GridKey, C: GridKey>(
+    selection: GridSelection<R, C>,
+    source: GridSource<R, C>,
+    from: GridArea,
+    to: GridArea,
+) {
+    if to != from {
+        let selected = to.clone();
+        source.on_edit.call(GridEdit::Filled { from, to });
+        selection.select_area(&selected);
     }
 }
