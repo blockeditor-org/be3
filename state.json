@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 53,
+  "next_task": 54,
   "next_batch": 52,
   "inbox": 1048,
   "members": {
@@ -317,6 +317,25 @@
         "notes": "yes"
       },
       "commit": "7578ef94c7b1df5e17087e0e01a5f0d6527b6f65",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 53,
+      "title": "cvl, a small language whose compilers are libraries, replaces cvl2 (pull request 1058)",
+      "body": "The user's pull request 1058, its twelve commits rebased onto main (only the lock file's hash conflicted), which the user asked to merge. Reviewed: its changes outside projects/cvl, by the orchestrator; the language itself was not reviewed here.",
+      "branch": "b/cvl",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "submitted",
+      "since": 1798807334,
+      "review": {
+        "commit": "e2ace5845863950c72b59a29133ebd2a493104ab",
+        "passed": true,
+        "notes": "yes"
+      },
+      "commit": "e2ace5845863950c72b59a29133ebd2a493104ab",
       "report": "",
       "returned": null
     }
