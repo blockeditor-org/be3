@@ -119,13 +119,20 @@ impl BlockInfo {
         self.metadata.contains(&be_block_content::ARTIFACT)
     }
 
+    /// What it is called and drawn with: the icon chosen for it, else its type's.
     pub fn label(&self, types: &dyn be_sdk_ui::BlockTypes) -> be_sdk_ui::BlockLabel {
-        be_sdk_ui::BlockLabel::new(
+        let label = be_sdk_ui::BlockLabel::new(
             types,
             self.block_type,
             self.name().as_deref(),
             self.named_by_hand(),
-        )
+        );
+        let chosen = self.metadata.get(&be_block_content::ICON);
+        let chosen = chosen.and_then(|icon| beui_lucide::named(&icon));
+        be_sdk_ui::BlockLabel {
+            icon: chosen.or(label.icon),
+            ..label
+        }
         .reached(self.reach())
         .deleted(self.deleted)
     }

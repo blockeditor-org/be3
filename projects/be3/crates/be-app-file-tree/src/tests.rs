@@ -13,7 +13,8 @@ use crate::root::FileTreeRoot;
 use be_sdk_beui::Stepped;
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
-use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent, DropAction};
+use be_sdk_beui::be_block::FilesSection;
+use be_sdk_beui::{AccessLevel, BlockCommand, BlockInfo, BlockParent, BlockQuery, DropAction};
 use be_sdk_test::HostCall;
 
 mod a_block_carried_in_from_elsewhere_drops_among_the_rows_in_that_place;
@@ -63,6 +64,7 @@ mod a_row_dropped_into_an_open_folder_as_its_gap_closes_takes_what_is_left_of_it
 mod a_row_in_a_folder_is_reordered_among_its_siblings;
 mod a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon;
 mod a_row_whose_container_keeps_no_order_only_moves_into_folders;
+mod a_section_of_the_files_opens_as_a_page_of_its_own;
 mod a_tab_closed_or_opened_moves_no_file_from_under_the_pointer;
 mod a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row;
 mod a_text_block_s_children_list_and_sort_like_a_folder_s;
@@ -94,6 +96,7 @@ mod inspecting_a_row_shows_what_is_known_about_its_block;
 mod inspecting_a_workspace_says_which_account_it_came_from;
 mod leave_is_offered_on_a_phone_but_never_to_an_administrator;
 mod my_files_offers_no_delete_but_another_workspace_does;
+mod nothing_is_put_in_the_page_of_what_is_shared_or_deleted;
 mod open_with_offers_the_programs_that_open_a_files_extension;
 mod open_with_opens_a_block_in_the_editor_chosen_for_it;
 mod opens_in_keeps_an_editor_for_one_block;
@@ -126,12 +129,14 @@ mod the_folder_a_file_lies_in_takes_a_copy_of_it_beside_itself;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
 mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty;
+mod the_page_of_a_section_says_what_would_be_listed_in_it;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_shells_tabs_shown_last_come_first_and_open_from_there;
 mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
+mod unfileds_page_takes_what_is_new_and_what_is_moved_there;
 mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
 mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
 mod what_was_done_to_the_files_is_told_with_undo_beside_it;
@@ -615,14 +620,48 @@ fn page_in(view: EditorViewContent, info: BlockInfo, inside: Vec<BlockInfo>) -> 
     fixture
 }
 
+/// The page of `section` of the files, which lists `listed`.
+fn section_page(section: FilesSection, listed: Vec<BlockInfo>, phone: bool) -> Fixture {
+    let id = section.block(Uuid::nil(), Uuid::nil());
+    let mut info = BlockInfo::new(id, section.block_type(), BlockParent::Root);
+    info.metadata = section.metadata();
+    info.access = AccessLevel::View;
+    let mut fixture = page_shaped(info, Vec::new(), |test| match phone {
+        true => test.with_size(Vec2::new(390.0, 800.0)).on_phone(),
+        false => test,
+    });
+    fixture
+        .test
+        .hold(Some(PAGE_VIEW), EditorViewContent::default());
+    for block in &listed {
+        let used = BlockQuery::Backrefs(block.id);
+        fixture.host.set_blocks(used, Vec::new());
+    }
+    let query = match section {
+        FilesSection::Unfiled => BlockQuery::Unfiled,
+        FilesSection::Shared => BlockQuery::Shared,
+        FilesSection::Deleted => BlockQuery::Detached,
+    };
+    fixture.host.set_blocks(query, listed);
+    fixture.settle();
+    fixture
+}
+
 /// `page`, whose view block is still being read.
 fn page_unread(info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
-    use be_sdk_beui::BlockQuery;
+    page_shaped(info, inside, |test| test)
+}
+
+fn page_shaped(
+    info: BlockInfo,
+    inside: Vec<BlockInfo>,
+    shape: impl FnOnce(BeuiTest<FileTreeRoot>) -> BeuiTest<FileTreeRoot>,
+) -> Fixture {
     let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(PAGE_VIEW));
     let id = info.id;
-    let test = BeuiTest::new(open(&host, id)).docked();
+    let test = shape(BeuiTest::new(open(&host, id)).docked());
     let mut fixture = Fixture { test, host };
     let references = BlockQuery::References(id);
     fixture.host.set_blocks(BlockQuery::Block(id), vec![info]);

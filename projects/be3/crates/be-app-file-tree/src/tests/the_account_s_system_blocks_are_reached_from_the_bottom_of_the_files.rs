@@ -29,7 +29,7 @@ fn the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files() {
 
     let top = |fixture: &Fixture, id: &str| fixture.test.rect_of(id).top();
     assert!(
-        top(&fixture, "file-tree.orphans.row") < top(&fixture, "file-tree.system.row"),
+        top(&fixture, "file-tree.deleted.row") < top(&fixture, "file-tree.system.row"),
         "System sits at the bottom, below Recently Deleted"
     );
     assert!(

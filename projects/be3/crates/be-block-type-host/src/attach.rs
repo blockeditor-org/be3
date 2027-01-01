@@ -784,7 +784,11 @@ impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
         let mut made = Vec::new();
         made.extend(self.listed(files, BlockParent::Root, listed).await?);
         if loose {
-            let unfiled = blank(unfiled, UNFILED_TYPE, "Unfiled");
+            let section = be_block::FilesSection::Unfiled;
+            let unfiled = SavedBlock {
+                metadata: section.metadata(),
+                ..blank(unfiled, section.block_type(), section.name())
+            };
             made.extend(self.listed(unfiled, BlockParent::Root, &[]).await?);
         }
         Ok(made)

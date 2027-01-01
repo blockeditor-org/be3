@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block::{self, SettingsContent};
+use be_sdk_beui::be_block::{self, FilesSection, SettingsContent};
 use be_sdk_beui::be_block_content::{BlockContent, VIEW_TYPE};
 use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
@@ -50,7 +50,8 @@ impl RowTools {
 
 /// Whether the row of `key` has a menu (`RowMenu`).
 pub(crate) fn has_menu(tree: FileTree, key: &RowKey) -> bool {
-    untrack(|| tree.find(key)).is_some_and(|shown| shown.id.is_some() || *key == RowKey::Unfiled)
+    untrack(|| tree.find(key))
+        .is_some_and(|shown| shown.id.is_some() || matches!(key, RowKey::Section(_)))
 }
 
 /// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one
@@ -69,9 +70,9 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
         let key = key.clone();
         move || key.clone()
     });
-    if key == RowKey::Unfiled {
+    if let RowKey::Section(section) = key {
         return view! {
-            <UnfiledMenu tools />
+            <SectionMenu tools section />
         };
     }
     let rows = create_memo(move || row.get().into_iter().collect::<Vec<_>>());
@@ -108,6 +109,22 @@ fn OpenPage(
             }}
         />
     }
+}
+
+/// Opens the page of `section`, in the files' editor.
+pub(crate) fn open_section(
+    editor: Editor,
+    section: FilesSection,
+    place: PagePlace,
+    keyboard: bool,
+) {
+    let block = section.block(editor.organization_id(), editor.account_id());
+    editor.open(OpenRequest {
+        keyboard,
+        editor: Some(be_block::FILES_EDITOR),
+        page: Some(place),
+        ..OpenRequest::of(block, section.block_type())
+    });
 }
 
 /// Opens the page of `row`'s block, in the files' editor.
@@ -150,49 +167,44 @@ pub(crate) fn tab_of(editor: Editor, row: &Row) -> Option<OpenRequest> {
     })
 }
 
-/// Unfiled's own menu: the one thing to do with the whole section is to move what nothing uses to
-/// Recently Deleted. Nothing there is deleted automatically.
+pub(crate) const MOVE_UNUSED: &str = "Move unused to Recently Deleted";
+
+/// Moves what is in Unfiled and nothing uses to Recently Deleted. Nothing there is deleted
+/// automatically.
+pub(crate) fn delete_unused(tools: RowTools) {
+    let unused = untrack(|| tools.tree.unused());
+    tools.history.did(delete_blocks(tools.editor, &unused));
+}
+
+/// The menu of the row of `section`: nothing is done to that, but to all it lists.
 #[component]
-fn UnfiledMenu(tools: RowTools) -> Children<MenuItem> {
-    let RowTools {
-        editor,
-        tree,
-        history,
-        ..
-    } = tools;
-    // Unfiled's own rows alone: another row's change runs it not.
-    let outline = tree.outline();
-    let unused = create_memo(move || {
-        let inside: Vec<RowKey> = outline.with(|outline| {
-            outline
-                .iter()
-                .skip_while(|row| row.key != RowKey::Unfiled)
-                .skip(1)
-                .take_while(|row| row.depth > 0)
-                .filter(|row| row.id.is_some())
-                .map(|row| row.key.clone())
-                .collect()
-        });
-        inside
-            .iter()
-            .filter_map(|key| tree.find(key))
-            .filter(|row| row.unused && row.can_delete)
-            .filter_map(|row| menu_block(&row))
-            .collect::<Vec<_>>()
-    });
-    let none = move || unused.with(Vec::is_empty);
-    let move_unused = move || {
-        history.did(unused.with_untracked(|unused| delete_blocks(editor, unused)));
-    };
-    Children::from([into_segment(view! {
+fn SectionMenu(tools: RowTools, section: FilesSection) -> Children<MenuItem> {
+    let RowTools { editor, tree, .. } = tools;
+    let open = move |place: PagePlace| move || open_section(editor, section, place, false);
+    let unused = create_memo(move || !tree.unused().is_empty());
+    view! {
         <MenuItem
-            label="Move unused to Recently Deleted"
-            glyph=ICON_TRASH
-            disabled={none}
-            @test_id={"file-tree.unfiled.move-unused".to_owned()}
-            on_click={move_unused}
+            label="Open"
+            glyph=ICON_FOLDER_OPEN
+            @test_id={"file-tree.open-page".to_owned()}
+            on_click={open(PagePlace::Over)}
         />
-    })])
+        <MenuItem
+            label="Open in new tab"
+            glyph=ICON_SQUARE_PLUS
+            @test_id={"file-tree.open-in-new-tab".to_owned()}
+            on_click={open(PagePlace::Tab)}
+        />
+        {(section == FilesSection::Unfiled).then(|| view! {
+            <MenuItem
+                label=MOVE_UNUSED
+                glyph=ICON_TRASH
+                disabled={move || !unused.get()}
+                @test_id={"file-tree.unfiled.move-unused".to_owned()}
+                on_click={move || delete_unused(tools)}
+            />
+        })}
+    }
 }
 
 /// What can be done to all of `rows`, and to `one` where it is the only one: what is done most at its
