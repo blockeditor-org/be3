@@ -37,8 +37,6 @@ pub struct ViewData {
     pub sharing_prefix: Memo<Vec<Uuid>>,
     /// The tabs of its editor.
     pub layout: DockingLayout<&'static str>,
-    /// Whether one of them is of the table's fields (`open_fields`).
-    pub fields_open: Signal<bool>,
 }
 
 impl Deref for ViewData {
@@ -78,7 +76,6 @@ impl ViewData {
                 table.table_read_only,
             ),
             layout: DockingLayout::new(),
-            fields_open: create_signal(false),
         }
     }
 
@@ -148,7 +145,6 @@ impl ViewData {
 
     /// Shows the table's fields beside it, to change them.
     pub fn open_fields(&self) {
-        self.fields_open.set(true);
         self.layout.open(&FIELDS);
     }
 

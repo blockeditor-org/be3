@@ -142,6 +142,7 @@ fn DeckDock(
             <DockBar
                 id=TOOLBAR
                 parent=STAGE
+                title="Slides"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <Toolbar editor={editor} slides={slides} />

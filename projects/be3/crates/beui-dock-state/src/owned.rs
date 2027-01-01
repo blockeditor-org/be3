@@ -3,7 +3,7 @@
 
 use be_lib_stable_hash::HashSet;
 
-use super::{DockSpec, DockSpecEntry, DockSpecNode, DockState, SplitSize, TabId, joined_key};
+use super::{DockSpec, DockSpecEntry, DockSpecNode, DockState, Node, SplitSize, TabId, joined_key};
 
 impl DockState {
     /// Works `spec`, with the docks of `hosts` joined in place of tabs, into this layout as who
@@ -33,6 +33,21 @@ impl DockState {
         self.host_docks(hosts);
         self.reconcile(&spec);
         self.untidied = false;
+    }
+
+    /// The size of each split of `spec` that was resized since that was declared, by its key.
+    pub fn dragged_sizes(&self, spec: &DockSpec) -> Vec<(String, SplitSize)> {
+        let mut declared = Vec::new();
+        spec.roots().for_each(|root| sizes(root, &mut declared));
+        declared.retain_mut(|(key, size)| {
+            let held = self.roots().find_map(|root| size_of(root, key));
+            let dragged = held.filter(|held| *held != size.clamped());
+            dragged.is_some_and(|dragged| {
+                *size = dragged;
+                true
+            })
+        });
+        declared
     }
 
     /// Has the docks of `hosts` in place of the tabs they are joined in, and no other.
@@ -72,6 +87,16 @@ fn leave_out(node: &mut DockSpecNode, outside: &HashSet<TabId>) {
             pane.active = shown.unwrap_or(0);
         }
     }
+}
+
+fn size_of(node: &Node, key: &str) -> Option<SplitSize> {
+    let Node::Split(split) = node else {
+        return None;
+    };
+    if split.key == key {
+        return Some(split.size);
+    }
+    size_of(&split.first, key).or_else(|| size_of(&split.second, key))
 }
 
 fn sizes(node: &DockSpecNode, out: &mut Vec<(String, SplitSize)>) {

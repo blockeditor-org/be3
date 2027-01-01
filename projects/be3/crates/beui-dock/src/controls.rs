@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use beui_components_unstyled::actions::{Action, MenuNode};
+use beui_components_unstyled::actions::{Action, MenuNode, tidy_menu};
 use beui_components_unstyled::provide_covers;
 use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, LeafId, TabId};
 use beui_view::reactive::NodeId;
@@ -430,6 +430,8 @@ pub struct DockBarControl {
     /// Where it is until what holds it says.
     declared: DockBarPlacement,
     menu: Memo<Vec<MenuNode>>,
+    /// Whether its menu hides it.
+    hides: bool,
     surface: NodeRef,
 }
 
@@ -479,6 +481,7 @@ impl DockBarControl {
             backing: BarBacking::Local(store(driver)),
             declared: UNPLACED,
             menu,
+            hides: false,
             surface: NodeRef::new(),
         }
     }
@@ -496,7 +499,6 @@ impl DockBarControl {
         let place = Callback::new(move |placement: Option<DockBarPlacement>| {
             request.call(DockRequest::PlaceBar(bar, placement));
         });
-        let hide = Callback::new(move |()| request.call(DockRequest::HideBar(bar, true)));
         Self {
             bar,
             backing: BarBacking::Hosted {
@@ -505,7 +507,8 @@ impl DockBarControl {
                 last: create_signal(None),
             },
             declared,
-            menu: bar_menu(placement, place, hide, None),
+            menu: bar_menu(placement, place, None),
+            hides: false,
             surface: NodeRef::new(),
         }
     }
@@ -530,7 +533,16 @@ impl DockBarControl {
             },
             declared: UNPLACED,
             menu,
+            hides: false,
             surface: NodeRef::new(),
+        }
+    }
+
+    /// It, with Hide in its menu: of a bar its frame's menu shows again.
+    pub(crate) fn hiding(self) -> Self {
+        Self {
+            hides: true,
+            ..self
         }
     }
 
@@ -683,7 +695,13 @@ impl DockBarControl {
     }
 
     pub fn menu(&self) -> Memo<Vec<MenuNode>> {
-        self.menu
+        let (control, menu) = (*self, self.menu);
+        let hide = Action::new("dock.bar.hide", "Hide", move || control.hide()).detached();
+        create_memo(move || {
+            let mut nodes = menu.get();
+            nodes.extend(control.hides.then(|| MenuNode::action(&hide)));
+            tidy_menu(nodes)
+        })
     }
 
     pub fn moving(&self) -> bool {
@@ -792,7 +810,6 @@ pub struct BarAutoHide {
 pub fn bar_menu(
     placement: Memo<Option<DockBarPlacement>>,
     place: Callback<Option<DockBarPlacement>>,
-    hide: Callback<()>,
     auto_hide: Option<BarAutoHide>,
 ) -> Memo<Vec<MenuNode>> {
     let item = move |target: DockBarPlacement, label: String| {
@@ -866,14 +883,12 @@ pub fn bar_menu(
         .detached();
         (auto_hide.offered, MenuNode::action(&action))
     });
-    let hidden = Action::new("dock.bar.hide", "Hide", move || hide.call(())).detached();
-    nodes.push(MenuNode::action(&hidden));
     create_memo(move || {
         let mut shown = nodes.clone();
         if let Some((offered, item)) = &auto_hidden
             && offered.get()
         {
-            shown.insert(shown.len() - 1, item.clone());
+            shown.push(item.clone());
         }
         shown
     })
