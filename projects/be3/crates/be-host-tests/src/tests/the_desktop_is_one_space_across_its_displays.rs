@@ -75,8 +75,8 @@ fn the_desktop_is_one_space_across_its_displays() {
     let files = host.place(files);
     host.run(&["click", &point(files), "in", &second]);
     host.run(&["settle"]);
-    let filter = host.place("SearchInput \"Search files\"");
-    host.run(&["click", &point(filter), "in", &second]);
+    let search = host.place("#file-tree.search");
+    host.run(&["click", &point(search), "in", &second]);
     host.run(&["settle"]);
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("asks for an input method"), "{state}");

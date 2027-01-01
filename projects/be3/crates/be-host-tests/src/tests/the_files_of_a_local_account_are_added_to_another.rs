@@ -25,7 +25,7 @@ fn the_files_of_a_local_account_are_added_to_another() {
     attach(&mut host);
     host.click("#attach.to.Dev");
     host.wait("#attach.all");
-    host.gone("#file-tree.filter");
+    host.gone("#file-tree.search");
     host.snapshot("be_root_shows_what_attaching_adds");
     host.click("#attach.add");
     host.wait("TreeItem \"Garden\"");

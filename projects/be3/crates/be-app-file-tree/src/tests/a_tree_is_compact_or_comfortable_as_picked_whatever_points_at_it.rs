@@ -14,8 +14,7 @@ fn marked(fixture: &Fixture) -> Vec<String> {
     shown.collect()
 }
 
-/// Until one is picked it is by the main pointer, and then as picked, in the page of a folder and in
-/// the one above every workspace. Comfortable rows touch, so nothing a finger hits is between them, and in
+/// Until one is picked it is by the main pointer, and then as picked. Comfortable rows touch, so nothing a finger hits is between them, and in
 /// a compact row it hits the menu's button rather than the row, which opens.
 #[test]
 fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
@@ -70,9 +69,4 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
                 .snapshot("a_folder_on_a_phone_as_comfortable_in_large_text");
         }
     }
-
-    let mut files = phone();
-    assert_eq!(marked(&files), [COMFORTABLE]);
-    files.show_as(COMPACT);
-    assert_eq!(marked(&files), [COMPACT]);
 }

@@ -69,7 +69,7 @@ fn CardFoot(
 ) -> NodeId {
     let label =
         create_memo(move || row.with(|row| row.as_ref().map(|row| row.label.clone()).unwrap_or_default()));
-    let (detail, ..) = detail(tools.editor, row);
+    let (detail, ..) = detail(tools, row);
     let large = create_memo(move || size.get() == TileSize::Large);
     let theme = use_theme();
     let glyph = create_memo(move || row.with(|row| row.as_ref().map(glyph_of)));

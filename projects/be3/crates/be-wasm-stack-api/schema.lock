@@ -404,6 +404,7 @@ struct OpenableBlock
   3 name
   4 retired detail
   5 retired at
+  6 contents
 
 struct OpenedEditor
   1 editor

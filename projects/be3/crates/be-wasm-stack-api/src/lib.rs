@@ -1011,6 +1011,8 @@ pub mod types {
         pub block: BlockId,
         pub block_type: BlockTypeId,
         pub name: String,
+        /// Opens the page of the files that lists what it holds, in place of its document.
+        pub contents: bool,
     }
 
     /// A block's kept thumbnail as the stack keeps it (projects/be3/guides/blocks/host.md,

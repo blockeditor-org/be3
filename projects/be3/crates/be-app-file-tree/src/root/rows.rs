@@ -1,5 +1,5 @@
-//! The files pane's rows. Each container shown (a section, an open folder, Unfiled, Recently
-//! Deleted) is a memo of what it lists, in order (`Container`); the pane's rows are the
+//! The files' rows. Each container shown (a section, an open folder, Unfiled, Recently
+//! deleted) is a memo of what it lists, in order (`Container`); the pane's rows are the
 //! containers' laid end to end (`Outlined`), and each row is a memo of its own (`Tree::find`). So a
 //! change to one block runs its own row, and the listing it is in only where that is ordered by
 //! what changed.
@@ -10,19 +10,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use be_sdk_beui::be_block::{FilesSection, HomeContent, SettingsContent, UNFILED_TYPE, my_files};
+use be_sdk_beui::be_block::{FilesSection, HomeContent, SettingsContent, UNFILED_TYPE};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
 use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BOXES, ICON_CLOCK, ICON_CROWN, ICON_DATABASE, ICON_FOLDER, ICON_PIN, named,
+    Glyph, ICON_BOXES, ICON_FOLDER, ICON_PLUS, named,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_menu::MenuBlock;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
-use be_sdk_beui::sections::{files_section, is_system, is_workspace, own_system, workspaces};
+use be_sdk_beui::sections::{files_section, is_system, is_workspace, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockInfo, BlockParent, BlockQuery, BlockSize,
     ChildOperations, Editor, EditorExt, LiveExt, Press, Recent, SavedDocument, SettingsExt,
@@ -44,19 +44,22 @@ pub(crate) enum RowKey {
     Recent,
     /// One of them, by the view of its document shown last.
     RecentTab(Uuid),
-    /// How many more there are, which unfolds them.
-    RecentMore,
-    Block(Vec<Uuid>),
+    /// "Pinned": what the workspaces pin.
+    Pinned,
+    Pin(Uuid),
     /// "Offered to you": the blocks whose owners offered them to this account.
     Offered,
     /// A block offered to this account to own, which opens its share dialog to accept it.
     Offer(Uuid),
+    /// "Places": the workspaces, then the sections.
+    Places,
+    Block(Vec<Uuid>),
     Section(FilesSection),
-    System,
+    /// What stands in place of what a block holds, or of the workspaces.
     Note(Vec<Uuid>),
     SectionNote(FilesSection),
-    SystemNote,
-    Pinned(Vec<Uuid>),
+    /// Makes a workspace.
+    NewWorkspace,
 }
 
 #[derive(Clone, PartialEq)]
@@ -113,6 +116,8 @@ pub(crate) struct Row {
     pub(crate) sorted: Option<Sort>,
     /// It says why something could not be listed, with a button to try again.
     pub(crate) failed: bool,
+    /// A place that opens its page and nothing below its row.
+    pub(crate) flat: bool,
 }
 
 /// What the Inspect dialog says of a block, as it was when it was asked.
@@ -141,7 +146,7 @@ pub(crate) struct Outlined {
     workspace: bool,
     /// The block it is listed in.
     container: Option<Uuid>,
-    /// The section it is listed at the top of, if any.
+    /// The section it is listed at the top of, but for a workspace.
     section: Option<FilesSection>,
     /// Whether what is above it is deleted.
     trashed: bool,
@@ -152,6 +157,10 @@ pub(crate) struct Outlined {
     note: String,
     /// The note says why something could not be listed, which the person may try again.
     failed: bool,
+    /// It opens its page and nothing below its row.
+    flat: bool,
+    /// How many blocks a section holds, where it says so.
+    count: Option<usize>,
 }
 
 impl Outlined {
@@ -168,6 +177,8 @@ impl Outlined {
             with: Vec::new(),
             note: String::new(),
             failed: false,
+            flat: false,
+            count: None,
         }
     }
 
@@ -184,6 +195,8 @@ impl Outlined {
             with: Vec::new(),
             note: note.to_owned(),
             failed: false,
+            flat: false,
+            count: None,
         }
     }
 
@@ -199,36 +212,47 @@ impl Outlined {
 
     /// The row where it shows no block: a heading or a note.
     fn row(&self) -> Row {
-        let (label, glyph) = match self.key {
-            RowKey::Recent => ("Recent", ICON_CLOCK),
-            RowKey::Offered => ("Offered to you", ICON_CROWN),
-            RowKey::Section(section) => (section.name(), section_glyph(section)),
-            RowKey::System => ("System", ICON_DATABASE),
-            RowKey::Pinned(_) => {
-                return Row {
-                    glyph: Some(ICON_PIN),
-                    ..Row::note(self.key.clone(), self.depth, "Pinned")
-                };
-            }
+        let row = |label| Row::note(self.key.clone(), self.depth, label);
+        match self.key {
+            RowKey::Recent | RowKey::Pinned => Row {
+                section: true,
+                expandable: true,
+                expanded: self.open,
+                ..row(match self.key {
+                    RowKey::Recent => "Recent",
+                    _ => "Pinned",
+                })
+            },
+            RowKey::Offered => Row {
+                section: true,
+                ..row("Offered to you")
+            },
+            RowKey::Places => Row {
+                section: true,
+                ..row("Places")
+            },
+            RowKey::Section(section) => Row {
+                section: true,
+                expandable: !self.flat,
+                expanded: self.open,
+                flat: self.flat,
+                glyph: Some(section_glyph(section)),
+                detail: self.count.map(items),
+                ..row(section.name())
+            },
+            RowKey::NewWorkspace => Row {
+                glyph: Some(ICON_PLUS),
+                ..row("New workspace")
+            },
             RowKey::RecentTab(_)
-            | RowKey::RecentMore
+            | RowKey::Pin(_)
             | RowKey::Block(_)
             | RowKey::Offer(_)
             | RowKey::Note(_)
-            | RowKey::SectionNote(_)
-            | RowKey::SystemNote => {
-                return Row {
-                    failed: self.failed,
-                    ..Row::note(self.key.clone(), self.depth, &self.note)
-                };
-            }
-        };
-        Row {
-            section: true,
-            expandable: self.key != RowKey::Offered,
-            expanded: self.open,
-            glyph: Some(glyph),
-            ..Row::note(self.key.clone(), self.depth, label)
+            | RowKey::SectionNote(_) => Row {
+                failed: self.failed,
+                ..row(&self.note)
+            },
         }
     }
 }
@@ -243,6 +267,14 @@ pub(crate) fn section_query(section: FilesSection) -> BlockQuery {
         FilesSection::Unfiled => BlockQuery::Unfiled,
         FilesSection::Shared => BlockQuery::Shared,
         FilesSection::Deleted => BlockQuery::Detached,
+    }
+}
+
+/// How much something holds, in words.
+pub(crate) fn items(count: usize) -> String {
+    match count {
+        1 => "1 item".to_owned(),
+        count => format!("{count} items"),
     }
 }
 
@@ -288,6 +320,7 @@ impl Row {
             unread: 0,
             sorted: None,
             failed: false,
+            flat: false,
         }
     }
 
@@ -305,6 +338,25 @@ impl Row {
         })
     }
 
+    /// Whether something is made in what it shows by its plus: a place or a folder.
+    pub(crate) fn has_plus(&self) -> bool {
+        match self.key {
+            RowKey::Section(section) => section == FilesSection::Unfiled,
+            RowKey::Block(_) => self.is_container() && self.can_add && !self.marked_deleted,
+            _ => false,
+        }
+    }
+
+    /// Whether a press does something with the row itself, which shows no block.
+    pub(crate) fn pressed_for_itself(&self) -> bool {
+        matches!(self.key, RowKey::Section(_) | RowKey::NewWorkspace)
+    }
+
+    /// Whether it is a workspace, or a section with a page of its own.
+    pub(crate) fn is_place(&self) -> bool {
+        self.is_workspace() || matches!(self.key, RowKey::Section(_))
+    }
+
     pub(crate) fn is_workspace(&self) -> bool {
         self.section && self.id.is_some()
     }
@@ -319,11 +371,33 @@ impl Row {
 #[derive(Clone, Copy, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Folded {
-    pub(crate) deleted_open: bool,
-    shared_closed: bool,
-    system_open: bool,
-    unfiled_open: bool,
     recent_closed: bool,
+    pinned_closed: bool,
+    unfiled_open: bool,
+    shared_closed: bool,
+    deleted_open: bool,
+}
+
+impl Folded {
+    fn opens(&self, section: FilesSection) -> bool {
+        match section {
+            FilesSection::Unfiled => self.unfiled_open,
+            FilesSection::Shared => !self.shared_closed,
+            FilesSection::Deleted => self.deleted_open,
+        }
+    }
+
+    /// Opens or closes what the row of `key` is over.
+    fn set(&mut self, key: &RowKey, open: bool) {
+        match key {
+            RowKey::Recent => self.recent_closed = !open,
+            RowKey::Pinned => self.pinned_closed = !open,
+            RowKey::Section(FilesSection::Unfiled) => self.unfiled_open = open,
+            RowKey::Section(FilesSection::Shared) => self.shared_closed = !open,
+            RowKey::Section(FilesSection::Deleted) => self.deleted_open = open,
+            _ => {}
+        }
+    }
 }
 
 impl ViewStateKind for Folded {
@@ -624,7 +698,6 @@ impl Sizes {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Roots {
     workspaces: Vec<Uuid>,
-    system: Vec<Child>,
     /// Everything but the system blocks, which a guest is shown as shared with it.
     ordinary: Vec<Child>,
 }
@@ -643,10 +716,6 @@ impl Roots {
                     .filter(|block| !is_system(block.block_type))
                     .map(child)
                     .collect(),
-                system: own_system(roots.clone(), account)
-                    .iter()
-                    .map(child)
-                    .collect(),
                 workspaces: workspaces(roots, organization, account, types.as_ref())
                     .iter()
                     .map(|block| block.id)
@@ -656,20 +725,25 @@ impl Roots {
     }
 }
 
-type Containers = Rc<KeyedItems<BlockQuery, Container>>;
-
-/// How many of the tabs shown last the files list until the rest are unfolded.
+/// How many of the tabs shown last Home lists: the switcher has them all.
 const RECENT_SHOWN: usize = 5;
 
-/// A page's tree: its rows' places in order, and each row by its key. The files' own page lists every
-/// section; the page of a container or a section (`root`) what that holds, and watches nothing outside
-/// it.
+type Containers = Rc<KeyedItems<BlockQuery, Container>>;
+
+/// A page's tree: its rows' places in order, and each row by its key. Home, the files' own page,
+/// lists what is Recent and Pinned and every place; the page of a container or a section (`root`) what
+/// that holds, and watches nothing outside it. On a narrow dock the places are one row each, which
+/// opens as a page, and what is Recent and Pinned shows above them (`cards`).
 #[derive(Clone, Copy)]
 pub(crate) struct Tree {
     editor: Editor,
     root: Option<Uuid>,
     outline: Signal<Vec<Outlined>>,
-    /// Each row's place, by its key: that of `root` too, which is none of the rows shown.
+    cards: Signal<Vec<RowKey>>,
+    /// The one container Home lists, as the sidebar.
+    zoomed: Signal<Option<Uuid>>,
+    narrow: Memo<bool>,
+    /// Each row's place, by its key: those of `root` and `cards` too, which are none of the rows shown.
     placed: KeyedStore<RowKey, Outlined>,
     /// The rows read, each a memo made when it is first read and let go of with its place.
     rows: Stored<(SharedScope, KeyedItems<RowKey, Memo<Option<Row>>>)>,
@@ -681,8 +755,6 @@ pub(crate) struct Tree {
     pub(crate) loading: Memo<bool>,
     folded: Signal<Folded>,
     opened: KeptByContainer<Opened>,
-    /// Whether Recent lists every tab.
-    recent_all: Signal<bool>,
     /// Whether a pointer is over the files (`PointerOver`).
     under_pointer: Signal<bool>,
 }
@@ -701,7 +773,8 @@ impl Tree {
         });
         let loading =
             create_memo(move || editor.view_state::<Folded>().get() == Err(Pending::Loading));
-        let recent_all = create_signal(false);
+        let (cards, zoomed) = (create_signal(Vec::new()), create_signal(None));
+        let narrow = phone_layout();
         let under_pointer = create_signal(false);
         // Whether a row could be under a pointer, which it must not move from.
         let pointed = create_memo(move || {
@@ -712,22 +785,13 @@ impl Tree {
         let containers: Containers = Rc::new(KeyedItems::new(move |query| {
             Container::watch(editor, arrangements, pointed, query)
         }));
-        let pins = KeyedItems::new(move |section| {
-            let pinned = blocks_there(editor);
-            create_memo(move || {
-                let ids = pinned_in(editor, section);
-                let shown = pinned.map(ids.clone());
-                ids.into_iter()
-                    .zip(shown.items())
-                    .filter(|(_, shown)| shown.get())
-                    .map(|(id, _)| id)
-                    .collect::<Vec<Uuid>>()
-            })
+        let pins = KeyedItems::new(move |workspace| {
+            create_memo(move || pinned_in(editor, workspace))
         });
+        let pinned_there = blocks_there(editor);
         // A guest keeps nothing of its own here but its settings: Shared with me is all its
         // files pane shows (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
         let role = editor.role().signal();
-        let my_files = my_files(editor.organization_id(), editor.account_id());
         let section = root.and_then(|root| files_section(editor, root));
 
         let recent = own.then(|| recent_tabs(editor, pointed));
@@ -736,6 +800,9 @@ impl Tree {
             editor,
             root,
             outline: create_signal(Vec::new()),
+            cards,
+            zoomed,
+            narrow,
             placed,
             rows: store((SharedScope::new(), {
                 let (placed, containers) = (placed, Rc::clone(&containers));
@@ -748,7 +815,6 @@ impl Tree {
             loading,
             folded,
             opened,
-            recent_all,
             under_pointer,
         };
         create_binding(move || {
@@ -790,39 +856,50 @@ impl Tree {
                     outline.walk(self::listed(listed), &under, 0, trashed, section);
                 }
                 containers.retain(&watched.borrow());
-                tree.place(outline.rows);
+                tree.place(outline);
                 return tree.standing.set(standing);
+            }
+            let mut outline = Outline::new(open, &list);
+            let narrow = narrow.get();
+            if let Some(zoomed) = zoomed.get().filter(|_| !narrow) {
+                outline.zoomed(zoomed);
+                containers.retain(&watched.borrow());
+                return tree.place(outline);
             }
             let folded = folded.get();
             let roots = tree.roots.map_or(Err(None), |roots| roots.read());
             let listed = roots.is_ok();
             let failed = roots.as_ref().err().cloned().flatten();
-            let system = roots.as_ref().map(|roots| roots.system.clone());
-            let system = system.map_err(Clone::clone);
             let workspaces = match guest {
                 true => Vec::new(),
                 false => roots.unwrap_or_default().workspaces,
             };
-            let shown: Vec<Uuid> = workspaces
-                .iter()
-                .copied()
-                .filter(|id| opened.get(id) != Some(&Opened(false)))
-                .collect();
-            // A local account has no server, so nothing is ever shared with it.
-            let shares = guest || editor.offers_share();
-            // Together, not one after the other as each turns out to be listed.
-            for id in shown.iter().chain(&open) {
-                watch(BlockQuery::References(*id));
+            let opens = |id: &Uuid| !narrow && opened.get(id) != Some(&Opened(false));
+            if !narrow {
+                // Together, not one after the other as each turns out to be listed.
+                for id in workspaces.iter().filter(|id| opens(id)).chain(&outline.open) {
+                    watch(BlockQuery::References(*id));
+                }
             }
-            let pins = pins.map(shown.clone());
-            let pins: HashMap<Uuid, Memo<Vec<Uuid>>> = shown
-                .into_iter()
-                .zip(pins.items().iter().copied())
-                .collect();
-
-            let mut outline = Outline::new(open, &list);
             let recent = recent.and_then(|recent| recent.get()).unwrap_or_default();
-            outline.recent(recent, !folded.recent_closed, recent_all.get());
+            outline.recent(recent, narrow || !folded.recent_closed);
+            // Each block once, whichever workspaces pin it.
+            let mut pinned: Vec<Uuid> = Vec::new();
+            for id in pins.map(workspaces.clone()).items().iter().flat_map(|pins| pins.get()) {
+                if !pinned.contains(&id) {
+                    pinned.push(id);
+                }
+            }
+            let there = pinned_there.map(pinned.clone());
+            let there = there.items().iter().map(|there| there.get());
+            let pinned = pinned.into_iter().zip(there.collect::<Vec<_>>());
+            let pinned = pinned.filter_map(|(id, there)| there.then_some(id)).collect();
+            outline.pinned(pinned, narrow || !folded.pinned_closed);
+            if narrow {
+                outline.cards = std::mem::take(&mut outline.rows);
+            }
+            outline.offers(list(BlockQuery::OwnerOffers).unwrap_or_default());
+            outline.push(Outlined::note(RowKey::Places, 0, ""));
             if !guest {
                 match failed {
                     Some(why) => {
@@ -835,41 +912,55 @@ impl Tree {
                     )),
                     None => {}
                 }
-                let unfiled_after = match workspaces.contains(&my_files) {
-                    true => Some(my_files),
-                    false => workspaces.last().copied(),
+            }
+            for id in workspaces {
+                outline.workspace(id, opens(&id), narrow);
+            }
+            for section in FilesSection::ALL {
+                // A guest is shown what is shared with it alone, and a local account has no server,
+                // so nothing is ever shared with it.
+                let shown = match section {
+                    FilesSection::Shared => guest || editor.offers_share(),
+                    FilesSection::Unfiled | FilesSection::Deleted => !guest,
                 };
-                let unfiled = |outline: &mut Outline| {
-                    let section = FilesSection::Unfiled;
-                    outline.section(section, folded.unfiled_open, || listed_in(section));
-                };
-                if listed && unfiled_after.is_none() {
-                    unfiled(&mut outline);
-                }
-                for id in workspaces {
-                    outline.workspace(id, pins.get(&id).copied());
-                    if Some(id) == unfiled_after {
-                        unfiled(&mut outline);
-                    }
+                if shown {
+                    let list = || listed_in(section);
+                    outline.section(section, folded.opens(section), narrow, list);
                 }
             }
-            outline.offers(list(BlockQuery::OwnerOffers).unwrap_or_default());
-            if shares {
-                let section = FilesSection::Shared;
-                outline.section(section, !folded.shared_closed, || listed_in(section));
-            }
-            if !guest {
-                let section = FilesSection::Deleted;
-                outline.section(section, folded.deleted_open, || listed_in(section));
-                outline.heading(RowKey::System, folded.system_open);
-                if folded.system_open {
-                    outline.listing(RowKey::SystemNote, "Nothing here yet", system, None);
-                }
+            if !guest && listed {
+                outline.push(Outlined::note(RowKey::NewWorkspace, 0, ""));
             }
             containers.retain(&watched.borrow());
-            tree.place(outline.rows);
+            tree.place(outline);
         });
         tree
+    }
+
+    /// The key of the container whose page it is.
+    pub(crate) fn root(&self) -> Option<RowKey> {
+        self.root.map(|root| RowKey::Block(vec![root]))
+    }
+
+    /// Puts the rows where `outline` has them, letting go of those it has not.
+    fn place(&self, outline: Outline) {
+        let Outline { rows, cards, .. } = outline;
+        let root = self.root.map(|root| Outlined {
+            open: true,
+            ..Outlined::block(RowKey::Block(vec![root]), 0, root)
+        });
+        let placed = || root.iter().chain(&cards).chain(&rows);
+        self.placed
+            .reconcile(placed().map(|row| (row.key.clone(), row)));
+        self.rows.with(|(_, held)| {
+            let keys: Vec<RowKey> = placed().map(|row| row.key.clone()).collect();
+            drop(held.retain(&keys));
+        });
+        let cards = cards.into_iter().map(|row| row.key).collect();
+        if self.cards.with_untracked(|shown| *shown != cards) {
+            self.cards.set(cards);
+        }
+        self.outline.set(rows);
     }
 
     /// The section whose page it is, if it is one's.
@@ -879,6 +970,20 @@ impl Tree {
 
     pub(crate) fn standing(&self) -> ReadSignal<Standing> {
         self.standing.read_only()
+    }
+
+    /// Whether it is Home beside or over the tabs, a tree, and not a page among the others.
+    pub(crate) fn sidebar(&self) -> bool {
+        self.root.is_none() && !self.narrow.get()
+    }
+
+    /// Whether it is Home as a page among the others.
+    pub(crate) fn home_page(&self) -> bool {
+        self.root.is_none() && self.narrow.get()
+    }
+
+    pub(crate) fn narrow(&self) -> Memo<bool> {
+        self.narrow
     }
 
     /// The blocks listed as Unfiled that nothing uses and the person may delete.
@@ -894,25 +999,14 @@ impl Tree {
             .collect()
     }
 
-    /// The key of the container whose page it is.
-    pub(crate) fn root(&self) -> Option<RowKey> {
-        self.root.map(|root| RowKey::Block(vec![root]))
+    /// The rows of the tabs shown last and of the pins that Home shows as cards.
+    pub(crate) fn cards(&self) -> ReadSignal<Vec<RowKey>> {
+        self.cards.read_only()
     }
 
-    /// Puts the rows where `outline` has them, letting go of those it has not.
-    fn place(&self, outline: Vec<Outlined>) {
-        let root = self.root.map(|root| Outlined {
-            open: true,
-            ..Outlined::block(RowKey::Block(vec![root]), 0, root)
-        });
-        let placed = || root.iter().chain(&outline);
-        self.placed
-            .reconcile(placed().map(|row| (row.key.clone(), row)));
-        self.rows.with(|(_, rows)| {
-            let keys: Vec<RowKey> = placed().map(|row| row.key.clone()).collect();
-            drop(rows.retain(&keys));
-        });
-        self.outline.set(outline);
+    /// The one container the sidebar lists, for as long as its window is open.
+    pub(crate) fn zoomed(&self) -> Signal<Option<Uuid>> {
+        self.zoomed
     }
 
     pub(crate) fn under_pointer(&self) -> Signal<bool> {
@@ -945,30 +1039,13 @@ impl Tree {
 
     pub(crate) fn toggle(&self, key: &RowKey, expanded: bool) {
         match key {
-            RowKey::Recent => {
-                self.recent_all.set(false);
-                self.fold(|folded| folded.recent_closed ^= true);
-            }
-            RowKey::RecentMore => self.recent_all.set(true),
-            RowKey::Section(section) => self.fold(|folded| match section {
-                FilesSection::Unfiled => folded.unfiled_open ^= true,
-                FilesSection::Shared => folded.shared_closed ^= true,
-                FilesSection::Deleted => folded.deleted_open ^= true,
-            }),
-            RowKey::System => self.fold(|folded| folded.system_open ^= true),
             RowKey::Block(path) => {
                 let Some(id) = path.last().copied() else {
                     return;
                 };
                 self.opened.set(id, Opened(!expanded));
             }
-            RowKey::RecentTab(_)
-            | RowKey::Offered
-            | RowKey::Offer(_)
-            | RowKey::Note(_)
-            | RowKey::SectionNote(_)
-            | RowKey::SystemNote
-            | RowKey::Pinned(_) => {}
+            key => self.fold(|folded| folded.set(key, !expanded)),
         }
     }
 
@@ -990,31 +1067,25 @@ impl Tree {
         for id in above.iter().filter(|id| Some(**id) != self.root) {
             self.opened.set(*id, Opened(true));
         }
-        let Some(roots) = self.roots else {
+        if self.root.is_some() {
             return;
-        };
+        }
         let parent = self
             .editor
             .info(*block)
             .current()
             .and_then(|info| info.parent);
-        let system = roots.found.with_untracked(|roots| {
-            let system = roots.iter().flat_map(|roots| &roots.system);
-            system
-                .into_iter()
-                .any(|child| Some(&child.id) == path.first())
-        });
         self.fold(|folded| {
             folded.deleted_open = true;
             folded.unfiled_open |= parent == Some(BlockParent::Unfiled);
-            folded.system_open |= system;
         });
     }
 
     /// The row of the block the person is in: the way it was opened by, from the topmost block that
     /// holds that on, or from the container whose page this is.
     pub(crate) fn focused(&self) -> Memo<Option<RowKey>> {
-        let (editor, root, outline) = (self.editor, self.root, self.outline);
+        let (editor, page, zoomed) = (self.editor, self.root, self.zoomed);
+        let outline = self.outline;
         // A section's rows are those of the blocks at its top.
         let section = self.section().is_some();
         let listed = move |id: Uuid| {
@@ -1028,6 +1099,7 @@ impl Tree {
                 Some((id, focused.via.iter().rev().copied().collect::<Vec<Uuid>>()))
             })?;
             path.push(id);
+            let root = page.or_else(|| zoomed.get());
             if let Some(root) = path.iter().position(|block| Some(*block) == root) {
                 path.drain(..root);
             }
@@ -1043,7 +1115,7 @@ impl Tree {
             }
             let inside = root.is_none_or(|root| path[0] == root) || listed(path[0]);
             // A page is flat: what is in one of its rows is there by that.
-            if root.is_some() {
+            if page.is_some() {
                 path.truncate(if section { 1 } else { 2 });
             }
             inside.then_some(RowKey::Block(path))
@@ -1100,6 +1172,7 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
 /// The rows' places as they are laid out, one container after another.
 struct Outline<'a> {
     rows: Vec<Outlined>,
+    cards: Vec<Outlined>,
     /// The blocks open wherever they are.
     open: HashSet<Uuid>,
     list: &'a dyn Fn(BlockQuery) -> Found<Vec<Child>>,
@@ -1109,6 +1182,7 @@ impl<'a> Outline<'a> {
     fn new(open: HashSet<Uuid>, list: &'a dyn Fn(BlockQuery) -> Found<Vec<Child>>) -> Self {
         Self {
             rows: Vec::new(),
+            cards: Vec::new(),
             open,
             list,
         }
@@ -1118,126 +1192,106 @@ impl<'a> Outline<'a> {
         self.rows.push(row);
     }
 
-    fn heading(&mut self, key: RowKey, open: bool) {
-        self.push(Outlined {
-            open,
-            ..Outlined::note(key, 0, "")
-        });
-    }
-
-    /// A section's heading, and what it lists while it is open.
+    /// A section, and below it what it lists while it is open: or, `flat`, how many blocks that is.
     fn section(
         &mut self,
         section: FilesSection,
         open: bool,
+        flat: bool,
         list: impl FnOnce() -> Found<Vec<Child>>,
     ) {
-        self.heading(RowKey::Section(section), open);
-        if open {
-            let (note, empty) = (RowKey::SectionNote(section), nothing_in(section));
-            self.listing(note, empty, list(), Some(section));
-        }
-    }
-
-    /// What is `listed`, at the top of `section` if that is given, or the `note` that says why there
-    /// is nothing.
-    fn listing(
-        &mut self,
-        note: RowKey,
-        empty: &str,
-        listed: Found<Vec<Child>>,
-        section: Option<FilesSection>,
-    ) {
+        let listed = (open || flat).then(list);
+        let count = listed.as_ref().filter(|_| flat);
+        self.push(Outlined {
+            open: open && !flat,
+            flat,
+            count: count.and_then(|listed| Some(listed.as_ref().ok()?.len())),
+            ..Outlined::note(RowKey::Section(section), 0, "")
+        });
+        let Some(listed) = listed.filter(|_| !flat) else {
+            return;
+        };
+        let note = RowKey::SectionNote(section);
         match listed {
-            Ok(blocks) if blocks.is_empty() => self.push(Outlined::note(note, 1, empty)),
+            Ok(blocks) if blocks.is_empty() => {
+                self.push(Outlined::note(note, 1, nothing_in(section)));
+            }
             Ok(blocks) => {
-                let trashed = section == Some(FilesSection::Deleted);
-                self.walk(Listed::Blocks(blocks), &[], 1, trashed, section);
+                let trashed = section == FilesSection::Deleted;
+                self.walk(Listed::Blocks(blocks), &[], 1, trashed, Some(section));
             }
             Err(Some(why)) => self.push(Outlined::unlisted(note, 1, why)),
             Err(None) => {}
         }
     }
 
-    /// A workspace, open where it is given what it pins: that, then what it holds.
-    fn workspace(&mut self, id: Uuid, pinned: Option<Memo<Vec<Uuid>>>) {
+    /// A workspace, and below it what it holds while it is open.
+    fn workspace(&mut self, id: Uuid, open: bool, flat: bool) {
         self.push(Outlined {
-            open: pinned.is_some(),
+            open,
+            flat,
             workspace: true,
             ..Outlined::block(RowKey::Block(vec![id]), 0, id)
         });
-        let Some(pinned) = pinned else {
-            return;
-        };
-        let children = (self.list)(BlockQuery::References(id));
-        if children.as_ref().is_ok_and(|children| !children.is_empty()) {
-            self.pinned(id, pinned.get());
+        if open {
+            self.holding(id);
         }
+    }
+
+    /// Container `id` alone, open.
+    fn zoomed(&mut self, id: Uuid) {
+        self.push(Outlined {
+            open: true,
+            ..Outlined::block(RowKey::Block(vec![id]), 0, id)
+        });
+        self.holding(id);
+    }
+
+    /// What block `id`, at the top, holds.
+    fn holding(&mut self, id: Uuid) {
+        let children = (self.list)(BlockQuery::References(id));
         self.walk(listed(children), &[id], 1, false, None);
     }
 
-    fn pinned(&mut self, workspace: Uuid, pinned: Vec<Uuid>) {
-        if pinned.is_empty() {
-            return;
-        }
-        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), 1, ""));
-        for id in pinned {
-            let key = RowKey::Pinned(vec![workspace, id]);
-            self.push(Outlined::block(key, 2, id));
-        }
-    }
-
-    /// The tabs shown last, while there are any: each by its document shown last, with the others.
-    /// The first few, and how many more there are, until `all` are asked for.
-    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool, all: bool) {
-        if tabs.is_empty() {
+    /// A section of blocks that lie elsewhere: its heading and, while it is open, its rows. One with
+    /// nothing in it is not listed.
+    fn pointers(&mut self, heading: RowKey, open: bool, rows: impl IntoIterator<Item = Outlined>) {
+        let mut rows = rows.into_iter().peekable();
+        if rows.peek().is_none() {
             return;
         }
         self.push(Outlined {
             open,
-            ..Outlined::note(RowKey::Recent, 0, "")
+            ..Outlined::note(heading, 0, "")
         });
-        if !open {
-            return;
+        if open {
+            self.rows.extend(rows);
         }
-        let shown = match all {
-            true => tabs.len(),
-            false => tabs.len().min(RECENT_SHOWN),
-        };
-        let more = tabs.len() - shown;
-        for documents in tabs.into_iter().take(shown) {
-            let [shown, others @ ..] = &documents[..] else {
-                continue;
-            };
-            if let Some(view) = shown.view.block() {
-                self.push(Outlined {
-                    with: others.iter().map(|held| held.block).collect(),
-                    ..Outlined::block(RowKey::RecentTab(view), 1, shown.block)
-                });
-            }
-        }
-        if more > 0 {
-            self.push(Outlined::note(
-                RowKey::RecentMore,
-                1,
-                &format!("{more} more"),
-            ));
-        }
+    }
+
+    fn pinned(&mut self, pinned: Vec<Uuid>, open: bool) {
+        let pin = |id| Outlined::block(RowKey::Pin(id), 1, id);
+        self.pointers(RowKey::Pinned, open, pinned.into_iter().map(pin));
+    }
+
+    /// The tabs shown last: each by its document shown last, with the others.
+    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool) {
+        let tabs = tabs.into_iter().take(RECENT_SHOWN);
+        let rows = tabs.filter_map(|documents| {
+            let (shown, others) = documents.split_first()?;
+            Some(Outlined {
+                with: others.iter().map(|held| held.block).collect(),
+                ..Outlined::block(RowKey::RecentTab(shown.view.block()?), 1, shown.block)
+            })
+        });
+        self.pointers(RowKey::Recent, open, rows);
     }
 
     /// "Offered to you", while any block is: each offered block, which opens its share dialog,
     /// where its offer is accepted. It stays until accepted or withdrawn.
     fn offers(&mut self, offered: Vec<Child>) {
-        if offered.is_empty() {
-            return;
-        }
-        self.push(Outlined {
-            open: true,
-            ..Outlined::note(RowKey::Offered, 0, "")
-        });
-        for Child { id, .. } in offered {
-            self.push(Outlined::block(RowKey::Offer(id), 1, id));
-        }
+        let offer = |child: Child| Outlined::block(RowKey::Offer(child.id), 1, child.id);
+        self.pointers(RowKey::Offered, true, offered.into_iter().map(offer));
     }
 
     /// The rows of `blocks`, listed in the block at the end of `under` or at the top of
@@ -1365,8 +1419,8 @@ fn watch_row(
             .iter()
             .filter_map(|tag| tag.get())
             .collect();
-        row.can_leave = (row.section || place.section == Some(FilesSection::Shared))
-            && info.author != Some(account);
+        row.can_leave =
+            (row.section || place.section == Some(FilesSection::Shared)) && info.author != Some(account);
         let sorted = arrangements.sorted(id);
         if matches!(place.key, RowKey::Block(_)) && sorted.is_some() {
             // A container listed sorted keeps its own order: nothing is dropped among its children.
@@ -1447,7 +1501,7 @@ pub(crate) fn nothing_in(section: FilesSection) -> &'static str {
 fn is_pointer(key: &RowKey) -> bool {
     matches!(
         key,
-        RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
+        RowKey::Pin(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
     )
 }
 
@@ -1493,7 +1547,7 @@ fn describe(
     };
     let pointer = is_pointer(&place.key);
     let workspace = place.workspace;
-    let expandable = workspace || (!pointer && !is_reference && !info.references.is_empty());
+    let expandable = !place.flat && (workspace || (!pointer && !is_reference && !info.references.is_empty()));
     let label = info.label(types).deleted(info.deleted && !place.trashed);
     let ordinary = label.reach == Reach::Open && !label.deleted;
     let glyph = label_glyph(&label);
@@ -1554,6 +1608,7 @@ fn describe(
         },
         sorted: None,
         failed: false,
+        flat: place.flat,
         label: label.name,
     }
 }

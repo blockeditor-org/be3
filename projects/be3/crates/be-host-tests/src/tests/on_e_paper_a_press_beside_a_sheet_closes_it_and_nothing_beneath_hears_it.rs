@@ -9,7 +9,7 @@ fn on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it() {
         ..Options::default()
     });
     // Which the tree leaves out while the sheet is up.
-    let (x, y, across, down) = host.place("#file-tree.tools.menu");
+    let (x, y, across, down) = host.place("#file-tree.host-menu");
     let beside = format!("{:.0},{:.0}", x + across / 2.0, y + down / 2.0);
     let menu = row_menu(&mut host, "My files");
     tap(&mut host, &menu);
@@ -19,7 +19,7 @@ fn on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it() {
     host.run(&["settle"]);
     let tree = host.tree();
     assert!(
-        !tree.contains("#file-tree.tools.menu."),
+        !tree.contains("#host.menu.settings"),
         "the button beneath the press opened its menu\n{tree}"
     );
     host.close();

@@ -99,6 +99,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
     host.click("#dock.tab.close");
     host.gone("Tab \"Notes\"");
     phone(&mut host, true);
+    goes_into(&mut host, "My files");
     let row = file_row(&mut host, "Notes");
     host.click(&row);
     host.wait("Toolbar \"Notes tools\"");

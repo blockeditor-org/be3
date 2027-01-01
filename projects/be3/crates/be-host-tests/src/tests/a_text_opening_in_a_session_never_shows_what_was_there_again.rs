@@ -16,11 +16,13 @@ fn a_text_opening_in_a_session_never_shows_what_was_there_again() {
     add_to_my_files(&mut host, "Text");
     host.wait("Tab \"Text\" selected");
     host.click("Button \"Close tab\" #dock.tab.2/");
-    let search = "SearchInput \"Search My files\"";
-    host.wait(search);
-    // Its right edge, where an empty text has nothing.
-    let (x, y, across, _) = host.place(search);
-    let (left, top, width, height) = (x + across - 12.0, y + 10.0, 20.0, 20.0);
+    host.wait("Button \"New in My files\"");
+    // The name of its row on the page, beside the sidebar's.
+    let tree = host.tree();
+    let name = tree
+        .lines()
+        .rfind(|line| line.contains("Label value=\"Text\""));
+    let [left, top, width, height] = name.and_then(place_in).expect("the page lists it");
 
     host.run(&["settle"]);
     host.run(&["step", "on"]);

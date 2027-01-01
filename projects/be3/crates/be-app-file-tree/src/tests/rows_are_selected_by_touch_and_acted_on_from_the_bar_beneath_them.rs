@@ -8,16 +8,13 @@ use super::*;
 
 #[test]
 fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
-    let mut fixture = phone();
-    containers_hold_blocks(&mut fixture);
     let names = ["Budget", "Notes", "Plan"];
     let files = [5, 6, 7].map(|id| {
         let name = names[id as usize - 5];
         named_block(id, PLAIN, MY_FILES, name)
     });
     let [first, second, third] = [0, 1, 2].map(|at: usize| files[at].id);
-    my_files(&mut fixture, files.to_vec());
-    fixture.settle();
+    let mut fixture = phone_page(my_files_info(&files), files.to_vec());
     fixture.opened();
     let hold = |fixture: &mut Fixture, block: Uuid| {
         let at = across(fixture.row(block), 0.5);

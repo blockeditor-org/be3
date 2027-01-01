@@ -296,7 +296,6 @@ impl InstanceCore {
             return;
         }
         if let Some(config) = state.stack_config(self.data.clone()) {
-            state.publish_standing();
             be_host_stack::start(config);
         }
         // The session it shows, once the stack lists its block; none while the person chooses

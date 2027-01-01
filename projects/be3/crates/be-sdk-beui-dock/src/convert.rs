@@ -596,6 +596,7 @@ pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
         }),
         DockRequest::GiveKeyboard(tab) => api::DockRequest::GiveKeyboard(own(*tab)),
         DockRequest::Restore(_) => return None,
+        DockRequest::Switch => api::DockRequest::Switch,
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
         DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(own(*tab))),
         DockRequest::PlaceBar(bar, placement) => api::DockRequest::PlaceBar(api::DockBarPlace {
@@ -636,6 +637,7 @@ pub(crate) fn request_from_api(
         ),
         api::DockRequest::GiveKeyboard(tab) => DockRequest::GiveKeyboard(paths.tab(tab)),
         api::DockRequest::Arrange(_) => return None,
+        api::DockRequest::Switch => DockRequest::Switch,
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),
         api::DockRequest::PlaceBar(place) => DockRequest::PlaceBar(

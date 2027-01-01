@@ -274,7 +274,8 @@ close the documents opened from it, and from them, that are still in its tab. Wh
   the link followed (`open_from`), whether the dock had it or not: a link, a file, the profile menu's Settings. A tab newly declared that comes to the front is opened so by
   itself.
 - `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
-  it keeps the back it had, or none.
+  it keeps the back it had, or none. `DockApi::switch` (`DockRequest::Switch`) opens the switcher itself, for
+  a button of an app's.
 
 Neither moves the keyboard into the tab where it is elsewhere, in the files that opened it.
 `DockingLayout::give_keyboard` (`DockRequest::GiveKeyboard`) does, for one the person goes on in: a double

@@ -1,6 +1,6 @@
 use super::*;
 
-const FILTER: &str = "SearchInput \"Search My files\"";
+const SEARCH: &str = "#file-tree.search";
 
 /// Where the Apps button is on each display's bar, the first's first.
 fn bars(host: &mut HostTest) -> [String; 2] {
@@ -35,7 +35,7 @@ fn the_on_screen_keyboard_takes_its_room_from_the_display_typed_on() {
     host.run(&["tap", "52,700"]);
     host.run(&["settle"]);
     host.run(&["tap", "#desktop.apps.sessions.new"]);
-    host.wait(FILTER);
+    host.wait(SEARCH);
     host.run(&["settle"]);
     let grip = host
         .tree()
@@ -50,9 +50,13 @@ fn the_on_screen_keyboard_takes_its_room_from_the_display_typed_on() {
     host.run(&["settle"]);
 
     let before = bars(&mut host);
-    let (x, y, width, height) = host.place(FILTER);
-    let filter = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
-    host.run(&["tap", &filter, "in", &second]);
+    let (x, y, width, height) = host.place(SEARCH);
+    let search = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
+    host.run(&["tap", &search, "in", &second]);
+    host.run(&["settle"]);
+    let (x, y, width, height) = host.place("#picker.search");
+    let field = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
+    host.run(&["tap", &field, "in", &second]);
     host.run(&["settle"]);
     let after = bars(&mut host);
     assert_ne!(

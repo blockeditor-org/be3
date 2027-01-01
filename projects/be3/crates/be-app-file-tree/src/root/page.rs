@@ -20,7 +20,7 @@ use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
 use super::arrange::Extent;
-use super::bar::{add_new, adds_to, scaled, sorted_by};
+use super::bar::{add_new, adds_to, itself, scaled, sorted_by};
 use super::icons::Cards;
 use super::menu::RowTools;
 use super::rows::{Listing, OFFLINE, Row, RowKey, Standing, nothing_in, recent_tabs};
@@ -80,61 +80,40 @@ pub(crate) fn FolderPage(
             </List>
         }
     });
-    let control = use_text_room(Size::Control);
-    let foot = create_memo(move || {
-        Padding::ZERO.bottom(match phone.get() {
-            true => Space::Custom(control.get().px() + 2.0 * PHONE_PADDING.px()),
-            false => Space::None,
-        })
-    });
-    let highlighted = create_signal(None::<RowKey>);
     view! {
-        <Layers>
-            <Frame padding={foot}>
-                <FilesCollection
-                    tools
-                    highlighted
-                    selected
-                    selecting
-                    content_node
-                    @test_id={"file-tree.page"}
-                >||
-                    <Dynamic value={grid}>|grid: bool| {
-                        match grid {
-                            false => view! {
-                                <RowTree
-                                    tools
-                                    size={rows}
-                                    shown
-                                    filter={create_memo(String::new)}
-                                    padding
-                                    above={move || above.call()}
-                                />
-                            },
-                            true => view! {
-                                <Cards
-                                    tools
-                                    size={cards}
-                                    shown
-                                    padding
-                                    above={move || above.call()}
-                                />
-                            },
-                        }
-                    }</Dynamic>
-                </FilesCollection>
-            </Frame>
-            <Show value={phone}>
-                <PageFoot tools adds />
-            </Show>
-        </Layers>
+        <Footed tools adds>
+            <FilesCollection
+                tools
+                selected
+                selecting
+                content_node
+                @test_id={"file-tree.page"}
+            >||
+                <Dynamic value={grid}>|grid: bool| {
+                    match grid {
+                        false => view! {
+                            <RowTree
+                                tools
+                                size={rows}
+                                shown
+                                padding
+                                above={move || above.call()}
+                            />
+                        },
+                        true => view! {
+                            <Cards
+                                tools
+                                size={cards}
+                                shown
+                                padding
+                                above={move || above.call()}
+                            />
+                        },
+                    }
+                }</Dynamic>
+            </FilesCollection>
+        </Footed>
     }
-}
-
-/// The row of what the page is of.
-fn itself(tools: RowTools) -> Memo<Option<Row>> {
-    let tree = tools.tree;
-    tree.row(move || tree.root().unwrap_or(RowKey::Block(Vec::new())))
 }
 
 fn name_of(row: Memo<Option<Row>>) -> Memo<String> {
@@ -392,7 +371,11 @@ fn NewButton(
     adds: Memo<Option<BlockParent>>,
     wide: bool,
 ) -> DynamicSegment<ListItem> {
-    let name = name_of(itself(tools));
+    let named = name_of(itself(tools));
+    let name = create_memo(move || match adds.get() {
+        Some(BlockParent::Unfiled) => FilesSection::Unfiled.name().to_owned(),
+        _ => named.get(),
+    });
     view! {
         <Show value={move || adds.with(Option::is_some)}>
             <Button
@@ -407,16 +390,35 @@ fn NewButton(
     }
 }
 
+/// A page that on a phone ends with the search and New, below `children`.
+#[component]
+pub(crate) fn Footed(
+    tools: RowTools,
+    adds: Memo<Option<BlockParent>>,
+    children: Build<NodeId>,
+) -> NodeId {
+    let control = use_text_room(Size::Control);
+    let phone = phone_layout();
+    let room = create_memo(move || {
+        Padding::ZERO.bottom(match phone.get() {
+            true => Space::Custom(control.get().px() + 2.0 * PHONE_PADDING.px()),
+            false => Space::None,
+        })
+    });
+    view! {
+        <Layers>
+            <Frame padding={room}>{children.call()}</Frame>
+            <Show value={phone}>
+                <PageFoot tools adds />
+            </Show>
+        </Layers>
+    }
+}
+
 /// What a phone's page has at the bottom, over what it lists.
 #[component]
 fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
-    let editor = tools.editor;
-    let recent = recent_tabs(editor, create_memo(|| false));
-    let search = move || {
-        let tabs = recent.get_untracked().unwrap_or_default();
-        let recent = tabs.into_iter().flatten().map(|held| held.block);
-        go_to(editor, recent.collect());
-    };
+    let search = searches(tools, adds);
     view! {
         <Frame align={Align2::new(Align::Stretch, Align::End)}>
             <Frame padding=PHONE_PADDING>
@@ -437,14 +439,24 @@ fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
     }
 }
 
-/// Asks where to go, of what was shown lately, `recent`, or any other by its name or what it says, or
-/// made here, and opens that.
-pub(crate) fn go_to(editor: Editor, recent: Vec<Uuid>) {
+/// What asks where to go, of what was shown lately or any other by its name or what it says, and opens
+/// that. One made there goes where New puts it.
+pub(crate) fn searches(
+    tools: RowTools,
+    adds: Memo<Option<BlockParent>>,
+) -> impl Fn() + Copy + 'static {
+    let recent = recent_tabs(tools.editor, create_memo(|| false));
+    move || {
+        let tabs = recent.get_untracked().unwrap_or_default();
+        let recent = tabs.into_iter().flatten().map(|held| held.block);
+        let place = adds.get_untracked().unwrap_or(BlockParent::Unfiled);
+        go_to(tools.editor, place, recent.collect());
+    }
+}
+
+fn go_to(editor: Editor, place: BlockParent, recent: Vec<Uuid>) {
     let filter = BlockFilter {
-        purpose: PickPurpose::GoTo {
-            place: BlockParent::Block(editor.block_id()),
-            recent,
-        },
+        purpose: PickPurpose::GoTo { place, recent },
         ..BlockFilter::default()
     };
     let anchor = PickAnchor::of_action(editor);

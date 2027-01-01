@@ -68,6 +68,7 @@ mod a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_
 mod a_file_dragged_out_of_the_panel_over_a_page_closes_it_and_is_dropped_there;
 mod a_file_dropped_on_a_zoomed_canvas_lands_where_it_was_dropped;
 mod a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_is;
+mod a_files_menu_row_keeps_its_highlight_when_the_pointer_leaves;
 mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
@@ -447,7 +448,6 @@ mod the_canvas_menu_ticks_its_grid_and_profile_in_submenus;
 mod the_canvas_zoom_bar_floats_at_any_corner_and_stays_there;
 mod the_desktop_is_one_space_across_its_displays;
 mod the_desktop_shows_a_view_on_each_display_and_locks_them_all;
-mod the_files_new_menu_row_keeps_its_highlight_when_the_pointer_leaves;
 mod the_files_of_a_local_account_are_added_to_another;
 mod the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer;
 mod the_inspector_chord_in_the_pickers_search_inspects_the_workspace;
@@ -1101,46 +1101,38 @@ fn hosts(host: &mut HostTest, hosting: bool) {
     host.gone(DETAILS);
 }
 
-/// Opens New of the files, not of a folder's page beside them.
+/// Asks for something new in My files, by the plus of its row in Home.
 fn open_add_to_my_files(host: &mut HostTest) {
-    host.wait("#file-tree.filter");
-    let FilesBar { id, within } = sidebar_or_phone(host);
-    host.click(&format!("{id}.pin.{within}new"));
+    let add = add_to_my_files_button(host);
+    host.click(&add);
 }
 
-/// What runs `action` of the files' page, the page shown: its button on the page or in its bar, or in
-/// the menu behind More, which this opens.
+/// The plus of the row of My files in Home, or New of its page on a phone.
+fn add_to_my_files_button(host: &mut HostTest) -> String {
+    host.wait("#file-tree.search");
+    if host.shown("#dock.switch") && host.shown("Button \"New in My files\"") {
+        return "#file-tree.new".to_owned();
+    }
+    row_part(host, "My files", "add")
+}
+
+/// What runs `action` of the files' page on show: its button on the page, or in the bar over it. New of the
+/// sidebar with no page of a container beside it is My files'.
 fn files_button(host: &mut HostTest, action: &str) -> String {
-    let on_page = format!("#file-tree.{action}");
-    if host.shown(&on_page) {
+    host.wait("#file-tree.search");
+    let on_page = match action {
+        "new-workspace" => "#file-tree.new-workspace.row".to_owned(),
+        _ => format!("#file-tree.{action}"),
+    };
+    // Not a test id that goes on after it.
+    if host.shown(&format!("{on_page} ")) {
         return on_page;
     }
-    host.wait("#file-tree.filter");
-    let bar = sidebar_or_phone(host);
-    let pinned = format!("{}.pin.{}{action}", bar.id, bar.within);
-    if host.shown(&pinned) {
-        return pinned;
-    }
-    host.click(&format!("{}.menu", bar.id));
-    let item = format!("{}.menu.{}{action}", bar.id, bar.within);
-    host.wait(&item);
-    item
-}
-
-/// A bar with what is done in a page of the files, and what the names of that start with there.
-struct FilesBar {
-    id: String,
-    within: &'static str,
-}
-
-fn sidebar_or_phone(host: &mut HostTest) -> FilesBar {
-    let (id, within) = match host.shown("#dock.switch") {
-        true => ("#dock", "child.file-tree."),
-        false => ("#file-tree.tools", "file-tree."),
-    };
-    FilesBar {
-        id: id.to_owned(),
-        within,
+    let on_dock = format!("#dock.pin.child.file-tree.{action}");
+    match action {
+        _ if host.shown(&on_dock) => on_dock,
+        "new" => add_to_my_files_button(host),
+        _ => panic!("the files do not offer {action}:\n{}", host.tree()),
     }
 }
 
@@ -1166,11 +1158,27 @@ fn goes_into(host: &mut HostTest, name: &str) {
     lists_what_is_in(host, name);
 }
 
+/// Makes the folder Plans in My files on a phone, whose page then shows: the button of its menu.
+fn plans_on_a_phone(host: &mut HostTest) -> String {
+    goes_into(host, "My files");
+    makes_a_folder(host, "Plans");
+    row_menu(host, "Plans")
+}
+
 /// Waits until the page of the container `name` shows, and it alone but for the sidebar.
 fn lists_what_is_in(host: &mut HostTest, name: &str) {
     host.wait(&format!("Label value=\"{name}\" #file-tree.title"));
     host.pause(600);
     assert_eq!(host.count("#file-tree.title"), 1, "the page of {name} shows alone");
+}
+
+/// Types `text` as the name of the row `title` of the files, a field of theirs that stays open.
+fn types_a_name_in_the_files(host: &mut HostTest, title: &str, text: &str) {
+    let menu = row_menu(host, title);
+    host.click(&menu);
+    host.click("MenuItem \"Rename");
+    host.wait(&format!("TextInput \"Name\" value=\"{title}\" focused"));
+    host.type_text(text);
 }
 
 /// Goes from the folder's page that shows to the one `name` of its path.
@@ -1203,7 +1211,7 @@ fn create_organization(host: &mut HostTest, name: &str) {
     host.click("TextInput \"Organization name\"");
     host.type_text(name);
     host.click("Button \"Create\"");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
 }
 
 /// Makes a contact link from the host menu's Contacts, and closes them: the link they showed.
@@ -1387,7 +1395,7 @@ fn current_revision(host: &mut HostTest) -> (String, String) {
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
     host.wait("#picker.page");
-    host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
+    host.settles_at_once("its name typed", |host| host.type_text("Chat"));
     let chat = kind_of_block(host, "Chat");
     // What was typed is its name, so none is asked for.
     host.settles_at_once("a chat made", |host| tap(host, &chat));
@@ -1406,9 +1414,10 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
         tap(host, "#file-tree.host-menu");
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
-    host.settles_at_once("a tap into the files' filter", |host| {
-        tap(host, "SearchInput \"Search files\"");
+    host.settles_at_once("the search opening", |host| {
+        tap(host, "#file-tree.search");
     });
+    host.settles_at_once("the search closing", |host| host.key("Escape"));
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the chat opening", |host| {
         tap(host, "#file-tree.files > TreeItem \"Talk\"")

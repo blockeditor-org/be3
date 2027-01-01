@@ -32,6 +32,7 @@ fn on_a_phone_a_page_runs_on_to_the_screens_edges() {
     host.snapshot("on_a_phone_a_text_runs_on_to_the_screens_edges");
     host.click("#dock.back");
     host.pause(600);
+    goes_into(&mut host, "My files");
     host.run(&["settle"]);
     host.run(&["scroll", "200,500", "540"]);
     host.run(&["settle"]);

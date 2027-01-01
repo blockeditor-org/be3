@@ -10,16 +10,12 @@ use super::*;
 /// menu in a tab of its own; its chevron opens it where it is.
 #[test]
 fn a_folder_opens_as_a_page_and_a_file_as_a_document() {
-    let mut fixture = phone();
-    containers_hold_blocks(&mut fixture);
     let roadmap = named_block(4, PLAIN, Uuid::from_u128(2), "Roadmap");
-    let projects = folder_of(&mut fixture, 2, "Projects", vec![roadmap.clone()]);
+    let mut projects = named_block(2, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
+    projects.references = vec![roadmap.id];
     let notes = named_block(3, PLAIN, MY_FILES, "Notes");
-    my_files(&mut fixture, vec![projects.clone(), notes.clone()]);
-    fixture.settle();
-    fixture
-        .test
-        .snapshot("a_phone_lists_the_top_level_of_the_files");
+    let inside = vec![projects.clone(), notes];
+    let mut fixture = phone_page(my_files_info(&inside), inside);
 
     let folder = projects.id;
     fixture.test.click(format!("file-tree.{folder}.chevron"));

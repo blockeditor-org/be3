@@ -30,7 +30,7 @@ fn on_a_phone_the_files_and_settings_run_on_beneath_the_bar() {
     host.pause(600);
     scrolled_into_the_middle(&mut host, "on_a_phone_tiles_scrolled_beneath_the_bar");
     host.click("#dock.back");
-    host.wait("SearchInput \"Search files\"");
+    host.wait("#file-tree.search");
     host.pause(600);
 
     open_settings(&mut host);

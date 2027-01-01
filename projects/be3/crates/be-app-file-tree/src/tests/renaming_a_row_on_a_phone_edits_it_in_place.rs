@@ -5,12 +5,11 @@ use super::*;
 
 #[test]
 fn renaming_a_row_on_a_phone_edits_it_in_place() {
-    let mut fixture = phone();
     let notes = Uuid::from_u128(5);
     let mut listed = BlockInfo::new(notes, Uuid::from_u128(1), BlockParent::Block(MY_FILES));
     listed.set_name("Notes");
-    my_files(&mut fixture, vec![listed]);
-    fixture.settle();
+    let files = my_files_info(std::slice::from_ref(&listed));
+    let mut fixture = phone_page(files, vec![listed]);
     let field = format!("file-tree.{notes}.rename");
 
     fixture.test.click(format!("file-tree.{notes}.more"));

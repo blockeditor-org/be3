@@ -8,6 +8,7 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
     host.become_a_phone("390x844");
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait(FOLDER);
+    host.pause(600);
     open_add_to_my_files(&mut host);
     host.wait("#picker.page");
     host.pause(600);

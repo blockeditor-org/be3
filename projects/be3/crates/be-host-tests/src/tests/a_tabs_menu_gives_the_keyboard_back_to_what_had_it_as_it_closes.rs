@@ -14,14 +14,12 @@ fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
         host.wait(&format!("TreeItem \"{name}\""));
     }
     host.wait("Tab \"Two\" selected");
-    host.click("SearchInput \"Search files\"");
-    host.type_text("T");
+    host.click("TreeItem \"Two\"");
     host.run(&["click", "Tab \"One\"", "right"]);
     host.wait("MenuItem \"Close tab\"");
     host.key("Escape");
     host.gone("MenuItem \"Close tab\"");
-    host.type_text("wo");
-    host.wait("SearchInput \"Search files\" value=\"Two\" focused");
+    host.wait("TreeItem \"Two\" description=\"Text\" focused");
 
     host.click("#text.surface");
     host.type_text("more");
@@ -32,7 +30,7 @@ fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
     host.type_text("!");
     host.wait("MultilineTextInput value=\"more!\" focused");
 
-    host.click("SearchInput \"Search files\"");
+    host.click("TreeItem \"Two\"");
     host.run(&["click", "Tab \"One\"", "right"]);
     host.click("MenuItem \"Add next tab to this tab\"");
     host.wait("Tab \"Two +1\" selected");

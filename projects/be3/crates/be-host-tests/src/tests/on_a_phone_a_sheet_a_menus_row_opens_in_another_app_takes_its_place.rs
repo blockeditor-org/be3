@@ -1,6 +1,5 @@
 use super::*;
 
-const MENU: &str = "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more";
 
 /// Frames the other app may take to show its sheet.
 const FRAMES: usize = 60;
@@ -12,20 +11,20 @@ const FRAMES: usize = 60;
 fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
-    host.wait("TreeItem \"My files\"");
-    host.run(&["tap", MENU]);
+    let menu = plans_on_a_phone(&mut host);
+    host.run(&["tap", &menu]);
     host.wait_still("#sheet.handle");
     host.run(&["tap", "#file-tree.more"]);
     host.wait_still("#file-tree.add");
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "tap", "#file-tree.add"]);
+    host.run(&["--no-settle", "tap", "MenuItem \"Add\""]);
     shows_in_its_place(&mut host, "#picker.page");
     host.record();
     host.key("Escape");
     host.pause(600);
     host.gone("#sheet.handle");
 
-    host.run(&["tap", MENU]);
+    host.run(&["tap", &menu]);
     host.wait_still("#sheet.handle");
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "tap", "MenuItem \"Icon and color…\""]);

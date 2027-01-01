@@ -19,6 +19,7 @@ use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
 
 use crate::picture::Picture;
 use crate::popover::{PANEL_MAX_WIDTH, PopupFace};
+use beui_view::primitives::Layers;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -30,6 +31,8 @@ mod split;
 
 use split::{ArrowFace, MainFace, SplitFrame};
 
+/// The dot of a marked button.
+const DOT: Size = Size::Custom(8.0);
 const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
@@ -257,6 +260,9 @@ pub fn Button(
     let place = Placed::here();
     let role = role.memo();
     let label = unstyled::action_label(action.as_ref(), label);
+    let marked = action
+        .as_ref()
+        .map_or(Prop::Static(false), unstyled::Action::marked);
     let busy = busy.memo();
     let disabled = create_memo(move || disabled.get() || busy.get());
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
@@ -333,6 +339,7 @@ pub fn Button(
                             placeholder
                             widest
                             leading
+                            marked
                         />
                     },
                 }
@@ -412,6 +419,9 @@ pub fn ButtonFace(
     #[prop(default = false)] placeholder: Prop<bool>,
     widest: Option<Prop<String>>,
     leading: Option<Child>,
+    /// Shows a dot at the corner of its glyph.
+    #[prop(default = false)]
+    marked: Prop<bool>,
 ) -> NodeId {
     let ButtonHandle {
         hovered,
@@ -461,6 +471,7 @@ pub fn ButtonFace(
             placeholder
             widest
             leading
+            marked
         />
     };
     let face = view! {
@@ -566,6 +577,7 @@ fn ButtonContent(
     placeholder: Prop<bool>,
     widest: Option<Prop<String>>,
     leading: Option<Child>,
+    #[prop(default = false)] marked: Prop<bool>,
 ) -> NodeId {
     let ButtonHandle {
         disabled,
@@ -592,6 +604,7 @@ fn ButtonContent(
     let text = text.memo();
     let justify = justify.memo();
     let picture = use_icon_size(text);
+    let dot = use_text_room(DOT);
     view! {
         <Frame opacity={strength}>
             <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
@@ -607,9 +620,16 @@ fn ButtonContent(
                 <Show
                     value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}
                 >
-                    <Text size={text} color={label_color} align=TextAlign::Center>
-                        <Icon glyph={glyph} />
-                    </Text>
+                    <Layers>
+                        <Text size={text} color={label_color} align=TextAlign::Center>
+                            <Icon glyph={glyph} />
+                        </Text>
+                        <Show value={marked}>
+                            <Frame align={Align2::new(Align::End, Align::Start)}>
+                                <Frame width={dot} height={dot} fill=ColorRole::Accent radius=Radius::Full />
+                            </Frame>
+                        </Show>
+                    </Layers>
                 </Show>
                 <Show value={move || !icon_only.get()}>
                     <ListItem shrink=1.0>
