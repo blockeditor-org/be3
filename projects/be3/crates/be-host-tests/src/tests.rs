@@ -1175,11 +1175,12 @@ fn title_of(name: &str) -> String {
 /// Waits until the page of the container `name` shows, and it alone but for the sidebar. A phone
 /// names it in its bar.
 fn lists_what_is_in(host: &mut HostTest, name: &str) {
+    host.wait("#file-tree.page");
+    host.pause(600);
     match host.shown("#dock.switch") {
         true => host.wait(&format!("Button \"{name}\" #dock.switch")),
         false => host.wait(&title_of(name)),
     }
-    host.pause(600);
     let pages = host.count("GenericContainer #file-tree.page at ");
     assert_eq!(pages, 1, "the page of {name} shows alone");
 }
