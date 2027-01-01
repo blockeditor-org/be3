@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 21,
+  "next_task": 22,
   "next_batch": 10,
   "inbox": 1048,
   "members": {
@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -224,6 +224,21 @@
       "hold": null,
       "stage": "working",
       "since": 1798762009,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 21,
+      "title": "The build server shows the software factory at work",
+      "body": "https://nl.be3.pfg.pw/factory, behind the dashboard token: who works on what, the batch in CI, a timeline, the queue and what landed. A small service reads the history of factory/state and the public API of GitHub.",
+      "branch": "b/factory-page",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798763846,
       "review": null,
       "commit": null,
       "report": "",
