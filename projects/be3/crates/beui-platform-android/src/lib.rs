@@ -645,8 +645,10 @@ impl Runner {
 
     fn happened(&mut self, window: WindowId, happened: Happened) {
         let Some(shown) = self.platform.shown_mut(window) else {
-            // The app closed it meanwhile, which takes the activity away.
+            // It closed meanwhile, which takes the activity away, but for one asked for before that
+            // and made after it: shown again just as the person closed it.
             match happened {
+                Happened::View(_) => activity::close(window),
                 Happened::SurfaceGone(detached) => {
                     let _ = detached.send(());
                 }
