@@ -85,6 +85,10 @@ fn a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would() {
                     breaks(&fresh),
                     "round {round}: a layout at {wrap} said it fits {other}"
                 );
+                assert!(
+                    laid.size.x <= other + 0.01,
+                    "round {round}: a layout at {wrap} is wider than {other}, which it said it fits"
+                );
             }
         }
         let changed = next(texts.len());
