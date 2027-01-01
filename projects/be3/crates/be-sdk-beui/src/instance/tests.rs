@@ -18,6 +18,7 @@ mod a_docked_editor_follows_the_roots_focus_and_closes_what_it_closes;
 mod a_docked_editor_that_takes_its_dock_away_goes_on_drawing;
 mod a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it;
 mod a_docked_editors_bar_is_laid_out_turned_once_its_view_is;
+mod a_docked_editors_bar_says_nothing_of_the_keyboard;
 mod a_docked_editors_nested_dock_and_dialog_join_its_declaration;
 mod a_docked_editors_own_dock_bar_crosses_with_no_owner;
 mod a_docked_editors_palette_opens_over_the_tab_whose_menu_asked;
@@ -356,6 +357,9 @@ thread_local! {
     static WAITS: std::cell::Cell<Option<Waits>> = const { std::cell::Cell::new(None) };
     static BAR: std::cell::Cell<Option<beui::dock::DockBarControl>> =
         const { std::cell::Cell::new(None) };
+    /// What `BarredRoot`'s editor says the keyboard takes.
+    static KEYBOARD: std::cell::Cell<Option<beui::reactive::ReadSignal<f32>>> =
+        const { std::cell::Cell::new(None) };
     static BAR_EMPTY: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
         const { std::cell::Cell::new(None) };
     static BAR_ASKING: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
@@ -550,7 +554,7 @@ impl crate::BeuiRoot for BarredRoot {
         use beui::dock::{DockBar, DockBarPlacement, DockEdge};
         use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
         use beui::reactive::*;
-        let _ = editor;
+        KEYBOARD.with(|held| held.set(Some(crate::EditorExt::keyboard_takes(&editor))));
         let layout = DockingLayout::<u64>::new();
         LAYOUT.with(|held| held.set(Some(layout)));
         view! {
