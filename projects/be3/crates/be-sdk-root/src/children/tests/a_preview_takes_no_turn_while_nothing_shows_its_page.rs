@@ -37,5 +37,9 @@ fn a_preview_takes_no_turn_while_nothing_shows_its_page() {
         assert_eq!(next(), Turn::Open);
         *child.editor.thumbnail.borrow_mut() = Thumb::Unseen { stale: picture() };
         assert_eq!(next(), Turn::Ask);
+
+        shows(true);
+        super::shows(&child, &page, EditorInstanceId(8));
+        assert_eq!(next(), Turn::Hide, "its editor was opening as it was hidden");
     });
 }
