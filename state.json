@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -227,25 +227,6 @@
       "returned": null
     },
     {
-      "id": 18,
-      "title": "A replay that once got no answer for its paintings",
-      "body": "`a_recorded_window_replays_whole_as_it_showed` (be-tool-replay) fails about once in 25 to 50 runs with \"it did not answer be3:root/paintings#paintings\". The message now lists which instances were asked and whether each was listening. Loop it until it fails, find the cause and cure it. Run no more than one of it at a time on a machine with 16 GB: three at once ran out of memory. A deploy runs this test, so it can stop one.",
-      "branch": "b/18-a-replay-that-once-got",
-      "builder": "picker",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798765449,
-      "review": {
-        "commit": "1075f76b12003bed53d49f19c7c6a4ecdb7cd317",
-        "passed": true,
-        "notes": "Reviewed 1075f76b12 by reading; nothing was built or run. The cause holds up in the code: the recorder keeps the standing calls open at a memory copy as heads with nothing carried (be-host-recorder recorder.rs, `head.frame(&Carried::default())`), while even a call of no arguments encodes one field, so `Call::accept` refused each of them (be-wasm-schema `decode`: Missing) and `Instances` forgot that the app listened. Reading `#instance.next` by its head and parent cures that, for the live frames as well. The new test builds the same bare frame, so it fails without the fix. No frozen format, option, guide or plan is touched, and it merges cleanly with main.\nNot blocking:\n- The commit says why it failed but not how often the host test was looped since. Say in the submit report how many runs of a_recorded_window_replays_whole_as_it_showed passed with the fix, as the task asked for a loop and it failed once in 25 to 50.\n- painting.rs, the comment in `Instances::sent`: \"which no call accepts\" reads as `Call::accepts`, which does accept it (it looks at the method only); it is `Call::accept` that cannot decode it. \"which cannot be decoded as a call\" would be exact."
-      },
-      "commit": "1075f76b12003bed53d49f19c7c6a4ecdb7cd317",
-      "report": "The cause: a recording that begins with a copy of a guest's memory keeps the calls open then by their heads, without arguments. The replay read them with Call::accept, which decodes arguments, so an instance whose standing instance.next was open as the copy was taken was not known to listen, unless it asked again later. Whether it did went by how many steps were recorded. The cure: the replay knows instance.next by its method and parent, without its arguments. Tests: reproduced twice in loops before the cure (run 5 and run 38); the recording kept from a failing run fails without the cure and replays whole with it; a_recorded_window_replays_whole_as_it_showed looped 80 times one at a time with the cure, all passed; the new an_instance_listens_by_a_call_open_as_its_recording_begins passes. Nothing is undone.",
-      "returned": null
-    },
-    {
       "id": 23,
       "title": "A failed batch is never run again unchanged",
       "body": "The user decided (1 January): a failed batch isn't run a second time in case it was a flake. One with several tasks goes straight to the search, one with a single task goes back to its builder with the log. Remove the second run from projects/monorepo/crates/be-tool-factory, with what remembers it and `rerun`.\n\nA builder whose task failed on something it can't have caused says so when handing in again, and the flake becomes a task of its own; say so in protocol.md and in parallel_agents.md under Flaky tests and A failed batch. A task sent back for nothing must be able to come back without a new review when nothing changed but its rebase.\n\nThat CI itself runs the factory and lands on main, which this task asked for before, is put off by the user: drop it, and leave the workflows, the app's token and the inbox as they are.",
@@ -265,19 +246,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 12,
-    "pull": 1062,
-    "branch": "factory/batch/12",
-    "base": "60f576f6a87878758c519fddd9f058a8a595d2c9",
-    "built": "baa8d719f631ee685da26fdc6c133d9d7101fa7c",
-    "tasks": [
-      18
-    ],
-    "approved": null,
-    "since": 1798765468,
-    "looked": 1798765468
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -328,6 +297,13 @@
       "batch": 11,
       "commit": "60f576f6a87878758c519fddd9f058a8a595d2c9",
       "at": 1798764360
+    },
+    {
+      "id": 18,
+      "title": "A replay that once got no answer for its paintings",
+      "batch": 12,
+      "commit": "baa8d719f631ee685da26fdc6c133d9d7101fa7c",
+      "at": 1798765816
     }
   ]
 }
