@@ -10,7 +10,7 @@
     },
     "canvas": {
       "session": "session_01UbiTXzs18dQxvKYYEqGS8Q",
-      "waiting": true
+      "waiting": false
     },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
@@ -34,7 +34,7 @@
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
@@ -140,16 +140,16 @@
         5
       ],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798789295,
+      "stage": "returned",
+      "since": 1798789827,
       "review": {
         "commit": "5df0f95e268dc2da7d6a24b0148cbbe5f6ad8f14",
         "passed": true,
         "notes": "Review of 5df0f95e26, by reading only. Since 378cc2a8b2, which passed, it changes only the test a_device_that_writes_a_move_late_does_not_write_over_the_next.\n\nThe new wait does not pass where the late write left a real unsaved change:\n\n- The other device saves the checkout with the `clean` head the note had before the move, after it wrote the note twice itself. So once its writes are heard, `clean` is not the note's head, before the late write and after it.\n- They become equal only as `write_out` (version.rs) has written the blocks again and marks the checkout. That second writing is asked for by the mark after the late write, which puts the draft in `written.over`, so it always comes after the late write. Were it left out, the wait would time out and the test fail: the test asks for more than before, when one read could pass ahead of the late write.\n- Were the draft's text marked as clean, the head would match and no change be shown, but the `on(MAIN_BRANCH, \"hello\\n\")` after the wait reads the text and fails.\n- `status.changes` may be the count from before, as an unwritten checkout keeps its last status. That hides nothing of the note, whose head and text are checked beside it.\n\nThe race is in the test and is on main as well, by the builder's counts (14 of 1000 on main, 0 of 2000 with the fix), which the review did not run again.\n\nSuggestion, not blocking: the commit message calls the count of changes late; the comment in the test could also say that `clean` is not the note's head until the blocks are written again, which is why the wait cannot pass early.\n\nThe suggestions of the review of 378cc2a8b2 stand, none blocking."
       },
-      "commit": "5df0f95e268dc2da7d6a24b0148cbbe5f6ad8f14",
+      "commit": null,
       "report": "Task 28: files that match a search equally well have an order that stays.\n\nWhat the order came from: hits in contents went by the millisecond of their commits, then by commit ids, and an import's commits were milliseconds apart; hits in names went by block ids, and of what lies in a match, a random choice was shown. Now the newest change comes first, then the name, then the folders. An import is committed at one time.\n\nAlso fixed: a search with more than 20 hits was never complete while the mirror did not hold the 21st.\n\nTests, all passing: be-host-stack `search` 28, `found` 17, `name` 37, `hits_` 2, `import` 6; be-block-client `import` 10, `carr` 13 (before the second commit, which does not touch that crate); be-host-tests one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_beside_it, run 5 times uncached on the first commit with one and the same painting, and once more on the last. The painting was looked at.\n\nBatch 31's failure, be-host-stack a_device_that_writes_a_move_late_does_not_write_over_the_next, was a flake older than this task, cured in a commit of its own. One test, 32 copies at once on 4 cores: origin/main (1434fad1be) failed 14 of 1000, this branch 4 of 300 before the cure and 0 of 2000 after it. The cause is a check that came too early: the test read the count of changes once, as soon as main's text showed, while the status was still to be worked out, or the late write had yet to land and be written over. Of 400 more runs that went on looking, 6 failed, and all 6 settled by themselves within 3 s with no change, nothing unwritten and main's text, so no unsaved change is left. The test now waits for that, and for the note's head to be the one the checkout knows. This task's own three be-host-stack tests: 0 of 150 each under the same load. For a moment, though, the page can be told of one changed file where there is none (the status isn't `busy` while it is behind).\n\nLimits: of more than 400 equal hits in one index, which 400 are read goes by commit ids (the same on every device, not for two imports). In names each block of an import is its own change, so they come in the reverse of the order they were sent; in contents an import is one change and goes by name. A block edited offline counts as changed only once the server has the edit.\n\nBacklog: a search `within` a block misses hits whose folder the mirror does not hold (`Graph::is_within` answers false for an unknown parent), and is then never complete; nothing in the apps asks for one, the command line may.\n- A block made without content in a local account, or offline, has `BlockSummary::changed` 0 until something counts it, and is taken as the newest: one made and then edited offline (`Refs::revise` counts that) goes behind one left alone. Counting a creation as `revise` does (`record_creation`) would settle it.",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-host-stack/src/names.rs. Rebase it onto main."
     },
     {
       "id": 32,
@@ -212,16 +212,16 @@
       "builder": "canvas",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798788124,
+      "stage": "returned",
+      "since": 1798789827,
       "review": {
         "commit": "550d612c625f1a114d3157327a28c92fd8d8f75c",
         "passed": true,
         "notes": "Reviewed at 550d612c62, by reading the code; I ran no builds and did not look at the paintings.\n\nAll four points from the last review are fixed:\n1. PanelRow is gone; Rotation, Font size, Line height and Brush size are Fields of a Form.\n2. Notes on their way are a LoadingPane. A deck without slides and notes that could not be found are EmptyStates, each its own case.\n3. The PDF's name is a heading, as the audio's is.\n4. The toolbar is named for both things it holds, 'Distribute and order'.\n\nThe arrange buttons' test ids are a plain prefix on the action's id, and every test uses the new ids.\n\nNot blocking: name in the report the painting of the video's stage in the light theme (an_empty_video_has_no_clips_yet_light), which was a fixed dark grey before. The view! bodies are still unformatted, left to CI's autofix."
       },
-      "commit": "550d612c625f1a114d3157327a28c92fd8d8f75c",
+      "commit": null,
       "report": "/tmp/claude-0/s/370955213655/scratchpad/report35.md",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-app-database/src/database_view/root/calendar/month.rs, projects/be3/crates/be-app-database/src/database_view/root/calendar/timeline.rs, projects/be3/crates/be-app-presentation/src/root/ui.rs, projects/be3/plans/the_look.md. Rebase it onto main. It was put on main after tasks 33 (`b/33-the-look-step-3a-settings-2`), so it may conflict with one of those, which land first."
     },
     {
       "id": 37,
