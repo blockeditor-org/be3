@@ -214,7 +214,7 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
     let remove = move || data.operate_view(DatabaseView::remove_filter(id));
     let read_only = data.view_read_only;
     view! {
-        <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Full>
+        <Frame fill=ColorRole::Control radius=Radius::Control>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <Button
                     label={text}

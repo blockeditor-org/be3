@@ -5,10 +5,9 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today};
+use super::{CELL_SPACING, DayFace, Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today};
 use beui::{Direction, Overflow};
 
-const CELL_SPACING: Space = Space::Xs2;
 const MAX_VISIBLE: usize = 3;
 const WEEKS: i64 = 6;
 
@@ -95,7 +94,6 @@ fn MonthCell(
     on_pick_day: Callback<i64>,
     on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
-    let theme = use_theme();
     let date = Date::from_days(day);
     let in_month = create_memo(move || Date::from_days(anchor.get()).same_month(date));
     let today = create_memo(move || day == today());
@@ -116,27 +114,13 @@ fn MonthCell(
             false => String::new(),
         }
     });
-    let fill = move || match (today.get(), in_month.get()) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Surface,
-        (false, false) => ColorRole::Background,
-    };
     let number_color = move || match in_month.get() {
         true => TextColor::Default,
         false => TextColor::Muted,
     };
     let pick = move || on_pick_day.call(day);
     view! {
-        <Frame
-            fill={fill}
-            border={move || match (theme.lined.get(), today.get()) {
-                (false, _) => None,
-                (true, true) => Some(Border::FOCUS),
-                (true, false) => Some(Border::DEFAULT),
-            }}
-            radius=Radius::Row
-            padding={Padding::symmetric(Space::Xs2, Space::Xs)}
-        >
+        <DayFace today among={in_month} padding={Padding::symmetric(Space::Xs2, Space::Xs)}>
             <List spacing=Space::Xs2>
                 <Pressable
                     label={format!("{} {}, {}", date.month_name(), date.day, date.year)}
@@ -154,6 +138,6 @@ fn MonthCell(
                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{overflow}</Text>
                 <Spacer />
             </List>
-        </Frame>
+        </DayFace>
     }
 }

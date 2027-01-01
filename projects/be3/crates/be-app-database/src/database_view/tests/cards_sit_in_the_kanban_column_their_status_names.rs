@@ -44,4 +44,5 @@ fn cards_sit_in_the_kanban_column_their_status_names() {
     fixture
         .harness
         .snapshot("cards_sit_in_the_kanban_column_their_status_names");
+    fixture.harness.snapshot_looks("a_board");
 }

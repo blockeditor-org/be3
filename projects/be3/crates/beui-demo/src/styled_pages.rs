@@ -691,7 +691,11 @@ fn IconsAndChips() -> NodeId {
                 <Icon glyph=ICON_PALETTE />
             </Text>
             <Chip label="Chip" />
-            <Chip label="Another chip" />
+            <Chip label="Another chip">
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
+                    <Icon glyph=ICON_STAR />
+                </Text>
+            </Chip>
         </List>
     }
 }

@@ -5,12 +5,17 @@ fn a_change_is_saved_with_its_description() {
     let note = Uuid::from_u128(9);
     let status = VersionStatus {
         branches: branches(),
-        changes: vec![VersionChange {
-            block_id: note,
+        changes: [
+            (note, "Note", VersionChangeKind::Modified),
+            (Uuid::from_u128(8), "Old note", VersionChangeKind::Removed),
+        ]
+        .map(|(block_id, name, kind)| VersionChange {
+            block_id,
             block_type: TEXT,
-            name: Some("Note".into()),
-            kind: VersionChangeKind::Modified,
-        }],
+            name: Some(name.into()),
+            kind,
+        })
+        .into(),
         working: Some(working()),
         log: history(),
         ..VersionStatus::default()
@@ -20,6 +25,7 @@ fn a_change_is_saved_with_its_description() {
         ..Checkout::default()
     };
     let mut editor = checkout(state, status);
+    name_texts(&mut editor, &[(9, "Note")]);
 
     editor.click("checkout.description");
     editor.type_text("Say more");

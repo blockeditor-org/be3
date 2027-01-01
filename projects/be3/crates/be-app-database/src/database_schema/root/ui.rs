@@ -84,6 +84,7 @@ impl Schema {
 
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
+const FIELD_PADDING: Padding = Padding::all(Space::Lg);
 const NAME_WIDTH: Size = Size::Custom(240.0);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const INTRINSIC_WIDTH: f32 = 600.0;
@@ -103,7 +104,8 @@ pub fn ComponentsEditor(editor: Editor) -> NodeId {
                 rows.len(),
             )
         });
-        let height = ROW_HEIGHT * lines as f32 + SECTION_SPACING.px() * count as f32;
+        let around = SECTION_SPACING.px() + 2.0 * Space::Lg.px();
+        let height = ROW_HEIGHT * lines as f32 + around * count as f32;
         editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
     });
 
@@ -168,15 +170,7 @@ pub fn SchemaView(editor: Editor, schema: Schema, read_only: Memo<bool>) -> Node
     };
     let preview = move |id: Uuid| {
         view! {
-            <Frame
-                width=NAME_WIDTH
-                fill=ColorRole::Control
-                border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Row
-                padding={Padding::symmetric(Space::Md, Space::Sm)}
-            >
-                <Text>{name(id)}</Text>
-            </Frame>
+            <Chip label={name(id)} />
         }
     };
 
@@ -278,141 +272,142 @@ fn FieldRow(
         reorder.step(id, by);
     };
     view! {
-        <List spacing=ROW_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Text size=TextSize::Name color=TextColor::Muted align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-                <ListItem grow=1.0>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        justify=Justify::SpaceBetween
-                        spacing=ROW_SPACING
-                        wrap=true
-                    >
-                        <Interactive capture_presses=true>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=ROW_SPACING
-                                wrap=true
-                            >
-                                <Frame width={Length::AtMost(NAME_WIDTH)}>
-                                    <TextInput
-                                        value={Binding::new(name, renamed)}
-                                        label="Field name"
-                                        disabled={off}
-                                        @test_id={format!("database-schema.name.{id}")}
-                                    />
-                                </Frame>
-                                <Show
-                                    value={newer}
-                                    fallback={move || view! {
-                                        <Select
-                                            options={view! {
-                                                <ForEach
-                                                    value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
-                                                >|kind: DatabaseFieldType|
-                                                    <ChoiceItem
-                                                        value=kind
-                                                        label={field_type_label(kind)}
-                                                    />
-                                                </ForEach>
-                                            }}
-                                            selected={Binding::new(kind, retyped)}
-                                            label="Field type"
-                                            disabled={read_only}
-                                            @test_id={format!("database-schema.type.{id}")}
-                                        />
-                                    }}
+        <Card padding=FIELD_PADDING>
+            <List spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                    <Text size=TextSize::Name color=TextColor::Muted align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                    <ListItem grow=1.0>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            justify=Justify::SpaceBetween
+                            spacing=ROW_SPACING
+                            wrap=true
+                        >
+                            <Interactive capture_presses=true>
+                                <List
+                                    direction=Direction::Horizontal
+                                    align=Align::Center
+                                    spacing=ROW_SPACING
+                                    wrap=true
                                 >
-                                    <Text color=TextColor::Muted>{said}</Text>
-                                </Show>
-                            </List>
-                        </Interactive>
-                        <Interactive capture_presses=true>
-                            <Toolbar label="Field" spacing=ROW_SPACING>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_ARROW_UP
-                                    label="Move up"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.up.{id}")}
-                                    on_click={move || mover(-1)}
+                                    <Frame width={Length::AtMost(NAME_WIDTH)}>
+                                        <TextInput
+                                            value={Binding::new(name, renamed)}
+                                            label="Field name"
+                                            disabled={off}
+                                            @test_id={format!("database-schema.name.{id}")}
+                                        />
+                                    </Frame>
+                                    <Show
+                                        value={newer}
+                                        fallback={move || view! {
+                                            <Select
+                                                options={view! {
+                                                    <ForEach
+                                                        value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
+                                                    >|kind: DatabaseFieldType|
+                                                        <ChoiceItem
+                                                            value=kind
+                                                            label={field_type_label(kind)}
+                                                        />
+                                                    </ForEach>
+                                                }}
+                                                selected={Binding::new(kind, retyped)}
+                                                label="Field type"
+                                                disabled={read_only}
+                                                @test_id={format!("database-schema.type.{id}")}
+                                            />
+                                        }}
+                                    >
+                                        <Text color=TextColor::Muted>{said}</Text>
+                                    </Show>
+                                </List>
+                            </Interactive>
+                            <Interactive capture_presses=true>
+                                <Toolbar label="Field" spacing=ROW_SPACING>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_ARROW_UP
+                                        label="Move up"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.up.{id}")}
+                                        on_click={move || mover(-1)}
+                                    />
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_ARROW_DOWN
+                                        label="Move down"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.down.{id}")}
+                                        on_click={move || mover(1)}
+                                    />
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_TRASH
+                                        label="Delete field"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.delete.{id}")}
+                                        on_click={remove}
+                                    />
+                                </Toolbar>
+                            </Interactive>
+                        </List>
+                    </ListItem>
+                </List>
+                <Show value={damaged}>
+                    <Text color=TextColor::Muted>{said}</Text>
+                </Show>
+                <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
+                    <Match value={kind}>
+                        <Case is={DatabaseFieldType::Number}>
+                            <Interactive capture_presses=true>
+                                <NumberOptions
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_ARROW_DOWN
-                                    label="Move down"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.down.{id}")}
-                                    on_click={move || mover(1)}
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Enum}>
+                            <Interactive capture_presses=true>
+                                <EnumOptions
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_TRASH
-                                    label="Delete field"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.delete.{id}")}
-                                    on_click={remove}
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Block}>
+                            <Interactive capture_presses=true>
+                                <BlockOptions
+                                    editor={editor}
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                            </Toolbar>
-                        </Interactive>
-                    </List>
-                </ListItem>
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Relation}>
+                            <Interactive capture_presses=true>
+                                <RelationOptions
+                                    editor={editor}
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
+                                />
+                            </Interactive>
+                        </Case>
+                    </Match>
+                </Show>
             </List>
-            <Show value={damaged}>
-                <Text color=TextColor::Muted>{said}</Text>
-            </Show>
-            <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
-                <Match value={kind}>
-                    <Case is={DatabaseFieldType::Number}>
-                        <Interactive capture_presses=true>
-                            <NumberOptions
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Enum}>
-                        <Interactive capture_presses=true>
-                            <EnumOptions
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Block}>
-                        <Interactive capture_presses=true>
-                            <BlockOptions
-                                editor={editor}
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Relation}>
-                        <Interactive capture_presses=true>
-                            <RelationOptions
-                                editor={editor}
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                </Match>
-            </Show>
-            <Separator />
-        </List>
+        </Card>
     }
 }
 
@@ -617,16 +612,14 @@ fn EnumOptions(
                         read_only={read_only}
                     />
                 </ForEach>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal spacing=Space::None>
                     <Button
-                        icon_only=true
                         glyph=ICON_PLUS
                         label="Add option"
                         disabled={read_only}
                         @test_id={format!("database-schema.enum.{id}.add")}
                         on_click={add}
                     />
-                    <Text>"Add option"</Text>
                 </List>
                 <Text style=TextStyle::CAPTION>
                     "A closed option marks a row finished: views can hide closed rows, the board folds their columns, and a merged pull request moves rows to the first one. New rows start at the default."

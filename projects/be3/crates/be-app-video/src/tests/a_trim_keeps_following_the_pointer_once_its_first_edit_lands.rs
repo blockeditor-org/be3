@@ -6,7 +6,8 @@ fn a_trim_keeps_following_the_pointer_once_its_first_edit_lands() {
     let (mut fixture, clip) = editor_with_clip();
 
     let body = fixture.editor.rect_of(&format!("video.clip.{clip}"));
-    let scale = body.width() / 30.0;
+    // The clip ends short of the next one's place.
+    let scale = (body.width() + 2.0) / 30.0;
     let from = fixture
         .editor
         .rect_of(&format!("video.trim.{clip}"))

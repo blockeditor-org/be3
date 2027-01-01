@@ -75,7 +75,6 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
     view! {
         <Form>
             <KindSwitch data={data} />
-            <Separator />
             <Show value={grouped}>
                 <GroupPicker data={data} />
             </Show>
@@ -94,10 +93,8 @@ pub fn DisplayOptions(data: Data, close: Callback<()>) -> NodeId {
                 </Case>
             </Match>
             <Show value={hideable}>
-                <Separator />
                 <ShownFields data={data} />
             </Show>
-            <Separator />
             <Field label="Row id prefix">
                 <TextInput
                     value={Binding::new(prefix, reprefix)}
@@ -404,17 +401,14 @@ fn EmptyGroups(data: Data) -> NodeId {
         ))
     };
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-            <ListItem grow=1.0>
-                <Text>"Show empty groups"</Text>
-            </ListItem>
+        <Field label="Show empty groups">
             <Switch
                 on={Binding::new(on, toggle)}
                 label="Show empty groups"
                 disabled={data.view_read_only}
                 @test_id={"database-view.empty-groups"}
             />
-        </List>
+        </Field>
     }
 }
 
@@ -432,8 +426,7 @@ fn ShownFields(data: Data) -> NodeId {
         })
     });
     view! {
-        <List spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>"Fields shown"</Text>
+        <Section title="Fields shown">
             <List direction=Direction::Horizontal spacing=Space::Sm wrap=true>
                 <ForEach value={keys}>|field: Uuid| {
                     let name = create_memo(move || {
@@ -459,7 +452,7 @@ fn ShownFields(data: Data) -> NodeId {
                     }
                 }</ForEach>
             </List>
-        </List>
+        </Section>
     }
 }
 
