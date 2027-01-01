@@ -28,5 +28,17 @@ fn a_message_shows_who_signed_it() {
     assert!(rows[2].contains("key changed"), "{}", rows[2]);
     assert!(rows[3].contains("sent with an old key"), "{}", rows[3]);
     assert!(rows[4].contains("forged"), "{}", rows[4]);
+    let document = chat.editor.document();
+    let view = document
+        .accessibility_view()
+        .expect("an accessibility tree");
+    assert!(
+        view.nodes()
+            .filter_map(|node| node.label())
+            .any(|label| label == "You, 09:12: Forged in my name, forged"),
+        "going through the messages by key hears it too"
+    );
+    drop(view);
+    drop(document);
     chat.snapshot("a_message_shows_whether_its_author_signed_it");
 }

@@ -79,7 +79,7 @@ pub(super) fn MessageRow(
     log: Memo<ChatLog>,
     attached: Attached,
 ) -> NodeId {
-    let author = create_memo(move || names.name(row.with(|row| row.author)));
+    let author = create_memo(move || names.inline(row.with(|row| row.author)));
     let time = create_memo(move || row.with(|row| row.spot.time.clone()));
     let body = create_memo(move || row.with(|row| row.body.clone()));
     let state = create_memo(move || row.with(|row| row.state.clone()));
@@ -104,12 +104,13 @@ pub(super) fn MessageRow(
         _ => "",
     });
     let said = create_memo(move || {
-        let mut said = format!("{}, {}: {}", author.get(), time.get(), body.get());
-        if !after.get().is_empty() {
-            said.push_str(", ");
-            said.push_str(after.get());
-        }
-        said
+        let said = format!("{}, {}: {}", author.get(), time.get(), body.get());
+        // What the line over its run says to the eye.
+        let (signed, arrived) = row.with(|row| (row.state.said(), row.spot.arrived.clone()));
+        let signed = signed.map(|(signed, _)| signed.to_owned());
+        let after = Some(after.get().to_owned()).filter(|after| !after.is_empty());
+        let notes = [signed, arrived, after].into_iter().flatten();
+        notes.fold(said, |said, note| format!("{said}, {note}"))
     });
     let menu = move || {
         let start = match acts.says() {
