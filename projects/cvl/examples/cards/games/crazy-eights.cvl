@@ -1,0 +1,89 @@
+(case, cases, deal, deck, eachNumber, eachPile, gather, if, option, pile, player, players, shuffle, suit, suits, until, using, Card, CardGame, Logic, Number, Player, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+crazyEights := CardGame(
+  title: "Crazy Eights"
+  goal: "Get rid of your cards before anyone else, and be ahead on points when someone reaches 100."
+  players: PlayerCount(2, .some(5), 4)
+  each: (hand.place, score.place)
+  shared: (drawPile.place, discardPile.place, currentSuit.place, starter.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+score := eachNumber("score", 0)
+
+drawPile := pile("draw pile", .faceDown)
+
+discardPile := pile("discard pile", .faceUp)
+
+currentSuit := suit("current suit")
+
+starter := player("starter")
+
+play "play the game" := () {
+  starter = players().random().surely()
+  until(players().any((p) score.of(p).* >= 100)) {
+    playRound()
+    starter = starter.*.next()
+  }
+  players().withMost((p) score.of(p).*).win()
+}
+
+playRound "play a round" := () {
+  gather(drawPile)
+  shuffle(drawPile)
+  deal(drawPile, hand.all(), if(players().count() == 2) { 7 } else { 5 })
+  drawPile.card().moveTo(discardPile)
+  currentSuit = discardPile.card().suit()
+  exit((endRound "end the round": _) {
+    players().from(starter.*).around((you) {
+      takeTurn(you)
+      if(hand.of(you).isEmpty()) {
+        score.of(you) += hand.all().cards().sum(points)
+        endRound()
+      }
+    })
+  })
+}
+
+takeTurn "take a turn" := (you: Player) {
+  you.choose((
+    using("play a card", you.pick(hand.of(you).where(playable)), (card) { playCard(you, card) })
+    option("draw a card", when: !drawPile.isEmpty() || discardPile.count() > 1) {
+      drawn "the card you drew" := drawCard(you)
+      if(playable(drawn)) {
+        you.choose((
+          option("play it") { playCard(you, drawn) }
+          option("keep it") {}
+        ))
+      }
+    }
+  )) or {
+    // Prove that you can't play. Someone else always can: all the other cards are in players' hands.
+    hand.of(you).reveal()
+  }
+}
+
+drawCard "draw a card" := (you: Player) Card :: {
+  if(drawPile.isEmpty()) {
+    discardPile.except(discardPile.card()).moveTo(drawPile)
+    shuffle(drawPile)
+  }
+  drawn "the card you drew" := drawPile.card()
+  drawn.moveTo(hand.of(you))
+  drawn
+}
+
+playCard "play [card]" := (you: Player, card: Card) {
+  card.moveTo(discardPile)
+  currentSuit = if(card.rank() == 8) { you.pick(suits()).surely() } else { card.suit() }
+}
+
+playable "[card] is playable" := (card: Card) Logic :: card.rank() == 8 || card.suit() == currentSuit.* || card.rank() == discardPile.card().rank()
+
+points "the points for [card]" := (card: Card) Number :: cases((
+  case(card.rank() == 8) { 50 }
+  case(card.isFace()) { 10 }
+)) else { card.value() }

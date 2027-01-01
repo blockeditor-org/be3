@@ -311,7 +311,8 @@ export class Compiler {
   }
   why(g: string, key: string): string[] { let way: string[] | null = null; this.follow(g, (k, path) => { if (k === key) way ??= path }); return way ?? [] }
   checkDef(g: string): Report[] {
-    if (this.canon(...split(g)) !== g && !short(g).includes('.')) return []       // only another name for something
+    const to = this.canon(...split(g))
+    if (to !== null && to !== g && !short(g).includes('.')) return []             // only another name for something
     const errs: Report[] = [], add = (x: any) => { if (x?.err && !x.err.poison && !errs.some(e => e.message === x.err.message && e.id === x.err.id)) errs.push(x.err) }
     const sig = this.store.get('sig', g), s = this.store.get('shape', g); add(sig); add(this.store.get('body', g)); if (s) add(this.store.get('data', g))
     if (errs.length || sig?.err) return errs

@@ -1,0 +1,49 @@
+(dealOut, deck, eachPile, given, if, pile, players, shuffle, until, CardGame, Deck, Player, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+oldMaid := CardGame(
+  title: "Old Maid"
+  goal: "Don't be the one left holding the odd queen."
+  players: PlayerCount(3, .some(6), 4)
+  deck: Deck.without(.standard, .queen, .clubs)
+  each: (hand.place)
+  shared: (pairs.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+pairs := pile("pairs", .faceUp)
+
+play "play the game" := () {
+  deck().moveTo(pairs)
+  shuffle(pairs)
+  dealOut(pairs, hand.all())
+  players().each((you) { layOutPairs(you) })
+  exit((finish "finish playing": _) {
+    players().from(players().random().surely()).around((you) {
+      if(!hand.of(you).isEmpty()) {
+        takeTurn(you)
+      }
+      if(hand.all().cards().count() == 1) {
+        finish()
+      }
+    })
+  })
+  players().where((p) hand.of(p).isEmpty()).win()
+}
+
+takeTurn "take a turn" := (you: Player) {
+  given(players().from(you).where((p) p != you && !hand.of(p).isEmpty()).first(), (neighbor) {
+    you.pick(hand.of(neighbor)).surely().moveTo(hand.of(you))
+    layOutPairs(you)
+  })
+}
+
+layOutPairs "lay out your pairs" := (you: Player) {
+  hand.of(you).ranks().each((rank "that rank": _) {
+    until(hand.of(you).where((card) card.rank() == rank).count() < 2) {
+      hand.of(you).where((card) card.rank() == rank).take(2).moveTo(pairs)
+    }
+  })
+}

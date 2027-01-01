@@ -1,0 +1,84 @@
+(deal, eachNumber, eachPile, gather, if, numbers, option, pile, players, shuffle, times, until, Card, CardGame, Deck, Number, Pile, Player, Players, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+blackjack := CardGame(
+  title: "Blackjack"
+  goal: "Get closer to 21 than the dealer, without going over, and finish with the most chips."
+  notes: (
+    "Nobody plays the dealer: follow the rules for the dealer's hand together."
+    "If your total is the same as the dealer's, you neither gain nor lose chips."
+  )
+  players: PlayerCount(1, .some(4), 2)
+  deck: Deck.standard * 2
+  each: (hand.place, chips.place, bet.place)
+  shared: (shoe.place, dealerHand.place)
+  play: play
+)
+
+hand := eachPile("hand", .faceUp, spread: .true)
+
+chips := eachNumber("chips", 100)
+
+bet := eachNumber("bet", 0)
+
+shoe := pile("shoe", .faceDown)
+
+dealerHand := pile("dealer's hand", .faceUp, spread: .true)
+
+play "play the game" := () {
+  times(8) {
+    if(!stillIn().isEmpty()) {
+      playRound()
+    }
+  }
+  players().withMost((p) chips.of(p).*).win()
+}
+
+stillIn "the players with chips left" := () Players :: players().where((p) chips.of(p).* > 0)
+
+playRound "play a round" := () {
+  gather(shoe)
+  shuffle(shoe)
+  contenders "the players in this round" := stillIn()
+  contenders.atOnce((you) {
+    bet.of(you) = you.pick(numbers(1, chips.of(you).*.orLower(10))).surely()
+  })
+  deal(shoe, hand.among(contenders), 2)
+  shoe.card().moveTo(dealerHand)
+  contenders.each((you) { takeTurn(you) })
+  until(total(dealerHand) >= 17) {
+    shoe.card().moveTo(dealerHand)
+  }
+  contenders.each((you) { settle(you) })
+}
+
+takeTurn "take a turn" := (you: Player) {
+  exit((stand "stand": _) {
+    until(total(hand.of(you)) >= 21) {
+      you.choose((
+        option("hit") { shoe.card().moveTo(hand.of(you)) }
+        option("stand") { stand() }
+      ))
+    }
+  })
+}
+
+settle "settle your bet" := (you: Player) {
+  yourTotal "your total" := total(hand.of(you))
+  dealerTotal "the dealer's total" := total(dealerHand)
+  if(yourTotal > 21) { chips.of(you) -= bet.of(you).* } else {
+    if(dealerTotal > 21 || yourTotal > dealerTotal) { chips.of(you) += bet.of(you).* } else {
+      if(yourTotal < dealerTotal) {
+        chips.of(you) -= bet.of(you).*
+      }
+    }
+  }
+}
+
+// One ace counts as 11 instead of 1, as long as that doesn't go over 21.
+total "the total of [cards]" := (cards: Pile) Number :: {
+  plain "the plain total" := cards.sum(worth)
+  if(plain <= 11 && cards.any((card) card.rank() == .ace)) { plain + 10 } else { plain }
+}
+
+worth "the worth of [card]" := (card: Card) Number :: if(card.isFace()) { 10 } else { card.value() }

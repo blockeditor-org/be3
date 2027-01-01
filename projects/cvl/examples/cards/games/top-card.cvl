@@ -1,0 +1,40 @@
+// A small game to learn from.
+(deal, deck, eachNumber, eachPile, eachSlot, given, pile, players, shuffle, times, CardGame, PlayerCount) := #import("../cards")
+
+topCard := CardGame(
+  title: "Top Card"
+  goal: "Play the highest card in the most rounds."
+  players: PlayerCount(2, .some(5), 3)
+  acesHigh: .true
+  each: (hand.place, playedCard.place, score.place)
+  shared: (usedCards.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+playedCard := eachSlot("played card", .faceUp)
+
+score := eachNumber("score", 0)
+
+usedCards := pile("used cards", .faceDown)
+
+play "play the game" := () {
+  deck().moveTo(usedCards)
+  shuffle(usedCards)
+  deal(usedCards, hand.all(), 5)
+  times(5) {
+    playRound()
+  }
+  players().withMost((p) score.of(p).*).win()
+}
+
+playRound "play a round" := () {
+  players().atOnce((you) {
+    you.pick(hand.of(you)).surely().moveTo(playedCard.of(you))
+  })
+  given(players().withMost((p) playedCard.of(p).card().value()).only(), (roundWinner) {
+    score.of(roundWinner) += 1
+  })
+  playedCard.all().cards().moveTo(usedCards)
+}

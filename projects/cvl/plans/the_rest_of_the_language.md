@@ -10,8 +10,9 @@ written in the language, kept facts and outputs patched in place. This is what i
 1. **Binary outputs.** The linker (projects/cvl/src/link.ts) only takes text. A `Chunk` holds bytes too, and a
    reference in one is an address, relative or absolute, of a width the target says. Pad with bytes the format ignores
    (`nop`, zeros). Done when: a small target writes a native Linux or wasm program, and the random edits pass on it.
-2. **Values with parts at run time.** A target is given structs, enums and tuples, and `match` on a value that is only
-   known at run time. Today it can only be given what its instructions make.
+2. **Taking values apart at run time.** A target is given `match` on a value that is only known at run time, and the
+   fields of one. Today it gets structs, enums, tuples and lists that are put together (`.data`), but nothing that takes
+   one apart: only its own instructions can.
 3. **Context at run time.** In a debug build a function passes on one pointer to a chain of provided values, so a new
    need redoes no function between; in a release build each key is a parameter.
 4. **A systems language with borrow checking.** Depends on: steps 1, 2 and 3. A library and its target. The target gets
