@@ -298,10 +298,14 @@
       ],
       "hold": "a helper of the orchestrator's is making the branch",
       "no_review": true,
-      "stage": "queued",
-      "since": 1798807400,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798818131,
+      "review": {
+        "commit": "89dce170af86ee93dac115d38ba6376c8b47c913",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "89dce170af86ee93dac115d38ba6376c8b47c913",
       "report": "",
       "returned": null
     },
