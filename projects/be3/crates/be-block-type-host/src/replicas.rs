@@ -9502,6 +9502,7 @@ impl<H: Host> Replicas<H> {
                 }
                 // A base must never name a part without its objects: the server would let them go.
                 let (run, through) = (journal.run, journal.sequence);
+                let expected = held_under(peer, block, expected, run);
                 let listed = |journal: be_sdk_type_api::JournalStart| {
                     Ok::<_, ClientError>((journal.run, journal_base(peer, journal)?))
                 };
@@ -9711,6 +9712,7 @@ impl<H: Host> Replicas<H> {
                 }
                 let sealed =
                     sealed_through.map(|through| sealed_in(peer, block, made_up, through, run));
+                let parent = held_under(peer, block, parent, run);
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
                     let stashed =
@@ -9978,6 +9980,26 @@ pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
         sequence,
         offline,
     }
+}
+
+/// The commit a seal or a stash of `run` made on `on` goes on from: where this device heard of `on`
+/// and the connection dropped before it was read, nothing tells how it defines the block, so the
+/// one this device's journal goes on from. `on` is then a seal past it of that run, which holds
+/// nothing but entries of the journal.
+fn held_under<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    on: Option<CommitId>,
+    run: be_block_commit::Run,
+) -> Option<CommitId> {
+    let lacks = |commit| matches!(peer.commits().has(commit), Ok(false));
+    if peer.is_attached() || !on.is_some_and(lacks) {
+        return on;
+    }
+    let journal = peer.sealed_journal(block).filter(|journal| journal.run == run);
+    (journal.and_then(|journal| journal.base.commit))
+        .filter(|base| !lacks(*base))
+        .or(on)
 }
 
 /// Whether this device's journal of `block` holds every entry of its order past its base through

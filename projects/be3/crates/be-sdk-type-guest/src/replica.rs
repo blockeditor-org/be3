@@ -3614,6 +3614,7 @@ where
                     Some(Some(_)) | None => {}
                 }
                 let state = content.session_state();
+                self.head_beside = None;
                 self.take_sealed(seal.head, seal.through, &held, state, content);
             }
             Then::FastForwardMerge { from, to } => {
