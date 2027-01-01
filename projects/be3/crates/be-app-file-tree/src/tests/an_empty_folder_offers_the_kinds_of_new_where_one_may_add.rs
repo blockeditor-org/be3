@@ -12,7 +12,9 @@ fn an_empty_folder_offers_the_kinds_of_new_where_one_may_add() {
             false => test,
         });
         fixture.test.catalog(kinds());
-        fixture.test.hold(Some(PAGE_VIEW), EditorViewContent::default());
+        fixture
+            .test
+            .hold(Some(PAGE_VIEW), EditorViewContent::default());
         fixture.settle();
         assert!(fixture.says("Empty folder"));
         fixture.test.snapshot(&format!("an_empty_folder_{named}"));

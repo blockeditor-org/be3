@@ -18,9 +18,8 @@ pub use crate::unstyled::{
 use crate::unstyled::{
     DockAwayHandle, DockBackHandle, DockBarBandHandle, DockBarHandle, DockBesideHandle,
     DockChromeHandle, DockCoverHandle, DockCurves, DockDialogHandle, DockDialogSheetHandle,
-    DockGripHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle,
+    DockGripHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle, DockSplitterHandle,
+    DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::NameField;
 use beui_components_styled::PageEdge;

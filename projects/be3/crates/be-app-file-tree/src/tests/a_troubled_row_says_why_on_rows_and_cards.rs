@@ -7,12 +7,15 @@ use be_sdk_beui::{BlockCommand, Unreadable};
 use super::a_row_says_at_most_two_things_of_its_block::marks;
 use super::*;
 
-
 /// What keeps a block from being read or opened is said below its name, on every size of row and card,
 /// and what else there is to say of one is its marks, which a small card has no room for: a deleted link's target can be brought back.
 #[test]
 fn a_troubled_row_says_why_on_rows_and_cards() {
-    let (tags, urgent, later) = (Uuid::from_u128(30), Uuid::from_u128(31), Uuid::from_u128(32));
+    let (tags, urgent, later) = (
+        Uuid::from_u128(30),
+        Uuid::from_u128(31),
+        Uuid::from_u128(32),
+    );
     let mut folder = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "House move");
     let flat = named_block(15, FolderContent::CONTENT_TYPE, MY_FILES, "Old flat");
     let inside = |id, name| named_block(id, TEXT, folder.id, name);
@@ -105,7 +108,9 @@ fn a_troubled_row_says_why_on_rows_and_cards() {
 
     fixture.show_as("large");
     fixture.asked();
-    fixture.test.click(format!("file-tree.{}.restore", deleted.id));
+    fixture
+        .test
+        .click(format!("file-tree.{}.restore", deleted.id));
     fixture.settle();
     let change = Uuid::nil();
     assert_eq!(

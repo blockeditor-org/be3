@@ -6,9 +6,9 @@ use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
     DockDeclaredLifted, DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted,
-    DockHostedArea, DockMode, DockOpener, DockRequest, DockSnap, DockSpec,
-    DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening,
-    DockWindowPlace, TabId, joined_host,
+    DockHostedArea, DockMode, DockOpener, DockRequest, DockSnap, DockSpec, DockSpecBar,
+    DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening, DockWindowPlace,
+    TabId, joined_host,
 };
 use beui::icons::Glyph;
 

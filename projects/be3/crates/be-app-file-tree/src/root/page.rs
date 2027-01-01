@@ -4,6 +4,8 @@
 use std::rc::Rc;
 
 use be_sdk_beui::be_block::{self, FilesSection};
+use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_sdk_ui::BlockTypes as _;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_ARROW_UP_DOWN, ICON_ELLIPSIS, ICON_LAYOUT_GRID, ICON_LIST, ICON_PLUS, ICON_SEARCH,
 };
@@ -11,11 +13,9 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Align2, Color32, Direction, Justify, NodeId, Overflow, TextAlign};
 use be_sdk_beui::{
-    BlockFilter, BlockInfo, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest, PagePlace,
-    PickAnchor, PickPurpose, Press, block_icon_color, phone_layout,
+    BlockFilter, BlockInfo, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest,
+    PagePlace, PickAnchor, PickPurpose, Press, block_icon_color, phone_layout,
 };
-use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_sdk_ui::BlockTypes as _;
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
@@ -168,7 +168,9 @@ fn PageTop(
                                     align=Align::Center
                                     spacing=Space::Sm
                                 >
-                                    <ListItem grow=1.0><Path tools /></ListItem>
+                                    <ListItem grow=1.0>
+                                        <Path tools />
+                                    </ListItem>
                                     <Arranging tools menu grid />
                                 </List>
                             },
@@ -202,7 +204,9 @@ fn PageTop(
                                         align=Align::Center
                                         spacing=Space::Md
                                     >
-                                        <ListItem grow=1.0><Title tools /></ListItem>
+                                        <ListItem grow=1.0>
+                                            <Title tools />
+                                        </ListItem>
                                         <Arranging tools menu grid />
                                         <NewButton tools adds wide=false />
                                     </List>
@@ -222,7 +226,9 @@ fn PageTop(
 fn Path(tools: RowTools) -> NodeId {
     let editor = tools.editor;
     let above = folders_above(editor);
-    let ids = create_memo(move || above.with(|above| above.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+    let ids = create_memo(move || {
+        above.with(|above| above.iter().map(|(id, _)| *id).collect::<Vec<_>>())
+    });
     let says = (tools.tree.section() == Some(FilesSection::Unfiled))
         .then_some("Blocks made without choosing a folder.");
     view! {
@@ -260,9 +266,8 @@ fn Path(tools: RowTools) -> NodeId {
 
 /// The folders the page's own is in, by name, as far as this account sees them.
 fn folders_above(editor: Editor) -> Memo<Vec<(Uuid, String)>> {
-    let listings = KeyedItems::new(move |id| {
-        Rc::new(Listing::watch(editor, BlockQuery::Block(id), Some))
-    });
+    let listings =
+        KeyedItems::new(move |id| Rc::new(Listing::watch(editor, BlockQuery::Block(id), Some)));
     create_memo(move || {
         let types = editor.block_types().get();
         let mut above: Vec<(Uuid, String)> = Vec::new();
@@ -272,7 +277,11 @@ fn folders_above(editor: Editor) -> Memo<Vec<(Uuid, String)>> {
             && let Some(BlockParent::Block(parent)) = at.and_then(|info| info.parent)
         {
             asked.push(parent);
-            at = listings.entry(parent).read().ok().and_then(|mut read| read.pop());
+            at = listings
+                .entry(parent)
+                .read()
+                .ok()
+                .and_then(|mut read| read.pop());
             // A section's own block is kept in the account's settings, which is no place of theirs.
             at = at.filter(|info| {
                 info.access.can_view() && types.press(info.block_type) == Press::Zoom
@@ -305,15 +314,24 @@ fn Title(tools: RowTools) -> NodeId {
     let glyph = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.glyph)));
     let theme = use_theme();
     let color = create_memo(move || {
-        block_icon_color(&theme, row.with(|row| row.as_ref().and_then(|row| row.icon_color)))
+        block_icon_color(
+            &theme,
+            row.with(|row| row.as_ref().and_then(|row| row.icon_color)),
+        )
     });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <Show value={move || glyph.with(Option::is_some)}>
-                <Text size=TextSize::Page color={color}><Icon glyph /></Text>
+                <Text size=TextSize::Page color={color}>
+                    <Icon glyph />
+                </Text>
             </Show>
             <ListItem shrink=1.0>
-                <Text style=TextStyle::PAGE overflow=Overflow::Ellipsis @test_id={"file-tree.title"}>
+                <Text
+                    style=TextStyle::PAGE
+                    overflow=Overflow::Ellipsis
+                    @test_id={"file-tree.title"}
+                >
                     {name_of(row)}
                 </Text>
             </ListItem>
@@ -429,7 +447,9 @@ fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
                         @test_id={"file-tree.search"}
                     />
                     <ListItem grow=1.0>
-                        <List spacing=Space::None><NewButton tools adds wide=true /></List>
+                        <List spacing=Space::None>
+                            <NewButton tools adds wide=true />
+                        </List>
                     </ListItem>
                 </List>
             </Frame>
@@ -507,16 +527,16 @@ fn Instead(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
             false => "Nothing here yet",
         };
         match standing {
-            _ if barred => Says::Line("You have no access to this folder", "Ask whoever shared this folder.".to_owned()),
+            _ if barred => Says::Line(
+                "You have no access to this folder",
+                "Ask whoever shared this folder.".to_owned(),
+            ),
             _ if offline => Says::Line(OFFLINE, String::new()),
             Standing::Listed | Standing::Waiting => Says::Nothing,
             Standing::Loading => Says::Line("Loading…", String::new()),
             Standing::Failed(why) => Says::Failed(why),
             Standing::Empty if adds.get().is_some() => Says::Empty,
-            Standing::Empty => Says::Line(
-                section.map_or(title, nothing_in),
-                message.to_owned(),
-            ),
+            Standing::Empty => Says::Line(section.map_or(title, nothing_in), message.to_owned()),
         }
     });
     view! {
@@ -599,12 +619,7 @@ fn Kinds(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
             .collect::<Vec<_>>()
     });
     view! {
-        <List
-            direction=Direction::Horizontal
-            wrap=true
-            justify=Justify::Center
-            spacing=Space::Xs
-        >
+        <List direction=Direction::Horizontal wrap=true justify=Justify::Center spacing=Space::Xs>
             <ForEach value={kinds} key={|kind: &Kind| kind.block_type}>|kind: ReadSignal<Kind>| {
                 let name = create_memo(move || kind.with(|kind| kind.name.clone()));
                 let block_type = kind.with_untracked(|kind| kind.block_type);

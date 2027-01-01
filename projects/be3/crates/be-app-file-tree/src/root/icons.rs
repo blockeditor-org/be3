@@ -1,12 +1,12 @@
 //! What a page of the files shows of a block beside its name: its picture, on a card or at the start of
 //! a row.
 
+use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
+use be_sdk_beui::be_sdk_ui::BlockTypes as _;
 use be_sdk_beui::beui::icons::{Glyph, ICON_FILE, ICON_FOLDER};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Align2, Color32, Direction, ImageFit, NodeId, Overflow, Track};
-use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
-use be_sdk_beui::be_sdk_ui::BlockTypes as _;
 use be_sdk_beui::{
     BlockQuery, ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor, LiveExt,
     block_icon_color, label_glyph,
@@ -68,8 +68,13 @@ fn CardFoot(
     item: CollectionEntryHandle<RowKey>,
     size: Memo<TileSize>,
 ) -> NodeId {
-    let label =
-        create_memo(move || row.with(|row| row.as_ref().map(|row| row.label.clone()).unwrap_or_default()));
+    let label = create_memo(move || {
+        row.with(|row| {
+            row.as_ref()
+                .map(|row| row.label.clone())
+                .unwrap_or_default()
+        })
+    });
     let (detail, ..) = detail(tools.editor, row);
     let large = create_memo(move || size.get() == TileSize::Large);
     let said = create_memo(move || {
@@ -78,12 +83,17 @@ fn CardFoot(
     let theme = use_theme();
     let glyph = create_memo(move || row.with(|row| row.as_ref().map(glyph_of)));
     let color = create_memo(move || {
-        block_icon_color(&theme, row.with(|row| row.as_ref().and_then(|row| row.icon_color)))
+        block_icon_color(
+            &theme,
+            row.with(|row| row.as_ref().and_then(|row| row.icon_color)),
+        )
     });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
             <Show value={large}>
-                <Text color={color}><Icon glyph={glyph} /></Text>
+                <Text color={color}>
+                    <Icon glyph={glyph} />
+                </Text>
             </Show>
             <ListItem grow=1.0>
                 <List spacing=Space::None>

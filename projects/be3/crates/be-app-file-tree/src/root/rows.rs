@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use be_sdk_beui::Unreadable;
 use be_sdk_beui::be_block::{FilesSection, HomeContent, SettingsContent, UNFILED_TYPE, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
 use be_sdk_beui::be_block_content::{
@@ -31,7 +32,6 @@ use be_sdk_beui::{
     blocks_there, documents_there, label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
-use be_sdk_beui::Unreadable;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
@@ -1064,7 +1064,10 @@ pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
 
 /// The tabs shown last. Beside a tab bar, which shows the open ones, those are the closed: the files
 /// then stay as they are when a tab is opened or switched to. No row moves from under a pointer.
-pub(crate) fn recent_tabs(editor: Editor, pointed: Memo<bool>) -> Memo<Option<Vec<Vec<SavedDocument>>>> {
+pub(crate) fn recent_tabs(
+    editor: Editor,
+    pointed: Memo<bool>,
+) -> Memo<Option<Vec<Vec<SavedDocument>>>> {
     let phone = phone_layout();
     let shell = create_memo(move || shell_view(editor));
     let read = documents_there(editor, move || {

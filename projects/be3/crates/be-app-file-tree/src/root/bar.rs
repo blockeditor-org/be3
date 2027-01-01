@@ -12,9 +12,7 @@ use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
 use be_sdk_beui::block_menu::{
     CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
 };
-use be_sdk_beui::{
-    AccountRole, BlockParent, Editor, EditorExt, LiveExt, PickAnchor, SettingsExt,
-};
+use be_sdk_beui::{AccountRole, BlockParent, Editor, EditorExt, LiveExt, PickAnchor, SettingsExt};
 use beui::{Align, Overflow};
 use uuid::Uuid;
 
@@ -193,10 +191,7 @@ pub(crate) fn scaled(
 }
 
 /// The choices of the order container `id` lists its children in.
-pub(crate) fn sorted_by(
-    arrangements: Arrangements,
-    id: Uuid,
-) -> impl Iterator<Item = MenuNode> {
+pub(crate) fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuNode> {
     let (now, unsorted) = (arrangements.sort(id), arrangements.unsorted(id));
     let there = move |sort: &Sort| *sort != Sort::BlockOrder || *sort == unsorted;
     Sort::ALL.into_iter().filter(there).map(move |sort| {
