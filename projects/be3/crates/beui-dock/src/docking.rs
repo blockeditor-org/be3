@@ -1672,7 +1672,6 @@ impl Found {
                     on_add,
                     may_rename,
                     back_closes,
-                    path,
                     may_fullscreen,
                     may_hide,
                     group,
@@ -1689,7 +1688,6 @@ impl Found {
                     adds: on_add.is_some(),
                     may_rename: may_rename.get(),
                     back_closes: back_closes.get(),
-                    path: path.get(),
                     group: group.get(),
                     notice: notice.get(),
                     may_fullscreen: may_fullscreen.get(),
@@ -1778,13 +1776,6 @@ impl Found {
     fn on_rename(&self, tab: TabId) -> Option<Callback<String>> {
         match &self.tabs.get(&tab)?.kind {
             EntryKind::Tab { on_rename, .. } => Some(*on_rename),
-            EntryKind::Group { .. } => None,
-        }
-    }
-
-    fn on_path(&self, tab: TabId) -> Option<Callback<usize>> {
-        match &self.tabs.get(&tab)?.kind {
-            EntryKind::Tab { on_path, .. } => *on_path,
             EntryKind::Group { .. } => None,
         }
     }
@@ -1958,17 +1949,6 @@ pub fn Docking(
                 None => {
                     if let Some(rename) = found.on_rename(tab) {
                         rename.call(name);
-                    }
-                }
-            }
-        }
-        DockHostEvent::GoTo(tab, place) => {
-            let found = found.get_untracked();
-            match found.foreign.get(&tab) {
-                Some((joined, inner)) => joined.tell(DockHostEvent::GoTo(*inner, place)),
-                None => {
-                    if let Some(go) = found.on_path(tab) {
-                        go.call(place);
                     }
                 }
             }

@@ -6,7 +6,7 @@ use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
     DockDeclaredLifted, DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted,
-    DockHostedArea, DockMode, DockOpener, DockPathPlace, DockRequest, DockSnap, DockSpec,
+    DockHostedArea, DockMode, DockOpener, DockRequest, DockSnap, DockSpec,
     DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening,
     DockWindowPlace, TabId, joined_host,
 };
@@ -122,14 +122,6 @@ pub fn declaration_to_api(
                     adds: tab.adds,
                     may_rename: tab.may_rename,
                     back_closes: tab.back_closes,
-                    path: (tab.path.iter())
-                        .map(|place| api::DockPathPlace {
-                            title: place.title.clone(),
-                            glyph: (place.icon)
-                                .map(|icon| icon.as_str().to_owned())
-                                .unwrap_or_default(),
-                        })
-                        .collect(),
                     unread: tab.unread,
                     side_pane_of: declaration.spec.side_panes.get(&tab.tab).copied().map(own),
                     group: tab.group.clone(),
@@ -228,12 +220,6 @@ pub(crate) fn declaration_from_api(
             adds: tab.adds,
             may_rename: tab.may_rename,
             back_closes: tab.back_closes,
-            path: (tab.path.iter())
-                .map(|place| DockPathPlace {
-                    title: place.title.clone(),
-                    icon: Glyph::from_codepoint(&place.glyph),
-                })
-                .collect(),
             unread: tab.unread,
             group: tab.group.clone(),
             notice: tab.notice.clone(),

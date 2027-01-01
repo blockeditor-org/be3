@@ -23,7 +23,8 @@ fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
     goes_into(&mut host, "Folder");
-    files_arranged(&mut host, "sort.size");
+    host.click("#file-tree.order");
+    host.click("#view.file-tree.sort.size");
     host.click("#dock.editors.back");
     host.wait("TreeItem \"My files\"");
     host.synced();

@@ -229,7 +229,6 @@ fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
         adds: false,
         may_rename: false,
         back_closes: true,
-        path: Vec::new(),
         unread: 0,
         side_pane_of: None,
         group: None,
