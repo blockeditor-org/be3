@@ -350,9 +350,9 @@
       "stage": "working",
       "since": 1798808285,
       "review": {
-        "commit": "dbd263cbd2c6e9f28bb29952be3a13bb848696eb",
+        "commit": "700907ccc8c155f492133825391afb84fd1e954c",
         "passed": true,
-        "notes": "Reviewed dbd263cbd2 by reading it against the code; nothing was run. All four points are answered: only verbs that follow a TARGET are reserved, so the database keeps `new`; `makes` marks `create`, which `be` refuses on an existing block; the caller of `run` chooses JSON, and `body` stays a plain string with a test; step 5 says what happens to pull requests on either side of the change, and has the repository's variables checked before landing. The earlier suggestions are answered too.\n\nSuggestions, not blocking:\n- `ls` counting only inside types with `adds_children` also drops the \"(N inside)\" of a database, whose manifest has only `\"children\": {\"replace\": true}`. The plan names only a page's pictures; say that databases lose the count too.\n- `be ROW page cat` on a row with no page prints nothing today (cli.rs, `\"\" | \"cat\"`). The plan has only a bare `page` do so and the rest fail, so `cat` would now fail. Name that change beside \"what people type stays\", or keep it.\n- Before step 5 lands, somebody who can read the repository's variables must compare them with the defaults. Put that in step 5's task so it is not missed."
+        "notes": "Reviewed 700907ccc8 by reading it; nothing was run. Both suggestions are taken correctly: a command that only reads prints nothing for a row with no page, as cat does now, and the plan says that ls no longer counts what is inside a page or a database. Nothing else changed since dbd263cbd2, which passed. Not blocking: two paragraphs (A row's page, ls) have unevenly wrapped lines; and before step 5 lands, somebody who can read the repository's variables BE3_STATUS_FIELD, BE3_REVIEW_STATUS and BE3_DONE_STATUS must compare them with the defaults."
       },
       "commit": null,
       "report": "",
