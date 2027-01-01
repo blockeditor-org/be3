@@ -97,12 +97,16 @@ impl Git {
         self.succeeds(&["merge-base", "--is-ancestor", ancestor, of])
     }
 
+    /// Whether the checkout has the commit, which it fetches when it lacks it.
+    pub fn has(&self, commit: &str) -> bool {
+        self.succeeds(&["cat-file", "-e", &format!("{commit}^{{commit}}")])
+            || self.succeeds(&["fetch", "--quiet", "origin", commit])
+    }
+
     /// Whether two commits change the same on top of main, as a rebase alone leaves it.
     /// The first may be one nobody has any more, which is then no answer but no.
     pub fn same_change(&self, old: &str, new: &str) -> Result<bool> {
-        if !self.succeeds(&["cat-file", "-e", &format!("{old}^{{commit}}")])
-            && !self.succeeds(&["fetch", "--quiet", "origin", old])
-        {
+        if !self.has(old) {
             return Ok(false);
         }
         let main = self.needed_tip("main")?;

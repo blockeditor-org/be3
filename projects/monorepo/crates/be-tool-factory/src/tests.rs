@@ -86,12 +86,7 @@ impl World {
         top.run(&["init", "--quiet", "--bare", "-b", "main", "origin"])
             .unwrap();
         for name in ["orchestrator", "ada"] {
-            top.run(&["clone", "--quiet", "origin", name]).unwrap();
-            let git = world.git(name);
-            git.run(&["config", "user.name", name]).unwrap();
-            git.run(&["config", "user.email", "agent@example.com"])
-                .unwrap();
-            git.run(&["switch", "--quiet", "-C", "main"]).unwrap();
+            world.checkout(name);
         }
         world.write("orchestrator", "Cargo.lock", "one\n");
         world.write("orchestrator", "projects/p/crates/a/a.rs", "a\n");
@@ -108,6 +103,22 @@ impl World {
         world.ok("orchestrator", &["join", "orchestrator", "session_o"]);
         world.ok("ada", &["join", "ada", "session_a"]);
         world
+    }
+
+    /// A checkout of origin that has fetched nothing yet.
+    fn checkout(&self, who: &str) -> Git {
+        Git::at(&self.directory)
+            .run(&["init", "--quiet", "-b", "main", who])
+            .unwrap();
+        let git = self.git(who);
+        for arguments in [
+            ["remote", "add", "origin", "../origin"].as_slice(),
+            &["config", "user.name", who],
+            &["config", "user.email", "agent@example.com"],
+        ] {
+            git.run(arguments).unwrap();
+        }
+        git
     }
 
     fn git(&self, who: &str) -> Git {
@@ -283,6 +294,7 @@ mod a_snapshot_deleted_on_one_side_stays_deleted;
 mod a_state_of_another_version_is_refused;
 mod a_task_added_as_ready_wakes_nobody;
 mod a_task_moves_to_another_builder;
+mod a_task_of_nothing_but_conflicting_snapshots_goes_back;
 mod a_task_of_the_batch_that_is_held_ends_it;
 mod a_task_that_conflicts_goes_back_and_the_rest_go_on;
 mod a_task_that_conflicts_in_more_than_snapshots_goes_back;

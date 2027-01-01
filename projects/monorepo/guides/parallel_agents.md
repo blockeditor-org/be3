@@ -58,9 +58,8 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the
   reports of what landed, which no later command does: put what they say for the backlog there, or in a task.
 - **Decisions.** `run` stops at a batch in which CI accepted snapshots no branch did; those that conflicted are
-  their task's change. Look at them in the
-  pull request's summary comment, then `approve`, or `return ID WHY` the task that caused them. Ask the user
-  only what you cannot decide.
+  their task's change. Look at them in the pull request's summary comment, then `approve`, or `return ID WHY`
+  the task that caused them. Ask the user only what you cannot decide.
 - `return ID WHY` also takes back a task whose review you disagree with, and `ready ID` lands one whatever its
   review said. Your word is over the reviewer's.
 - **A failed batch** is never run again as it was. One of several tasks is split until the task that broke it
