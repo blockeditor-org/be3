@@ -26,6 +26,9 @@ fn on_a_phone_the_files_and_settings_run_on_beneath_the_bar() {
         );
     }
 
+    // The page's head lies beneath the bar still.
+    host.run(&["scroll", "195,500", "-240"]);
+    host.pause(600);
     host.click(AS_TILES);
     host.pause(600);
     scrolled_into_the_middle(&mut host, "on_a_phone_tiles_scrolled_beneath_the_bar");
