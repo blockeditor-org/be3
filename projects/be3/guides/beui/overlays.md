@@ -467,7 +467,7 @@ out send it off from rest; while it is held, they send it off once it is let go,
 whichever way. `on_dismiss` hears it once it is off, and one its owner keeps
 after that collapses. A toast its owner takes out of `toasts` (after
 `on_action`, or to hide them all) slides off the same way, kept in place in
-the stack until it is off. From then on it is read out no more, though it is still painted: a
+the stack until it is off. From when it is dismissed or taken away it is read out no more, though it is still painted: a
 test settles (or pauses a stopped clock) after a toast is dismissed or taken away before it
 paints, and before it presses one that has just come in.
 A toast its owner changes under the same `id` changes in place, and its time begins again.
