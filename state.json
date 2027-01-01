@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -485,26 +485,6 @@
       "returned": null
     },
     {
-      "id": 67,
-      "title": "What is dragged on a canvas stays under the pointer over a floating bar",
-      "body": "An image dragged on a phone jumped back to where its drag began whenever the finger passed over the canvas's own floating tool bar, which is a window of its own, and jumped smaller while it was resized by a corner with its proportions kept. A carry stays tied to the window it was lifted in now, a slider's thumb too; a resize follows the larger of the two scales. Made by a helper on the orchestrator's machine from a private report and read by the orchestrator.",
-      "branch": "b/drag-over-bar",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798811468,
-      "review": {
-        "commit": "68d1e1e78f85148aef8283bf0081be80041d186c",
-        "passed": true,
-        "notes": "a helper's fix, read by the orchestrator"
-      },
-      "commit": "68d1e1e78f85148aef8283bf0081be80041d186c",
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 68,
       "title": "A list's row dragged over a floating bar keeps its place",
       "body": "As read in the code, not tested: a row of a `Reorder` (beui-components-unstyled) that is carried over a floating bar that is a window of its own loses its place in the list until the pointer leaves the bar, as a canvas's items did (`Carry::kept_in`, b/drag-over-bar). Make the test first. If it does, cure it, looking at every other source of a carry too (tabs, kanban cards, the video's clips, files' rows, a text's list items): each either stays tied to its window or says why not. A row that may be dropped in another window of the same app must still get there. Also: a canvas stops scrolling at its edge while what is dragged is over such a bar; let it go on.",
@@ -629,19 +609,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 56,
-    "pull": 1105,
-    "branch": "factory/batch/56",
-    "base": "325f64828ed6433f06c922e5d4814c794a5330c1",
-    "built": "9802e1a4ae3e9f8b358388b8a4989d2d84a57137",
-    "tasks": [
-      67
-    ],
-    "approved": null,
-    "since": 1798811522,
-    "looked": 1798811522
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -923,6 +891,13 @@
       "batch": 55,
       "commit": "325f64828ed6433f06c922e5d4814c794a5330c1",
       "at": 1798811522
+    },
+    {
+      "id": 67,
+      "title": "What is dragged on a canvas stays under the pointer over a floating bar",
+      "batch": 56,
+      "commit": "af0e9e26e84937472fffbe5f203bf4a980e45687",
+      "at": 1798812558
     }
   ]
 }
