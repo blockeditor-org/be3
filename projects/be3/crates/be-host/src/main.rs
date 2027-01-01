@@ -4,6 +4,8 @@ mod android_activity;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
+#[cfg(not(target_arch = "wasm32"))]
+mod audio;
 mod display;
 mod dropped;
 mod frame;
@@ -71,8 +73,7 @@ pub const ROOT_SECRET: &str = "BE_ROOT_SECRET";
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 fn storage_dir() -> Option<PathBuf> {
-    directories_next::ProjectDirs::from("", "", program_id())
-        .map(|dirs| dirs.data_dir().to_path_buf())
+    be_lib_directories::Directories::of(program_id()).map(|directories| directories.data)
 }
 
 beui_host_window::main! {

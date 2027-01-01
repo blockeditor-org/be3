@@ -1,18 +1,11 @@
 use super::*;
 
-/// Events a queue sent, and writes it answered, in the order they came.
-fn heard() -> (Arc<Mutex<Vec<String>>>, OutputEvents) {
-    let heard = Arc::new(Mutex::new(Vec::new()));
-    let events = {
-        let heard = Arc::clone(&heard);
-        Box::new(move |event: OutputEvent| heard.lock().unwrap().push(format!("{event:?}")))
-    };
-    (heard, events)
-}
+/// What a queue said, and writes it answered, in the order they came.
+type Heard = Arc<Mutex<Vec<&'static str>>>;
 
-fn room(heard: &Arc<Mutex<Vec<String>>>, name: &'static str) -> Room {
+fn hear(heard: &Heard, name: &'static str) -> Box<dyn Fn() + Send> {
     let heard = Arc::clone(heard);
-    Box::new(move |room| heard.lock().unwrap().push(format!("{name} {room:?}")))
+    Box::new(move || heard.lock().unwrap().push(name))
 }
 
 /// A stream the device reads takes the frames written in order, counts them played, answers a
@@ -20,27 +13,28 @@ fn room(heard: &Arc<Mutex<Vec<String>>>, name: &'static str) -> Room {
 #[test]
 fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
     // A thousand frames a second, stereo: `LEAD` is 250 frames.
-    let (heard, events) = heard();
+    let heard = Heard::default();
     let queue = Queue::new(
         Format {
             rate: 1000,
             channels: 2,
         },
-        events,
+        LEAD,
+        hear(&heard, "drained"),
     );
     let mut queue = queue.lock().unwrap();
     let frames = |count: usize, value: f32| vec![value; count * 2];
 
-    let first = queue.write(frames(200, 0.5), room(&heard, "first"));
+    let first = queue.write(&frames(200, 0.5), hear(&heard, "first"));
     assert!(first.is_some(), "nothing waits ahead of the first write");
-    let second = queue.write(frames(200, -0.5), room(&heard, "second"));
+    let second = queue.write(&frames(200, -0.5), hear(&heard, "second"));
     assert!(
         second.is_some(),
         "200 frames ahead of the second is less than the lead"
     );
     assert!(
         queue
-            .write(frames(100, 0.25), room(&heard, "third"))
+            .write(&frames(100, 0.25), hear(&heard, "third"))
             .is_none(),
         "400 frames ahead of the third is past the lead"
     );
@@ -56,7 +50,7 @@ fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
     let rooms = queue.take(100, &mut chunk);
     assert_eq!(rooms.len(), 1, "200 frames wait ahead of the third now");
     for room in rooms {
-        room(Ok(()));
+        room();
     }
     assert_eq!(queue.played, 200);
 
@@ -68,7 +62,7 @@ fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
     assert!(chunk.is_empty(), "an empty queue hands the device nothing");
     assert_eq!(
         *heard.lock().unwrap(),
-        ["third Ok(())", "Drained"],
+        ["third", "drained"],
         "the third write had room once the device caught up, and everything played once"
     );
 }

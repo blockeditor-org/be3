@@ -1439,7 +1439,7 @@ pub(super) fn start(
         granted,
         clock: sim.map_or_else(Default::default, |sim| sim.clock.clone()),
         net: Arc::new(net),
-        audio: be_host_audio::output(),
+        audio: Arc::new(crate::audio::Device),
         // The root decides which instance is granted which, and the host serves it.
         platform: Arc::new(be_host_grants::platform_grant::platform()),
         recorder,

@@ -37,10 +37,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   installed programs and icons) only beui's types; `be-host-root` starts the
   root for whatever runs one (be-host, the test host, and `be`, which hosts a block with no
   display) and runs another beside it on a thread of its own (`aside`), `be-host-recording` is
-  be-host with that recorder in it, as every native build but a deployed one runs it, `be-host-space` hands the one
-  that shows another's windows their pictures (projects/be3/guides/beui/space.md), and `be-host-audio` is the device's sound output the root grants its
-  apps (`be3:capabilities`' `audio`), playing the PCM they decoded themselves
-  (be-lib-audio-play);
+  be-host with that recorder in it, as every native build but a deployed one runs it, and `be-host-space` hands the one
+  that shows another's windows their pictures (projects/be3/guides/beui/space.md);
   `be-host-desktop` holds the desktop hosts; `be-host-testing` and `be-host-tests` are its test
   harness and host tests.
 - `be-reports`: the root that shows those reports beside be-root.
@@ -59,7 +57,10 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   (`hash_order.rs`) reports randomly seeded ones in the crates it lists. projects/monorepo's
   `be-lib-sha256` is how a tool writes a SHA-256 (lowercase hex), `be-lib-git` how it runs git
   for its output, and `be-lib-snapshot-accept` how `./scripts/verify` and `./scripts/test --update`
-  accept paintings. `be-lib-test-pause` holds code a crate's own tests name between two awaits
+  accept paintings. `be-lib-audio-output` plays plain PCM on the device's output for any native
+  program (be-host serves it to the apps as `be3:capabilities`' `audio`, and they decode with
+  be-lib-audio-play), and `be-lib-directories` says where a program keeps its configuration,
+  data and logs. `be-lib-test-pause` holds code a crate's own tests name between two awaits
   (projects/be3/guides/blocks/server.md, "Tests").
 - `beui-*`: beui and what only beui uses. `beui-devtools` holds the development tools that
   watch a document paint (the paint verifier, the inspector's flashes), which beui-core reaches

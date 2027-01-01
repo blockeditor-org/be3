@@ -7,17 +7,16 @@ write_package_value("rust.crate", {
     "edition": "2024",
     "examples": [],
     "library": {
-        "crate": "be_host_audio",
+        "crate": "be_lib_audio_output",
         "crate_root": "src/lib.rs",
         "proc_macro": False,
     },
-    "name": "be-host-audio",
-    "package": "projects/be3/crates/be-host-audio",
+    "name": "be-lib-audio-output",
+    "package": "projects/be3/crates/be-lib-audio-output",
     "platforms": {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:cpal-0.15.3",
                 "//third-party/rust:rodio-0.20.1",
             ],
@@ -29,7 +28,6 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},
@@ -40,7 +38,6 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},
@@ -51,7 +48,6 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},
@@ -62,7 +58,6 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},
@@ -72,9 +67,7 @@ write_package_value("rust.crate", {
         },
         "wasi": {
             "binaries": {},
-            "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
-            ],
+            "deps": [],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -83,7 +76,6 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},
@@ -94,7 +86,6 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-wasm-capabilities-api:be-wasm-capabilities-api",
                 "//third-party/rust:rodio-0.20.1",
             ],
             "examples": {},

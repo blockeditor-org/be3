@@ -1,0 +1,12 @@
+[package]
+name = "be-lib-directories"
+description = "Where a program keeps its files on this platform"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+directories-next.workspace = true
+
+[lints]
+workspace = true

@@ -359,7 +359,7 @@ leave it trapped.
 An app plays sound itself: be-lib-audio-play's `Player` decodes a file in the
 guest (symphonia) and writes it as PCM to an `audio::Output`, the stream of
 `be3:capabilities`' `audio`, which the root grants every app it embeds and the
-host plays on the device's output (natively be-host-audio, over cpal; on the
+host plays on the device's output (natively be-lib-audio-output, over cpal; on the
 web an AudioWorklet on the page,
 projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md; a
 host with no output says so when the stream opens). The host
