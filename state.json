@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 96,
+  "next_task": 103,
   "next_batch": 66,
   "inbox": 1048,
   "members": {
@@ -825,6 +825,141 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 96,
+      "title": "Plans for one file type (pull request 1114)",
+      "body": "The user's plans and decisions, docs alone: one_file_type.md, replacing_a_frozen_type.md and what is left of unanswered_edits.md, brought onto task 14's branch, which had done that plan's first step. Read by the orchestrator.",
+      "plan": null,
+      "branch": "b/plans-1114",
+      "builder": null,
+      "after": [
+        14
+      ],
+      "hold": null,
+      "no_review": true,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 97,
+      "title": "Edits are committed though the server went silent",
+      "body": "projects/be3/plans/unanswered_edits.md, both steps. The user asked for it (pull request 1114). The second may end in a sentence in the guide, if a slow server can't be told from a stuck one.",
+      "plan": null,
+      "branch": "b/97-edits-are-committed-though-the",
+      "builder": "accounts",
+      "after": [
+        96
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 98,
+      "title": "A frozen type is replaced by a new one that reads its blocks",
+      "body": "projects/be3/plans/replacing_a_frozen_type.md, all three steps, with projects/be3/decisions/a_replaced_type_is_read_as_its_successor.md. Show step 1's list in the report: every place where a content type is the block's or a commit's form, and which it is.",
+      "plan": null,
+      "branch": "b/98-a-frozen-type-is-replaced",
+      "builder": "accounts",
+      "after": [
+        96
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 99,
+      "title": "One type for every file, part 1: its two forms, and the type",
+      "body": "projects/be3/plans/one_file_type.md, steps 1 and 2, with projects/be3/decisions/a_file_is_its_media_type_and_bytes.md. Measure what step 1 names (three runs each, with their spread) and write into the plan what they settle: the limit, the stored layout, and how a file is made live. The stored layout is going to be frozen in step 5, so it has to last.",
+      "plan": null,
+      "branch": "b/99-one-type-for-every-file",
+      "builder": null,
+      "after": [
+        96
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 100,
+      "title": "One type for every file, part 2: editors by media type",
+      "body": "projects/be3/plans/one_file_type.md, step 3. What New shows must stay as the user has it, or as tasks 71 and 73 make it by then.",
+      "plan": null,
+      "branch": "b/100-one-type-for-every-file",
+      "builder": null,
+      "after": [
+        99
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 101,
+      "title": "One type for every file, part 3: the text, image, PDF and audio editors edit Files",
+      "body": "projects/be3/plans/one_file_type.md, step 4. Everything those editors can do must go on for the old types until the switch; one editor for both, no copies.",
+      "plan": null,
+      "branch": "b/101-one-type-for-every-file",
+      "builder": null,
+      "after": [
+        100
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 102,
+      "title": "One type for every file, part 4: the switch",
+      "body": "projects/be3/plans/one_file_type.md, step 5, in one change. It freezes a format for good: the reviewer checks the stored form field by field against the plan, and the orchestrator reads it before it lands. The snapshot of 2026_12 and its .block files are never made again; a new one is made beside them. If the book app exists by then, its type goes with PDF's and audio's.",
+      "plan": null,
+      "branch": "b/102-one-type-for-every-file",
+      "builder": null,
+      "after": [
+        101,
+        98,
+        97
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798826869,
       "review": null,
       "commit": null,
       "report": "",
