@@ -1124,7 +1124,9 @@ index and search it locally.
   views in the mirror (or of `within`'s root), reading only the parts it needs
   with `Peer::read_part`, and again whenever one of those indexes' heads moves.
   What it leaves out (another type, `except`, `outside`) takes no place among the hits: it
-  reads more of an index's while too few of them are left (`run`).
+  reads more of an index's while too few of them are left (`run`): the best 50 first (`HITS`), then
+  the best 400 (`HITS_MOST`) and no more.
+  Where an index had others still and too few were left, the answer says so (`SearchResults::unread`).
   The loop then cuts the shown hits' snippets (`Query::snippet`) from their
   documents' text (`search-text` with the hit's key), kept per document and
   head, and drops hits the mirror shows
