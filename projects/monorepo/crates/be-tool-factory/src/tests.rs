@@ -304,5 +304,6 @@ mod only_cis_run_on_the_batchs_own_pull_request_counts;
 mod only_who_is_waiting_is_woken_and_once;
 mod snapshots_ci_accepted_wait_for_approval;
 mod snapshots_that_conflict_are_left_to_ci;
+mod text_that_begins_as_an_option_is_refused;
 mod the_batch_another_run_made_is_not_taken_for_the_one_that_landed;
 mod the_repository_is_read_from_any_url_of_origin;

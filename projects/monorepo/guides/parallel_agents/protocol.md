@@ -20,7 +20,7 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
 3. Have it reviewed by a new subagent, with the prompt `next` gave you and nothing added: it is to judge the
    branch, not your account of it. Fix what fails, push, and have the same reviewer look at the new commits. If
    you disagree with it, say so in the report once it passes, or leave the task and message the orchestrator.
-4. `./scripts/factory submit REPORT`, make the `send_message` call it prints, if any, then go on with step 1. The report says which tests ran and how they came
+4. `./scripts/factory submit REPORT`, make the `send_message` call it prints, if any, then go on with step 1. The report is the text itself, not a file's name: it says which tests ran and how they came
    out, anything left undone, and anything noticed for the backlog.
 
 A task that comes back is the next one `next` gives you, with why. After a rebase that leaves its change as it was,
