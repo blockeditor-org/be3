@@ -611,17 +611,13 @@ impl<S: ObjectStore> Tracker<S> {
         let content_type = holder.block_type;
         let mut types = self.types().await;
         let before = types.describe(content_type, &held).await?;
-        let named = before.references.contains(&child.id);
-        if !named && before.misread.is_none() {
+        if !before.references.contains(&child.id) {
             return Ok(None);
         }
         let delete = Edit::Child(ChildChange::Delete(child.id));
         let without = types
             .apply(content_type, Some(held), CLIENT, delete)
             .await?;
-        if !named {
-            return Ok(None);
-        }
         if let Some(without) = without {
             let after = types.describe(content_type, &without).await?;
             if !after.references.contains(&child.id) {
@@ -700,6 +696,9 @@ impl<S: ObjectStore> Tracker<S> {
     }
 
     pub async fn delete_block(&self, entry: &Entry) -> Result<String, String> {
+        if entry.deleted {
+            return Ok(format!("{} is already deleted", entry.label()));
+        }
         let parent = self.peer.summary(entry.id).await.map_err(explain)?.parent;
         let let_go = match self.holder(entry, parent).await? {
             Some(holder) => self.let_go(&holder, entry).await?,

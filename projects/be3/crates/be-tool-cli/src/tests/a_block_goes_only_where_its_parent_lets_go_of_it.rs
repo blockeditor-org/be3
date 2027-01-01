@@ -1,4 +1,5 @@
 use be_type_text::{TextBlock, TextContent};
+use be_type_workspace::WorkspaceContent;
 
 use super::*;
 
@@ -10,11 +11,16 @@ async fn a_block_goes_only_where_its_parent_lets_go_of_it() {
     let peer = tracker.peer();
     let home = tracker.find("Tracker", |_| true).await.unwrap().id;
     let elsewhere = workspace(peer, "Elsewhere").await;
+    let unfiled = be_block::unfiled(peer.organization(), peer.account());
+    let (kind, blank) = (be_block::UNFILED_TYPE, BlockMetadata::default());
+    peer.create_block(unfiled, kind, BlockParent::Root, &blank, false)
+        .await
+        .unwrap();
     let [page, named, unnamed] = [(); 3].map(|()| Uuid::now_v7());
     let parents = [
         (page, BlockParent::Block(home), "Page"),
         (named, BlockParent::Block(page), "Named"),
-        (unnamed, BlockParent::Block(page), "Unnamed"),
+        (unnamed, BlockParent::Block(unfiled), "Unnamed"),
     ];
     for (block, parent, name) in parents {
         let metadata = BlockMetadata::named(name);
@@ -38,13 +44,27 @@ async fn a_block_goes_only_where_its_parent_lets_go_of_it() {
         let listed = tracker.children(elsewhere).await.unwrap();
         assert!(listed.is_empty(), "nothing was done by halves: {listed:?}");
     }
+    // An account's Unfiled holds its blocks without naming them.
+    assert!(!tracker.entry(unnamed).await.unwrap().deleted);
     run(&tracker, &format!("{unnamed} delete")).await.unwrap();
     let entry = tracker.entry(unnamed).await.unwrap();
     assert_eq!(entry.parent, BlockParent::Detached);
     assert!(entry.deleted);
 
-    let refused = run(&tracker, &format!("{named} move {unnamed}")).await;
+    let note = Uuid::now_v7();
+    let metadata = BlockMetadata::named("Note");
+    let into = BlockParent::Block(home);
+    peer.create_block(note, TextContent::CONTENT_TYPE, into, &metadata, false)
+        .await
+        .unwrap();
+    tracker.place(into, note).await.unwrap();
+    let refused = run(&tracker, &format!("{note} move {page}")).await;
     let refused = refused.expect_err("a text lists no blocks people put in it");
-    assert!(!refused.is_empty());
+    assert!(refused.contains("cannot list blocks"), "{refused}");
+    tracker.invalidate().await;
+    let entry = tracker.entry(note).await.unwrap();
+    assert_eq!((entry.parent, entry.deleted), (into, false));
+    let held = tracker.read::<WorkspaceContent>(home).await.unwrap();
+    assert!(held.unwrap().references().contains(&note));
     harness.stop().await;
 }
