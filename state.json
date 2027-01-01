@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 22,
+  "next_task": 23,
   "next_batch": 11,
   "inbox": 1048,
   "members": {
@@ -253,6 +253,21 @@
         "notes": "The orchestrator's word."
       },
       "commit": "05754a0ce994fe502c8c48cd26493f1d95029f18",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 22,
+      "title": "A deployment switches the build server to its configuration too",
+      "body": "The Deploy workflow does it in a job of its own, after everything that builds on that server, and checks the server by the host key in projects/monorepo/servers/known_hosts.",
+      "branch": "b/build-server-switch-3",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798764098,
+      "review": null,
+      "commit": null,
       "report": "",
       "returned": null
     }
