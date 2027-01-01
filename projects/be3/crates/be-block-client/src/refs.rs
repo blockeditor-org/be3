@@ -4753,13 +4753,7 @@ impl Refs {
     ) -> Result<JournalEntry, StoreError> {
         // A journal this device starts offline starts on the head it holds.
         if self.journal(block).is_none() {
-            let base = JournalBase {
-                commit: self.head(block),
-                sequence: 0,
-                state: Vec::new(),
-                parts: Vec::new(),
-            };
-            self.rebase_journal(block, tag, self.first_run(), base)?;
+            self.begin_journal(block, self.head(block));
         }
         let _writing = self.writing_journal.lock().unwrap();
         let entry = {

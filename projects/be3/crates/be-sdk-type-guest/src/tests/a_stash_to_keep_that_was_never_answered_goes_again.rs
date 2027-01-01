@@ -6,9 +6,11 @@ use super::*;
 #[test]
 fn a_stash_to_keep_that_was_never_answered_goes_again() {
     for numbered in [false, true] {
-        let mut sim = Sim::<CounterContent>::new(1, counter_module);
+        let mut sim = Sim::<CounterContent>::new(2, counter_module);
         sim.open(0);
         sim.attach(0, 1, true);
+        sim.open(1);
+        sim.attach(1, 1, true);
         sim.stalled_submits = true;
         let mut replacement = CounterContent::default();
         replacement.apply(&Counter::add(100));
@@ -18,8 +20,9 @@ fn a_stash_to_keep_that_was_never_answered_goes_again() {
             panic!("the replacement is on its way");
         };
         sim.stalled_submits = false;
-        sim.operate(0, 1, Counter::add(10));
+        sim.operate(1, 1, Counter::add(10));
         sim.settle();
+        sim.crash(1);
         sim.stalled_submits = true;
         sim.number(0, submission);
         sim.settle();

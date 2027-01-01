@@ -37,4 +37,7 @@ pub enum Resume {
     Uncombined {
         theirs: CommitId,
     },
+    /// The remote head was not the server's as the base was looked for, or moved meanwhile: the
+    /// replica asks again after a while.
+    Moved,
 }

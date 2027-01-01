@@ -310,9 +310,13 @@ to seal and as the base its merge is made against. One fetch runs per block, and
 the latest seal heard meanwhile waits for it (`Replicas::fetch_seal`); this
 device's own seals are not fetched. A type that loads only its first part
 (`Loads::FirstPart`) fetches the commit alone, whose content may be far larger
-than what it reads: if the server prunes the seal before its parts were read, an
-offline edit on it merges with no base. A fetch that fails is not tried again;
-`Peer::reconcile` fetches the base itself once the device is back online.
+than what it reads. A merge whose base the server pruned before it was read starts
+from what that seal sealed, replayed on the commit it goes on from, and where nothing
+says what it held, what waits is set aside (`Peer::at_hand`, `Aside::Uncombined`). A
+fetch that fails is not tried again; `Peer::reconcile` fetches the base itself once the
+device is back online. A seal made offline on a head heard of and never read goes on
+the commit this device's journal does (`held_under`), and once it read a merge it heard
+of, its journal follows that (`Peer::follow_journal`).
 
 - **One edit in flight.** A replica's typing waits in its `unsent` queue while an
   edit of its own is unconfirmed, folded by `LiveEdit::absorb_operation`
