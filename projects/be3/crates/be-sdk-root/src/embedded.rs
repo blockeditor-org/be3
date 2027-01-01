@@ -983,12 +983,16 @@ impl Embedded {
     }
 
     /// What the app paints its screens with now, as it answers a host's `paintings` for its
-    /// tests (be-sdk-api's `ScreenPaintings`, encoded): none for an app that does not run, or
-    /// that the root let go of, even while it waits for the answer (`let_go`).
+    /// tests (be-sdk-api's `ScreenPaintings`, encoded): none for an app that does not run, or is
+    /// held (`set_drive`), or that the root let go of, even while it waits for the answer (`let_go`).
     pub async fn paintings(&self) -> Option<Vec<u8>> {
         {
             let mut state = self.state.quietly();
-            if state.failure.is_some() || state.let_go || !state.run.session.running() {
+            if state.failure.is_some()
+                || state.let_go
+                || state.held()
+                || !state.run.session.running()
+            {
                 return None;
             }
             state.painted_answer = None;
