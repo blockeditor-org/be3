@@ -212,25 +212,6 @@
       "returned": null
     },
     {
-      "id": 44,
-      "title": "Plans: what beui's platforms do for any program, and several activities on Android",
-      "body": "The two plans alone, docs only.",
-      "branch": "b/platform-plans",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798802255,
-      "review": {
-        "commit": "84aa1ae4c8f92e1b0ed620fd456c696127c6c772",
-        "passed": true,
-        "notes": "yes"
-      },
-      "commit": "84aa1ae4c8f92e1b0ed620fd456c696127c6c772",
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 45,
       "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
       "body": "projects/be3/plans/beui_platform_services.md, step 1, all five. Move, don't copy: be-host's and the launcher's own versions go. Follow The shape: each is a request, a reported condition or an event of the contract, and the dummy platform and the conformance suite have it too. Compile-check Windows, macOS, Android and the web. Say in the report how many lines went from be-host and how many came to beui. No option nobody uses.",
@@ -334,19 +315,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 48,
-    "pull": 1097,
-    "branch": "factory/batch/48",
-    "base": "fe16a163d640525c2d12d2c2091ae0a72f44dc14",
-    "built": "8e3cb6ca3cceb6a4d22b67701e6f957d591e9444",
-    "tasks": [
-      44
-    ],
-    "approved": null,
-    "since": 1798802271,
-    "looked": 1798802271
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -558,6 +527,13 @@
       "batch": 47,
       "commit": "fe16a163d640525c2d12d2c2091ae0a72f44dc14",
       "at": 1798802000
+    },
+    {
+      "id": 44,
+      "title": "Plans: what beui's platforms do for any program, and several activities on Android",
+      "batch": 48,
+      "commit": "8e3cb6ca3cceb6a4d22b67701e6f957d591e9444",
+      "at": 1798802424
     }
   ]
 }
