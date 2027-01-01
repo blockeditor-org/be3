@@ -20,8 +20,12 @@ fn snapshots_that_conflict_are_left_to_ci() {
     assert!(said.contains(other), "{said}");
     assert!(!said.contains(PAINTING), "{said}");
 
+    // Another checkout takes over, which has neither task's commits.
+    let here = world.directory.join("orchestrator");
+    std::fs::remove_dir_all(&here).unwrap();
+    world.checkout("orchestrator");
     world.ci_writes(&[(PAINTING, "both again\n")]);
-    std::fs::remove_file(world.directory.join("orchestrator").join(other)).unwrap();
+    std::fs::remove_file(here.join(other)).unwrap();
     world.ci_writes(&[]);
     world.passes();
     world.ok("orchestrator", &["run"]);
