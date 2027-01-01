@@ -1,7 +1,7 @@
 use super::*;
 
-/// The stack stops once the server was sent a restore and before it answered. The device keeps it, as
-/// it keeps any edit, so nobody is told that it was not made: it is, once the stack runs again.
+/// The stack stops once the server was sent a restore and before it answered. The device keeps it,
+/// as it keeps any edit, so nobody is told that it was not made: it is, once the stack runs again.
 #[test]
 fn a_restore_sent_as_the_stack_stops_is_made_once_it_runs_again() {
     let harness = Harness::relayed().on_manual_clock();

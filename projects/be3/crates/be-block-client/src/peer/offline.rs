@@ -1166,14 +1166,17 @@ impl<S: ObjectStore> Peer<S> {
                 // history: the merge is based on the head the waiting commits left then, as a
                 // merge base walk falls back.
                 let left = self.left_head(block, ours);
-                let meets = self.commits.common_ancestor(ours, theirs, left)?;
+                let meets = match (self.commits.common_ancestor(ours, theirs, left)?, left) {
+                    (MergeBase::Unreached, Some(left)) => MergeBase::Base(left),
+                    (meets, _) => meets,
+                };
                 let Some(meets) = self.at_hand(meets).await? else {
                     return Ok(Reconciled::Uncombined);
                 };
                 let (base, shared) = match meets {
                     MergeBase::Base(base) => (Some(base), None),
                     MergeBase::Replayed { on, shared } => (on, Some(shared)),
-                    _ => (self.left_from(&waiting).await?, None),
+                    _ => (None, None),
                 };
                 return Ok(Reconciled::Merge {
                     base,
@@ -1204,12 +1207,12 @@ impl<S: ObjectStore> Peer<S> {
         Err(ClientError::Contended)
     }
 
-    /// What a merge whose sides meet at `meets` starts from, with that commit's content held here.
-    /// It may be gone: the server prunes the head a publish replaces, with the parts no other commit
-    /// holds, and this device may have built on it as a head it heard of and could not fetch. A seal
-    /// is made again from what it sealed then, and where nothing says what it held there is none.
-    /// One that entries are replayed on is no base by itself: whoever replays them loads it, and
-    /// merges nothing where it does not load.
+    /// What a merge whose sides meet at `meets` starts from, with that commit's content held here;
+    /// none where nothing tells what both sides hold, which merged would count twice. The content
+    /// may be gone: the server prunes the head a publish replaces, with the parts no other commit
+    /// holds, and this device may have built on it as a head it heard of and could not fetch. A
+    /// seal is made again from what it sealed then. One that entries are replayed on is no base by
+    /// itself: whoever replays them loads it, and merges nothing where it does not load.
     pub async fn at_hand(&self, meets: MergeBase) -> Result<Option<MergeBase>, ClientError> {
         let MergeBase::Base(base) = meets else {
             return Ok(Some(meets));
@@ -1224,25 +1227,6 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(None);
         }
         Ok(meets)
-    }
-
-    /// The remote head the waiting commits were built on, which this device holds: the base of
-    /// their merge when the server pruned the history between it and the new head, so no common
-    /// ancestor can be walked to or the one walked to does not load. With none that loads, the
-    /// merge has no base.
-    async fn left_from(&self, waiting: &[Pending]) -> Result<Option<CommitId>, ClientError> {
-        for pending in waiting.iter().rev() {
-            let Some(expected) = pending.expected else {
-                continue;
-            };
-            if waiting.iter().any(|other| other.commit == expected) {
-                continue;
-            }
-            if self.try_hold(expected).await? {
-                return Ok(Some(expected));
-            }
-        }
-        Ok(None)
     }
 
     /// The scope keys that wrap those made with `creation`.

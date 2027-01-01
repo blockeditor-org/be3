@@ -155,11 +155,12 @@ pub mod types {
         pub content: Loaded,
     }
 
-    /// An edit a device sealed by itself, on what it had then (`with_edits`).
+    /// An edit a device sealed by itself, on what it had then, none as its block's first content
+    /// (`with_edits`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SealedEdit {
-        pub before: Loaded,
+        pub before: Option<Loaded>,
         pub after: Loaded,
     }
 
