@@ -97,8 +97,8 @@ pub struct Entry {
 /// `<sub>` and, in a table's cell or a heading, `<br>`.
 ///
 /// A link within the book leads to `#chapter/id`: the chapter's index, and the id in it, if any, as
-/// `Entry` has them. One
-/// the book marks as a footnote's has the title `NOTE`. Any other link leads out of the book.
+/// `Entry` has them. One the book marks as a footnote's has the title `NOTE`. Any other link leads
+/// out of the book.
 #[derive(Debug, Schema)]
 #[schema(unfrozen)]
 pub struct Chapter {

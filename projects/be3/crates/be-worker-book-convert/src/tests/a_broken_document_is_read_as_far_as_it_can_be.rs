@@ -25,8 +25,9 @@ fn a_broken_document_is_read_as_far_as_it_can_be() {
         ),
         ("<p>so\u{ad}ft</p>", "soft"),
         (
-            "<p>a < b</p><p>1 <2, 3 << 4 </ 5</p><p>c <!-- d < --> <=/> e</p>",
-            "a \\< b\n\n1 \\<2, 3 \\<\\< 4\n\nc \\<=/\\> e",
+            "<p>a < b, it's c</p><p>1 <2, 3 << 4 </ 5</p>\
+             <p>d <!-- < ' --> <=/> <![CDATA[< <b>]]> e</p>",
+            "a \\< b, it's c\n\n1 \\<2, 3 \\<\\< 4 \\</ 5\n\nd \\<=/\\> \\< \\<b\\> e",
         ),
         // Of a list and a table, what is in no item and no cell.
         (
@@ -46,9 +47,11 @@ fn a_broken_document_is_read_as_far_as_it_can_be() {
     let quotes = format!("{}a", "<blockquote><ul><li>".repeat(1000));
     assert_eq!(markdown(&quotes), format!("{}a", "> - ".repeat(6)));
 
-    let wide = "\u{feff}<html><body><p>é</p></body></html>";
-    let wide: Vec<u8> = wide.encode_utf16().flat_map(u16::to_be_bytes).collect();
-    let mut made = Made::new().chapter("a.xhtml", "");
-    made.files[0].1 = wide;
-    assert_eq!(chapter(&made, 0).markdown, "é");
+    let marked = "\u{feff}<html><body><p>é < b</p><p>c</p></body></html>";
+    let wide: Vec<u8> = marked.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    for bytes in [marked.as_bytes(), &wide] {
+        let mut made = Made::new().chapter("a.xhtml", "");
+        made.files[0].1 = bytes.to_owned();
+        assert_eq!(chapter(&made, 0).markdown, "é \\< b\n\nc");
+    }
 }
