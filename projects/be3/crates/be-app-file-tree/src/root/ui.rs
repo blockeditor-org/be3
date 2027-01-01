@@ -347,7 +347,7 @@ fn FilesPage(
     let choose = move |answer: Answer| match answer {
         Answer::Row(key) => open(CollectionOpen {
             key,
-            clicks: 2,
+            clicks: 0,
             beside: false,
         }),
         Answer::Hit(key) => open_hit(editor, content, &key),
