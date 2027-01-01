@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 37,
+  "next_task": 38,
   "next_batch": 34,
   "inbox": 1048,
   "members": {
@@ -261,6 +261,23 @@
       },
       "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
       "report": "Task 36: `./scripts/factory branch NAME` puts the task its caller works on onto another pushed branch. It is refused when the branch is not on the remote, is another open task's, or the caller works on no task, as while its task is handed in or in a batch. The review stays with the commit, so a pure rebase needs no new one. protocol.md and the help say so; its guide had no written way around, so nothing was removed there.\nTests: be-tool-factory's 29 pass, one of them new. Nothing else was run.\nFor the backlog, from the review: neither this command nor a sheet's branch: refuses main or a factory/ branch, and one check could cover both; the text of next says 'rebased onto main if it conflicts' without naming the command.",
+      "returned": null
+    },
+    {
+      "id": 37,
+      "title": "Notices lie at the bottom, in the middle, on one line",
+      "body": "A notice stands at the top right, over the document's own Undo, Share, menu and close buttons, and on a phone over the top bar; with Undo in it after every rename, move and delete that is now often. The design puts it at the bottom in the middle: one line at least 48 high, as wide as its text with its one button beside it (wrapping only where the text needs it), and never over a control a person uses there.\n- Bottom middle of the window, above whatever holds the bottom edge: the phone's navigation inset, the on-screen keyboard, an app's floating bar at the bottom (canvas, text), a display's bar. The place is known from the insets and bars that are laid out already, or comes to the host by one general means; no list of apps. On a wide window too: one place everywhere.\n- Over an open sheet or dialog as today: not under it, and not over its buttons.\n- Several at once stack upwards, the newest at the bottom; a press in the margin around one goes to what is beneath. It swipes away downwards on touch.\n- Ground and text as the look has them for what hangs over a page (glass where there is glass, no shadow, e-paper solid with a line). Screen readers hear it as before.\n- The time it stays must suffice to press Undo, and doesn't run while it is pointed at or has the focus.\nSettle there too, from the backlog: notices covering the canvas's tool bars and its \"will be lost\" line. Paintings: a phone with a text's bar, a phone with the keyboard up, a canvas with its bars, a wide window, e-paper, two notices. Update the guides (overlays.md, desktop.md where they say where notices are); desktop notifications of other programs stay where they are if they are a thing of their own.",
+      "branch": "b/37-notices-lie-at-the-bottom",
+      "builder": "picker",
+      "after": [
+        28
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798788148,
+      "review": null,
+      "commit": null,
+      "report": "",
       "returned": null
     }
   ],
