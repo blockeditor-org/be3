@@ -3,7 +3,9 @@ use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size, use_text_room};
+use crate::text::{
+    Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size, use_text_room,
+};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
