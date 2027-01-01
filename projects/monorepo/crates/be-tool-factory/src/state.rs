@@ -8,7 +8,7 @@ use crate::Result;
 
 /// The state's format. A checkout refuses a state of another version, so change it with any
 /// change an older `factory` would misread or drop.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The member that plans, decides and lands.
 pub const ORCHESTRATOR: &str = "orchestrator";
@@ -31,6 +31,8 @@ pub struct State {
     /// The pull request the orchestrator is subscribed to, where CI says that it is done.
     pub inbox: Option<u64>,
     pub members: BTreeMap<String, Member>,
+    /// What the open tasks of each plan share, by the plan's name.
+    pub plans: BTreeMap<String, String>,
     /// The open tasks, most urgent first.
     pub tasks: Vec<Task>,
     pub batch: Option<Batch>,
@@ -46,6 +48,7 @@ impl Default for State {
             next_batch: 1,
             inbox: None,
             members: BTreeMap::new(),
+            plans: BTreeMap::new(),
             tasks: Vec::new(),
             batch: None,
             search: None,
@@ -77,6 +80,8 @@ pub struct Task {
     pub id: u64,
     pub title: String,
     pub body: String,
+    /// The plan it is a step of, in `State::plans`.
+    pub plan: Option<String>,
     pub branch: String,
     /// Who works on it, or while nobody does, the only one who may take it.
     pub builder: Option<String>,
@@ -186,6 +191,21 @@ impl State {
             .get(name)
             .filter(|_| name != ORCHESTRATOR)
             .ok_or_else(|| format!("there is no builder {name:?}"))
+    }
+
+    /// The name of the plan a task is a step of, and what its tasks share.
+    pub fn plan(&self, task: &Task) -> Option<(&str, &str)> {
+        let (name, note) = self.plans.get_key_value(task.plan.as_ref()?)?;
+        Some((name, note))
+    }
+
+    /// A plan goes with the last of its tasks.
+    pub fn drop_empty_plans(&mut self) {
+        self.plans.retain(|name, _| {
+            self.tasks
+                .iter()
+                .any(|task| task.plan.as_ref() == Some(name))
+        });
     }
 
     fn unblocked(&self, task: &Task) -> bool {
@@ -357,6 +377,7 @@ impl State {
             .tasks
             .extract_if(.., |task| batch.tasks.contains(&task.id))
             .collect();
+        self.drop_empty_plans();
         self.landed.extend(landed.iter().map(|task| Landed {
             id: task.id,
             title: task.title.clone(),

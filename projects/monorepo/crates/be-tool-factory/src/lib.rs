@@ -289,6 +289,9 @@ impl Factory<'_> {
             if let Some(builder) = &task.builder {
                 let _ = write!(said, ", {builder}");
             }
+            if let Some(plan) = &task.plan {
+                let _ = write!(said, ", plan {plan}");
+            }
             let waits: Vec<String> = task
                 .after
                 .iter()
@@ -340,7 +343,7 @@ impl Factory<'_> {
 
     fn show(&self, id: u64) -> Result<String> {
         let (state, _) = self.git.state()?;
-        Ok(describe(state.task(id)?))
+        Ok(describe(&state, state.task(id)?))
     }
 
     fn tasks(&self, text: &str, whole: bool) -> Result<String> {
@@ -475,9 +478,10 @@ impl Factory<'_> {
                 return Ok(None);
             };
             let aside = had.filter(|had| *had != next);
-            Ok(Some((state.task(next)?.clone(), aside)))
+            let task = state.task(next)?;
+            Ok(Some((task.clone(), describe(state, task), aside)))
         })?;
-        let Some((task, aside)) = update.answer else {
+        let Some((task, described, aside)) = update.answer else {
             return Ok(format!(
                 "No task is ready for you. End your turn; a message wakes you when one is.\n{}",
                 update.said
@@ -510,8 +514,7 @@ impl Factory<'_> {
             ),
         };
         Ok(format!(
-            "{}\n{aside}{start}\n\n{review} ./scripts/factory submit REPORT\n{}",
-            describe(&task),
+            "{described}\n{aside}{start}\n\n{review} ./scripts/factory submit REPORT\n{}",
             update.said
         ))
     }
@@ -607,7 +610,7 @@ impl Factory<'_> {
     }
 }
 
-fn describe(task: &Task) -> String {
+fn describe(state: &State, task: &Task) -> String {
     let mut said = format!(
         "Task {}: {}\n[{}, branch {}",
         task.id,
@@ -627,6 +630,12 @@ fn describe(task: &Task) -> String {
     said.push_str("]\n");
     if !task.body.is_empty() {
         let _ = writeln!(said, "\n{}", task.body);
+    }
+    if let Some((plan, note)) = state.plan(task) {
+        let _ = writeln!(
+            said,
+            "\nIt is a step of the plan {plan}, whose tasks share this:\n{note}"
+        );
     }
     if let Some(why) = &task.returned {
         let _ = writeln!(said, "\nIt came back:\n{why}");
