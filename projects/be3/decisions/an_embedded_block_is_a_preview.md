@@ -7,7 +7,8 @@ over a text, opens it where a followed link opens.
 A block in a text (`![Blue.png](…)`, a line of its own) shows as its picture alone, whatever its kind, with round
 corners and no frame, name or button: the text is read as it would be printed. Its name is its tooltip and what a
 screen reader is told. Only where it has no picture does a quiet fill have its icon and its name. It stands in place of
-its line, at least a line high.
+its line, at least a line high, and is never higher than one can see at once without the on-screen keyboard: what
+would be gets narrower.
 
 The caret stops at it with the block selected, which an outline laid over it shows. Once the caret goes into the line
 from there (Left or Right), the line's text lies over the block from its top, on the text's background, and over what
@@ -25,6 +26,7 @@ line. One in a code block is text as the rest of it.
 - It is a thing like any other on the canvas or in the text: selected by a press, moved and deleted with the rest,
   with no question of which of the two editors a press or a key is for.
 - The block has its whole view to be worked in where it opens, with its own bars, at its usual size.
+- To see the whole of a tall picture at once matters more than to see it from edge to edge.
 
 ## What it costs
 
