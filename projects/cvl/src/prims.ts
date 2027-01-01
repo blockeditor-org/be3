@@ -1,9 +1,10 @@
 // What the language itself can do while compiling. Everything here is reached through a #name.
-import { apply, Leave, quote, RunProblem, show, unit, vBool, vInt, vList, vStr, whnf, type Value } from './core.ts'
+import { apply, Leave, quote, rope, running, RunProblem, settle, settled, show, unit, vBool, vInt, vList, vStr, whnf, world, type Value } from './core.ts'
 
-type Prim = { ty: string; f: (as: Value[], cx: any) => Value; loose: number[]; eff: boolean; n: number }
+// `loose`: types and values that don't have to be known. `lazy`: the ones that are also passed on unfinished when run.
+type Prim = { ty: string; f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean }
 export const prims: Record<string, Prim> = {}
-const def = (name: string, ty: string, f: Prim['f'], o: { loose?: number[]; eff?: boolean } = {}) => { prims[name] = { ty, f, loose: o.loose ?? [], eff: !!o.eff, n: 0 } }
+const def = (name: string, ty: string, f: Prim['f'], o: { loose?: number[]; lazy?: number[]; eff?: boolean } = {}) => { prims[name] = { ty, f, loose: o.loose ?? [], lazy: o.lazy ?? o.loose ?? [], eff: !!o.eff } }
 
 const II = '(a: #Integer, b: #Integer) ', TT = '(a: #Text, b: #Text) '
 def('#add', II + '#Integer', ([a, b]) => vInt(a.n + b.n))
@@ -28,13 +29,14 @@ const same = (a: Value, b: Value): boolean => {
 const deep = (v: Value): Value => { v = whnf(v); return v.v === 'Con' ? { ...v, as: v.as.map(deep) } : v.xs ? { ...v, xs: v.xs.map(deep) } : v }
 const stuck = (v: Value): boolean => v.v === 'Neu' || (v.as ?? v.xs ?? []).some(stuck)
 def('#equal', '(T: #Type = _, a: T, b: T) #Bool', ([, a, b]) => {
-  const x = deep(a), y = deep(b)
+  const x = running ? settled(a) : deep(a), y = running ? settled(b) : deep(b)
   if (stuck(x) || stuck(y)) return { v: 'Neu', h: { k: 'prim', p: '#equal', as: [unit, a, b] }, sp: [] }
   return vBool(same(x, y))
 }, { loose: [0] })
 
-def('#concat', TT + '#Text', ([a, b]) => vStr(a.s + b.s))
-def('#join', '(parts: #List(#Text), between: #Text) #Text', ([a, b]) => vStr(a.xs.map((x: Value) => whnf(x).s).join(b.s)))
+def('#concat', TT + '#Text', ([a, b]) => rope([a, b]), { lazy: [0, 1] })
+def('#join', '(parts: #List(#Text), between: #Text) #Text', ([a, b]) => rope(a.xs.flatMap((x: Value, i: number) => i ? [b, whnf(x)] : [whnf(x)])), { lazy: [1] })
+def('#characters', '(text: #Text) #List(#Text)', ([a]) => vList([...a.s].map(vStr)))
 def('#length', '(text: #Text) #Integer', ([a]) => vInt([...a.s].length))
 def('#replace', '(text: #Text, old: #Text, new: #Text) #Text', ([a, b, c]) => vStr(a.s.split(b.s).join(c.s)))
 def('#repeat', '(text: #Text, times: #Integer) #Text', ([a, b]) => vStr(a.s.repeat(Math.max(0, Number(b.n)))))
@@ -51,35 +53,35 @@ def('#listFold', '(A: #Type = _, B: #Type = _, list: #List(A), start: B, step: (
 def('#listEach', '(A: #Type = _, list: #List(A), each: (A) ()) ()', ([, l, f], cx) => { for (const x of l.xs) apply(f, [x], cx); return unit }, { loose: [0, 2] })
 def('#range', '(from: #Integer, to: #Integer) #List(#Integer)', ([a, b]) => { const o: Value[] = []; for (let i = a.n; i < b.n; i++) o.push(vInt(i)); return vList(o) })
 
-def('#mut', '(T: #Type = _, value: T) #Mut(T)', ([, v]) => { let x = v; return { v: 'Ref', get: () => x, set: (y: Value) => { x = y } } }, { eff: true })
-def('#read', '(T: #Type = _, place: #Mut(T)) T', ([, r]) => r.get(), { eff: true })
-def('#assign', '(T: #Type = _, place: #Mut(T), value: T) ()', ([, r, v]) => { r.set(v); return unit }, { eff: true })
+def('#mut', '(T: #Type = _, value: T) #Mut(T)', ([, v]) => { let x = v; return { v: 'Ref', get: () => x, set: (y: Value) => { x = y } } }, { loose: [0, 1], eff: true })
+def('#read', '(T: #Type = _, place: #Mut(T)) T', ([, r]) => r.get(), { loose: [0], eff: true })
+def('#assign', '(T: #Type = _, place: #Mut(T), value: T) ()', ([, r, v]) => { r.set(v); return unit }, { loose: [0, 2], eff: true })
 def('#place', '(T: #Type = _, F: #Type = _, place: #Mut(T), index: #Integer) #Mut(F)', ([, , r, i]) => {
   const n = Number(i.n)
-  return { v: 'Ref', get: () => { const c = r.get(); return (c.as ?? c.xs)[n] }, set: (y: Value) => { const c = r.get(), k = c.as ? 'as' : 'xs'; r.set({ ...c, [k]: c[k].with(n, y) }) } }
-}, { eff: true })
+  return { v: 'Ref', get: () => { const c = settle(r.get()); return (c.as ?? c.xs)[n] }, set: (y: Value) => { const c = settle(r.get()), k = c.as ? 'as' : 'xs'; r.set({ ...c, [k]: c[k].with(n, y) }) } }
+}, { loose: [0, 1], eff: true })
 def('#exit', '(T: #Type = _, body: ((value: T) #Never) T) T', ([, f], cx) => {
   const token = {}; let open = true
   try { return apply(f, [{ v: 'Fn', f: ([v]: Value[]) => { if (!open) throw new RunProblem('this exit was used after its block had ended'); throw new Leave(token, v) } }], cx) }
   catch (e) { if (e instanceof Leave && e.token === token) return e.value; throw e } finally { open = false }
-}, { eff: true })
+}, { loose: [0], eff: true })
 export let steps = { left: 5_000_000 }
 def('#loop', '(body: () ()) #Never', ([f], cx) => { for (;;) { if (!steps.left--) throw new RunProblem('this ran for too long. Is a loop missing its exit?'); apply(f, [], cx) } }, { eff: true })
 def('#fail', '(message: #Text) #Never', ([m]) => { throw new RunProblem(m.s) }, { eff: true })
-def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { throw new RunProblem(m.s, a.at) }, { eff: true })
+def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { throw new RunProblem(m.s, a.at) }, { loose: [0, 1], eff: true })
 export const printed: string[] = []
 def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
-// A file to be compiled. It only names what to compile: the pieces are worked out one definition at a time (Compiler.unit).
-def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, first: Chunk, last: Last) #Compiled', ([Op, , , , , , ...parts]) => ({ v: 'Compiled', op: Op.id, parts }), { eff: true })
-def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, v))), { loose: [0, 1], eff: true })
+// Text that a compiler makes, unfinished. It names what to compile (Compiler.compile); the pieces are facts of their own.
+def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, first: Chunk, last: Last) #Text', ([Op, , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 13], eff: true })
+def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, settled(v)))), { loose: [0, 1], eff: true })
 
 /** Names that work on built-in types: x.map(f), a + b. */
 export const methods: Record<string, Record<string, string>> = {
   '#Integer': { add: '#add', subtract: '#subtract', multiply: '#multiply', divide: '#divide', remainder: '#remainder', negate: '#negate', less: '#less', equal: '#equal', text: '#digits', wrap: '#wrap' },
-  '#Text': { add: '#concat', equal: '#equal', length: '#length', replace: '#replace', repeat: '#repeat', capitalize: '#capitalize', words: '#words', quoted: '#quoted' },
+  '#Text': { add: '#concat', equal: '#equal', length: '#length', characters: '#characters', replace: '#replace', repeat: '#repeat', capitalize: '#capitalize', words: '#words', quoted: '#quoted' },
   '#List': { add: '#listConcat', equal: '#equal', length: '#listLength', get: '#listGet', map: '#listMap', numbered: '#listNumbered', fold: '#listFold', each: '#listEach', join: '#join' },
   '#Mut': { read: '#read', assign: '#assign' },
 }
 /** Parts of the language that look like calls but decide for themselves how to read their arguments. */
 export const special = new Set(['#import', '#enum', '#struct', '#type', '#match', '#emit', '#context', '#with', '#needs', '#file'])
-export const typeNames: Record<string, string> = { '#Integer': '', '#Text': '', '#Never': '', '#Compiled': '', '#List': '(A: #Type) #Type', '#Mut': '(T: #Type) #Type', '#Context': '(T: #Type) #Type' }
+export const typeNames: Record<string, string> = { '#Integer': '', '#Text': '', '#Never': '', '#List': '(A: #Type) #Type', '#Mut': '(T: #Type) #Type', '#Context': '(T: #Type) #Type' }

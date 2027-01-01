@@ -8,12 +8,11 @@ import { outputs, recover, sweep, write } from '../src/build.ts'
 import { differences, open } from '../src/cli.ts'
 import { RunProblem } from '../src/core.ts'
 import type { Compiler } from '../src/facts.ts'
-import { plain } from '../src/link.ts'
 
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'runtime.js'] : [which + '.cvl']
+const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : [which + '.cvl']
 for (const f of files) fs.copyFileSync(path.join(from, f), path.join(dir, f))
 const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0])
 let count = 0
@@ -31,6 +30,9 @@ const edits: Record<string, (s: string, f: string) => string> = {
   grow: (s, f) => f !== 'pig.cvl' ? s : s.replace(/\n {2}turnTotal = 0/, '\n  turnTotal = 0' + '\n  score += 0'.repeat(random(12))),
   title: (s, f) => f !== 'pig.cvl' ? s : s.replace(/(CardGame|Page)\(title: "\w+"/g, (_, it) => `${it}(title: "Pig${random(50)}"`),
   file: (s, f) => f !== 'pig.cvl' ? s : / {4}File\("play\.js"/.test(s) ? s.replace(/ {4}File\("play\.js"/, '    File("web/play.js"') : s.replace('File("web/play.js"', 'File("play.js"'),
+  // Text from a compiler joined with more, and looked at while building.
+  join: (s, f) => f !== 'pig.cvl' ? s : s.includes('"// \\(') ? s.replace(/"\/\/ .*play\)"/, 'play') : s.replace(/(File\("[\w./]*play\.js", )play\)/, (_, a) => `${a}"// \\(${pick(['play.length()', 'squeeze(play).length()', '1'])}) is ${random(99)}\\n\\(play)")`),
+  layout: (s, f) => f !== 'pig.cvl' ? s : s.includes('.clean') ? s.replace(', layout: .clean', '') : s.replace(/compile\(game\)/, 'compile(game, layout: .clean)'),
   circle: (s, f) => f !== 'pig.cvl' ? s : s.includes('ping :=') ? s.replace(/\nping := [^]*?\n}\n/, '\n') : s + '\nping := () {\n  pong()\n}\n\npong := () {\n  ping()\n}\n',
   compiler: (s, f) => f !== 'dice-js.cvl' ? s : s.replace(/ >= \\\(| > \\\(/, m => m === ' >= \\(' ? ' > \\(' : ' >= \\('),
 }
@@ -44,8 +46,8 @@ for (let e = 0; e < total; e++) {
   const errs = a.c.problems(a.mod), built = errs.length ? null : all(a.c, a.mod)
   if (built && !built.errs.length) { const w = write(a.c, built.outs); sweep(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
   ms += performance.now() - t; redone += a.c.store.ran.length
-  const b = open(main, true), errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.facts.size
-  const bad = differences(a.c, b.c); let silent = false
+  const b = open(main, null); b.c.adopted = a.c; const errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.facts.size
+  const bad = [...b.c.flaws, ...differences(a.c, b.c)], clean = () => cleaned ??= (() => { const x = open(main, null); x.c.clean = true; x.c.problems(x.mod); return all(x.c, x.mod) })(); let cleaned: ReturnType<typeof all> | undefined, silent = false
   const text = (es: any[] | undefined) => JSON.stringify(es ?? null)
   if (text(errs) !== text(errs2)) bad.push('mistakes')
   if (text(built?.errs) !== text(built2?.errs)) bad.push('target mistakes')
@@ -54,17 +56,9 @@ for (let e = 0; e < total; e++) {
     if (there.join() !== built.outs.map(o => o.path).sort().join()) bad.push(`out holds ${there}`)
   }
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
-    if (plain(o.pieces, o.fixed) !== plain(built2!.outs[i].pieces, o.fixed)) bad.push(o.path)
-    const link = a.c.store.meta('link ' + o.path), file = fs.readFileSync(path.join(dir, o.path)), name = (r: string) => o.fixed ? String(link.names[r]) : 'f_' + String(link.names[r]).padStart(6, '0')
-    let covered = 0
-    for (const s of [...link.slots].sort((x: any, y: any) => x.off - y.off)) {
-      if (s.off !== covered) bad.push(o.path + ' has a gap'); covered = s.off + s.cap
-      const p = o.pieces.find(p => p.key === s.key), want = p ? p.chunk.map(x => typeof x === 'string' ? x : name(x.r)).join('') : ''
-      if (file.subarray(s.off, s.off + s.cap).toString() !== want + o.padding.repeat(s.cap - Buffer.byteLength(want))) bad.push(`${o.path} is wrong at ${s.key}`)
-    }
-    if (covered !== file.length) bad.push(o.path + ' has the wrong size')
+    if (fs.readFileSync(path.join(dir, o.path), 'utf8') !== built2!.outs[i]?.text()) bad.push(`${o.path} is wrong`)
     if (o.path.endsWith('.js')) {
-      const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, plain(o.pieces, o.fixed))
+      const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, clean().outs[i].text())
       const go = (f: string) => {                                     // stops after 3000 lines, or when a loop does nothing at all
         const out: string[] = []; let cut = false; const later: (() => void)[] = [], stop = new Error('stop')
         const box = { console: { log: (x: string) => { out.push(x); if (out.length > 3000) throw stop } }, process: { argv: ['', '', '7'], getBuiltinModule: () => null, exit: () => { throw stop } }, setImmediate: (g: () => void) => later.push(g) }
@@ -73,7 +67,7 @@ for (let e = 0; e < total; e++) {
       }
       const x = go(path.join(dir, o.path)), y = go(rel); if (x.cut || y.cut || !x.text) silent = true; else played++
       // How far a game got when its time ran out depends on the machine, so only what both printed is compared then.
-      if (x.cut || y.cut ? !x.text.startsWith(y.text) && !y.text.startsWith(x.text) : x.text !== y.text) { bad.push('the patched game plays differently'); if (process.env.SHOW) { console.log('--- patched\n' + x.text.slice(0, 300) + '\n--- fresh\n' + y.text.slice(0, 300)); console.log(file.toString().replace(/ +/g, ' ').slice(-1500)) } }
+      if (x.cut || y.cut ? !x.text.startsWith(y.text) && !y.text.startsWith(x.text) : x.text !== y.text) { bad.push('the patched game plays differently'); if (process.env.SHOW) { console.log('--- patched\n' + x.text.slice(0, 300) + '\n--- fresh\n' + y.text.slice(0, 300)); console.log(o.text().replace(/ +/g, ' ').slice(-1500)) } }
     }
   })
   a.c.store.save(); a.c.store.close(); b.c.store.close()
