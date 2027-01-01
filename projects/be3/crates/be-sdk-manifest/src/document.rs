@@ -10,7 +10,7 @@ use be_sdk_descriptors::{
 };
 
 use crate::{
-    AppManifest, BlockTypeManifest, EditorManifest, HostManifest, ManifestError, ShellRequest,
+    AppManifest, BlockTypeManifest, CommandsManifest, EditorManifest, HostManifest, ManifestError, ShellRequest,
     TemplateManifest,
 };
 
@@ -58,6 +58,20 @@ pub struct ManifestDocument {
     /// and staged beside the app under `workers/<id>/` (projects/be3/guides/adding_an_app.md, Workers).
     #[serde(default)]
     pub workers: Vec<String>,
+    /// What `be` runs on a block of the app (projects/be3/guides/adding_an_app.md, "Commands").
+    #[serde(default)]
+    pub commands: Option<CommandsDocument>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandsDocument {
+    /// The module of the program, staged beside the app for `be` alone.
+    pub module: String,
+    /// The names of the app's own `block_types` it works on.
+    pub on: Vec<String>,
+    /// What it takes, which `be help` prints as it is.
+    pub help: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,6 +334,11 @@ impl ManifestDocument {
                 })
                 .collect::<Result<_, ManifestError>>()?,
             workers: self.workers,
+            commands: self.commands.map(|commands| CommandsManifest {
+                module: commands.module,
+                on: commands.on,
+                help: commands.help,
+            }),
         };
         manifest.validate()?;
         Ok(manifest)

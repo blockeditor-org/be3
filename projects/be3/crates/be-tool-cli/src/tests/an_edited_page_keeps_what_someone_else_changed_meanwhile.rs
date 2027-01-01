@@ -27,7 +27,7 @@ async fn an_edited_page_keeps_what_someone_else_changed_meanwhile() {
         .await
         .unwrap();
     let clean = tracker
-        .rewrite_text(page, &base, "ONE\ntwo\nthree\n")
+        .rewrite_text(page, be_type_text::TextContent::CONTENT_TYPE, &base, "ONE\ntwo\nthree\n")
         .await
         .unwrap();
 

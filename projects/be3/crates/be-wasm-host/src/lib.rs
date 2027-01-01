@@ -18,6 +18,7 @@ mod instance;
 mod interrupt;
 mod kept_pipelines;
 mod owing;
+mod process;
 pub mod sandbox;
 mod state;
 pub mod tape;
@@ -68,6 +69,7 @@ pub use gauge::memories;
 pub use interrupt::Interrupter;
 pub use kept_pipelines::{PipelinesKept, PipelinesMade};
 use state::Connect;
+pub use process::Process;
 pub use state::State;
 pub use thread_time::{thread_core, thread_time};
 pub use wasi::{Disk, take_disk};
@@ -99,6 +101,8 @@ pub struct Host {
     name: Option<String>,
     /// A directory an app it loads gets preopened as `/data` (`with_files`).
     files: Option<PathBuf>,
+    /// The process an app it loads is run as (`with_process`).
+    process: Option<Process>,
     /// The clock the clocks of an app it loads read (`with_clock`).
     clock: Clock,
     /// What gives the apps it loads their tapes (`with_recorder`).
@@ -186,6 +190,7 @@ impl Host {
             paced_seed: None,
             name: None,
             files: None,
+            process: None,
             clock: Clock::default(),
             recorder: None,
         })
@@ -195,6 +200,13 @@ impl Host {
     /// granted files (`capabilities::Grants::files`). A pure guest gets none.
     pub fn with_files(mut self, directory: PathBuf) -> Self {
         self.files = Some(directory);
+        self
+    }
+
+    /// Gives the apps this host loads `process`, the host's own, as theirs: an instance its
+    /// spawner granted it (`capabilities::Grants::process`). A pure guest gets none.
+    pub fn with_process(mut self, process: Option<Process>) -> Self {
+        self.process = process;
         self
     }
 
@@ -969,7 +981,12 @@ impl App {
                     let seed = host
                         .paced_seed
                         .or_else(|| paced_seed(host.name.as_deref().unwrap_or("inline")));
-                    Wasi::app(host.files.clone(), host.clock.clone(), seed)
+                    Wasi::app(
+                        host.files.clone(),
+                        host.process.clone(),
+                        host.clock.clone(),
+                        seed,
+                    )
                 }
             },
             initialize: true,

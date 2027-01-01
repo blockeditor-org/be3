@@ -94,6 +94,9 @@ pub struct StackEditors {
     hosted_of: crate::read_from::ReadFrom<be_host_stack::apps::Apps>,
     /// The headless editors it wants the root to run (`headless`).
     headless: crate::instance_host::Headless,
+    /// The block its task is to run the commands of the app that edits it on
+    /// (`core-command.do`).
+    command: Option<Commanded>,
     /// Which blocks this device hosts, which its editors are told (`InstanceHost::hosting`).
     hosting: crate::instance_host::Hosting,
     /// What its editors asked of the platform, which it asks its root for (`be3:stack`'s `services`).
@@ -114,6 +117,15 @@ pub struct StackEditors {
     transfers: crate::transfers::Transfers,
     /// The types its editors' transfers named their blocks by, before the stack lists them.
     transfer_types: HashMap<Uuid, Uuid>,
+}
+
+/// A block a task runs commands on.
+struct Commanded {
+    block: EditorBlock,
+    /// Since when, by the frame clock, the stack looks the block up.
+    since: std::time::Duration,
+    /// The headless editor they run as, once the stack looked it up.
+    key: Option<u64>,
 }
 
 /// What came over each grant, by the root's instance and the editor, in order: frames, or none
@@ -432,6 +444,48 @@ impl StackEditors {
             hosting: &self.hosting,
         };
         self.hosts.step(&self.hosted, &mut runner, graph_changed);
+    }
+
+    /// Has the root run its task's commands, once the stack looked their block up: what the
+    /// account may do with it is known from the first then. One it cannot look up for
+    /// `UNLISTED_WAIT` is refused as one that is not there.
+    fn step_command(&mut self) {
+        let Some(command) = &mut self.command else {
+            return;
+        };
+        let block = command.block;
+        let waited = be_host_base::host::now().saturating_sub(command.since);
+        if command.key.is_some()
+            || (!crate::serving::looked_up(be_host_stack::Query::Block(block.id))
+                && waited < crate::transfers::UNLISTED_WAIT)
+        {
+            return;
+        }
+        let apps = be_host_stack::apps::manifests();
+        let Some((app, editor)) = apps.iter().find_map(|app| {
+            let (_, editor) = app.commands_on(block.block_type)?;
+            Some((Arc::clone(app), editor))
+        }) else {
+            return;
+        };
+        let refused = match be_host_stack::node(block.id) {
+            None => Some("the server lists no such block to this account"),
+            Some(_) if !be_host_stack::access(block.id).can_view() => {
+                Some("this account may not view the block")
+            }
+            Some(_) => None,
+        };
+        self.last_editor += 1;
+        command.key = Some(self.last_editor);
+        self.headless.want_command(
+            self.last_editor,
+            app,
+            crate::instance_host::Command {
+                editor,
+                block,
+                refused: refused.map(str::to_owned),
+            },
+        );
     }
 
     /// Keeps the artifacts its editors watch made: a session of each, whose exporter the root
@@ -936,7 +990,11 @@ impl be_host_stack::instance::Editors for StackEditors {
     }
 
     fn headless_failed(&mut self, key: u64, why: String) {
-        eprintln!("be-host-stack: the host component {key} failed: {why}");
+        // Who runs a command is told why it ended, by the root.
+        let command = self.command.as_ref().and_then(|command| command.key);
+        if command != Some(key) {
+            eprintln!("be-host-stack: the host component {key} failed: {why}");
+        }
         self.headless.failed(key, why);
     }
 
@@ -1016,6 +1074,18 @@ impl be_host_stack::instance::Editors for StackEditors {
         });
     }
 
+    fn command(&mut self, block: Uuid, block_type: Uuid) {
+        self.command = Some(Commanded {
+            block: EditorBlock {
+                id: block,
+                block_type,
+                view_block: None,
+            },
+            since: be_host_base::host::now(),
+            key: None,
+        });
+    }
+
     fn stop_hosting(&mut self, block: Uuid) {
         self.hosts.keep(block, false);
     }
@@ -1081,15 +1151,17 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.served_watching.gather(self.served.iter_mut());
         self.ask_platform();
         self.step_hosts();
+        self.step_command();
         self.step_artifacts();
         self.reveal_opened();
-        // The stack lists what was asked after, every block an editor it opened shows, those kept
-        // hosting, whose access says whether they may be, and those under way, which may move
+        // The stack lists what was asked after, every block an editor it opened shows, the one it
+        // runs commands on, those kept hosting, whose access says whether they may be, and those under way, which may move
         // between containers nothing shows.
         let mut wanted: Vec<Uuid> = std::mem::take(&mut self.asked)
             .into_iter()
             .chain(self.opened.values().filter_map(|opened| opened.block))
             .chain(self.hosts.kept().into_iter().map(|kept| kept.block))
+            .chain(self.command.iter().map(|command| command.block.id))
             .chain(self.transfers.blocks())
             .collect();
         wanted.sort_unstable();
@@ -1117,7 +1189,11 @@ impl StackEditors {
         let (reveals, transfers) = (self.reveals.gives_up_at(), self.transfers.gives_up_at(now));
         let held = self.served.values();
         let held = held.filter_map(|served| served.serving.gives_up_at());
-        let Some(at) = reveals.into_iter().chain(transfers).chain(held).min() else {
+        let command = (self.command.as_ref())
+            .filter(|command| command.key.is_none())
+            .map(|command| command.since + crate::transfers::UNLISTED_WAIT);
+        let waits = reveals.into_iter().chain(transfers).chain(command);
+        let Some(at) = waits.chain(held).min() else {
             return;
         };
         if self

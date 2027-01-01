@@ -30,11 +30,11 @@ use be_wasm_root_api::{
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, Detaching, GatewayToken, HostTask, HostedBlock, HostingStands,
+    CoreView, CoreWait, Detaching, Does, GatewayToken, HostedBlock, HostingStands,
     InvitationRow, InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD,
     OpenableBlock, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange,
     SavingState, SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview,
-    SignInFailed, SyncState, UnsentEdit,
+    SignInFailed, SyncState, Task, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LINK, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -129,9 +129,9 @@ struct Root {
     background: Rc<Cell<Option<bool>>>,
     /// Whether its host draws (`asked_draws`).
     draws: Rc<Cell<Option<bool>>>,
-    /// The block its task has the stack host (`host_block`), what it last said of it, and
-    /// whether its host has it end the task (`end_task`).
-    hosts: Rc<Cell<Option<Uuid>>>,
+    /// What its task has the stack do with which block (`do_task`), what it last said of a block
+    /// it hosts, and whether its host has it end the task (`end_task`).
+    task: Rc<Cell<Option<(Does, Uuid)>>>,
     hosting_said: Rc<RefCell<Option<TaskSaid>>>,
     ending: Rc<Cell<bool>>,
     /// With no UI, why a block stack it had stopped before its task ended.
@@ -586,7 +586,7 @@ impl Root {
         Self {
             background: Rc::default(),
             draws: Rc::default(),
-            hosts: Rc::default(),
+            task: Rc::default(),
             hosting_said: Rc::default(),
             ending: Rc::default(),
             stack_stopped: Rc::default(),
@@ -1129,7 +1129,7 @@ impl Root {
                 && let Ok(Some(task)) = host::task().await
                 && !self.ending.get()
             {
-                self.host_block(&stack, &task).await;
+                self.do_task(&stack, &task).await;
             }
             self.reach_instance(stack.clone());
             // The links the host was opened at go to the stack it reaches once it reaches one.
@@ -1160,6 +1160,11 @@ impl Root {
             }
             if background {
                 self.stack_stopped.borrow_mut().get_or_insert(why.clone());
+            }
+            // Commands run once: what they did before is done, and would be done twice.
+            if let Some((Does::Command, _)) = self.task.get() {
+                say_task(TaskSaid::Failed(format!("The block stack stopped: {why}")));
+                return;
             }
             if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
                 self.fail_stack("The block stack stopped as it started", &why)
@@ -1318,15 +1323,16 @@ impl Root {
         }
     }
 
-    /// Ends its task once its host has it (`host.task-ends`): has the host component end, so
-    /// what it made last is with the stack, then stops the stack, which keeps it, and says so.
+    /// Ends its task once its host has it (`host.task-ends`): has what it runs end, so what that
+    /// made last is with the stack, then stops the stack, which keeps it, and says so. What commands
+    /// made goes to the server first (`sent`): nothing of it stays on this device.
     async fn end_task(self) {
         // A host that stopped answering stopped the root with it.
         if host::task_ends().await.is_err() {
             return;
         }
         self.ending.set(true);
-        let hosted = self.hosts.take();
+        let task = self.task.take();
         // What it made before a stack stopped on it stays in doubt, however the next one ends.
         let stopped = self
             .stack_stopped
@@ -1344,11 +1350,19 @@ impl Root {
             return;
         };
         be_sdk_root::headless::shut_down().await;
-        if let Some(block) = hosted {
-            // A stack that stopped says so as it is asked to stop.
-            let _ = stack.ask_core(CoreCommand::StopHosting(block)).await;
+        match task {
+            Some((Does::Host, block)) => {
+                // A stack that stopped says so as it is asked to stop.
+                let _ = stack.ask_core(CoreCommand::StopHosting(block)).await;
+            }
+            Some((Does::Command, _)) => sent(&stack).await,
+            None => {}
         }
+        let commanded = matches!(task, Some((Does::Command, _)));
         ended(match stack.stop().await {
+            Ok(left) if commanded && (left.unsent || left.lost > 0) => {
+                Err("the server did not take everything".to_owned())
+            }
             Ok(left) => {
                 if left.unsent {
                     say_task(TaskSaid::Told(
@@ -1369,26 +1383,31 @@ impl Root {
         });
     }
 
-    /// Has `stack` host the block of `task`, a `HostTask` encoded, as its host has the root do
-    /// (`host.task`).
-    async fn host_block(
+    /// Has `stack` do `task`, a `Task` encoded, as its host has the root do (`host.task`).
+    async fn do_task(
         &self,
         stack: &be_sdk_root::stack::Stack,
         task: &be_wasm_password::Password,
     ) {
-        let task: HostTask =
-            be_wasm_ops::decode(task.as_bytes()).expect("the root's task is a block to host");
-        let block = task.block;
+        let task: Task =
+            be_wasm_ops::decode(task.as_bytes()).expect("the root's task is a stack's to do");
+        let (does, block) = (task.does, task.block);
+        if does == Does::Command {
+            be_wasm_ops::guest::spawn(async {
+                let ended = be_sdk_root::headless::command_ended().await;
+                say_task(TaskSaid::Failed(ended));
+            });
+        }
         // A stack that stopped says so itself.
-        let _ = stack.ask_core(CoreCommand::HostBlock(task)).await;
-        self.hosts.set(Some(block));
+        let _ = stack.ask_core(CoreCommand::Do(task)).await;
+        self.task.set(Some((does, block)));
         self.hosting_said.take();
     }
 
     /// Says how the block its task has the stack host stands (`host.task-said`), as `shown`
     /// says it, unless it said so last.
     fn say_hosting(&self, shown: &CoreView) {
-        let Some(block) = self.hosts.get() else {
+        let Some((Does::Host, block)) = self.task.get() else {
             return;
         };
         let said = match shown.hosting.iter().find(|kept| kept.block == block) {
@@ -1421,6 +1440,9 @@ impl Root {
         self.show_notices();
         if self.background.get() == Some(true) {
             be_wasm_ops::guest::spawn(tell_sync_failures(stack.clone()));
+            if let Some((Does::Command, _)) = self.task.get() {
+                be_wasm_ops::guest::spawn(fail_without_server(stack.clone()));
+            }
         }
         be_wasm_ops::guest::spawn(self.clone().hear_stack_notices(stack.clone()));
         be_wasm_ops::guest::spawn(self.clone().hear_stack_core(stack.clone()));
@@ -2991,6 +3013,69 @@ async fn tell_sync_failures(stack: be_sdk_root::stack::Stack) {
             }
             SyncState::Saved => told = None,
             _ => {}
+        }
+    }
+}
+
+/// How long the server may take nothing of what commands made, or not be reached at all, before
+/// they fail.
+const SERVER_WAIT: Duration = Duration::from_secs(15);
+
+/// Answers once the server took everything `stack` has for it, or took nothing more for
+/// `SERVER_WAIT`, or refused some of it.
+async fn sent(stack: &be_sdk_root::stack::Stack) {
+    stack.taken_in().await;
+    // What is left is told as it changes from now on, not once it stayed so for a moment.
+    let _told = stack.lifecycle(be_wasm_host_types::Lifecycle::Background);
+    let waits = Closing::default();
+    let steps = Rc::new(Cell::new(0_u32));
+    let (gives_up, seen_steps) = (waits.clone(), Rc::clone(&steps));
+    be_wasm_ops::guest::spawn(async move {
+        loop {
+            let before = seen_steps.get();
+            be_sdk_root::frame_after(SERVER_WAIT).await;
+            if seen_steps.get() == before {
+                return gives_up.close();
+            }
+        }
+    });
+    let all = async {
+        let (mut seen, mut left) = (0, None);
+        while let Ok(saving) = stack.saving(seen).await {
+            seen = saving.generation;
+            let now = (saving.losing, saving.unsent);
+            if left.replace(now).is_some_and(|before| now < before) {
+                steps.set(steps.get() + 1);
+            }
+            match saving.sync {
+                SyncState::Saved if !saving.unsaved => return,
+                SyncState::Failed(_) | SyncState::OtherBuild(_) => return,
+                _ => {}
+            }
+        }
+    };
+    waits.unless_closed(all).await;
+}
+
+/// Says the root's task failed once its stack `stack` has not reached the server for
+/// `SERVER_WAIT`: what commands wait to read would never come.
+async fn fail_without_server(stack: be_sdk_root::stack::Stack) {
+    let (mut seen, away) = (0, Rc::new(Cell::new(None::<u64>)));
+    while let Ok(saving) = stack.saving(seen).await {
+        seen = saving.generation;
+        match saving.sync {
+            SyncState::Offline(_) | SyncState::Connecting if away.get().is_none() => {
+                away.set(Some(seen));
+                let (still, since) = (Rc::clone(&away), seen);
+                be_wasm_ops::guest::spawn(async move {
+                    be_sdk_root::frame_after(SERVER_WAIT).await;
+                    if still.get() == Some(since) {
+                        say_task(TaskSaid::Failed("The server could not be reached".to_owned()));
+                    }
+                });
+            }
+            SyncState::Offline(_) | SyncState::Connecting => {}
+            _ => away.set(None),
         }
     }
 }

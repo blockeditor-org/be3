@@ -19,6 +19,7 @@ fn an_app_shows_dialogs_only_with_a_shell() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
+        commands: None,
     };
     let raised = Raised::default();
     let mut served = crate::served_app::ServedApp::with_host(

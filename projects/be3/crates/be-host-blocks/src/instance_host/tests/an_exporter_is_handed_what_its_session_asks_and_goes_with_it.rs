@@ -27,6 +27,7 @@ fn manifest() -> Arc<be_sdk_manifest::AppManifest> {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
+        commands: None,
     })
 }
 

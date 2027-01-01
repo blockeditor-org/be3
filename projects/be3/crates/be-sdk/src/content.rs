@@ -51,6 +51,8 @@ struct Projection<C: LiveEdit> {
     reads: RefCell<HashMap<u64, Box<Read>>>,
     /// Asked for as another content type than its block is held as (`refused`).
     refused: Cell<bool>,
+    /// What waits for it to load (`LiveContent::load`).
+    loading: RefCell<Vec<std::task::Waker>>,
 }
 
 type Read = dyn FnOnce(Result<Vec<u8>, String>);
@@ -117,6 +119,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
             due: RefCell::new(Vec::new()),
             reads: RefCell::new(HashMap::default()),
             refused: Cell::new(false),
+            loading: RefCell::default(),
         }));
         let held = Rc::downgrade(&live.0);
         live.0.host.take_answers(
@@ -216,6 +219,20 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
             Some(reason) if !self.loaded() => Err(Pending::Failed(reason.to_owned())),
             _ => Err(Pending::Loading),
         }
+    }
+
+    /// Waits until it can be read, or fails with why it cannot be.
+    pub async fn load(&self) -> Result<(), String> {
+        std::future::poll_fn(|context| match self.ready() {
+            Ok(()) => std::task::Poll::Ready(Ok(())),
+            Err(Pending::Failed(why)) => std::task::Poll::Ready(Err(why)),
+            Err(Pending::Loading) => {
+                let waiting = context.waker().clone();
+                self.0.loading.borrow_mut().push(waiting);
+                std::task::Poll::Pending
+            }
+        })
+        .await
     }
 
     pub fn revision(&self) -> Ready<u64> {
@@ -553,6 +570,9 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
             self.0.told.set(true);
         }
         self.announce();
+        for loading in self.0.loading.take() {
+            loading.wake();
+        }
     }
 
     /// Whether anything `notify` or `announce` would tell is waiting: what was touched, a

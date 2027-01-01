@@ -1544,6 +1544,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-command-example-counter"
+version = "0.1.0"
+dependencies = [
+ "be-command-text",
+ "be-sdk",
+ "be-type-example-counter",
+ "uuid",
+]
+
+[[package]]
+name = "be-command-text"
+version = "0.1.0"
+dependencies = [
+ "be-sdk",
+ "be-type-text",
+ "uuid",
+]
+
+[[package]]
 name = "be-host"
 version = "0.1.0"
 dependencies = [
@@ -3370,6 +3389,7 @@ dependencies = [
  "be-type-terminal",
  "be-type-text",
  "be-type-workspace",
+ "be-wasm-capabilities-api",
  "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-ops",

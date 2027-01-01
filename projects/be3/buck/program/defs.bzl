@@ -21,19 +21,21 @@ app_data = rule(
     impl = _app_data_impl,
 )
 
-# An app's type module (projects/be3/guides/type_modules.md), or nothing for an app
-# that brings no block type: what app()'s :types is, so the app can stage
+# A module an app may bring beside its own, or nothing for one that brings none: its type module
+# (projects/be3/guides/type_modules.md), which app()'s :types is, and its commands
+# (projects/be3/guides/adding_an_app.md, Commands), which :commands is, so a program can stage
 # every app's the same way.
-def _app_types_impl(ctx: AnalysisContext) -> list[Provider]:
-    if ctx.attrs.module:
-        return [DefaultInfo(default_outputs = ctx.attrs.module[DefaultInfo].default_outputs)]
-    return [DefaultInfo()]
+def _app_part_impl(ctx: AnalysisContext) -> list[Provider]:
+    if not ctx.attrs.module:
+        return [DefaultInfo()]
+    libraries = ctx.attrs.module.get(WasmLibrariesInfo)
+    return [DefaultInfo(default_outputs = ctx.attrs.module[DefaultInfo].default_outputs)] + ([libraries] if libraries else [])
 
-app_types = rule(
+app_part = rule(
     attrs = {
         "module": attrs.option(attrs.dep(), default = None),
     },
-    impl = _app_types_impl,
+    impl = _app_part_impl,
 )
 
 # The SHA-256 of every file of a program's directory, as hashes.json
@@ -161,7 +163,7 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
             beside.append(len(arguments))
         add("--file=" + file.basename, [file])
     libraries = []
-    for module in [module for module in ctx.attrs.modules if module] + ctx.attrs.linked:
+    for module in [module for module in ctx.attrs.modules + ctx.attrs.app_commands if module] + ctx.attrs.linked:
         info = module.get(WasmLibrariesInfo)
         for library in info.closure if info else []:
             if library not in libraries:
@@ -173,7 +175,8 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
         add(cmd_args("--module=", wasm, delimiter = ""), [wasm])
     data = ctx.attrs.data or [None] * len(ctx.attrs.manifests)
     app_types = ctx.attrs.app_types or [None] * len(ctx.attrs.manifests)
-    for manifest, module, files, types in zip(ctx.attrs.manifests, ctx.attrs.modules, data, app_types):
+    app_commands = ctx.attrs.app_commands or [None] * len(ctx.attrs.manifests)
+    for manifest, module, files, types, commands in zip(ctx.attrs.manifests, ctx.attrs.modules, data, app_types, app_commands):
         if only_libraries:
             break
         if module:
@@ -188,6 +191,8 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
             add(cmd_args("--data=", files, delimiter = ""), [files])
         for type_module in types[DefaultInfo].default_outputs if types else []:
             add(cmd_args("--app-type=", type_module, delimiter = ""), [type_module])
+        for program in commands[DefaultInfo].default_outputs if commands else []:
+            add(cmd_args("--commands=", program, delimiter = ""), [program])
     # A web bundle (one wasm-bindgen binds modules for) stages the capabilities shim too, which
     # a granted instance's worker answers its capability calls with
     # (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md): any app it stages may
@@ -247,7 +252,10 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
 
 program = rule(
     attrs = {
-        # Each app's type module (app_types), in the order of manifests:
+        # Each app's commands (app_part), in the order of manifests, or None for an app staged
+        # without them: only `be` runs them, so only what it reads apps from stages any.
+        "app_commands": attrs.list(attrs.option(attrs.dep()), default = []),
+        # Each app's type module (app_part), in the order of manifests:
         # staged beside its editor module under the name its manifest's
         # block_types give it, or None for an app staged without it.
         "app_types": attrs.list(attrs.option(attrs.dep()), default = []),

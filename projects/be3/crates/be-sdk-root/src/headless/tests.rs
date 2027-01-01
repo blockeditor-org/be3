@@ -40,8 +40,8 @@ impl Apps for Stubs {
         app.failure.borrow().clone()
     }
 
-    fn failed(&mut self, key: u64, why: String) {
-        self.told.push((key, why));
+    fn failed(&mut self, editor: &HeadlessEditor, why: String) {
+        self.told.push((editor.key, why));
     }
 }
 

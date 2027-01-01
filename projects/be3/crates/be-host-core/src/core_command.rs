@@ -19,7 +19,7 @@ impl StackState {
         match command {
             // The stack's instance does these before the state is asked: whoever runs the host
             // components stops it, and it runs the stack and holds the device's data.
-            CoreCommand::HostBlock(_)
+            CoreCommand::Do(_)
             | CoreCommand::StopHosting(_)
             | CoreCommand::TryAgain
             | CoreCommand::StartOver(_) => {}

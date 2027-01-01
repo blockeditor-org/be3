@@ -23,7 +23,7 @@ pub(crate) struct Runtime {
 
 impl Runtime {
     pub(crate) fn new(
-        openers: Vec<(uuid::Uuid, crate::screens::Opener)>,
+        openers: Vec<(Option<uuid::Uuid>, crate::screens::Opener)>,
         id: &str,
         name: &str,
         version: &str,

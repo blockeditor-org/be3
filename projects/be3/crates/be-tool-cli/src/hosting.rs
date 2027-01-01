@@ -1,9 +1,10 @@
-//! Hosts a block with no window (`be BLOCK host`, projects/be3/guides/apps/runtime.md,
-//! "Headless"): runs be-root without a UI, as be-host runs it with one, and hands it the block
-//! as its task (`host.task`). The stack's instance the root spawns signs in as the account and
-//! runs the host component of the app whose manifest's `hosts` names the block's type whenever
-//! no other device hosts it. The apps are staged beside `be`, or downloaded from a deployed
-//! `be`'s release (`crate::release`).
+//! Runs an app on a block with no window (projects/be3/guides/apps/runtime.md, "Headless"): runs
+//! be-root without a UI, as be-host runs it with one, and hands it the block as its task
+//! (`host.task`). The stack's instance the root spawns signs in as the account. To host the block
+//! (`be BLOCK host`) it runs the host component of the app whose manifest's `hosts` names the
+//! block's type whenever no other device hosts it; for a command (`be BLOCK ARGUMENTS`) it runs
+//! the commands of the app of that type once, as the program `be` is. The apps are staged beside
+//! `be`, or downloaded from a deployed `be`'s release (`crate::release`).
 
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -11,14 +12,15 @@ use std::time::{Duration, Instant};
 use be_wasm_password::Password;
 use be_wasm_root_api::{FrameRequest, ShownWindow, TaskSaid, WindowSize};
 use be_wasm_root_host::Root;
-use be_wasm_stack_api::HostTask;
+use be_wasm_stack_api::{Does, Task};
 use uuid::Uuid;
 
 /// How long a frame of the root waits for the apps it frames.
 const FRAME: Duration = Duration::from_millis(16);
 
 /// How long a host that stops waits for its component to end and what it wrote to be saved:
-/// longer than the root waits for the one and the stack for the other.
+/// longer than the root waits for the one and the stack for the other. What commands wrote takes as
+/// long as the server goes on taking it, which the root waits for itself.
 const SAVES_WITHIN: Duration = Duration::from_secs(15);
 
 /// How long it waits for the root's instances to end once it let go of the root.
@@ -41,25 +43,48 @@ impl Stopper {
     }
 }
 
-/// be-root hosting a block, on the thread that started it.
+/// be-root doing a task, on the thread that started it.
 pub struct Hosting {
     root: Root,
+    /// The program a task runs the commands of an app as.
+    process: Option<be_wasm_host::Process>,
     woken: mpsc::Receiver<Woken>,
     wake: mpsc::Sender<Woken>,
 }
 
 impl Hosting {
     /// Starts be-root to do `task`, the directories it grants what it spawns kept under
-    /// `data_dir`, with the root and the apps read as `crate::release::serve` said.
-    pub fn start(task: &HostTask, data_dir: &std::path::Path) -> Result<Self, String> {
-        hosted_by_an_app(task.block_type)?;
+    /// `data_dir`, with the root and the apps read as `crate::release::serve` said. Commands are
+    /// given `arguments`, and reach the server with posts alone, as `be` itself does; a host takes
+    /// a live connection.
+    pub fn start(
+        task: &Task,
+        arguments: Vec<String>,
+        data_dir: &std::path::Path,
+    ) -> Result<Self, String> {
+        let (process, net): (_, Arc<dyn be_wasm_capabilities_api::host::Net>) = match task.does {
+            Does::Host => {
+                hosted_by_an_app(task.block_type)?;
+                (None, Arc::new(be_lib_net::Native::default()))
+            }
+            Does::Command => {
+                let typed = std::iter::once("be".to_owned()).chain(arguments);
+                (
+                    Some(be_wasm_host::Process::new(typed.collect())),
+                    Arc::new(be_block_client::Posts::to(
+                        &task.server,
+                        tokio::runtime::Handle::current(),
+                    )),
+                )
+            }
+        };
         let root = be_host_root::start_root(
             be_host_root::BE_ROOT,
             be_host_root::RootStart {
                 display: be_wasm_host::Display::none("`be` draws nothing".to_owned()),
                 granted: data_dir.join(be_host_root::GRANTED_FILES),
                 clock: be_wasm_host::Clock::default(),
-                net: Arc::new(be_lib_net::Native::default()),
+                net,
                 audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                 platform: Arc::new(|_, _, _| None),
                 recorder: None,
@@ -68,6 +93,7 @@ impl Hosting {
                     ..Default::default()
                 },
                 arguments: Default::default(),
+                process: process.clone(),
                 warm_apps: Vec::new(),
                 kept: Vec::new(),
             },
@@ -79,17 +105,23 @@ impl Hosting {
         root.on_wake(move || {
             let _ = wakes.send(Woken::Root);
         });
-        Ok(Self { root, woken, wake })
+        Ok(Self {
+            root,
+            process,
+            woken,
+            wake,
+        })
     }
 
     pub fn stopper(&self) -> Stopper {
         Stopper(self.wake.clone())
     }
 
-    /// Hosts the block until its `Stopper` stops it, or the root says why it does so no more,
-    /// answering that. Either way it has the root end first, and answers too what of the
-    /// component's changes is not kept. `told` hears how it stands and what happens meanwhile.
-    pub fn run(mut self, told: impl FnMut(&str)) -> Result<(), String> {
+    /// Does the task until its `Stopper` stops it, the program it runs exits, answering with what
+    /// code, or the root says why it goes on no more, answering that. Either way it has the root
+    /// end first, and answers too what of the app's changes is not kept. `told` hears how it
+    /// stands and what happens meanwhile.
+    pub fn run(mut self, told: impl FnMut(&str)) -> Result<Option<i32>, String> {
         let hosted = self.host(told);
         drop(self);
         be_wasm_guest_host::thread::wait_for_workers(ENDS_WITHIN);
@@ -97,10 +129,11 @@ impl Hosting {
         hosted
     }
 
-    fn host(&mut self, mut told: impl FnMut(&str)) -> Result<(), String> {
+    fn host(&mut self, mut told: impl FnMut(&str)) -> Result<Option<i32>, String> {
         let mut failed: Option<String> = None;
         // Once it stops, when it waits for the root to end no longer.
         let mut ends_by: Option<Instant> = None;
+        let mut ending = false;
         let unkept = loop {
             let next = match self.frame(Instant::now()) {
                 Ok(next) => next,
@@ -116,7 +149,10 @@ impl Hosting {
                 match said {
                     TaskSaid::Stands(said) | TaskSaid::Told(said) => told(&said),
                     TaskSaid::Failed(why) => {
-                        failed.get_or_insert(why);
+                        // A program that exited ended as it meant to.
+                        if self.exited().is_none() {
+                            failed.get_or_insert(why);
+                        }
                         stops = true;
                     }
                     TaskSaid::Ended(kept) => ended = Some(kept),
@@ -147,15 +183,21 @@ impl Hosting {
                     .count()
                     > 0;
             }
-            if stops && ends_by.is_none() {
-                ends_by = Some(Instant::now() + SAVES_WITHIN);
+            if stops && !ending {
+                ending = true;
+                ends_by = (self.process.is_none()).then(|| Instant::now() + SAVES_WITHIN);
                 self.root.end_task();
             }
         };
         match [failed, unkept].into_iter().flatten().collect::<Vec<_>>() {
-            why if why.is_empty() => Ok(()),
+            why if why.is_empty() => Ok(self.exited()),
             why => Err(why.join("; ")),
         }
+    }
+
+    /// The code the program of its task exited with, once it did.
+    fn exited(&self) -> Option<i32> {
+        self.process.as_ref()?.exited()
     }
 
     /// Steps the root through the frame of `now`, answering when it wants the next.
@@ -197,12 +239,7 @@ impl Hosting {
 
 /// Refuses a `block_type` no app's manifest names a host component of (`hosts`).
 fn hosted_by_an_app(block_type: Uuid) -> Result<(), String> {
-    let hosted = crate::apps::found()
-        .manifests()
-        .iter()
-        .flat_map(|manifest| &manifest.hosts)
-        .any(|host| host.edits == block_type);
-    match hosted {
+    match crate::apps::hosts(block_type) {
         true => Ok(()),
         false => Err(format!(
             "no app of this build hosts blocks of type {block_type}: a be built here has \

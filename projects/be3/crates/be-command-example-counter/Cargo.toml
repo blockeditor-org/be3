@@ -1,0 +1,14 @@
+[package]
+name = "be-command-example-counter"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-command-text = { path = "../be-command-text" }
+be-sdk = { path = "../be-sdk" }
+be-type-example-counter = { path = "../be-type-example-counter" }
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

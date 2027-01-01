@@ -960,6 +960,7 @@ pub(crate) fn reserve_app(
                 spawning.surface.clone(),
                 Rc::clone(&spawning.fonts),
                 spawning.now,
+                false,
             );
             pool.add(PooledApp {
                 app,
@@ -1162,6 +1163,7 @@ pub fn warm_app(app: String, spawning: &Spawning, embedding: &mut Embedding) {
             spawning.surface.clone(),
             Rc::clone(&spawning.fonts),
             now,
+            false,
         );
         started.set_idle(true);
         embedding.embed(started.clone());

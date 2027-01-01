@@ -284,6 +284,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
+    let host = host.with_process(grants.process.clone());
     // Only the stack has either: what it reads of files or the network may be a credential, which
     // no one can tell from what else it reads. What an app is given is told by its frames.
     let recorder = (config.recorder).filter(|_| grants.files.is_none() && grants.net.is_none());

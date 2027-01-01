@@ -553,7 +553,7 @@ impl Embedded {
     /// Spawns the staged app `app`'s entry point `module` at the frame clock's `now`, to run
     /// the editors its root's host opens in it (`open_editor`), asked for no screens yet. Call it
     /// on the root's executor, from a frame or an input: the app is heard by a task of its own
-    /// there.
+    /// there. An app that is the host's own `process` holds its streams, arguments and exit code.
     pub fn spawn_app(
         app: String,
         module: String,
@@ -561,8 +561,9 @@ impl Embedded {
         surface: SurfaceSpec,
         fonts: Rc<Fonts>,
         now: Duration,
+        process: bool,
     ) -> Self {
-        let instance = instance(app.clone(), module);
+        let instance = instance(app.clone(), module, process);
         // Its session starts once the instance did (`hear`): how long the host takes to load and
         // link its module is not the app's to answer for.
         let mut run = Run::new(Session::new(HOST_NAME, Some(surface)));
@@ -2693,13 +2694,15 @@ fn next_opened() -> u64 {
 /// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound, which
 /// any app may play, the display, and a sandbox of its own, which it holds for as long as it
 /// runs, previews included, for its workers and the modules it compiles: what else it holds
-/// follows the editors it has open (`Embedded::regrant`).
-fn instance(app: String, module: String) -> Rc<Instance> {
+/// follows the editors it has open (`Embedded::regrant`). One run as the host's own `process` is
+/// granted that as well.
+fn instance(app: String, module: String, process: bool) -> Rc<Instance> {
+    let process = process.then_some(Grant::Process);
     Rc::new(Instance::new(
         Module::Named(module),
         Config {
             memory_limit: APP_MEMORY,
-            grants: vec![
+            grants: [
                 Grant::Audio,
                 Grant::Display,
                 Grant::Sandbox(SandboxGrant {
@@ -2707,7 +2710,10 @@ fn instance(app: String, module: String) -> Rc<Instance> {
                     instances: APP_INSTANCES,
                     memory: APP_INSTANCES_MEMORY,
                 }),
-            ],
+            ]
+            .into_iter()
+            .chain(process)
+            .collect(),
             between_passes: false,
             pure: None,
             name: app,

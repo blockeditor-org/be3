@@ -495,8 +495,18 @@ impl Serving {
         {
             return self.refuse(call, OpError::Denied);
         }
-        if !self.blocks.contains_key(&instance) {
+        let Some(asking) = self.blocks.get(&instance) else {
             return self.refuse(call, OpError::Canceled);
+        };
+        if asking.unattended {
+            call = match call {
+                Call::PickFile { reply, .. } => return self.answer_now(reply, Ok(None)),
+                Call::SaveFile { reply, .. } | Call::ExportBlock { reply, .. } => {
+                    return self.answer_now(reply, FileSave::Cancelled);
+                }
+                Call::ImportBlocks { reply, .. } => return self.answer_now(reply, Ok(None)),
+                call => call,
+            };
         }
         // Its app's own files say nothing of a block.
         if !matches!(call, Call::ReadData { .. } | Call::ListData { .. }) {

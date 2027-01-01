@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::blocks::Entry;
-use crate::tracker::{Assignment, Body, Filter, NewColumn, RowView, Tracker};
-use be_type_text::TextContent;
+use crate::tracker::{Assignment, Body, Filter, NewColumn, PlainText, RowView, Tracker};
+use be_type_terminal::TerminalContent;
 
-pub const USAGE: &str = "\
+const INTRODUCTION: &str = "\
 Usage: be TARGET [VERB] [ARGUMENTS]   or   be COMMAND
 
 TARGET is a block, by the end of its id (`be ls` prints it), its full id or
@@ -22,29 +22,37 @@ Commands:
   be ls [TARGET]                      List the workspaces and what is shared with this
                                       account, and which it may write in, or a block's children
   be whoami                           Say which account and organization this is
-  be help [TARGET]                    This, or the verbs a target takes
+  be help [TARGET]                    This, or what a target takes
   be new-database NAME [--prefix BE] [--in TARGET]
                                       Make a database, shown as a list, in TARGET,
                                       or in the one workspace this account may write in
   be upload FILE [--in TARGET]        Copy the blocks a download wrote into TARGET (or,
                                       as new-database, a workspace) with new ids
   be sync DIRECTORY [--watch [SECONDS]]
-                                      Sync a directory with the folder it was synced with before
+                                      Sync a directory with the folder it was synced with before";
 
+const ANY_BLOCK: &str = "\
 Any block:
   ls | info                           Its children, or where it is and who may change it
   move TARGET                         Move it, and everything inside it, into TARGET
   delete                              Move it, and everything inside it, to Recently Deleted
   download [FILE]                     Write it, and everything inside it, to one file
                                       (NAME.block unless FILE is given) for `be upload`
+  edit                                Edit its text in $VISUAL or $EDITOR, if its plain file
+                                      is text
+  ARGUMENTS...                        Anything else is the command of the app of its type,
+                                      which gets it as typed: `be help TARGET` lists those.
+                                      A block whose app has none lists its children";
 
+const FOLDER: &str = "\
 A folder or a workspace:
   sync DIRECTORY [--watch [SECONDS]]  Keep DIRECTORY and the folder in step both ways:
                                       text, image, PDF, audio and other files as files,
                                       folders as directories; --watch keeps going, syncing
                                       on every change here and every SECONDS (10) for
-                                      changes in be-host
+                                      changes in be-host";
 
+const DATABASE: &str = "\
 A database (or a view of one):
   rows [FILTER]...                    Its rows; FILTER is FIELD=VALUE, FIELD!=VALUE or FIELD~TEXT
   new TITLE [FIELD=VALUE]... [--body TEXT]
@@ -61,8 +69,9 @@ A database (or a view of one):
   import FILE [--page COLUMN]         Add a row for each line of a CSV file, such as
                                       Linear's export (Title, Description, ...)
   pull-request EVENT-FILE             Move the rows of this database a GitHub pull
-                                      request names
+                                      request names";
 
+const ROW: &str = "\
 A row (be ROW-ID [VERB], or be DATABASE row ROW-ID [VERB]):
   show                                Its fields and its page (what a bare row id does)
   set [FIELD=VALUE]...                FIELD+=VALUE adds a link to a relation of several
@@ -71,25 +80,27 @@ A row (be ROW-ID [VERB], or be DATABASE row ROW-ID [VERB]):
   page [cat | write TEXT | append TEXT | edit | info | download [FILE]]
                                       Its page, a text block (bare, it prints it); write,
                                       append and edit make it the first time
-  delete                              Delete the row and its page
+  delete                              Delete the row and its page";
 
-A text block:
-  cat | write TEXT | append TEXT | edit
-
+const TERMINAL: &str = "\
 A terminal block:
   terminal-host [-- PROGRAM ARGUMENTS...]
                                       Run its shell (or PROGRAM) on this machine, as this
                                       machine's user, for everyone the block is shared with:
                                       it stays connected and keeps the shell running until
-                                      stopped. Share the block with this agent first.
+                                      stopped. Share the block with this agent first.";
 
+const HOSTED: &str = "\
 A hosted block (one whose type an app hosts, such as a game world):
   host                                Run its type's host component on this machine
                                       while no other device hosts it, standing by
-                                      while one does, until stopped. Needs Edit.
+                                      while one does, until stopped. Needs Edit.";
 
-TEXT given as - is read from standard input. --json prints JSON.
+const TEXT: &str = "\
+Where a verb of be takes TEXT, - reads it from standard input. --json before TARGET, or with
+a verb of be, prints JSON.";
 
+const ENVIRONMENT: &str = "\
 Environment:
   BE3_AGENT_CREDENTIALS JSON credentials copied from the app (replaces the four fields below)
   BE3_RECOVERY_PHRASE   The recovery phrase the app showed when it added this agent
@@ -98,6 +109,42 @@ Environment:
   BE3_SERVER            The server (default: https://api.be3.pfg.pw)
   BE3_AUTHORIZATION     A Be3-Gateway-Authorization header a gateway in front of the server wants
   BE3_CACHE             Where it keeps the objects it reads (default: ~/.cache/be3/be)";
+
+/// What `be help` prints: `be`'s own commands, then each app's (`crate::apps::helps`).
+pub fn usage() -> String {
+    let own = [
+        INTRODUCTION,
+        ANY_BLOCK,
+        FOLDER,
+        DATABASE,
+        ROW,
+        TERMINAL,
+        HOSTED,
+    ];
+    let mut sections: Vec<String> = own.map(str::to_owned).into();
+    sections.extend(crate::apps::helps());
+    sections.extend([TEXT, ENVIRONMENT].map(str::to_owned));
+    sections.join("\n\n")
+}
+
+/// What `be help TARGET` prints of `entry`: the verbs `be` has for it, then its app's commands.
+async fn usage_of<S: ObjectStore>(tracker: &Tracker<S>, entry: &Entry) -> String {
+    let database = tracker.database_of(entry).await.is_ok();
+    let sections = [
+        (true, ANY_BLOCK),
+        (crate::apps::adds_children(entry.block_type), FOLDER),
+        (database, DATABASE),
+        (database, ROW),
+        (entry.block_type == TerminalContent::CONTENT_TYPE, TERMINAL),
+        (crate::apps::hosts(entry.block_type), HOSTED),
+    ];
+    let own = sections.into_iter().filter(|(takes, _)| *takes);
+    let mut sections: Vec<&str> = own.map(|(_, section)| section).collect();
+    let commands = crate::apps::commands(entry.block_type);
+    sections.extend(commands.as_ref().map(|commands| commands.help.as_str()));
+    sections.push(TEXT);
+    sections.join("\n\n")
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -114,6 +161,8 @@ pub struct Options {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
     pub target: Option<String>,
+    /// One of `be`'s own (`COMMANDS`, `VERBS`), or none: `arguments` is then what was typed after
+    /// the target, for the commands of its app.
     pub verb: String,
     pub arguments: Vec<String>,
     pub options: Options,
@@ -124,8 +173,14 @@ pub enum Outcome {
     Print(String),
     Edit {
         block: Uuid,
+        block_type: Uuid,
         label: String,
-        base: String,
+        base: PlainText,
+    },
+    /// Run the commands of the block's app on it.
+    Commands {
+        entry: Entry,
+        arguments: Vec<String>,
     },
     Watch {
         root: Option<Uuid>,
@@ -136,12 +191,56 @@ pub enum Outcome {
 
 const COMMANDS: [&str; 6] = ["ls", "whoami", "help", "new-database", "upload", "sync"];
 
+/// The verbs `be` has for a target itself, whatever its type: an app's command named as one of
+/// them is never reached.
+const VERBS: [&str; 18] = [
+    "ls",
+    "info",
+    "help",
+    "move",
+    "delete",
+    "download",
+    "edit",
+    "sync",
+    "host",
+    "terminal-host",
+    "row",
+    "rows",
+    "new",
+    "fields",
+    "option",
+    "add-column",
+    "import",
+    "pull-request",
+];
+
 const WATCH_SECONDS: u64 = 10;
+
+/// `arguments` if they name a target and no verb of `be`'s for it: what follows the target is its
+/// app's, and is left as it was typed.
+fn for_an_app(arguments: &[String]) -> Option<Invocation> {
+    let at = arguments.iter().position(|argument| argument != "--json")?;
+    let (target, rest) = arguments[at..].split_first()?;
+    let own = target.starts_with("--")
+        || COMMANDS.contains(&target.as_str())
+        || be_block::looks_like_row(target)
+        || (rest.first()).is_some_and(|verb| VERBS.contains(&verb.as_str()));
+    (!own).then(|| Invocation {
+        target: Some(target.clone()),
+        verb: String::new(),
+        arguments: rest.to_vec(),
+        options: Options::default(),
+        json: at > 0,
+    })
+}
 
 pub fn parse(
     arguments: Vec<String>,
     mut stdin: impl FnMut() -> Result<String, String>,
 ) -> Result<Invocation, String> {
+    if let Some(invocation) = for_an_app(&arguments) {
+        return Ok(invocation);
+    }
     let mut options = Options::default();
     let mut json = false;
     let mut positional = Vec::new();
@@ -250,7 +349,38 @@ pub async fn run<S: ObjectStore>(
         let database = tracker.database_of(&entry).await?;
         return row_verb(tracker, database, invocation).await;
     }
+    if invocation.verb.is_empty() {
+        return match crate::apps::commands(entry.block_type).is_some() {
+            true => Ok(Outcome::Commands {
+                entry,
+                arguments: invocation.arguments.clone(),
+            }),
+            false => bare(tracker, &entry, invocation).await,
+        };
+    }
     block_verb(tracker, &entry, invocation).await
+}
+
+/// `invocation` of a block whose type's app has no commands, and of no verb of `be`'s.
+async fn bare<S: ObjectStore>(
+    tracker: &Tracker<S>,
+    entry: &Entry,
+    invocation: &Invocation,
+) -> Result<Outcome, String> {
+    if let Some(unknown) = (invocation.arguments.iter()).find(|argument| *argument != "--json") {
+        return Err(takes(tracker, entry, unknown).await);
+    }
+    let verb = match tracker.database_of(entry).await {
+        Ok(_) => "rows",
+        Err(_) => "ls",
+    };
+    let bare = Invocation {
+        verb: verb.to_owned(),
+        arguments: Vec::new(),
+        json: invocation.json || !invocation.arguments.is_empty(),
+        ..invocation.clone()
+    };
+    block_verb(tracker, entry, &bare).await
 }
 
 async fn command<S: ObjectStore>(
@@ -260,7 +390,11 @@ async fn command<S: ObjectStore>(
     let json = invocation.json;
     let arguments = &invocation.arguments;
     match invocation.verb.as_str() {
-        "help" => Ok(USAGE.to_owned()),
+        "help" => {
+            let target = (arguments.first()).ok_or("usage: be help [TARGET]")?;
+            let entry = tracker.resolve(target).await?;
+            Ok(usage_of(tracker, &entry).await)
+        }
         "whoami" => {
             let peer = tracker.peer();
             Ok(match json {
@@ -305,7 +439,7 @@ async fn command<S: ObjectStore>(
             }
             Ok(said)
         }
-        other => Err(format!("unknown command {other}\n\n{USAGE}")),
+        other => Err(format!("unknown command {other}")),
     }
 }
 
@@ -432,18 +566,11 @@ async fn block_verb<S: ObjectStore>(
 ) -> Result<Outcome, String> {
     let json = invocation.json;
     let arguments = &invocation.arguments;
-    let is_text = entry.block_type == TextContent::CONTENT_TYPE;
     let database = tracker.database_of(entry).await.ok();
-    let verb = match (invocation.verb.as_str(), is_text, database) {
-        ("", true, _) => "cat",
-        ("", false, Some(_)) => "rows",
-        ("", false, None) => "ls",
-        (verb, _, _) => verb,
-    };
     let print = |text: String| Ok(Outcome::Print(text));
-    match (verb, is_text, database) {
-        ("ls", _, _) => print(listing(tracker, Some(entry.id), json).await?),
-        ("info", _, _) => {
+    match (invocation.verb.as_str(), database) {
+        ("ls", _) => print(listing(tracker, Some(entry.id), json).await?),
+        ("info", _) => {
             let parent = match entry.parent {
                 BlockParent::Block(parent) if tracker.is_hidden(parent).await => {
                     "a block this account cannot see (it was shared from there)".to_owned()
@@ -464,23 +591,23 @@ async fn block_verb<S: ObjectStore>(
                 entry.access
             ))
         }
-        ("help", _, _) => print(USAGE.to_owned()),
-        ("terminal-host", _, _) => Err(
+        ("help", _) => print(usage_of(tracker, entry).await),
+        ("terminal-host", _) => Err(
             "terminal-host needs a live connection; run it as `be TARGET terminal-host`".to_owned(),
         ),
-        ("host", _, _) => {
+        ("host", _) => {
             Err("host needs a live connection; run it as `be TARGET host`".to_owned())
         }
-        ("sync", _, _) => sync(tracker, Some(entry.id), invocation).await,
-        ("move", _, _) => {
+        ("sync", _) => sync(tracker, Some(entry.id), invocation).await,
+        ("move", _) => {
             let to = arguments
                 .first()
                 .ok_or_else(|| format!("usage: be {} move TARGET", entry.short))?;
             let to = tracker.resolve(to).await?;
             print(tracker.move_block(entry, &to).await?)
         }
-        ("delete", _, _) => print(tracker.delete_block(entry).await?),
-        ("download", _, _) => {
+        ("delete", _) => print(tracker.delete_block(entry).await?),
+        ("download", _) => {
             let blocks = tracker.download(entry).await?;
             let file = arguments
                 .first()
@@ -501,25 +628,13 @@ async fn block_verb<S: ObjectStore>(
                 bytes.len()
             ))
         }
-        ("cat", true, _) => print(tracker.text(entry.id).await?),
-        ("write" | "append", true, _) => {
-            let text = arguments
-                .first()
-                .cloned()
-                .ok_or_else(|| format!("usage: be {} {verb} TEXT", entry.short))?;
-            let body = match verb {
-                "write" => Body::Replace(text),
-                _ => Body::Append(text),
-            };
-            tracker.write_text(entry.id, &body).await?;
-            print(format!("wrote {}", entry.label()))
-        }
-        ("edit", true, _) => Ok(Outcome::Edit {
+        ("edit", _) => Ok(Outcome::Edit {
             block: entry.id,
+            block_type: entry.block_type,
             label: entry.label(),
-            base: tracker.text(entry.id).await?,
+            base: tracker.plain_text(entry.id, entry.block_type).await?,
         }),
-        ("rows", _, Some(database)) => {
+        ("rows", Some(database)) => {
             let filters = arguments
                 .iter()
                 .map(|filter| Filter::parse(filter))
@@ -530,7 +645,7 @@ async fn block_verb<S: ObjectStore>(
                 false => rows.iter().map(row_line).collect::<Vec<_>>().join("\n"),
             })
         }
-        ("new", _, Some(database)) => {
+        ("new", Some(database)) => {
             let title = arguments
                 .first()
                 .ok_or_else(|| format!("usage: be {} new TITLE [FIELD=VALUE]...", entry.short))?;
@@ -539,8 +654,8 @@ async fn block_verb<S: ObjectStore>(
             let row = tracker.create(database, title, &assignments, body).await?;
             print(shown(&row, json))
         }
-        ("fields", _, Some(database)) => print(tracker.fields(database).await?.join("\n")),
-        ("option", _, Some(database)) => {
+        ("fields", Some(database)) => print(tracker.fields(database).await?.join("\n")),
+        ("option", Some(database)) => {
             let [field, option, settings @ ..] = arguments.as_slice() else {
                 return Err(format!(
                     "usage: be {} option FIELD OPTION [SETTING=VALUE]...",
@@ -562,7 +677,7 @@ async fn block_verb<S: ObjectStore>(
                 None => fields,
             })
         }
-        ("add-column", _, Some(database)) => {
+        ("add-column", Some(database)) => {
             let [name, kind] = arguments.as_slice() else {
                 return Err(format!("usage: be {} add-column NAME TYPE", entry.short));
             };
@@ -571,7 +686,7 @@ async fn block_verb<S: ObjectStore>(
                 .await?;
             print(tracker.fields(database).await?.join("\n"))
         }
-        ("import", _, Some(database)) => {
+        ("import", Some(database)) => {
             let file = arguments
                 .first()
                 .ok_or_else(|| format!("usage: be {} import FILE", entry.short))?;
@@ -606,7 +721,7 @@ async fn block_verb<S: ObjectStore>(
             said.extend(imported.problems);
             print(said.join("\n"))
         }
-        ("pull-request", _, Some(database)) => {
+        ("pull-request", Some(database)) => {
             let event = arguments
                 .first()
                 .ok_or_else(|| format!("usage: be {} pull-request EVENT-FILE", entry.short))?;
@@ -633,19 +748,22 @@ async fn block_verb<S: ObjectStore>(
                     .join("\n"),
             )
         }
-        (verb, _, _) => Err(format!(
-            "{} ({}) is a {}; it takes {}",
-            entry.label(),
-            entry.short,
-            entry.kind(),
-            match (is_text, database) {
-                (true, _) => "cat, write, append, edit, ls, info, move, download and delete",
-                (false, Some(_)) =>
-                    "rows, row, new, fields, option, add-column, import, pull-request, ls, info, move, download and delete",
-                (false, None) => "ls, info, move, download and delete",
-            }
-        ) + &format!(", not {verb}")),
+        (verb, _) => Err(takes(tracker, entry, verb).await),
     }
+}
+
+/// Why `verb` is none that `entry` takes.
+async fn takes<S: ObjectStore>(tracker: &Tracker<S>, entry: &Entry, verb: &str) -> String {
+    format!(
+        "{} ({}) is a {}; it takes {}ls, info, move, edit, download and delete, not {verb}",
+        entry.label(),
+        entry.short,
+        entry.kind(),
+        match tracker.database_of(entry).await {
+            Ok(_) => "rows, row, new, fields, option, add-column, import, pull-request, ",
+            Err(_) => "",
+        }
+    )
 }
 
 async fn row_verb<S: ObjectStore>(
@@ -703,7 +821,21 @@ async fn row_verb<S: ObjectStore>(
                 arguments: arguments.to_vec(),
                 ..invocation.clone()
             };
-            block_verb(tracker, &tracker.entry(page_id).await?, &page).await
+            let entry = tracker.entry(page_id).await?;
+            match verb {
+                "" | "cat" => print(tracker.text(page_id).await?),
+                "write" | "append" => {
+                    let text = (arguments.first().cloned())
+                        .ok_or_else(|| format!("usage: be {code} page {verb} TEXT"))?;
+                    let body = match verb {
+                        "write" => Body::Replace(text),
+                        _ => Body::Append(text),
+                    };
+                    tracker.write_text(page_id, &body).await?;
+                    print(format!("wrote {}", entry.label()))
+                }
+                _ => block_verb(tracker, &entry, &page).await,
+            }
         }
         other => Err(format!(
             "a row takes show, set, page and delete, not {other}"

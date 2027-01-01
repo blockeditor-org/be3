@@ -6,8 +6,8 @@ use be_sdk_api::{
 use be_wasm_ops::{Carried, Secrecy, secrecy};
 use be_wasm_root_api::host::__args::HostUnlockArgs;
 use be_wasm_stack_api::{
-    AgentCredentials, CoreCommand, CoreSecret, HostTask, NewAccount, PairingApproval,
-    SecretCommand, ServerAccount, stack::__args::StackAskCoreArgs,
+    AgentCredentials, CoreCommand, CoreSecret, Does, NewAccount, PairingApproval,
+    SecretCommand, ServerAccount, Task, stack::__args::StackAskCoreArgs,
 };
 use uuid::Uuid;
 
@@ -40,7 +40,7 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
         account(Some(password())),
         CoreCommand::OpenInvitation(password()),
         CoreCommand::OpenLink(password()),
-        CoreCommand::HostBlock(HostTask {
+        CoreCommand::Do(Task {
             server: "https://example.com".to_owned(),
             gateway: None,
             token: password(),
@@ -49,6 +49,7 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
             identity: password(),
             block: Uuid::nil(),
             block_type: Uuid::nil(),
+            does: Does::Host,
         }),
         CoreCommand::OpenContactLink(password()),
         CoreCommand::OpenShareLink(password()),

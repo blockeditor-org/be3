@@ -1,5 +1,6 @@
 //! The editors the block stack's instance wants run with no view (`be3:stack`'s `headless`):
-//! the host components of the blocks this device hosts (projects/be3/guides/blocks/hosted.md, "Hosting").
+//! the host components of the blocks this device hosts (projects/be3/guides/blocks/hosted.md, "Hosting"),
+//! the exporters of artifacts, and the commands its host's task runs.
 //! The root spawns each one's app (`Embedded::spawn_app`, asked for no screens), has the stack
 //! open it there (`Embedded::open_headless`), paces it with its own frames (`frame`), and lets
 //! go of it once the stack lists it no more, which stops its app. One whose app failed (its open
@@ -16,7 +17,7 @@ use std::{
 };
 
 use be_sdk_api::{SurfaceFormat, SurfaceSpec};
-use be_wasm_stack_api::HeadlessEditor;
+use be_wasm_stack_api::{HeadlessEditor, HeadlessRole};
 
 use crate::embedded::Embedded;
 use crate::stack::Stack;
@@ -29,8 +30,8 @@ pub(crate) trait Apps {
     fn spawn(&mut self, editor: &HeadlessEditor, now: Duration) -> Self::App;
     /// Why `app` failed, once it did: its open refused, or it stopped.
     fn failure(&self, app: &Self::App) -> Option<String>;
-    /// Tells the stack the headless editor `key` failed, for `why`.
-    fn failed(&mut self, key: u64, why: String);
+    /// Tells the stack the headless editor `editor` failed, for `why`.
+    fn failed(&mut self, editor: &HeadlessEditor, why: String);
 }
 
 /// The headless editors the stack lists, and the app running each.
@@ -87,7 +88,8 @@ impl<A: Clone> Headless<A> {
         });
         for (key, why) in failed {
             self.failed.insert(key);
-            apps.failed(key, why);
+            let editor = self.wanted.iter().find(|editor| editor.key == key);
+            apps.failed(editor.expect("only those listed are kept running"), why);
         }
         for editor in &self.wanted {
             if self.running.contains_key(&editor.key) || self.failed.contains(&editor.key) {
@@ -125,7 +127,8 @@ impl Apps for Embedding {
         let app = Embedded::spawn_app(
             editor.app.clone(),
             editor.module.clone(),
-            // A headless editor (a host component, an artifact's exporter) reaches no platform.
+            // A headless editor (a host component, an artifact's exporter, a command) reaches no
+            // platform.
             Vec::new(),
             // It draws nothing.
             SurfaceSpec {
@@ -134,6 +137,8 @@ impl Apps for Embedding {
             },
             Rc::default(),
             now,
+            // The commands a task runs are the host's own program.
+            matches!(editor.role, HeadlessRole::Command { .. }),
         );
         let opening = app.clone();
         let key = editor.key;
@@ -151,7 +156,13 @@ impl Apps for Embedding {
         app.failure()
     }
 
-    fn failed(&mut self, key: u64, why: String) {
+    fn failed(&mut self, editor: &HeadlessEditor, why: String) {
+        if matches!(editor.role, HeadlessRole::Command { .. })
+            && let Some(ended) = COMMAND_ENDED.take()
+        {
+            ended.send(why.clone());
+        }
+        let key = editor.key;
         let told = crate::stack::reached(|stack| stack.headless_failed(key, why));
         be_wasm_ops::guest::spawn(async move {
             // A stack that stopped answering is let go of with its list.
@@ -160,7 +171,22 @@ impl Apps for Embedding {
     }
 }
 
+/// Answers why the app of the commands the stack has the root run stopped, which it does as they
+/// exit, whatever they exit with, or that it could not run them: whoever asked last hears.
+pub async fn command_ended() -> String {
+    let (ended, hears) = be_wasm_ops::guest::oneshot();
+    COMMAND_ENDED.set(Some(ended));
+    match hears.await {
+        Some(why) => why,
+        // Another asks since.
+        None => std::future::pending().await,
+    }
+}
+
 thread_local! {
+    /// Who waits for the commands to end (`command_ended`).
+    static COMMAND_ENDED: RefCell<Option<be_wasm_ops::guest::Sender<String>>> =
+        const { RefCell::new(None) };
     static HEADLESS: RefCell<Headless<Embedded>> = RefCell::new(Headless::default());
     /// Which hearing of the list is the one that counts: each new one ends those before it.
     static EPOCH: Cell<u64> = const { Cell::new(0) };

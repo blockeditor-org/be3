@@ -210,6 +210,9 @@ enum Open {
 #[derive(Default)]
 pub(crate) struct Wasi {
     arguments: Vec<String>,
+    /// The host's own process, if the guest was granted it: its arguments and streams are the
+    /// guest's, and it is told the code the guest exits with.
+    process: Option<crate::Process>,
     environment: Vec<String>,
     stdout: Output,
     stderr: Output,
@@ -244,12 +247,27 @@ impl Wasi {
     /// every guest is). In a test's rounds it is given a `seed`, which its randomness is drawn
     /// from, and it reads no real time: `clock` stands still but as its host moves it
     /// (`Clock::stand`), and its files say none (`filestat`).
-    pub(crate) fn app(files: Option<PathBuf>, clock: Clock, seed: Option<[u8; 32]>) -> Arc<Self> {
+    ///
+    /// An app given a `process` has its streams and its arguments.
+    pub(crate) fn app(
+        files: Option<PathBuf>,
+        process: Option<crate::Process>,
+        clock: Clock,
+        seed: Option<[u8; 32]>,
+    ) -> Arc<Self> {
         if seed.is_some() {
             clock.stand();
         }
         let mut wasi = Self {
+            arguments: (process.as_ref())
+                .map(|process| process.arguments().to_vec())
+                .unwrap_or_default(),
+            stdout: match process {
+                Some(_) => Output::Inherited,
+                None => Output::Dropped,
+            },
             stderr: Output::Inherited,
+            process,
             clock,
             random: seed.map_or(Random::System, |seed| {
                 Random::Seeded(Mutex::new(be_wasm_pure_wasi::Keystream::new(seed)))
@@ -302,6 +320,7 @@ impl Wasi {
         }
         Ok(Arc::new(Self {
             arguments: arguments.to_vec(),
+            process: None,
             environment: std::env::vars()
                 .map(|(name, value)| format!("{name}={value}"))
                 .collect(),
@@ -609,7 +628,16 @@ fn capacity(call: &Call, at: u32, count: u32) -> Result<usize, String> {
 fn fd_read(call: &Call) -> Answer {
     let (fd, iovs, count, read) = (call.u32(0), call.u32(1), call.u32(2), call.u32(3));
     if fd == STDIN {
-        call.write_u32(read, 0)?;
+        let given = match &call.wasi.process {
+            // Its thread waits here for what is typed, as a program of its own would.
+            Some(_) => {
+                let mut bytes = vec![0; capacity(call, iovs, count)?];
+                let got = errno!(io(io::stdin().read(&mut bytes)));
+                call.scattered(iovs, count, &bytes[..got])?
+            }
+            None => 0,
+        };
+        call.write_u32(read, given)?;
         return Ok(SUCCESS);
     }
     match call.wasi.open().get(&fd) {
@@ -1151,7 +1179,11 @@ fn poll_oneoff(call: &Call) -> Answer {
 pub(crate) const EXITED: &str = be_wasm_pure_wasi::EXITED;
 
 fn proc_exit(call: &Call) -> Answer {
-    Err(format!("{EXITED}{}", call.u32(0) as i32))
+    let code = call.u32(0) as i32;
+    if let Some(process) = &call.wasi.process {
+        process.exit(code);
+    }
+    Err(format!("{EXITED}{code}"))
 }
 
 fn answer(

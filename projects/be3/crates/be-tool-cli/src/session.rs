@@ -121,15 +121,7 @@ impl Settings {
             token,
             phrase,
             authorization: read("BE3_AUTHORIZATION"),
-            cache: read("BE3_CACHE")
-                .map(PathBuf::from)
-                .or_else(|| {
-                    read("XDG_CACHE_HOME")
-                        .map(PathBuf::from)
-                        .or_else(|| read("HOME").map(|home| PathBuf::from(home).join(".cache")))
-                        .map(|cache| cache.join("be3").join("be"))
-                })
-                .ok_or("set BE3_CACHE to a directory be can keep the objects it reads in")?,
+            cache: cache_from_values(&environment)?,
             boat_id: bundle
                 .as_ref()
                 .and_then(|bundle| bundle["boat_id"].as_str())
@@ -160,6 +152,27 @@ impl Settings {
             Credentials::Token(self.token.clone())
         }
     }
+}
+
+/// The directory `be` keeps what it reads in, whoever it signs in as.
+pub fn cache_from_env() -> Result<PathBuf, String> {
+    cache_from_values(|name| std::env::var(name).ok())
+}
+
+fn cache_from_values(environment: impl Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
+    let read = |name: &str| {
+        environment(name)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    read("BE3_CACHE")
+        .or_else(|| {
+            read("XDG_CACHE_HOME")
+                .or_else(|| read("HOME").map(|home| home.join(".cache")))
+                .map(|cache| cache.join("be3").join("be"))
+        })
+        .ok_or_else(|| "set BE3_CACHE to a directory be can keep the objects it reads in".to_owned())
 }
 
 fn secure_or_local(url: &str) -> bool {
@@ -261,56 +274,37 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
     .map_err(|error| explain(error).into())
 }
 
-/// What hosts `block`, of `block_type`, as this account (`be BLOCK host`,
-/// projects/be3/guides/apps/runtime.md, "Headless"): the account the token names, its organization
-/// and its recovery secret, checked as `connect` checks them; and a directory of its own under
-/// the cache to keep what it holds in.
-pub async fn host_task(
+/// What be-root is to do with `block`, of `block_type` (projects/be3/guides/apps/runtime.md,
+/// "Headless"), as the account `settings` signed `peer` in to.
+pub fn task(
     settings: &Settings,
+    peer: &Peer<FileStore>,
     block: Uuid,
     block_type: Uuid,
-) -> Result<(be_wasm_stack_api::HostTask, PathBuf), String> {
-    let url = be_block_client::socket_url(&settings.server);
-    if let Some(token) = &settings.authorization {
-        authorize([(url.as_str(), token.as_str())]);
-    }
-    if !secure_or_local(&url) {
-        return Err(format!(
-            "{} is not https, so BE3_TOKEN would cross the network unencrypted",
-            settings.server
-        ));
-    }
-    let (connection, be_block_protocol::Authenticated { account, token, .. }) =
-        Connection::connect(
-            &url,
-            &be_block_client::Clock::real(),
-            &settings.credentials(),
-        )
-        .await
-        .map_err(explain)?;
-    let organization = match settings.organization {
-        Some(organization) => organization,
-        None => only_organization(&connection).await?,
-    };
-    let identity = identity(&connection, &settings.phrase).await?;
-    connection.close();
-    // By account too: two accounts of one organization on one machine each hold their own.
-    let data_dir = settings
-        .cache
-        .join("host")
-        .join(organization.simple().to_string())
-        .join(account.simple().to_string());
-    let task = be_wasm_stack_api::HostTask {
+    does: be_wasm_stack_api::Does,
+) -> Result<be_wasm_stack_api::Task, String> {
+    Ok(be_wasm_stack_api::Task {
         server: settings.server.clone(),
         gateway: settings.authorization.clone().map(Password::from),
-        token: Password::from(token.0),
-        account,
-        organization,
-        identity: Password::new(identity.to_bytes().to_vec()),
+        // Empty where a proxy signs in each request.
+        token: Password::from(peer.token()),
+        account: peer.account(),
+        organization: peer.organization(),
+        identity: Password::new(secret(&settings.phrase)?.to_bytes().to_vec()),
         block,
         block_type,
-    };
-    Ok((task, data_dir))
+        does,
+    })
+}
+
+/// Where `be BLOCK host` keeps what it holds, as the account `settings` signed `peer` in to: two
+/// accounts of one organization on one machine each hold their own.
+pub fn host_data(settings: &Settings, peer: &Peer<FileStore>) -> PathBuf {
+    settings
+        .cache
+        .join("host")
+        .join(peer.organization().simple().to_string())
+        .join(peer.account().simple().to_string())
 }
 
 /// Holds `data_dir` until the file it answers is dropped: a second `be ... host` of the account
@@ -364,13 +358,17 @@ async fn only_organization(connection: &Arc<Connection>) -> Result<Uuid, String>
     }
 }
 
+fn secret(phrase: &str) -> Result<be_block_keys::RecoverySecret, String> {
+    Ok(be_block_keys::RecoveryPhrase::parse(phrase)
+        .map_err(|error| format!("BE3_RECOVERY_PHRASE: {error}"))?
+        .secret())
+}
+
 async fn identity(
     connection: &Arc<Connection>,
     phrase: &str,
 ) -> Result<be_block_keys::RecoverySecret, String> {
-    let secret = be_block_keys::RecoveryPhrase::parse(phrase)
-        .map_err(|error| format!("BE3_RECOVERY_PHRASE: {error}"))?
-        .secret();
+    let secret = secret(phrase)?;
     let public = be_block_client::ask(
         be_block_protocol::read::<be_block_protocol::RecoveryKey, _>(
             connection,

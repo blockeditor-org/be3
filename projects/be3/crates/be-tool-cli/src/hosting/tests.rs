@@ -52,8 +52,8 @@ impl Device {
     }
 
     /// The task of hosting `block`, as another device of the account.
-    fn task(&self, block: Uuid, block_type: Uuid) -> HostTask {
-        HostTask {
+    fn task(&self, block: Uuid, block_type: Uuid) -> Task {
+        Task {
             server: self.harness.url().to_owned(),
             gateway: None,
             token: Password::from(self.harness.token().to_owned()),
@@ -62,6 +62,7 @@ impl Device {
             identity: Password::new(self.harness.identity().to_vec()),
             block,
             block_type,
+            does: Does::Host,
         }
     }
 }
@@ -76,18 +77,18 @@ struct Hosted {
     stopper: Stopper,
     /// What it told.
     told: mpsc::Receiver<String>,
-    ended: std::thread::JoinHandle<Result<(), String>>,
+    ended: std::thread::JoinHandle<Result<Option<i32>, String>>,
     directory: PathBuf,
 }
 
 impl Hosted {
-    fn start(task: HostTask) -> Self {
+    fn start(task: Task) -> Self {
         let directory = data_dir();
         let (started, starting) = mpsc::channel();
         let (tells, told) = mpsc::channel();
         let kept = directory.clone();
         let ended = std::thread::spawn(move || {
-            let hosting = Hosting::start(&task, &kept).expect("be-root starts");
+            let hosting = Hosting::start(&task, Vec::new(), &kept).expect("be-root starts");
             started.send(hosting.stopper()).expect("the test waits");
             hosting.run(|said| {
                 eprintln!("be: {said}");
@@ -108,7 +109,7 @@ impl Hosted {
     }
 
     /// Waits until it ended, answering what it told since and how it ended.
-    fn ends(self) -> (Vec<String>, Result<(), String>) {
+    fn ends(self) -> (Vec<String>, Result<Option<i32>, String>) {
         let told = self.told.iter().collect();
         let ended = self.ended.join().expect("the host ends");
         let _ = std::fs::remove_dir_all(&self.directory);
@@ -117,7 +118,7 @@ impl Hosted {
 }
 
 /// Does `task` until it fails, answering why.
-fn fails(task: HostTask) -> String {
+fn fails(task: Task) -> String {
     let (_, ended) = Hosted::start(task).ends();
     ended.expect_err("it hosts nothing")
 }

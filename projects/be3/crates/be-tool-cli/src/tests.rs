@@ -348,6 +348,7 @@ async fn run<S: be_block_store::ObjectStore>(
     match cli::run(tracker, &invocation).await? {
         Outcome::Print(text) => Ok(text),
         Outcome::Edit { .. } => Err("the command wanted an editor".to_owned()),
+        Outcome::Commands { .. } => Err("the command is the app's".to_owned()),
         Outcome::Watch { .. } => Err("the command wanted to keep watching".to_owned()),
     }
 }

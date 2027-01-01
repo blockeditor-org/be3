@@ -13,11 +13,12 @@
 //! For the web bundle, --tree stages what wasm-bindgen wrote. --app-type,
 //! after an app's MANIFEST=MODULE, stages that app's type module
 //! (projects/be3/guides/type_modules.md) under the name its manifest's block_types give
-//! it. With an
+//! it, and --commands its commands (projects/be3/guides/adding_an_app.md, Commands) under the
+//! name its manifest gives them. With an
 //! executable, program-files.txt lists every file staged, which is what
 //! --install-login-session installs.
 //!
-//! The arguments are read in order: a --data, --app-type or --worker belongs to
+//! The arguments are read in order: a --data, --app-type, --commands or --worker belongs to
 //! the app named just before it, and an app staged with its module is staged
 //! with every worker its manifest names. A MANIFEST= with no module stages the manifest alone, for
 //! a program that reads the app's manifest and type module but never runs it (`be`
@@ -41,7 +42,7 @@ use be_sdk_manifest::staged::{INDEX, StagedApp, data_path, worker_path};
 use be_wasm_dylink::LIBRARY_IMPORTS;
 
 const USAGE: &str = "usage: stage OUT LAYOUT [--executable=EXECUTABLE=NAME] [--file=FILE]... [--tree=DIR]... \
-[--index] [--module=MODULE]... [--library=MODULE]... (MANIFEST=[MODULE] [--data=DIR] [--app-type=MODULE] [--worker=MODULE]...)...";
+[--index] [--module=MODULE]... [--library=MODULE]... (MANIFEST=[MODULE] [--data=DIR] [--app-type=MODULE] [--commands=MODULE] [--worker=MODULE]...)...";
 
 /// What one path in the program is.
 #[derive(Debug, PartialEq, Eq)]
@@ -79,7 +80,7 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
     let mut apps: Vec<StagedApp> = Vec::new();
     let mut imported = BTreeSet::new();
     let mut runs = false;
-    // The app the next --data or --app-type belongs to: its manifest and id.
+    // The app the next --data, --app-type or --commands belongs to: its manifest and id.
     let mut app: Option<(String, serde_json::Value, String)> = None;
     // The workers the app named just before must still be staged with: its manifest's, if it was
     // staged with its module.
@@ -126,6 +127,22 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                     ));
                 }
                 layout.insert(named, input(0));
+            }
+            "--commands" => {
+                let (path, manifest, _) = app
+                    .as_ref()
+                    .ok_or_else(|| format!("{argument} follows no app"))?;
+                let named = manifest["commands"]["module"]
+                    .as_str()
+                    .ok_or_else(|| format!("{path} names no commands"))?;
+                if file_name(value)? != named {
+                    return Err(format!(
+                        "{path} names {named} as its commands, but its commands are {value}"
+                    ));
+                }
+                runs = true;
+                imported.extend(imported_names(value)?);
+                layout.insert(named.to_owned(), input(0));
             }
             "--worker" => {
                 let (path, _, id) = app

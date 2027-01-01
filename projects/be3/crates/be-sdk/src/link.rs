@@ -116,14 +116,14 @@ impl Link {
         self.watch(host);
         self.send_frames(host);
         for replaced in host.take_replaced_content() {
-            self.under(|| {
+            host.sending.follow(self.under(|| {
                 blocks::write_content(replaced.block, replaced.content_type, replaced.content)
-                    .detach()
-            });
+            }), |_| {});
         }
         for open in host.take_opens() {
             self.under(|| blocks::open_block(open).detach());
         }
+        host.sending.tell();
     }
 
     fn watch(&mut self, host: &Host) {
@@ -228,14 +228,13 @@ impl Link {
         let mut window = held.window.get();
         window.take(bytes);
         held.window.set(window);
-        let accepted = held.replica.send(ReplicaFrame {
+        let sent = held.replica.send(ReplicaFrame {
             bytes: frame.into(),
             secrets: held.secrets.get(),
         });
         let room = Rc::downgrade(&held.window);
         let waker = host.waker.clone();
-        spawn(async move {
-            let _ = accepted.await;
+        host.sending.follow(sent, move |_| {
             let Some(room) = room.upgrade() else {
                 return;
             };
@@ -279,7 +278,7 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &Host) {
                 blocks::create_block_of_file(id, parent, name, stored)
             }),
             GraphCommand::SetParent { id, parent } => {
-                act(instance, id, BlockCommand::SetParent(parent));
+                act(instance, host, id, BlockCommand::SetParent(parent));
                 continue;
             }
             GraphCommand::Define {
@@ -291,29 +290,30 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &Host) {
                 let defined = under(instance, || {
                     blocks::act(id, BlockCommand::Define { change, key, value })
                 });
-                let host = host.clone();
-                spawn(async move {
-                    if defined.await.is_err() {
-                        host.definition_refused(id);
-                        host.waker.wake();
+                let refused = host.clone();
+                host.sending.follow(defined, move |taken| {
+                    if !taken {
+                        refused.definition_refused(id);
+                        refused.waker.wake();
                     }
                 });
                 continue;
             }
             GraphCommand::Act { id, command } => {
-                act(instance, id, command);
+                act(instance, host, id, command);
                 continue;
             }
         };
         if let Some(instance) = instance {
             crate::asked::made(instance, made.op());
         }
-        made.detach();
+        host.sending.follow(made, |_| {});
     }
 }
 
-fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
-    under(instance, || blocks::act(block, command).detach());
+fn act(instance: Option<EditorInstanceId>, host: &Host, block: Uuid, command: BlockCommand) {
+    host.sending
+        .follow(under(instance, || blocks::act(block, command)), |_| {});
 }
 
 fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {

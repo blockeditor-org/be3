@@ -19,7 +19,7 @@ use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{
-    CoreCommand, CoreView, DeviceSettings, HostTask, Keeps, NotOpened, Opening, OpeningFailure,
+    CoreCommand, CoreView, DeviceSettings, Keeps, NotOpened, Opening, OpeningFailure,
     SecretCommand,
 };
 use uuid::Uuid;
@@ -39,9 +39,9 @@ pub struct InstanceCore {
     pages: Vec<String>,
     /// Whether it runs the block stack for the organization open (`start`, until `stop`).
     running: bool,
-    /// The block it was told to host (`core-command.host-block`), whose organization it runs in
+    /// What it was told to do with a block (`core-command.do`), whose organization it runs in
     /// place of the one open.
-    hosts: Option<HostTask>,
+    task: Option<be_wasm_stack_api::Task>,
     /// The kind of device it runs on, which a device profile it makes takes (`start`).
     device: be_block::DeviceClass,
     /// What the block stack changed since the last `run`.
@@ -183,7 +183,7 @@ impl InstanceCore {
             secrets: Secrets::default(),
             pages: Vec::new(),
             running: false,
-            hosts: None,
+            task: None,
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
@@ -221,7 +221,7 @@ impl InstanceCore {
     fn waits_for_apps(&mut self) -> bool {
         let state = &mut self.stack;
         if self.running
-            && self.hosts.is_none()
+            && self.task.is_none()
             && state.signed_in
             && std::mem::take(&mut state.scheduled_organization_list)
         {
@@ -234,7 +234,7 @@ impl InstanceCore {
             )
         };
         let stops = self.running
-            && self.hosts.is_none()
+            && self.task.is_none()
             && (state.events.iter().any(opened)
                 || !state.signed_in
                 || state.organization.is_none()
@@ -271,9 +271,9 @@ impl InstanceCore {
         let state = &mut self.stack;
         state.showing = None;
         state.awaited = None;
-        if let Some(task) = &self.hosts {
+        if let Some(task) = &self.task {
             self.dirty |= !self.changes.take().is_empty();
-            if let Some(config) = hosting_config(task, &self.data) {
+            if let Some(config) = task_config(task, &self.data) {
                 be_host_stack::start(config);
             }
             return;
@@ -384,7 +384,7 @@ impl Core for InstanceCore {
     fn ask(&mut self, command: CoreCommand) {
         self.dirty = true;
         match command {
-            CoreCommand::HostBlock(task) => self.hosts = Some(task),
+            CoreCommand::Do(task) => self.task = Some(task),
             CoreCommand::TryAgain => self.stack.try_again(),
             CoreCommand::StartOver(keeps) => {
                 let unreadable = matches!(
@@ -561,8 +561,8 @@ impl Core for InstanceCore {
     }
 }
 
-/// The block stack that hosts `task`'s block, unless it runs already.
-fn hosting_config(task: &HostTask, data: &Path) -> Option<be_host_stack::Config> {
+/// The block stack that does `task`, unless it runs already.
+fn task_config(task: &be_wasm_stack_api::Task, data: &Path) -> Option<be_host_stack::Config> {
     let account = task.account;
     let organization = task.organization;
     if be_host_stack::installed_for(account, organization) {

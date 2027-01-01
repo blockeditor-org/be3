@@ -62,6 +62,8 @@ mod offered {
     pub type Audio = Arc<dyn be_wasm_host::capabilities::Audio>;
     pub type Display = be_wasm_host::Display;
 
+    pub type Process = be_wasm_host::Process;
+
     pub(super) fn net(net: &Net) -> Net {
         Arc::clone(net)
     }
@@ -77,12 +79,14 @@ mod offered {
     pub type Net = ();
     pub type Audio = ();
     pub type Display = ();
+    /// A page is no command line.
+    pub type Process = std::convert::Infallible;
 
     pub(super) fn net(_: &Arc<dyn be_wasm_capabilities_host::Net>) -> Net {}
 
     pub(super) fn audio(_: &Arc<dyn be_wasm_capabilities_host::Audio>) -> Audio {}
 }
-pub use offered::{Audio, Display, Net};
+pub use offered::{Audio, Display, Net, Process};
 
 /// What a guest holds, which it may hand the instances it spawns, the same or narrower: the root
 /// guest what its host gives it, any other what its spawner granted it.
@@ -105,6 +109,8 @@ pub struct Holds {
     /// Its own directory, in which those it grants files are: on the web one of the origin private
     /// file system.
     pub files: Option<std::path::PathBuf>,
+    /// The host's own process, on a host that is a command line (`Grant::Process`).
+    pub process: Option<Process>,
     /// The host's device, which may be given before the host's window has it
     /// (`Display::pending`); on the web, whether an instance draws on a device of its worker's
     /// own into the canvases the page hands it (`Server::show`).
@@ -186,6 +192,7 @@ impl Holds {
             clock: Clock::default(),
             timers: false,
             files: None,
+            process: None,
             display: None,
             extensions: Extensions::Named(BTreeMap::new()),
         }
@@ -206,7 +213,10 @@ impl Holds {
                 (self.instances, self.memory) = (0, 0);
                 Regrant::Sandbox(None)
             }),
-            api::GrantName::Timers | api::GrantName::Files | api::GrantName::Display => {
+            api::GrantName::Timers
+            | api::GrantName::Files
+            | api::GrantName::Process
+            | api::GrantName::Display => {
                 return Err(GRANTED_AS_IT_STARTS.to_owned());
             }
             // Kept by the spawner's `Server`, not here.
@@ -224,10 +234,10 @@ impl Holds {
 pub type Platform =
     Arc<dyn Fn(&str, u64, bool) -> Option<be_wasm_host::capabilities::MakeInterface> + Send + Sync>;
 
-/// Why timers, files and the display are not granted to an instance that runs, nor taken back:
-/// they are its clock, its WASI preopens and its device, set up as it starts.
+/// Why timers, files, the process and the display are not granted to an instance that runs, nor
+/// taken back: they are its clock, what its WASI has and its device, set up as it starts.
 const GRANTED_AS_IT_STARTS: &str =
-    "timers, files and the display are granted as an instance starts, and stay";
+    "timers, files, the process and the display are granted as an instance starts, and stay";
 
 /// Why what another instance serves is not granted as an instance starts: the two are each told
 /// of it as they run.
@@ -890,6 +900,9 @@ impl Server {
                 holds.display = Some(own.display.clone().ok_or_else(|| not_held("display"))?);
             }
             api::Grant::Files(name) => holds.files = Some(self.files(name)?),
+            api::Grant::Process => {
+                holds.process = Some(own.process.clone().ok_or_else(|| not_held("process"))?);
+            }
             api::Grant::Extension(extension) => {
                 let shell = own
                     .extensions
@@ -924,7 +937,10 @@ impl Server {
         }
         if matches!(
             grant,
-            api::Grant::Timers | api::Grant::Files(_) | api::Grant::Display
+            api::Grant::Timers
+                | api::Grant::Files(_)
+                | api::Grant::Process
+                | api::Grant::Display
         ) {
             return Err(GRANTED_AS_IT_STARTS.to_owned());
         }
@@ -1353,6 +1369,8 @@ impl Server {
                             timers: holds.timers.then(|| holds.clock.clone()),
                             audio: holds.audio.clone(),
                             files: holds.files.clone(),
+                            #[cfg(not(target_arch = "wasm32"))]
+                            process: holds.process.clone(),
                             sandbox: (holds.instances > 0).then(|| hand_on(&holds)),
                             extensions,
                         },

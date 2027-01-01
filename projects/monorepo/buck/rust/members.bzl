@@ -47,6 +47,8 @@ members = [
     "projects/be3/crates/be-block-sync",
     "projects/be3/crates/be-block-type-host",
     "projects/be3/crates/be-block-vcs",
+    "projects/be3/crates/be-command-example-counter",
+    "projects/be3/crates/be-command-text",
     "projects/be3/crates/be-host",
     "projects/be3/crates/be-host-archive",
     "projects/be3/crates/be-host-base",

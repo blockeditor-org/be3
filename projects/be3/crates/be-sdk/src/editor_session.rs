@@ -52,7 +52,7 @@ pub struct EditorSession {
     own_block: Option<Uuid>,
     /// Whether the block's others were shown that someone looks at it here (`tell_looking`).
     looking: bool,
-    /// It opened as a host component or as an artifact it keeps made: given no frames, so
+    /// It is an app's command, or opened as a host component or as an artifact it keeps made: given no frames, so
     /// `outbound` takes its turns instead.
     unseen: bool,
     creation: Option<Creation>,
@@ -338,7 +338,7 @@ impl EditorSession {
             _ => OwnedEditor::open(host.clone(), own.map_or(Uuid::nil(), |(block, _)| block)),
         };
         let editor = *self.editor;
-        self.unseen = matches!(kind, OpeningKind::Host(_) | OpeningKind::Artifact(_));
+        self.unseen |= matches!(kind, OpeningKind::Host(_) | OpeningKind::Artifact(_));
         let opening = match kind {
             OpeningKind::Block(open) => {
                 host.set_view_block(open.view_block);
@@ -385,6 +385,11 @@ impl EditorSession {
         if let Some(artifact) = &self.artifact {
             artifact.describe();
         }
+    }
+
+    /// Nothing will show it, whatever it opens as.
+    pub(crate) fn show_nowhere(&mut self) {
+        self.unseen = true;
     }
 
     /// Whether nothing shows it, by how it opened: no frame is asked of it.

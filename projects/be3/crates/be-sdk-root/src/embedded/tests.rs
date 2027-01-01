@@ -62,6 +62,7 @@ pub(crate) fn running(app: &str, editors: &[u64]) -> Embedded {
             faces: Vec::new(),
         }),
         Duration::ZERO,
+        false,
     );
     let mut state = embedded.state.borrow_mut();
     state.loaded = true;

@@ -14,8 +14,11 @@ const SESSION_HEADER: &str = "be3-session";
 const POST_HEADER: &str = "be3-post";
 const BATCH_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES;
 
-pub(super) async fn connect(
+/// Opens a session with the server whose posts go to `url`, each past its `gateway` with that
+/// header.
+pub(crate) async fn connect(
     url: &str,
+    gateway: Option<(String, String)>,
 ) -> Result<
     (
         mpsc::UnboundedSender<Vec<u8>>,
@@ -25,7 +28,7 @@ pub(super) async fn connect(
 > {
     let mut client = Client {
         target: Target::parse(url)?,
-        gateway: crate::gateway_header(url),
+        gateway,
         session: None,
         posts: 0,
     };

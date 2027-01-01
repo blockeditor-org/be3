@@ -1496,12 +1496,11 @@ pub mod types {
         Failed(String),
     }
 
-    /// A block a stack hosts with no person at it (`be BLOCK host`), as a device of the account
-    /// it names, which it neither keeps nor lists among this device's accounts: how it stands
-    /// is `core-view.hosting`'s.
+    /// What a stack does with a block with no person at it, as a device of the account it names,
+    /// which it neither keeps nor lists among this device's accounts.
     #[derive(Debug, Schema)]
     #[schema(unfrozen)]
-    pub struct HostTask {
+    pub struct Task {
         /// The address of the account's server.
         pub server: String,
         /// The credential its gateway takes, if it needs one.
@@ -1514,6 +1513,18 @@ pub mod types {
         pub identity: Password,
         pub block: BlockId,
         pub block_type: BlockTypeId,
+        pub does: Does,
+    }
+
+    /// What a `Task` is to do with its block.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Does {
+        /// Host it (`be BLOCK host`): how it stands is `core-view.hosting`'s.
+        Host,
+        /// Run the commands of the app of its type on it (`HeadlessRole::Command`,
+        /// `be TARGET ARGS`).
+        Command,
     }
 
     /// An editor the stack wants run with no view (`headless`): the root spawns its app, opens
@@ -1526,7 +1537,8 @@ pub mod types {
         pub key: u64,
         /// The staged app it runs in, by its manifest's id.
         pub app: String,
-        /// The app's entry point, as its manifest names it, which the root spawns.
+        /// The app's entry point, or for a command its commands' module, as its manifest names
+        /// it, which the root spawns.
         pub module: String,
         pub role: HeadlessRole,
     }
@@ -1541,6 +1553,9 @@ pub mod types {
         /// Makes the dynamic artifact `block` from its source, with the exporter its metadata
         /// names (projects/be3/guides/blocks/host.md, "Artifacts").
         Exporter { block: BlockId },
+        /// Runs its app's commands on `block`, as the program the root's host is run as
+        /// (`be3:sandbox`'s `Grant::Process`, projects/be3/guides/adding_an_app.md, "Commands").
+        Command { block: BlockId },
     }
 
     /// The headless editors the stack wants run (`headless`).
@@ -1557,9 +1572,9 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum CoreCommand {
-        /// Host a block with no person at it, for as long as the stack runs, which runs the
-        /// task's organization in place of what this device has open.
-        HostBlock(HostTask),
+        /// Do something with a block with no person at it, for as long as the stack runs, which
+        /// runs the task's organization in place of what this device has open.
+        Do(Task),
         /// Stop hosting a block kept hosting (`core-view.hosting`).
         StopHosting(BlockId),
         /// Send a block's unsent changes again.
@@ -2384,24 +2399,7 @@ pub mod services {
 }
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
-pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, AttachedTo,
-    Attaching, BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, Detaching, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
-    Fetched, FoundApp, GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole,
-    HostTask, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, Keeps, KeptOrganization, LackingRow, Leaves, Leaving, Lies,
-    MemberRole, MemberRow, MembersArea, NewAccount, NotCarried, NotOpened, OpenableBlock,
-    OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, OthersRow, PairingApproval, PairingRequest,
-    PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead, PreviewedHeads,
-    ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand,
-    ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
-    ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown, ShownBlock, ShownChild,
-    ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn, StackStateShown, StackStopped,
-    StoredThumbnail, SyncState, There, ThumbnailRead, Tries, UnlockArea, UnsentEdit, WaitingLink,
-};
+pub use types::{AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, AttachedTo, Attaching, BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait, DefaultServer, Detaching, DeviceSettings, Does, DrawnThumbnail, EditorApp, EditorAsks, Fetched, FoundApp, GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps, KeptOrganization, LackingRow, Leaves, Leaving, Lies, MemberRole, MemberRow, MembersArea, NewAccount, NotCarried, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed, OthersRow, PairingApproval, PairingRequest, PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn, StackStateShown, StackStopped, StoredThumbnail, SyncState, Task, There, ThumbnailRead, Tries, UnlockArea, UnsentEdit, WaitingLink};
 
 impl Refusal {
     /// In words for the person, to go on a sentence.

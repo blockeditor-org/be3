@@ -16,5 +16,5 @@ fn be_says_it_waits_while_offline_and_stops_there() {
         .starts_with("Waiting: offline")
     {}
     hosted.stopper.stop();
-    assert_eq!(hosted.ends().1, Ok(()));
+    assert_eq!(hosted.ends().1, Ok(None));
 }

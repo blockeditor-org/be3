@@ -160,6 +160,7 @@ fn embedding_beside(
         net: Some(Arc::new(NoNet)),
         timers: true,
         files: Some(files),
+        process: None,
         display: Some(display),
         ..Holds::nothing(be_wasm_sandbox_host::Host {
             shipped: Arc::new(shipped),

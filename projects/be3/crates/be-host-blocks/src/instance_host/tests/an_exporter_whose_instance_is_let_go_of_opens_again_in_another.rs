@@ -22,6 +22,7 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
+        commands: None,
     });
     let exporter = Exporter {
         editor: Uuid::from_u128(3),
