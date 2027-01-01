@@ -500,7 +500,7 @@ fn NewPage(
             <ListItem shrink=1.0>
                 <Scroll fit=true>
                     <List spacing=Space::Md>
-                        <ActionGrid keys label="Common kinds">||
+                        <ActionGrid keys label="Kinds to make">||
                             <TileGrid rows>|row: ReadSignal<Row>|
                                 <ActionGridRow
                                     key={row.with_untracked(|row| row.key.clone())}
