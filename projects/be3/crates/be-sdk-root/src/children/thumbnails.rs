@@ -222,7 +222,8 @@ pub(super) enum Thumb {
     /// Its render failed, or its editor did not open, and it has no picture that suits its place: it
     /// shows its label, until its block or one inside it changes, or its place does.
     Failed(Failed),
-    /// Its place is under a pixel high or wide: nothing is drawn for it.
+    /// Its place is under a pixel high or wide, or its turn came in a page that nothing shows: nothing
+    /// is drawn for it.
     Unseen { stale: Option<Picture> },
     /// What it shows could not be read while the stack was not connected, or had not come when its
     /// render gave up its editor: its stale picture, or its label, until it is asked for `again`, or
@@ -864,7 +865,14 @@ fn unseen(place: Vec2) -> bool {
     place.x < 1.0 || place.y < 1.0
 }
 
-/// Has `editor` draw nothing, its place being `unseen`, showing `stale` or its label there.
+/// Whether `editor` lies in one that nothing shows, as in a hidden tab: nothing it draws is painted
+/// (`EditorShown::hidden`), so a render would only hold its turn.
+fn hidden(editor: &Editor) -> bool {
+    let placer = editor.placer.borrow();
+    (placer.as_ref()).is_some_and(|(placer, placing)| placer.shows(*placing).hidden)
+}
+
+/// Has `editor` draw nothing, its place being `unseen` or `hidden`, showing `stale` or its label there.
 fn hide(editor: &Editor, stale: Option<Picture>) {
     *editor.showing.borrow_mut() = match stale {
         Some(_) => Showing::Opening,
@@ -1195,6 +1203,7 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
     let hosted = editor.hosted().is_some();
     let light = crate::settings::light();
     let large = large(place);
+    let hidden = hidden(editor);
     // Drawn live too while its block is, not from a picture the edits made there would outdate.
     let opens = beside || editor.rank.open() == Some(true);
     let gone = gone(child)
@@ -1205,13 +1214,15 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
             .is_some_and(|picture| picture.of.shows.gone());
     match &*editor.thumbnail.borrow() {
         Thumb::Unseen { .. } if gone => Turn::Forget,
-        Thumb::Unseen { .. } if unseen(place) => Turn::Stay,
+        Thumb::Unseen { .. } if unseen(place) || hidden => Turn::Stay,
         Thumb::Unseen { .. } => Turn::Ask,
         // Its label, which its editor draws no preview for, or one that is opening.
         Thumb::Live if !hosted => Turn::Stay,
         _ if unseen(place) => Turn::Hide,
         Thumb::Live | Thumb::Open { .. } if gone => Turn::Unread,
         _ if gone => Turn::Forget,
+        Thumb::Queued { .. } | Thumb::Rendering { keeping: false, .. } if hidden => Turn::Hide,
+        _ if hidden => Turn::Stay,
         Thumb::Asking { .. } if beside => Turn::Open,
         Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed(_) if opens => {
             Turn::Open
