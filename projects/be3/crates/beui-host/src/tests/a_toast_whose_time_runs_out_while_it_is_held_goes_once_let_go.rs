@@ -32,37 +32,24 @@ fn a_toast_whose_time_runs_out_while_it_is_held_goes_once_let_go() {
     let mut harness = Harness::new(document);
     harness.settle();
     let card = harness.next_rect("toast.1").expect("the toast shows");
-    let from = pos2(card.left() + 40.0, card.center().y);
-    let to = from + vec2(STEPS as f32 * STEP, 0.0);
-    harness.frame(vec![
-        Input::PointerMoved(from),
-        Input::PointerButton {
-            pos: from,
-            button: PointerButton::Primary,
-            pressed: true,
-        },
-    ]);
+    let from = card.center();
+    let to = from + vec2(0.0, STEPS as f32 * STEP);
+    harness.touch(TouchPhase::Start, from);
     // Slowly, so it is let go at no speed that would throw it.
     for step in 1..=STEPS {
-        harness.frame(vec![Input::PointerMoved(
-            from + vec2(step as f32 * STEP, 0.0),
-        )]);
+        harness.touch(TouchPhase::Move, from + vec2(0.0, step as f32 * STEP));
     }
 
-    // Its time runs out while the mouse holds it a short way across.
+    // Its time runs out while a finger holds it a short way down.
     harness.advance(TOAST_DURATION);
     harness.frame(Vec::new());
     harness.settle();
     assert!(
         dismissed.get_untracked().is_empty(),
-        "a held toast stays under the pointer"
+        "a held toast stays under the finger"
     );
 
-    harness.frame(vec![Input::PointerButton {
-        pos: to,
-        button: PointerButton::Primary,
-        pressed: false,
-    }]);
+    harness.touch(TouchPhase::End, to);
     harness.settle();
     assert_eq!(
         dismissed.get_untracked(),

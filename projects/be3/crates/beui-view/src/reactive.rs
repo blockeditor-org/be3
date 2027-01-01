@@ -375,8 +375,10 @@ pub fn focus_outline<M1, M2>(
     })
 }
 
-pub fn keep_clear<M1>(node: NodeId, rects: impl IntoPropValue<Prop<Vec<crate::types::Rect>>, M1>) {
-    core::keep_clear(node, rects.into_prop_value());
+/// Says that what lies over its page, as a canvas's camera and the notices at the window's foot,
+/// keeps clear of `kept` of `node`.
+pub fn keep_clear<M1>(node: NodeId, kept: impl IntoPropValue<Prop<crate::types::KeptClear>, M1>) {
+    core::keep_clear(node, kept.into_prop_value());
 }
 
 /// Keeps `node` above embeds painted before it: see `AboveEmbeds`.

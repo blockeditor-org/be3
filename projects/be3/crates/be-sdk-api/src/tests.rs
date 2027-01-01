@@ -57,6 +57,7 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         marks_painted: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
+        kept_clear: Vec::new(),
         description: None,
         anchored: Some(placement),
         scrim: None,

@@ -104,6 +104,8 @@ pub struct Layer {
     takes_input: Cell<bool>,
     /// The node in its content that shuts presses out, on a layer that then takes no input.
     shuts_out: Cell<Option<NodeId>>,
+    /// The nodes in its content that alone take the pointer, if it is in pieces.
+    pieces: RefCell<Option<Vec<NodeId>>>,
     /// Whether it is on its way out: told what shuts presses out, be it built or not.
     leaves: Cell<bool>,
     level: Cell<LayerLevel>,
@@ -152,6 +154,7 @@ pub fn layer(
         inert_below: Cell::new(InertBelow::Everything),
         takes_input: Cell::new(true),
         shuts_out: Cell::new(None),
+        pieces: RefCell::default(),
         leaves: Cell::new(false),
         level: Cell::new(LayerLevel::Normal),
         contains_focus: Cell::new(true),
@@ -378,6 +381,22 @@ impl Layer {
         self.kind_changed();
     }
 
+    pub fn set_pieces(&self, pieces: Option<Vec<NodeRef>>) {
+        let pieces = pieces.map(|pieces| {
+            let pieces = pieces.iter().filter_map(NodeRef::try_get);
+            pieces.filter_map(crate::document::boxed).collect()
+        });
+        let was = self.pieces.replace(pieces);
+        let held = self.pieces.borrow();
+        for (nodes, marked) in [(&was, false), (&*held, true)] {
+            for node in nodes.iter().flatten() {
+                set_attribute(*node, "data-beui-piece", marked.then(String::new));
+            }
+        }
+        drop(held);
+        self.kind_changed();
+    }
+
     fn kind_changed(&self) {
         forget_stacked();
         let kind = self.kind();
@@ -385,6 +404,7 @@ impl Layer {
         publish_layers();
         let class = match kind {
             LayerKind::Inert => "beui-overlay beui-inert",
+            _ if self.pieces.borrow().is_some() => "beui-overlay beui-pieces",
             _ => "beui-overlay",
         };
         set_attribute(self.parts.dialog, "class", Some(class.to_owned()));

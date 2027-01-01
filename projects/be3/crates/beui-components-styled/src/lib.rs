@@ -200,7 +200,7 @@ pub use theme::{
     define_themed_colors, use_tap_height, use_tap_room, use_theme,
 };
 pub use tile_button::TileButton;
-pub use toast::Toasts;
+pub use toast::{TOAST_MARGIN, Toasts};
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
 pub use toolbar::{Toolbar, ToolbarRoom};
 pub use tooltip::{Bubble, TOOLTIP_PLACEMENT, Tooltip};

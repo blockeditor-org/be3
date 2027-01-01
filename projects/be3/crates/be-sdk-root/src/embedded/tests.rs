@@ -222,6 +222,7 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         marks_painted: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
+        kept_clear: Vec::new(),
         description: Some(be_sdk_api::accessibility::Description {
             kept: Vec::new(),
             tree: (&tree).into(),

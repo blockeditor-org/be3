@@ -29,6 +29,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         inert_below,
         takes_input,
         shuts_out,
+        pieces,
         level,
         contains_focus,
         shown_in,
@@ -61,6 +62,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     bind_prop(overlay, beak, Document::set_overlay_beak);
     bind_prop(overlay, window, Document::set_overlay_window);
     bind_prop(overlay, shuts_out, Document::set_overlay_shuts_out);
+    bind_prop(overlay, pieces, Document::set_overlay_pieces);
     bind_prop(overlay, scrim_radius, Document::set_overlay_scrim_radius);
     bind_prop(overlay, shown_in, Document::set_overlay_shown_in);
     create_binding(move || {

@@ -71,9 +71,6 @@ pub(super) struct RootDock {
     typed: bool,
     /// What each window shows of its surface.
     pieces: Vec<Piece>,
-    /// How far down the host's window what covers its pages there reaches (`over_pages`), as its
-    /// last frame placed them.
-    over_pages: f32,
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
     asks: Option<(u64, EditorInstanceId, Rc<[be_sdk_api::ScreenRequest]>)>,
@@ -207,19 +204,6 @@ impl Held {
     }
 }
 
-/// How far down the display `shown` what covers its pages at its top reaches, as a page itself is
-/// told (`ChildPlacement::insets`). `bodies` are a dock's whose corner is at `corner`.
-fn over_pages(bodies: &[RootBody], shown: &DisplayShown, corner: Pos2) -> f32 {
-    let area = shown.area();
-    let covered = bodies.iter().filter_map(|RootBody { placement, .. }| {
-        let rect = placement.rect.translate(corner.to_vec2());
-        let there = area.contains(rect.center()) && rect.top() <= shown.clear().top();
-        (there && placement.insets.top > 0.0)
-            .then(|| rect.top() + placement.insets.top - area.top())
-    });
-    covered.fold(0.0, f32::max)
-}
-
 /// What the dock is laid out over of the display `shown`: all of it while it is the only one, so
 /// that its pages run on beneath what covers its edges (`covers`), and what is clear of that else.
 fn laid_over(shown: &DisplayShown, alone: bool) -> Rect {
@@ -333,9 +317,15 @@ impl RootDock {
         }
     }
 
-    /// How far down the host's window its pages there are covered.
-    pub(super) fn over_pages(&self) -> f32 {
-        self.over_pages
+    /// Its bars, which what lies over it keeps clear of, in the host's window.
+    pub(super) fn kept_clear(&mut self) -> Vec<Rect> {
+        let corner = self.at.to_vec2();
+        let kept = self
+            .surface
+            .read(|document| document.kept_clear(WindowId::MAIN));
+        kept.into_iter()
+            .map(|rect| rect.translate(corner))
+            .collect()
     }
 
     /// What its bars leave of the display `display`, on the desktop.
@@ -813,7 +803,6 @@ impl Root {
             trapped: None,
             typed: false,
             pieces: Vec::new(),
-            over_pages: 0.0,
             asks: None,
             slabs: Vec::new(),
             shown: None,
@@ -866,9 +855,6 @@ impl Root {
             dock.shown = Some(layer);
         }
         let (mut bodies, occluders) = dock.bodies(shown);
-        dock.over_pages = shown
-            .first()
-            .map_or(0.0, |main| over_pages(&bodies, main, dock.at));
         let raster = shown
             .first()
             .map_or(1.0, |shown| shown.size.pixels_per_point);

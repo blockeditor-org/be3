@@ -21,6 +21,15 @@ pub enum InertBelow {
     Everything,
 }
 
+/// What of a node `keep_clear` speaks of.
+#[derive(Clone, PartialEq, Debug)]
+pub enum KeptClear {
+    Whole,
+    /// These, in points from its top left: what the window's host says that it lays over the node,
+    /// which the host isn't told of again.
+    Parts(Vec<Rect>),
+}
+
 /// Marks a node that must stay above `Embed`s painted before it (`above_embeds`). The marks
 /// join the overlays' rects the host reads, and the host draws the document over the embed
 /// there, so mark only what paints a few pixels: a mark over a large empty area hides the
@@ -431,6 +440,8 @@ pub struct EscapedLayer {
     pub rect: Rect,
     pub painted: Vec<Rect>,
     pub floating: Vec<Rect>,
+    /// What of it other documents keep clear of (`keep_clear`), in host coordinates.
+    pub kept_clear: Vec<Rect>,
     /// What its host fills beneath it, over everything else: no part of what it paints.
     pub scrim: Option<Scrim>,
     pub dismiss_on_outside_press: bool,
