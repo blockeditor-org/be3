@@ -3,7 +3,7 @@
 Depends on: none.
 
 The commands that work on a block come from the app its type belongs to, not from `be`
-(projects/be3/VISION.md, section 4). Today be-tool-cli has the text block's and the database's built in: of its 6,576
+(projects/be3/VISION.md, section 4). Today be-tool-cli has the text block's and the database's built in: of its 6,030
 lines about 2,200 are the database's. At the end:
 
 - `be` knows no block type but the block stack's own and, for terminal-host, be-type-terminal.
@@ -175,7 +175,7 @@ this one goes with it.
 
 ## Lines
 
-Estimates from reading. be-tool-cli's `src`, without tests, goes from 6,576 to about 4,700 lines.
+Estimates from reading. be-tool-cli's `src`, without tests, goes from 6,030 to about 4,180 lines.
 
 | | lines |
 |---|---|
@@ -206,7 +206,8 @@ until step 4. Every later call lands with the first command that uses it.
 
 Tests: a command of a type `be` does not link runs, is listed by help with no module started, and fails with its
 message and exit 1 (an app of be-tool-cli's tests, staged beside it); `-` reads standard input for it; a write that
-lost the race is made again on what won; an account that may only read is refused before the module starts; a module that stops is named; a manifest
+lost the race is made again on what won; an account that may only read is refused before the module starts; a
+module that stops is named; a manifest
 that takes one of `be`'s verbs is refused.
 
 ### 2. `be`'s own verbs know no type
