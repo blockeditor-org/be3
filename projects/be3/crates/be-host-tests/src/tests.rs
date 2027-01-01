@@ -1179,7 +1179,8 @@ fn lists_what_is_in(host: &mut HostTest, name: &str) {
         false => host.wait(&title_of(name)),
     }
     host.pause(600);
-    assert_eq!(host.count("#file-tree.page"), 1, "the page of {name} shows alone");
+    let pages = host.count("GenericContainer #file-tree.page at ");
+    assert_eq!(pages, 1, "the page of {name} shows alone");
 }
 
 /// Goes from the folder's page that shows to the one `name` of its path.
