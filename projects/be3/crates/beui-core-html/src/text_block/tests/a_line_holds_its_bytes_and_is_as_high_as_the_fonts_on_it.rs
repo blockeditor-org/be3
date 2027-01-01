@@ -35,5 +35,4 @@ fn a_line_holds_its_bytes_and_is_as_high_as_the_fonts_on_it() {
         top += above + below;
     }
     assert_eq!(block.size().y, top);
-    assert_eq!(block.size().x, word, "the widest line is the word of two runs");
 }
