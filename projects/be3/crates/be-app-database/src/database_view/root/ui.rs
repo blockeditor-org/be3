@@ -99,7 +99,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
         }
     });
 
-    let chrome = editor.chrome_shown().signal();
     let opened = create_memo(move || match data.kind.get() {
         DatabaseViewKind::Spreadsheet => None,
         _ => data.selected_row(),
@@ -122,9 +121,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                 <DockPane stage=true>
                     <DockTab id=STAGE>
                         <List spacing=Space::None>
-                            <Show value={chrome}>
-                                <ViewHeader data={data} />
-                            </Show>
+                            <ViewHeader data={data} />
                             <ListItem grow=1.0>
                                 <Frame @node_ref={&content}>
                                     <Content data={data} />
@@ -163,7 +160,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                     id=CELL_BAR
                     parent=STAGE
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                    chrome=true
                 >
                     <DockBarSurface
                         label="Cell"

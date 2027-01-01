@@ -8,7 +8,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
+use be_sdk_beui::{Editor, EditorExt, LoadingPane};
 use tabletop_api::{Board, Choice, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
@@ -333,21 +333,11 @@ fn GamePlay(
     };
     let stage = NodeRef::new();
     editor.frame(&stage);
-    let chrome = editor.chrome_shown().signal();
     view! {
         <List spacing=Space::None>
-            <Show
-                value={chrome}
-                fallback={move || view! {
-                    <ListItem grow=1.0>
-                        <Stage content={stage} camera play layout hand steps />
-                    </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <GameDock camera stage play layout hand panel />
-                </ListItem>
-            </Show>
+            <ListItem grow=1.0>
+                <GameDock camera stage play layout hand panel />
+            </ListItem>
             <Banner anchor={stage} table />
         </List>
     }

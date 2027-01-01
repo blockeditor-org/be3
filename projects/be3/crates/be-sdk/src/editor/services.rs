@@ -4,7 +4,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use be_block_content::presence::PresenceKind;
-use be_lib_geometry::Vec2;
 use be_sdk_api::blocks::{BlockCommand, HostingHere};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
@@ -83,12 +82,6 @@ impl Editor {
     /// before it: of these the last.
     pub fn on_reveal(&self, run: impl Fn(be_sdk_api::SearchLocation) + 'static) -> Subscription {
         self.host().happened.reveals.on(run)
-    }
-
-    /// Runs `run` with the size a person gave the editor where it is embedded: only the last
-    /// between two turns.
-    pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
-        self.host().happened.resizes.on(run)
     }
 
     /// For a host component (`BeuiRoot::host`): runs `run` with each member of the block's host

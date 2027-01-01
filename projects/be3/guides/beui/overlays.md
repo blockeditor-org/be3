@@ -599,8 +599,7 @@ back button over a page it goes back from.
 outside asks layers to close (`Document::pressed_outside` does both). An
 `Interactive` with `drawing` is a pen canvas a finger can't reach while
 `CanvasTouch::Off` ([decision](../../decisions/touch_off_toggle_instead_of_palm_rejection.md)).
-An app reports `Document::press_claims` and `drawing_rects` to its host so the
-host keeps those presses too.
+An app reports `Document::press_claims` to its host so the host keeps those presses too.
 
 ## Layers that escape their window
 

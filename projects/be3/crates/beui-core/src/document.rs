@@ -113,7 +113,6 @@ pub struct Document {
     /// The handles each scroller draws for the texts it scrolls (`hang_handles`), in the
     /// coordinates it is laid out in.
     hung: HashMap<NodeId, Vec<HungHandle>>,
-    pub(crate) drawing_surfaces: HashSet<NodeId>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
     pub(crate) outside_watchers: HashSet<NodeId>,
     pub(crate) clear_of: HashMap<NodeId, Vec<Rect>>,
@@ -320,7 +319,6 @@ impl Document {
             handled_texts: HashSet::default(),
             handled: HashMap::default(),
             hung: HashMap::default(),
-            drawing_surfaces: HashSet::default(),
             every_sample_surfaces: HashSet::default(),
             outside_watchers: HashSet::default(),
             clear_of: HashMap::default(),

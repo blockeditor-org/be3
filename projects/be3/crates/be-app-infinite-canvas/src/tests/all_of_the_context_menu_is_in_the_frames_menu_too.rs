@@ -11,8 +11,7 @@ fn all_of_the_context_menu_is_in_the_frames_menu_too() {
     block.block = Some(counter);
     let shape = slab(2, CanvasPoint::new(0.0, 100.0));
     let info = BlockInfo::new(counter, CounterContent::CONTENT_TYPE, BlockParent::Root);
-    let mut editor =
-        open(&vector([block.clone(), shape.clone()]), false, &[info]).with_top_bar(false);
+    let mut editor = open(&vector([block.clone(), shape.clone()]), false, &[info]).with_top_bar();
     let canvas = editor.rect_of("infinite-canvas.canvas");
     let on = |id: Uuid| format!("infinite-canvas.entity.{id}");
     let rows = |editor: &BeuiTest<CanvasRoot>| shown_under(editor, "infinite-canvas.menu.");

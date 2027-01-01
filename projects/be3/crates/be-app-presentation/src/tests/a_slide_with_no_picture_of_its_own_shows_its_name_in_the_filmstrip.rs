@@ -4,7 +4,7 @@ use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_beui::{
     BlockInfo, BlockParent, BlockQuery, BlockTypeDescriptor, ChildMode, ChildOperations,
-    ChildPreview, InteractionMode, Press,
+    ChildPreview, Press,
 };
 
 const CANVAS: Uuid = Uuid::from_u128(0x0c);
@@ -44,7 +44,6 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
     host.set_blocks(BlockQuery::References(block), infos.clone());
     test.run();
     test.report_children(|placement, status| {
-        status.interaction = InteractionMode::Live;
         status.preview = match placement.mode {
             ChildMode::Preview => ChildPreview::Label,
             _ => ChildPreview::Hosted,

@@ -243,11 +243,7 @@ impl MapState {
     pub(crate) fn drawn(&self) -> Option<Rect> {
         let drawn = match self.camera {
             Some(camera) => camera.drawn().get(),
-            None => {
-                let size = self.editor.world().get();
-                let size = size.unwrap_or_else(|| self.editor.placed().get().size());
-                Rect::from_min_size(Pos2::ZERO, size)
-            }
+            None => Rect::from_min_size(Pos2::ZERO, self.editor.placed().get().size()),
         };
         drawn.is_positive().then_some(drawn)
     }

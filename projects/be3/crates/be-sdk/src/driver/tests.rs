@@ -1,7 +1,7 @@
 use be_lib_geometry::{Pos2, Rect, Region, vec2};
 
 use super::*;
-use crate::{EditorInstanceId, FrameSpec, View};
+use crate::{EditorInstanceId, View};
 
 mod a_framework_that_stops_stops_every_shown_region;
 mod a_move_meeting_other_damage_is_painted_where_it_landed;
@@ -80,7 +80,7 @@ fn shown(instance: u64) -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels: [40, 30],
-        spec: FrameSpec::default(),
+        frame: None,
         describe: None,
         hidden: false,
         windows: true,

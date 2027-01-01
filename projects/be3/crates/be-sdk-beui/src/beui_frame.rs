@@ -1,4 +1,3 @@
-use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -9,12 +8,11 @@ use beui::NodeId;
 use beui::dock::TabId;
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
-    ICON_TERMINAL, ICON_UNDO_2, ICON_X,
+    ICON_TERMINAL, ICON_UNDO_2,
 };
-use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, WindowId, pos2};
+use beui::{Key, Rect, WindowId};
 
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
@@ -29,7 +27,6 @@ const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 pub struct FrameBar {
     pub shown: bool,
     pub framed: bool,
-    pub closable: bool,
     pub docked: bool,
 }
 
@@ -46,7 +43,6 @@ pub fn phone_layout() -> Memo<bool> {
 pub struct BeuiFrame {
     content: Rc<Cell<Option<NodeId>>>,
     bar: Signal<FrameBar>,
-    exit: Rc<Cell<bool>>,
     menu: Rc<RefCell<Vec<MenuNode>>>,
     listed: OwnedSignal<Vec<MenuNode>>,
     _bar: OwnedSignal<FrameBar>,
@@ -58,7 +54,6 @@ impl Default for BeuiFrame {
         Self {
             content: Rc::default(),
             bar: owned_bar.handle(),
-            exit: Rc::new(Cell::new(false)),
             menu: Rc::default(),
             listed: OwnedSignal::new(Vec::new()),
             _bar: owned_bar,
@@ -73,10 +68,6 @@ impl BeuiFrame {
 
     pub fn bar(&self) -> Signal<FrameBar> {
         self.bar
-    }
-
-    pub fn exit(&self) -> Rc<Cell<bool>> {
-        self.exit.clone()
     }
 
     pub(crate) fn listed(&self) -> ReadSignal<Vec<MenuNode>> {
@@ -94,7 +85,6 @@ pub(crate) fn FrameChrome(
     view: Rc<dyn Fn() -> beui::styled::Root>,
 ) -> beui::styled::Root {
     let bar = chrome.bar;
-    let exit_writer = chrome.exit.clone();
     let published = Rc::clone(&chrome.menu);
     let listed = chrome.listed.handle();
     let content_slot_writer = chrome.content.clone();
@@ -104,8 +94,6 @@ pub(crate) fn FrameChrome(
     // document.
     let items = menu_scope();
     beui::styled::provide_frame_anchor(editor.frame_anchor().signal());
-    let placed = editor.placed_content();
-    beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
     let host_palette = Toolkit::of(editor).host_palette();
     let opener = Action::new(
@@ -139,26 +127,10 @@ pub(crate) fn FrameChrome(
         shown_in,
         in_sight: create_memo(move || seen.in_sight(editor)),
     });
-    let escaping = exit_writer.clone();
-    on_key(
-        KeyAt::Window,
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            if escaped {
-                escaping.set(true);
-            }
-            escaped
-        },
-    );
     let root: Rc<Cell<Option<beui::styled::Root>>> = Rc::default();
     let rooted = Rc::clone(&root);
     let frame = view! {
         <Layers>
-            <PlacedHole editor />
             <List spacing=Space::None>
                 <FrameMenu
                     editor
@@ -169,7 +141,6 @@ pub(crate) fn FrameChrome(
                     items
                     published
                     listed
-                    on_exit={move || exit_writer.set(true)}
                 />
                 <CommandPalette open={palette} shown_in />
                 <ListItem grow=1.0>
@@ -397,7 +368,6 @@ struct FrameActions {
     /// Only while this device hosts the block (projects/be3/guides/blocks/hosted.md, "Hosting"), so the
     /// palette lists it only then too.
     keep_hosting: ReadSignal<Option<Action>>,
-    close: Action,
     /// `editor.export.<name>` for each exporter the editor declares (`BeuiRoot::exporters`),
     /// which shows the block's Export dialog.
     exports: Vec<Action>,
@@ -457,8 +427,6 @@ fn frame_actions(
     watched: Stored<Watched>,
     state: ReadSignal<BarState>,
     live: Memo<bool>,
-    closable: Memo<bool>,
-    on_exit: Callback<()>,
 ) -> FrameActions {
     let id = editor.block_id();
     let can = |read: fn(&BarState) -> bool| create_memo(move || live.get() && state.with(read));
@@ -519,10 +487,6 @@ fn frame_actions(
         .glyph(ICON_INFO)
         .register(),
         keep_hosting: keep_hosting.read_only(),
-        close: Action::new("editor.close", "Close", move || on_exit.call(()))
-            .glyph(ICON_X)
-            .enabled(closable)
-            .register(),
         exports: match joined {
             true => Vec::new(),
             false => export_actions(editor, live),
@@ -540,11 +504,9 @@ pub(crate) fn FrameMenu(
     items: Memo<Vec<MenuNode>>,
     published: Rc<RefCell<Vec<MenuNode>>>,
     listed: Signal<Vec<MenuNode>>,
-    on_exit: Callback<()>,
 ) -> NodeId {
     let on_phone = editor.on_phone().signal();
     let shown = create_memo(move || bar.get().shown && !on_phone.get());
-    let closable = create_memo(move || bar.get().closable);
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
@@ -583,15 +545,7 @@ pub(crate) fn FrameMenu(
     });
     let own_history = state(editor).own_history;
     let state = create_signal(BarState::default());
-    let actions = frame_actions(
-        editor,
-        joined,
-        watched,
-        state.read_only(),
-        answering,
-        closable,
-        on_exit,
-    );
+    let actions = frame_actions(editor, joined, watched, state.read_only(), answering);
     let tapped = move |fingers: usize| {
         answering.get_untracked() && untrack(|| watched.with(|watched| watched.finger_tap(fingers)))
     };
@@ -609,7 +563,6 @@ pub(crate) fn FrameMenu(
         content,
         details,
         keep_hosting,
-        close,
         exports,
     } = actions;
     let menu = create_memo(move || {
@@ -652,9 +605,6 @@ pub(crate) fn FrameMenu(
         if let Some(keep_hosting) = keep_hosting.get() {
             listed.push(MenuNode::action(&keep_hosting));
         }
-        if closable.get() {
-            listed.push(MenuNode::action(&close));
-        }
         tidy_menu(listed)
     });
     let toolkit = Toolkit::of(editor);
@@ -668,50 +618,4 @@ pub(crate) fn FrameMenu(
     view! {
         <List spacing=Space::None />
     }
-}
-
-#[component]
-fn PlacedHole(editor: Editor) -> NodeId {
-    let placed = editor.placed_content().signal();
-    view! {
-        <Container>|size: ReadSignal<Vec2>| {
-            let strips = create_memo(move || hole_strips(size.get(), placed.get()));
-            view! {
-                <Canvas>
-                    <ForEach value={vec![0usize, 1, 2, 3]}>|strip: usize| {
-                        let rect = create_memo(move || strips.get()[strip]);
-                        let x = create_memo(move || rect.get().min.x);
-                        let y = create_memo(move || rect.get().min.y);
-                        let width = create_memo(move || rect.get().width().max(0.0));
-                        let height = create_memo(move || rect.get().height().max(0.0));
-                        view! {
-                            <CanvasItem x={x} y={y} width={width} height={height} pointer=false>
-                                <Embed slot={EmbedSlot::new()} />
-                            </CanvasItem>
-                        }
-                    }</ForEach>
-                </Canvas>
-            }
-        }</Container>
-    }
-}
-
-fn hole_strips(size: Vec2, placed: Option<Rect>) -> [Rect; 4] {
-    let Some(placed) = placed else {
-        return [Rect::ZERO; 4];
-    };
-    let frame = Rect::from_min_size(Pos2::ZERO, size);
-    let placed = placed.intersect(frame);
-    [
-        Rect::from_min_max(frame.min, pos2(frame.max.x, placed.min.y)),
-        Rect::from_min_max(pos2(frame.min.x, placed.max.y), frame.max),
-        Rect::from_min_max(
-            pos2(frame.min.x, placed.min.y),
-            pos2(placed.min.x, placed.max.y),
-        ),
-        Rect::from_min_max(
-            pos2(placed.max.x, placed.min.y),
-            pos2(frame.max.x, placed.max.y),
-        ),
-    ]
 }

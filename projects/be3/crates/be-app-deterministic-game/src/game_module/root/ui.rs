@@ -148,7 +148,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                         </Frame>
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Game module">
                         <ContentFileReplace
                             editor

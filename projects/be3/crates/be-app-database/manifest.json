@@ -13,7 +13,6 @@
           "common": 4
         }
       },
-      "interaction": "Live",
       "views": [
         "Main",
         "Preview"
@@ -36,7 +35,6 @@
       "edits": "00006461-7461-6261-7365-2d7669657701",
       "display_name": "Database View",
       "icon": "\ue157",
-      "interaction": "Live",
       "views": [
         "Main",
         "Preview"

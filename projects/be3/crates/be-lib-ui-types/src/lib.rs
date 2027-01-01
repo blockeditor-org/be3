@@ -348,9 +348,6 @@ pub mod types {
             pos: be_lib_geometry::Pos2,
             force: Option<f32>,
         },
-        /// So many fingers tapped together, told by a host that took them for itself (a camera's
-        /// pinch), so that what they landed on heard them called off or not at all.
-        FingerTap(u32),
         Pen {
             phase: PenPhase,
             pos: be_lib_geometry::Pos2,

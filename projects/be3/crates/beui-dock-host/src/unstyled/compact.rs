@@ -44,7 +44,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                 }
                 let stage = match stage {
                     Some(leaf) => view! {
-                        <DockPanelView dock tree leaf hoisted=false />
+                        <DockPanelView dock leaf hoisted=false />
                     },
                     None => view! {
                         <Frame />
@@ -305,7 +305,6 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
         </DockPlate>
     };
     let parts = ChromeParts {
-        floating: false,
         window: false,
         vertical,
         sidebar_width: dock.icon_sidebar_width,

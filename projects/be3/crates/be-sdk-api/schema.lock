@@ -435,11 +435,11 @@ enum ChildLayer
   2 Above
 
 enum ChildMode
-  1 Passive
+  1 retired Passive
   2 Preview
-  3 Active
+  3 retired Active
   4 Live
-  5 InPlace
+  5 retired InPlace
   6 Hidden
 
 struct ChildPlacement
@@ -447,7 +447,7 @@ struct ChildPlacement
   2 content
   3 rect
   4 clip
-  5 own_frame
+  5 retired own_frame
   6 top_bar
   7 retired corner_radius
   8 layer
@@ -456,7 +456,7 @@ struct ChildPlacement
   11 fit
   12 retired rotation
   13 opacity
-  14 follows_view
+  14 retired follows_view
   15 dialog
   16 docks
   17 anchor
@@ -485,8 +485,8 @@ struct ChildStatus
   3 child
   4 available
   5 retired intrinsic
-  6 active
-  7 interaction
+  6 retired active
+  7 retired interaction
   8 retired capabilities
   9 retired resize
   10 error
@@ -511,7 +511,7 @@ struct ChildStatus
   29 card
   30 unresponsive
   31 reopens
-  32 taken_back
+  32 retired taken_back
 
 struct Color
   1 red
@@ -1081,11 +1081,11 @@ struct EditorReport
   3 state
 
 struct EditorShown
-  1 view_frame
+  1 retired view_frame
   2 presenting
-  3 size
+  3 retired size
   4 hidden
-  5 on_canvas
+  5 retired on_canvas
   6 on_phone
 
 struct EditorState
@@ -1126,34 +1126,30 @@ struct Focus
   3 retired editor
   4 via
 
-enum FrameChrome
-  1 None
-  2 Drawn
-  3 Held
-
 struct FrameReport
   1 screen
-  2 content
+  2 retired content
   3 painted
   4 floating
   5 floating_painted
   6 marks
   7 marks_painted
   8 retired scrims
-  9 drawing
+  9 retired drawing
   10 claims
   11 description
   12 retired actions
   13 anchored
   14 retired work_area
   15 backdrop
-  16 laid_view
+  16 retired laid_view
   17 keeps_focus
   18 scrim
+  19 holds_content
 
 struct FrameSpec
-  1 chrome
-  2 content
+  1 retired chrome
+  2 retired content
   3 top_bar
   4 dialog
   5 anchor
@@ -2359,10 +2355,10 @@ enum ShellMessage
   6 retired DragBlock
   7 retired DragAccepted
   8 retired IntrinsicSize
-  9 LeaveFrame
+  9 retired LeaveFrame
   10 ViewStopped
   11 retired Present
-  12 ChangeView
+  12 retired ChangeView
   13 retired PlayAudio
   14 retired Focused
   15 retired HandlesDismiss
@@ -2685,14 +2681,6 @@ enum ViewAnchor
   1 Rect
   2 Edge
 
-enum ViewChange
-  1 Pan
-  2 Zoom
-  3 retired KeepFitted
-  4 retired Fit
-  5 PanDrag
-  6 Show
-
 enum ViewEdge
   1 Top
   2 Bottom
@@ -2706,11 +2694,6 @@ struct ViewEffects
 struct ViewEnd
   1 view
   2 stopped
-
-struct ViewFrame
-  1 view
-  2 scale
-  3 placed
 
 newtype ViewId
 
@@ -2737,11 +2720,6 @@ struct ViewSize
 struct ViewState
   1 menu
   2 actions
-
-struct ViewTarget
-  1 world
-  2 at
-  3 scale
 
 struct ViewportMetrics
   1 logical

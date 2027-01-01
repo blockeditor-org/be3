@@ -1645,20 +1645,6 @@ pub mod types {
         PairingCode,
     }
 
-    /// Which gestures over a pan-and-zoom editor's content move the root's
-    /// camera of it, as its manifest's `pan` capability says.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PanMode {
-        /// The wheel, a pinch, and a middle or Space drag.
-        TwoFinger,
-        /// No gesture: only the editor's own controls move its view.
-        None,
-        /// Also a plain drag, or one finger, when the editor asks
-        /// (`view-change.pan-drag`) for a press on nothing of its own.
-        OneFinger,
-    }
-
     /// What the root spawns to show a block: the staged app and its entry
     /// point, by the ids its manifest gives them.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1674,16 +1660,6 @@ pub mod types {
         /// Whether the editor draws a preview of its block (its manifest's
         /// views name `preview`), which a child placed as one shows.
         pub preview: bool,
-        /// Whether the editor pans and zooms its own world (its manifest's
-        /// `pan-and-zoom` capability): placed with an intrinsic size, the
-        /// root tells it the part of its world it shows
-        /// (`editor-shown.view-frame`, with the screens it asks for)
-        /// rather than laying it out at that size and drawing it at its
-        /// place's zoom.
-        pub pan_and_zoom: bool,
-        /// Which gestures over its content move the root's camera of it
-        /// (its manifest's `pan` capability).
-        pub pan: PanMode,
         /// Whether the host shows the windows the editor opens from its
         /// main view as its own, as a desktop shows its shell's: the root
         /// asks the view with windows (`screen-request.windows`) and floats
@@ -1835,12 +1811,6 @@ pub mod types {
         /// in an app the root spawned for it: none while that is under way,
         /// or when the root shows nothing of it.
         pub shown_in: Option<OpenedIn>,
-        /// Whether it takes input where it is placed rather than leaving it
-        /// to its placer: a child placed active, live or in place.
-        pub active: bool,
-        /// The serial it is placed active with, once the root took that back
-        /// (`child-status.taken-back`).
-        pub taken_back: Option<std::num::NonZeroU64>,
         /// Why the root shows nothing of it, said for the person to read:
         /// its app could not start or stopped, or the root shows no such
         /// child yet.
@@ -1868,12 +1838,9 @@ pub mod types {
         pub room: Option<ViewSize>,
         /// Whether its editor drew a card in `room` (`view-size.card`).
         pub card: bool,
-        /// For a child that takes its placer's frame (placed active or live,
-        /// not taken back), the state of the view whose chrome is drawn there,
-        /// that of the innermost child taking it in turn (the app protocol's
-        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops'
-        /// encoding); empty for none. A command of it the placer runs
-        /// (`shell-message.run-action`) runs in that view.
+        /// For a live child, the state of the view that holds its content (the app protocol's
+        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops' encoding), empty for any
+        /// other. A command of it the placer runs (`shell-message.run-action`) runs in that view.
         pub frame: Vec<u8>,
     }
 
@@ -2327,13 +2294,13 @@ pub use types::{
     InvitationsArea, Keeps, KeptOrganization, Leaving, Lies, MemberRole, MemberRow, MembersArea,
     NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
     OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
-    PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter, PreviewPicture,
-    PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange,
-    SavingState, SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow,
-    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy,
-    SharedIn, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed,
-    SigningIn, StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries,
-    UnlockArea, UnsentEdit, WaitingLink,
+    PairingRequest, PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead,
+    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
+    SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings,
+    SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
+    UnsentEdit, WaitingLink,
 };
 
 impl Refusal {

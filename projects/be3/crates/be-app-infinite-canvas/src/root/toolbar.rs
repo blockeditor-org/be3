@@ -120,7 +120,6 @@ pub(crate) fn ToolBar(state: CanvasState, size: Signal<Vec2>) -> NodeId {
 pub(crate) fn SelectionDock(
     state: CanvasState,
     layout: DockingLayout<&'static str>,
-    open: Memo<bool>,
     bar: ReadSignal<Vec2>,
 ) -> NodeId {
     let placement = create_memo(move || {
@@ -134,11 +133,10 @@ pub(crate) fn SelectionDock(
     let chosen = create_memo(move || {
         let tool = state.tool.get();
         let profile = state.profile.get();
-        open.get()
-            && (!state.selection.get().is_empty()
-                || tool.draws_a_line()
-                || (profile == CanvasProfile::Prototyping && tool.styles())
-                || (profile == CanvasProfile::Raster && narrow.get()))
+        !state.selection.get().is_empty()
+            || tool.draws_a_line()
+            || (profile == CanvasProfile::Prototyping && tool.styles())
+            || (profile == CanvasProfile::Raster && narrow.get())
     });
     let align = create_memo(move || match edge.get() {
         DockEdge::Top => Align2::new(Align::Center, Align::Start),

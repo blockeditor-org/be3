@@ -22,7 +22,7 @@ fn an_app_with_a_view_open_is_told_where_its_screens_went_once_they_rest() {
                         scale: vec2(1.0, 1.0),
                     },
                     bounds: Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0)),
-                    insets: Insets::default(),
+                    insets: Default::default(),
                 });
             }
             app.show(screens);

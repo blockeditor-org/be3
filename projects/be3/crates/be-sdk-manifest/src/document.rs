@@ -6,8 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
 use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    ParentView, Press, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, ChildOperations, Edits, ParentView, Press, TemplateCategory,
 };
 
 use crate::{
@@ -91,11 +90,6 @@ pub struct EditorDocument {
     /// The add menu's entries, in the order written. An editor with none is never offered.
     #[serde(default)]
     pub templates: InOrder<TemplateDocument>,
-    /// Whether an embedded instance runs live or shows a preview until focused.
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub interaction: InteractionMode,
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub capabilities: EditorCapabilities,
     /// The screens the host may give an instance: `Main`, `Preview`, `ArtifactSettings`.
     #[serde(with = "be_wasm_schema_json::within")]
     pub views: Vec<ParentView>,
@@ -386,8 +380,6 @@ impl EditorDocument {
             display_name: self.display_name,
             icon: self.icon,
             templates,
-            interaction: self.interaction,
-            capabilities: self.capabilities,
             views: self.views,
             accepts: self.accepts,
             opens: self

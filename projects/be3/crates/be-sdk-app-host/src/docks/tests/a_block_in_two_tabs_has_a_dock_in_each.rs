@@ -12,7 +12,7 @@ fn place(docks: &mut Docks, children: &[ChildId]) {
         block: OUTER_BLOCK,
     };
     let placed: Vec<DockedChild> = children.iter().map(docked).collect();
-    docks.placed(ROOT, &placed, None);
+    docks.placed(ROOT, &placed);
 }
 
 fn hear(root: &mut ChildDocks, docks: &mut Docks) {

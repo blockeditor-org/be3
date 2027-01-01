@@ -575,8 +575,6 @@ struct State {
     bar_placements: Signal<HashMap<TabId, WindowPlacement>>,
     /// Whether a bar was declared beside its tab, wherever it was moved since.
     bar_beside: Func<TabId, bool>,
-    /// Whether a bar shows, as its dock declares it: not one of chrome that doesn't.
-    bar_shown: Func<TabId, bool>,
     tab_key: Func<TabId, Option<String>>,
     /// A bar the dock carries for a press it relays (`PointerId::Relayed`: an app's grip, or a
     /// grip in the window the bar was popped into), and where the bar was laid out at the lift.
@@ -1537,18 +1535,10 @@ impl State {
         create_memo(move || shown.get())
     }
 
-    /// Whether what is behind the whole dock shows through its panes, but for those of a `floating`
-    /// window.
-    fn shows_through(&self, floating: bool) -> Memo<bool> {
-        let through = beui_dock::dock_shows_through();
-        create_memo(move || !floating && through.get())
-    }
-
-    /// Whether what a pane shows of `tab` lies on no plate, so that what is behind it shows, in a
-    /// dock that `through` says shows through there; tracked.
-    fn is_bare(&self, through: Memo<bool>, tab: Option<TabId>) -> bool {
-        let see_through = |tab| self.state.with(|state| state.is_see_through(tab));
-        through.get() || tab.is_some_and(see_through)
+    /// Whether what a pane shows of `tab` lies on no plate, so that what is behind it shows;
+    /// tracked.
+    fn is_bare(&self, tab: Option<TabId>) -> bool {
+        tab.is_some_and(|tab| self.state.with(|state| state.is_see_through(tab)))
     }
 
     fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
@@ -2566,7 +2556,6 @@ pub(crate) struct DockConfig {
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_beside: Func<TabId, bool>,
-    pub(crate) bar_shown: Func<TabId, bool>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
 
@@ -2645,7 +2634,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lingering,
         bars_lent,
         bar_beside,
-        bar_shown,
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
@@ -2780,7 +2768,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
         bar_beside,
-        bar_shown,
         tab_key,
         relayed: create_signal(None),
         bar_margin,
@@ -3896,7 +3883,6 @@ fn PlainBar(handle: DockBarHandle) -> NodeId {
 }
 
 struct ChromeParts {
-    floating: bool,
     /// Whether it is a floating window's own.
     window: bool,
     vertical: bool,
@@ -3911,7 +3897,6 @@ struct ChromeParts {
 #[component]
 fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let ChromeParts {
-        floating,
         window,
         vertical,
         sidebar_width,
@@ -3974,10 +3959,9 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
             })}
         </Layers>
     };
-    let through = dock.shows_through(floating);
     let see_through = create_memo(move || {
         let shows = |leaf| dock.state.with(|state| state.shows_see_through(leaf));
-        through.get() || leaf.is_some_and(shows)
+        leaf.is_some_and(shows)
     });
     let state = dock.state;
     let inside = create_memo(move || {
@@ -4090,7 +4074,7 @@ fn DockTreeCanvas(
                 provide_context(fluid::Springing::new(parting, leaf));
                 view! {
                     <CanvasItem arranged={leaf_key(leaf)}>
-                        <DockPanelView dock tree leaf hoisted />
+                        <DockPanelView dock leaf hoisted />
                     </CanvasItem>
                 }
             }</ForEach>
@@ -4157,13 +4141,8 @@ fn snapped(rect: Rect, grid: PixelGrid) -> Rect {
 }
 
 #[component]
-fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId {
+fn DockPanelView(dock: State, leaf: LeafId, hoisted: bool) -> NodeId {
     let state = dock.state;
-    let surface = state
-        .with_untracked(|state| state.surface_of(leaf))
-        .unwrap_or_else(|| state.with_untracked(DockState::main));
-    let nested = matches!(tree, Tree::Group(_));
-    let floating = !nested && state.with_untracked(|state| state.window_rect(surface).is_some());
     let bar_shown = create_memo(move || state.with(|state| !barless(state, leaf)));
     let sidebar_width = dock.sidebar_width(Some(leaf));
     let icons_only = dock.icons_only(Some(leaf));
@@ -4231,7 +4210,6 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                         test_prefix: dock.pane_test_id("dock", leaf),
                     });
                     let parts = ChromeParts {
-                        floating,
                         window: false,
                         vertical,
                         sidebar_width,
@@ -4375,8 +4353,7 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 #[component]
 fn DockTabBody(dock: State, leaf: LeafId, shown: Memo<Option<TabId>>) -> NodeId {
     // Of the tab shown here, as a page that stays while the next one opens is no longer the pane's.
-    let through = dock.shows_through(dock.floats(leaf));
-    let see_through = create_memo(move || dock.is_bare(through, shown.get()));
+    let see_through = create_memo(move || dock.is_bare(shown.get()));
     let shape = dock.plate_shape(leaf);
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
@@ -5625,7 +5602,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                             />
                                                         };
                                                         let parts = ChromeParts {
-                                                            floating: true,
                                                             window: true,
                                                             vertical,
                                                             sidebar_width,

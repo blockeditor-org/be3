@@ -41,7 +41,7 @@ pub fn AudioView(editor: Editor) -> NodeId {
                         <Track @node_ref={&content} editor={editor} />
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Audio">
                         <ContentFileReplace
                             editor
