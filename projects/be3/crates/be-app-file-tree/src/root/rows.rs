@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use be_sdk_beui::be_block::{FilesSection, HomeContent, SettingsContent, UNFILED_TYPE, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
-use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
+use be_sdk_beui::be_block_content::{
+    BlockContent, CREATED_BY, Misread, SETTINGS, ViewStateKind, unread,
+};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
@@ -1464,7 +1466,7 @@ fn trouble(info: &BlockInfo, deleted: bool) -> Option<&'static str> {
     match info.unreadable {
         Some(Unreadable::Damaged | Unreadable::Gone) => Some("Damaged, can't be read"),
         Some(Unreadable::PartDamaged) => Some("Part of it is damaged"),
-        Some(Unreadable::PartNewer) => Some("Needs a newer version of the app"),
+        Some(Unreadable::PartNewer) => Some(unread(Misread::Newer)),
         None => info.out_of_reach.then_some(OFFLINE),
     }
 }
