@@ -2,7 +2,7 @@ use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
-use be_sdk_beui::{Editor, EditorExt};
+use be_sdk_beui::{Editor, EditorExt, LiveExt};
 use uuid::Uuid;
 
 use super::history::History;
