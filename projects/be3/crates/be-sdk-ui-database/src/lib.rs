@@ -4,11 +4,17 @@ use be_block_content::unread;
 use be_type_database::{
     database::{CellValue, DatabaseColor, DatabaseRow, DatabaseValue, RowRef, short_id},
     database_schema::{DatabaseField, DatabaseFieldType, DatabaseNumberScale},
+    style::{CellStyle, NumberFormat},
 };
 use uuid::Uuid;
 
 use be_lib_datetime::{Date, DateTime};
 use be_sdk_ui::BlockLabel;
+
+mod number;
+
+pub use number::{CURRENCIES, MOST_DECIMALS, number_text};
+use number::{read_number, typed_number};
 
 #[derive(Debug, PartialEq)]
 pub struct DatabaseValueChange {
@@ -58,8 +64,12 @@ impl ValueLabels {
     }
 }
 
+/// What a cell shows.
 pub fn cell_text(row: &DatabaseRow, field: &DatabaseField, labels: &ValueLabels) -> String {
     match row.cell(field) {
+        Some(CellValue::Value(DatabaseValue::Number(number))) => {
+            number_text(number, &row.style(field).number)
+        }
         Some(cell) => shown_text(&cell, field, labels),
         None => row
             .misread(field.id)
@@ -77,11 +87,26 @@ pub fn shown_text(cell: &CellValue, field: &DatabaseField, labels: &ValueLabels)
     }
 }
 
+/// What a cell that looks as `style` says holds, as it is typed there: a number with all its
+/// digits.
+pub fn held_text(
+    cell: &CellValue,
+    field: &DatabaseField,
+    style: &CellStyle,
+    labels: &ValueLabels,
+) -> String {
+    match cell {
+        CellValue::Value(DatabaseValue::Number(number)) => typed_number(*number, &style.number),
+        cell => shown_text(cell, field, labels),
+    }
+}
+
 /// The text a cell is copied as, which `typed_cell` may read again. None where it shows words that
 /// stand for what it holds: a choice since deleted, or rows that can't be reached.
 pub fn copied_text(
     cell: &CellValue,
     field: &DatabaseField,
+    style: &CellStyle,
     labels: &ValueLabels,
 ) -> Option<String> {
     let stands = match cell {
@@ -93,7 +118,7 @@ pub fn copied_text(
             .iter()
             .any(|link| labels.unreachable.contains(&link.database)),
     };
-    (!stands).then(|| shown_text(cell, field, labels))
+    (!stands).then(|| held_text(cell, field, style, labels))
 }
 
 pub fn database_value_text(
@@ -145,18 +170,36 @@ pub fn misfit(cell: &CellValue, field: &DatabaseField) -> Option<&'static str> {
     })
 }
 
-/// What a cell holds once `text` is typed or pasted into it: nothing for none, and the text itself
-/// where it is no value of the field (`misfit`).
-pub fn typed_cell(text: &str, field: &DatabaseField, labels: &ValueLabels) -> Option<CellValue> {
+/// What a cell that looks as `style` says holds once `text` is typed or pasted into it: nothing for
+/// none, and the text itself where it is no value of the field (`misfit`). With it how its numbers
+/// are written, where the text says another way, as `5%` does.
+pub fn typed_cell(
+    text: &str,
+    field: &DatabaseField,
+    style: &CellStyle,
+    labels: &ValueLabels,
+) -> (Option<CellValue>, Option<NumberFormat>) {
     if text.is_empty() {
-        return None;
+        return (None, None);
     }
-    let value = match field.field_type {
-        DatabaseFieldType::String => None,
-        DatabaseFieldType::Relation => named_rows(text, field, labels).map(CellValue::Links),
-        _ => parse_cell_value(text.trim(), field).map(CellValue::Value),
+    let (value, format) = match field.field_type {
+        DatabaseFieldType::String => (None, None),
+        DatabaseFieldType::Relation => {
+            (named_rows(text, field, labels).map(CellValue::Links), None)
+        }
+        DatabaseFieldType::Number => match read_number(text, &style.number) {
+            Some((number, format)) => (number_value(number, field).map(CellValue::Value), format),
+            None => (None, None),
+        },
+        _ => (
+            parse_cell_value(text.trim(), field).map(CellValue::Value),
+            None,
+        ),
     };
-    value.or_else(|| Some(DatabaseValue::String(text.to_owned()).into()))
+    match value {
+        Some(value) => (Some(value), format),
+        None => (Some(DatabaseValue::String(text.to_owned()).into()), None),
+    }
 }
 
 /// The rows that `text` names by their titles, each the only one with its own.
@@ -185,19 +228,8 @@ pub fn parse_cell_value(value: &str, field: &DatabaseField) -> Option<DatabaseVa
     match field.field_type {
         DatabaseFieldType::String => Some(DatabaseValue::String(value.to_owned())),
         DatabaseFieldType::Number => {
-            let mut value = value.parse::<f64>().ok()?;
-            if !value.is_finite()
-                || (field.number_options.scale == DatabaseNumberScale::Logarithmic && value <= 0.0)
-            {
-                return None;
-            }
-            if let Some(minimum) = field.number_options.minimum {
-                value = value.max(minimum);
-            }
-            if let Some(maximum) = field.number_options.maximum {
-                value = value.min(maximum);
-            }
-            Some(DatabaseValue::Number(value))
+            let (number, _) = read_number(value, &NumberFormat::default())?;
+            number_value(number, field)
         }
         DatabaseFieldType::Enum => field
             .enum_options
@@ -234,6 +266,20 @@ pub fn parse_cell_value(value: &str, field: &DatabaseField) -> Option<DatabaseVa
         DatabaseFieldType::LocalDateTime => DateTime::parse_iso(value)
             .map(|moment| DatabaseValue::LocalDateTime(moment.to_minutes())),
     }
+}
+
+/// The number as the field takes it: within its bounds.
+fn number_value(mut value: f64, field: &DatabaseField) -> Option<DatabaseValue> {
+    if field.number_options.scale == DatabaseNumberScale::Logarithmic && value <= 0.0 {
+        return None;
+    }
+    if let Some(minimum) = field.number_options.minimum {
+        value = value.max(minimum);
+    }
+    if let Some(maximum) = field.number_options.maximum {
+        value = value.min(maximum);
+    }
+    Some(DatabaseValue::Number(value))
 }
 
 pub fn field_type_label(field_type: DatabaseFieldType) -> &'static str {

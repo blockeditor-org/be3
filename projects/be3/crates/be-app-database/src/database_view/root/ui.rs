@@ -6,10 +6,11 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, Sp
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, narrow_chrome, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_database_view::grid::CellsMenu;
+use be_sdk_database_view::styles::CellStyles;
 use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::short_id;
@@ -32,6 +33,9 @@ use beui::{Align, Direction};
 const CELL_LABEL_WIDTH: f32 = 56.0;
 const CELL_EDITOR_HEIGHT: Size = Size::Xl;
 const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
+/// Where little room is, so that the first of what sets its look is beside it and the rest is seen
+/// to go on.
+const CELL_EDITOR_NARROW: Size = Size::Custom(144.0);
 const STAGE: &str = "stage";
 const CELL_BAR: &str = "cell-editor";
 const ROW_WIDTH: f32 = 460.0;
@@ -261,7 +265,7 @@ fn CellEditor(data: Data) -> NodeId {
     let chosen = create_memo(move || field.get().is_some());
     let label = create_memo(move || {
         let (Some(selection), Some(field)) = (data.cells.picked.get(), field.get()) else {
-            return "Select a cell".to_owned();
+            return String::new();
         };
         let column = data.position(field.id);
         match column {
@@ -297,7 +301,11 @@ fn CellEditor(data: Data) -> NodeId {
         }
     };
     let submitted = move |_: Uuid| data.cells.step(1, 0);
-    let width = use_text_room(CELL_EDITOR_WIDTH);
+    let narrow = narrow_chrome();
+    let width = use_text_room(create_memo(move || match narrow.get() {
+        true => CELL_EDITOR_NARROW,
+        false => CELL_EDITOR_WIDTH,
+    }));
     let labels = data.labels;
     let read_only = data.table_read_only;
     view! {
@@ -309,8 +317,15 @@ fn CellEditor(data: Data) -> NodeId {
                         <Text @test_id={"database-view.cell-editor.cell"}>{label}</Text>
                     </Frame>
                 </ListItem>
-                <Show value={chosen}>
-                    <ListItem length={move || width.get().px()}>
+                <ListItem length={move || width.get().px()}>
+                    <Show value={chosen} fallback={|| view! {
+                        <Text
+                            color=TextColor::Muted
+                            @test_id={"database-view.cell-editor.none"}
+                        >
+                            "Select a cell"
+                        </Text>
+                    }}>
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
@@ -323,8 +338,9 @@ fn CellEditor(data: Data) -> NodeId {
                             on_pick={picked}
                             on_submit={submitted}
                         />
-                    </ListItem>
-                </Show>
+                    </Show>
+                </ListItem>
+                <CellStyles data={*data} />
             </List>
         </Frame>
     }

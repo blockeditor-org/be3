@@ -2,21 +2,23 @@ use be_block_model::{BlockRef, Document, List, Misread, Model};
 
 use super::*;
 use crate::database::DatabaseRow;
+use crate::database_schema::ChoiceColor;
 use crate::database_schema::FieldDefault;
+use crate::style::{CellAlign, NumberFormat};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
-struct StyledDatabase {
+struct NotedDatabase {
     prefix: String,
     rows: List<DatabaseRow>,
-    fields: List<StyledField>,
+    fields: List<NotedField>,
 }
 
-/// As `SchemaField`, with two more: one that changes only how the cells look, and one that says
+/// As `SchemaField`, with two more: one that says only what they are for, and one that says
 /// what is in them.
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
-struct StyledField {
+struct NotedField {
     name: String,
     field_type: DatabaseFieldType,
     enum_options: List<EnumOption>,
@@ -29,49 +31,55 @@ struct StyledField {
     multiple: bool,
     inverse: String,
     default: Option<FieldDefault>,
-    style: Option<String>,
+    bold: bool,
+    italic: bool,
+    align: CellAlign,
+    color: Option<ChoiceColor>,
+    highlight: Option<ChoiceColor>,
+    number: NumberFormat,
+    note: Option<String>,
     #[schema(critical)]
     formula: Option<String>,
 }
 
-/// A field with a style is changed as any other, and has its style still. One with a formula is
+/// A field with a note is changed as any other, and has its note still. One with a formula is
 /// locked with its cells, and the field beside it is not.
 #[test]
 fn what_a_later_build_adds_to_a_field_locks_it_only_if_it_must() {
-    let field = |name: &str, style: Option<&str>, formula: Option<&str>| StyledField {
+    let field = |name: &str, note: Option<&str>, formula: Option<&str>| NotedField {
         name: name.to_owned(),
-        style: style.map(str::to_owned),
+        note: note.map(str::to_owned),
         formula: formula.map(str::to_owned),
-        ..StyledField::default()
+        ..NotedField::default()
     };
-    let later = Document::new(&StyledDatabase {
+    let later = Document::new(&NotedDatabase {
         fields: [
-            field("Styled", Some("bold"), None),
+            field("Noted", Some("net"), None),
             field("Worked out", None, Some("1 + 1")),
         ]
         .into_iter()
         .collect(),
-        ..StyledDatabase::default()
+        ..NotedDatabase::default()
     });
     let mut held = DatabaseContent::from_bytes(&later.to_bytes()).expect("it reads");
-    let [styled, formula] = &held.root().fields()[..] else {
+    let [noted, formula] = &held.root().fields()[..] else {
         panic!("two fields were made")
     };
     let row = DatabaseRow::default();
-    assert_eq!((styled.misread, styled.locks(&row)), (None, false));
+    assert_eq!((noted.misread, noted.locks(&row)), (None, false));
     assert_eq!(
         (formula.misread, formula.locks(&row)),
         (Some(Misread::Newer), true)
     );
 
-    held.apply(&SchemaField::rename(styled.id, "Bold"));
-    let saved = Document::<StyledDatabase>::from_bytes(&held.to_bytes()).expect("it reads");
+    held.apply(&SchemaField::rename(noted.id, "Price"));
+    let saved = Document::<NotedDatabase>::from_bytes(&held.to_bytes()).expect("it reads");
     let fields = saved.root().fields;
     let fields: Vec<_> = fields.iter().map(|field| (**field).clone()).collect();
     assert_eq!(
         fields,
         [
-            field("Bold", Some("bold"), None),
+            field("Price", Some("net"), None),
             field("Worked out", None, Some("1 + 1"))
         ]
     );

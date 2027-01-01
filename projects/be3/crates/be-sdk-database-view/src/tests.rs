@@ -18,6 +18,7 @@ use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, HoldsFields, SchemaField,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewKind, SortDirection, Wanted};
+use be_type_database::style::{CellStyle, NumberFormat, NumberKind, StylePart};
 use uuid::Uuid;
 
 use crate::grid::Grid;
@@ -30,6 +31,7 @@ mod a_date_and_numbered_words_alone_are_counted_on;
 mod a_deleted_choice_is_copied_as_itself_and_never_as_what_it_shows;
 mod a_finger_selects_scrolls_and_draws_the_selection_wider;
 mod a_link_from_another_row_is_kept_whatever_is_typed_over_it;
+mod a_number_typed_with_its_sign_sets_how_its_cell_writes_it;
 mod a_press_on_a_head_selects_its_column_and_its_menu_sorts;
 mod a_range_is_selected_by_a_drag_or_with_shift;
 mod a_screen_reader_hears_the_grid_and_the_cell_selected;
@@ -37,10 +39,13 @@ mod a_series_goes_on_from_what_is_filled_over_the_rest_selected;
 mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod block_values_sort_by_resolved_label_then_reference;
 mod cells_are_cut_and_pasted_and_one_undo_takes_it_back;
+mod cells_look_as_they_and_their_columns_are_styled;
 mod enter_goes_back_to_where_the_tabs_began;
 mod keys_go_to_the_ends_of_what_is_filled_and_select_rows_and_columns;
+mod keys_set_the_weight_of_the_cells_or_of_the_column_selected;
 mod new_values_sort_by_their_typed_order;
 mod one_cell_pasted_over_a_range_fills_it;
+mod styles_go_along_as_cells_are_copied_and_filled;
 mod text_from_another_program_is_pasted_and_what_does_not_fit_is_marked;
 mod the_corner_of_the_selection_fills_on;
 mod the_menu_of_the_cells_opens_by_a_secondary_press_or_a_key;
@@ -102,7 +107,8 @@ fn fill(harness: &mut BeuiTest<TableRoot>, fields: &[Uuid], rows: &[&[&str]]) {
     for (line, row) in rows.iter().enumerate() {
         for (id, text) in fields.iter().zip(*row) {
             let field = held.iter().find(|field| field.id == *id).unwrap();
-            cells.push((line, *id, typed_cell(text, field, &labels)));
+            let (value, _) = typed_cell(text, field, &field.style, &labels);
+            cells.push((line, *id, value));
         }
     }
     let edit = Database::set_cells(&content, Made::default(), cells);
@@ -155,6 +161,28 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_type: None,
         relation_options: Default::default(),
         default: None,
+        style: Default::default(),
         misread: None,
     }
+}
+
+/// How the cell looks that `field` has in the row at `line`.
+fn style(harness: &BeuiTest<TableRoot>, line: usize, field: Uuid) -> CellStyle {
+    let table = harness.content::<DatabaseContent>(None).root();
+    let held = table.fields().into_iter().find(|held| held.id == field);
+    table.rows[line].style(&held.unwrap())
+}
+
+/// Has the cells of the row at `line` look so, as one edit.
+fn restyle(harness: &mut BeuiTest<TableRoot>, line: usize, field: Uuid, parts: &[StylePart]) {
+    let table = harness.content::<DatabaseContent>(None).root();
+    let held = table.fields().into_iter().find(|held| held.id == field);
+    let row = &table.rows[line];
+    let edit = row.set_style(row.id, &held.unwrap(), parts.iter().cloned());
+    harness.edit::<DatabaseContent>(None, &edit);
+    harness.run();
+}
+
+fn currency(code: &str) -> NumberFormat {
+    NumberFormat::of(NumberKind::Currency(code.to_owned()))
 }

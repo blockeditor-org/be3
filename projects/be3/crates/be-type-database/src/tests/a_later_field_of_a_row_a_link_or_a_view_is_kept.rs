@@ -3,9 +3,11 @@ use be_wasm_schema::Schema;
 
 use super::*;
 use crate::database::{RowLink, RowRef};
+use crate::database_schema::ChoiceColor;
 use crate::database_view::{
     ColumnRef, ColumnWidth, DatabaseViewKind, DatabaseViewSort, ViewFilter,
 };
+use crate::style::{CellAlign, NumberFormat};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -21,6 +23,13 @@ struct LaterRow {
     links: Map<RowLink, LaterLinked>,
     page: Option<BlockRef>,
     made: Option<LaterMade>,
+    bold: Map<Uuid, bool>,
+    italic: Map<Uuid, bool>,
+    align: Map<Uuid, CellAlign>,
+    color: Map<Uuid, Option<ChoiceColor>>,
+    highlight: Map<Uuid, Option<ChoiceColor>>,
+    number: Map<Uuid, NumberFormat>,
+    height: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
@@ -76,6 +85,7 @@ fn a_later_field_of_a_row_a_link_or_a_view_is_kept() {
         rows: [LaterRow {
             links: [(link(old), linked.clone())].into_iter().collect(),
             made: Some(made.clone()),
+            height: Some(40),
             ..LaterRow::default()
         }]
         .into_iter()
@@ -97,6 +107,7 @@ fn a_later_field_of_a_row_a_link_or_a_view_is_kept() {
     let row = &saved.root().rows[0];
     assert_eq!(row.values.len(), 1);
     assert_eq!(row.made.as_ref(), Some(&made));
+    assert_eq!(row.height, Some(40));
     assert_eq!(row.links, [(link(copy), linked)].into_iter().collect());
 
     let frozen: Map<_, _> = [(name, 240)].into_iter().collect();

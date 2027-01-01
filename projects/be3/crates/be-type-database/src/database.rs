@@ -3,16 +3,17 @@ use std::collections::BTreeMap;
 use be_block_model::{
     Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Map, Misread, Model, ObjectId,
 };
-use be_wasm_schema::{Schema, Unknown};
+use be_wasm_schema::{Encode, Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root, unread};
 
 use crate::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, HoldsFields, SchemaField,
-    read_fields, title_field,
+    ChoiceColor, DatabaseField, DatabaseFieldType, DatabaseRelationOptions, HoldsFields,
+    SchemaField, read_fields, title_field,
 };
 use crate::database_view::{ColumnRef, DatabaseView};
+use crate::style::{CellAlign, CellStyle, NumberFormat, StylePart};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(
@@ -188,6 +189,13 @@ pub struct DatabaseRow {
     /// Set as the row is made, or as something is put in one that does not say
     /// (`DatabaseRow::filled`): the first of two who do that at once stays.
     pub made: Option<Made>,
+    /// How its cells look, by their fields, where not as those say (`DatabaseRow::style`).
+    pub bold: Map<Uuid, bool>,
+    pub italic: Map<Uuid, bool>,
+    pub align: Map<Uuid, CellAlign>,
+    pub color: Map<Uuid, Option<ChoiceColor>>,
+    pub highlight: Map<Uuid, Option<ChoiceColor>>,
+    pub number: Map<Uuid, NumberFormat>,
 }
 
 /// When and by whom a row was made, as whoever made it says. A copy of the row keeps it.
@@ -264,6 +272,67 @@ impl DatabaseRow {
         cells
             .filter_map(|field| Some((field.id, self.cell(field)?)))
             .collect()
+    }
+
+    /// How its cell of `field` looks: as the row says, and where it doesn't, as the field does.
+    pub fn style(&self, field: &DatabaseField) -> CellStyle {
+        fn said<T: Clone>(own: &Map<Uuid, T>, field: &DatabaseField, otherwise: &T) -> T {
+            own.get(&field.id).unwrap_or(otherwise).clone()
+        }
+        let of_field = &field.style;
+        CellStyle {
+            bold: said(&self.bold, field, &of_field.bold),
+            italic: said(&self.italic, field, &of_field.italic),
+            align: said(&self.align, field, &of_field.align),
+            color: said(&self.color, field, &of_field.color),
+            highlight: said(&self.highlight, field, &of_field.highlight),
+            number: said(&self.number, field, &of_field.number),
+        }
+    }
+
+    /// The edit that has its cell of `field` look as `parts` say, in this row, `row`. What the field
+    /// says already the row does not.
+    pub fn set_style(
+        &self,
+        row: ObjectId,
+        field: &DatabaseField,
+        parts: impl IntoIterator<Item = StylePart>,
+    ) -> Edit {
+        let looks = self.style(field);
+        let parts = parts.into_iter().filter_map(|part| {
+            let said = !field.style.says(&part);
+            let (own, change) = self.say(row, field.id, &part, said);
+            (own != said || !looks.says(&part)).then_some(change)
+        });
+        parts.collect()
+    }
+
+    /// Whether this row, `row`, says such a part of its cell of `field` itself, and the change that
+    /// has it say this one, or with `said` false none.
+    fn say(&self, row: ObjectId, field: Uuid, part: &StylePart, said: bool) -> (bool, Change) {
+        fn put<T: Encode>(
+            (held, name): (&Map<Uuid, T>, FieldRef<DatabaseRow, Map<Uuid, T>>),
+            (row, field): (ObjectId, Uuid),
+            value: Option<&T>,
+        ) -> (bool, Change) {
+            (held.contains_key(&field), name.put(row, &field, value))
+        }
+        let at = (row, field);
+        match part {
+            StylePart::Bold(bold) => put((&self.bold, Self::BOLD), at, said.then_some(bold)),
+            StylePart::Italic(italic) => {
+                put((&self.italic, Self::ITALIC), at, said.then_some(italic))
+            }
+            StylePart::Align(align) => put((&self.align, Self::ALIGN), at, said.then_some(align)),
+            StylePart::Color(color) => put((&self.color, Self::COLOR), at, said.then_some(color)),
+            StylePart::Highlight(highlight) => {
+                let held = (&self.highlight, Self::HIGHLIGHT);
+                put(held, at, said.then_some(highlight))
+            }
+            StylePart::Number(number) => {
+                put((&self.number, Self::NUMBER), at, said.then_some(number))
+            }
+        }
     }
 
     /// The edit that has `field` of this row, `row`, hold `cell` and nothing else, put in it as
@@ -421,6 +490,7 @@ impl Inverse {
                 inverse: String::new(),
             },
             default: None,
+            style: CellStyle::default(),
             misread: None,
         }
     }
@@ -666,6 +736,17 @@ impl Database {
         edit
     }
 
+    /// The edit that has every cell of `field` look as `part` says, those made later too.
+    pub fn style_field(content: &DatabaseContent, field: Uuid, part: &StylePart) -> Edit {
+        let mut edit = SchemaField::set_style(field, part);
+        for id in content.ids(ObjectId::ROOT, Self::ROWS) {
+            let row = content.read::<DatabaseRow>(id).unwrap_or_default();
+            let (own, unsaid) = row.say(id, field, part, false);
+            edit.0.extend(own.then_some(unsaid));
+        }
+        edit
+    }
+
     /// The edit that sets `field` of the row at `row` (`set_cells`).
     pub fn set_cell(
         content: &DatabaseContent,
@@ -679,7 +760,7 @@ impl Database {
 
     /// The edit that sets fields of the rows at these places: rows past the end are made as `made`
     /// says, with those before them blank, and cells emptied take the blank rows they leave at the
-    /// end with them.
+    /// end with them, however those are styled.
     pub fn set_cells(
         content: &DatabaseContent,
         made: Made,
@@ -717,9 +798,12 @@ impl Database {
                 .extend(held.set_cells(rows[at], cells, made.clone()).0);
         }
         edit.0.extend(trailing.into_iter().map(|id| {
+            // What it holds besides its cells stays with it.
             let blank = DatabaseRow {
-                made: content.field(id, DatabaseRow::MADE),
-                ..DatabaseRow::default()
+                values: Map::default(),
+                links: Links::default(),
+                page: None,
+                ..content.read(id).unwrap_or_default()
             };
             Change::remove_if(id, &blank)
         }));

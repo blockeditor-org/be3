@@ -111,8 +111,8 @@ pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
 };
 pub use beui_components_unstyled::{
-    GridArea, GridColumn, GridEdit, GridFormat, GridKey, GridPick, GridReach, GridSelection,
-    GridSort, GridSource, GridValue, cells_to_text, text_to_cells,
+    GridArea, GridColumn, GridEdit, GridFormat, GridKey, GridLook, GridPick, GridReach,
+    GridSelection, GridSort, GridSource, GridValue, cells_to_text, text_to_cells,
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{
