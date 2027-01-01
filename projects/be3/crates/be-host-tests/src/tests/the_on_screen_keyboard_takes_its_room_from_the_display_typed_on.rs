@@ -1,6 +1,6 @@
 use super::*;
 
-const FILTER: &str = "SearchInput \"Search My files\"";
+const FILTER: &str = "SearchInput \"Search files\"";
 
 /// Where the Apps button is on each display's bar, the first's first.
 fn bars(host: &mut HostTest) -> [String; 2] {

@@ -16,7 +16,7 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     let pasted = create_signal::<Vec<(usize, String)>>(Vec::new());
     let document = build_node(move || {
         view! {
-            <Frame width={Size::Custom(300.0)} height={Size::Custom(400.0)}>
+            <Frame width={Size::Custom(420.0)} height={Size::Custom(400.0)}>
                 <Collection
                     item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
                     pastes={|key: usize| match key % 2 {

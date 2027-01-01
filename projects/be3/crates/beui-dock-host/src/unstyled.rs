@@ -104,7 +104,7 @@ use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
     DockDeclaredClosed, DockDeclaredLifted, DockMenus, DockOpenings, DockPageTops, DockPaneControl,
-    DockPathPlace, DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening,
+    DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening,
     DockTabPageTop, dock_menu_items,
 };
 use beui_dock_state::*;
@@ -152,7 +152,6 @@ pub struct DockTabHandle {
     pub unread: Memo<u32>,
     /// What marks the tab beside its title.
     /// What stands before its title, in a row of tabs.
-    pub path: Option<DockPathHandle>,
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
@@ -252,46 +251,6 @@ pub struct DockBackHandle {
     /// The name of the page back goes to, if it goes from here.
     pub back: Memo<Option<String>>,
     pub go_back: Callback<()>,
-}
-
-/// Where the page a pane shows is.
-#[derive(Clone, Copy)]
-pub struct DockPathHandle {
-    /// The places above the page, from the outermost, read only where they are shown.
-    pub places: Func<(), Vec<DockPathPlace>>,
-    pub go_to: Callback<usize>,
-    /// How much longer its row is than the tabs in it, these places among them.
-    pub spare: Memo<f32>,
-    pub test_prefix: Memo<String>,
-}
-
-/// How long a row of tabs is, and how long its tabs are.
-#[derive(Clone, Copy)]
-struct RowLength {
-    strip: NodeRef,
-    tabs: Signal<f32>,
-}
-
-impl RowLength {
-    fn new() -> Self {
-        let (strip, tabs) = (NodeRef::new(), create_signal(0.0));
-        Self { strip, tabs }
-    }
-
-    fn heard(self, position: ScrollPosition) {
-        if self.tabs.get_untracked() != position.content {
-            self.tabs.set(position.content);
-        }
-    }
-
-    fn spare(self) -> Memo<f32> {
-        create_memo(move || {
-            // Heard once the strip is there.
-            let tabs = self.tabs.get();
-            let row = self.strip.try_get().and_then(|strip| measure(strip).get());
-            row.map_or(0.0, |row| row.width() - tabs)
-        })
-    }
 }
 
 pub struct DockBarHandle {
@@ -400,9 +359,6 @@ pub struct DockMarks {
 pub struct DockSwitcherHandle {
     pub open: ReadSignal<bool>,
     pub close: Callback<()>,
-    /// The places above the page shown, from the outermost, read only while it is open.
-    pub places: Func<(), Vec<DockPathPlace>>,
-    pub go_to: Callback<usize>,
     /// The documents of the tab shown, in its order.
     pub documents: Memo<Vec<Entry>>,
     /// Whether another may be added to them.
@@ -466,8 +422,6 @@ struct State {
     landing: Signal<Option<Landing>>,
     title: Func<TabId, String>,
     group_title: Func<GroupId, Option<String>>,
-    path: Func<TabId, Vec<DockPathPlace>>,
-    on_path: Callback<(TabId, usize)>,
     icon: Func<TabId, Option<Glyph>>,
     picture: Func<TabId, Option<Image>>,
     unread: Func<TabId, u32>,
@@ -1694,51 +1648,6 @@ impl State {
         }
     }
 
-    /// The places above the page that is `shown`, from the outermost: what its owner says they are,
-    /// or the pages it lies over.
-    fn places(
-        &self,
-        after: Option<After>,
-        shown: impl Fn(&DockState) -> Option<TabId>,
-    ) -> Vec<DockPathPlace> {
-        let read = self.read(after, |state| {
-            let tab = shown(state)?;
-            let beneath = state.pages_beneath(tab).into_iter();
-            let beneath: Vec<TabId> = beneath.map(|page| state.page_named(page)).collect();
-            Some((state.page_named(tab), beneath))
-        });
-        let Some((page, beneath)) = read.flatten() else {
-            return Vec::new();
-        };
-        let declared = self.path.call(page);
-        if !declared.is_empty() {
-            return declared;
-        }
-        let place = |page| DockPathPlace {
-            title: self.title(page),
-            icon: self.icon(page),
-        };
-        beneath.into_iter().map(place).collect()
-    }
-
-    /// Goes from the page of `tab` to that one of its `places`: a page beneath it uncovers, and
-    /// those over it close (`close_left`).
-    fn go_to_place(&self, tab: TabId, place: usize) {
-        let page = self.state.with_untracked(|state| state.page_named(tab));
-        if untrack(|| self.path.call(page)).get(place).is_some() {
-            self.on_path.call((page, place));
-            return;
-        }
-        let beneath = self.state.with_untracked(|state| state.pages_beneath(tab));
-        let Some(beneath) = beneath.get(place).copied() else {
-            return;
-        };
-        if !self.goes_back_to(beneath, None) {
-            self.show(beneath);
-            self.give_keyboard(beneath);
-        }
-    }
-
     /// The name of the page `step` goes back to.
     fn named_back(&self, step: Option<DockStep>) -> Option<String> {
         let page = step.map(|step| self.state.with(|state| state.page_named(step.from)));
@@ -1853,24 +1762,6 @@ impl State {
                 let step = (dock.state).with_untracked(|state| state.back_in_pane(leaf, mode));
                 if let Some(step) = step {
                     dock.go_back_in_pane(step);
-                }
-            }),
-        }
-    }
-
-    /// Of the page `leaf` shows, as `back_handle` takes it, in the row of `length`.
-    fn path_handle(&self, leaf: LeafId, after: Option<After>, length: RowLength) -> DockPathHandle {
-        let dock = *self;
-        DockPathHandle {
-            spare: length.spare(),
-            test_prefix: create_memo(move || match after {
-                Some(_) => "dock.drop.place".to_owned(),
-                None => format!("{}.place", dock.pane_test_id("dock", leaf)),
-            }),
-            places: Func::new(move |()| dock.places(after, |state| state.document_in(leaf))),
-            go_to: Callback::new(move |place| {
-                if let Some(tab) = dock.state.with_untracked(|state| state.document_in(leaf)) {
-                    dock.go_to_place(tab, place);
                 }
             }),
         }
@@ -2573,8 +2464,6 @@ pub(crate) struct DockConfig {
     pub(crate) adds: Func<TabId, bool>,
     pub(crate) may_rename: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, Option<bool>>,
-    pub(crate) path: Func<TabId, Vec<DockPathPlace>>,
-    pub(crate) on_path: Callback<(TabId, usize)>,
     pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,
     pub(crate) lifted: Memo<Vec<DockDeclaredLifted>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
@@ -2657,8 +2546,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         adds,
         may_rename,
         back_closes,
-        path,
-        on_path,
         closed,
         lifted,
         menu,
@@ -2809,8 +2696,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         may_rename,
         naming: create_signal(None),
         back_closes,
-        path,
-        on_path,
         closed,
         lifted,
         menu,
@@ -3773,13 +3658,6 @@ fn switcher_handle(
     DockSwitcherHandle {
         open: switching.read_only(),
         close: Callback::new(move |()| switching.set(false)),
-        places: Func::new(move |()| dock.places(None, |_| shown.get())),
-        go_to: Callback::new(move |place| {
-            switching.set(false);
-            if let Some(tab) = shown.get_untracked() {
-                dock.go_to_place(tab, place);
-            }
-        }),
         documents,
         adds: create_memo(move || shown.get().and_then(|tab| dock.adds_beside(tab)).is_some()),
         add: Callback::new(move |()| {
@@ -4628,9 +4506,7 @@ fn DockTabBar(
     #[prop(default = false)] last: Prop<bool>,
 ) -> NodeId {
     let ends = last.memo();
-    let length = RowLength::new();
-    let strip = length.strip;
-    let path = (!vertical).then(|| dock.path_handle(leaf, None, length));
+    let strip = NodeRef::new();
     let tab_list = NodeRef::new();
     on_cleanup(move || {
         dock.bars.try_with(|bars| {
@@ -4779,7 +4655,6 @@ fn DockTabBar(
                                                 entry
                                                 last
                                                 icons_only
-                                                path
                                                 handle
                                                 takes={row.takes}
                                                 vertical
@@ -4797,7 +4672,6 @@ fn DockTabBar(
             // alone, so the page a dock sits in does not scroll to it.
             let was = StoredCell::new(None);
             let on_scroll = Callback::new(move |position: ScrollPosition| {
-                length.heard(position);
                 let place = selected.get_untracked().and_then(|entry| {
                     let tab = window_rect(node_of(entry)?)?;
                     Some((entry, tab, window_rect(strip.try_get()?)?))
@@ -4845,7 +4719,6 @@ fn DockTabView(
     /// The last entry of its bar.
     last: Selector<Option<Entry>>,
     icons_only: Memo<bool>,
-    path: Option<DockPathHandle>,
     handle: ChoiceOptionHandle,
     /// Whether what is carried would go into this tab.
     takes: Memo<bool>,
@@ -4895,7 +4768,6 @@ fn DockTabView(
         icons,
         picture,
         unread,
-        path,
         tabs,
         has_next,
         selected,

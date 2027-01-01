@@ -31,7 +31,7 @@ fn a_photo_a_text_and_a_canvas_are_drawn_once_for_all_who_read_them() {
     host.gone("#infinite-canvas.canvas");
     let tiles = |host: &mut HostTest| {
         host.click("TreeItem \"My files\"");
-        files_arranged(host, "display.large-icons");
+        host.click(AS_TILES);
         host.run(&["settle"]);
         host.run(&["settle"]);
         asked_of_host(host, "keep_picture")

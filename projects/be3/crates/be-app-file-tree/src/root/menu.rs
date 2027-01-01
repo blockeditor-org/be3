@@ -394,21 +394,23 @@ fn UnlinkRows(editor: Editor, rows: Memo<Vec<Row>>) -> DynamicSegment<MenuItem> 
 #[component]
 fn RestoreRows(editor: Editor, history: History, rows: Memo<Vec<Row>>) -> DynamicSegment<MenuItem> {
     let restorable = all(rows, |row| row.deleted && row.can_edit);
-    let restore = move || {
-        let blocks = rows.get_untracked().into_iter().filter_map(|row| row.id);
-        let restored = blocks.map(|block| editor.restore_block(block));
-        history.changed(restored.collect());
-    };
     view! {
         <Show value={restorable}>
             <MenuItem
                 label="Restore"
                 glyph=ICON_ROTATE_CCW_CLOCK
                 @test_id={"file-tree.restore".to_owned()}
-                on_click={restore}
+                on_click={move || restore(editor, history, rows.get_untracked())}
             />
         </Show>
     }
+}
+
+/// Brings back the blocks of `rows`, which were deleted.
+pub(crate) fn restore(editor: Editor, history: History, rows: impl IntoIterator<Item = Row>) {
+    let blocks = rows.into_iter().filter_map(|row| row.id);
+    let restored = blocks.map(|block| editor.restore_block(block));
+    history.changed(restored.collect());
 }
 
 /// What opens one row's block or adds into it.

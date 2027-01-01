@@ -1,7 +1,6 @@
 use super::*;
 
-/// Recently Deleted opens from its row over the files, with its own name and no place above it but
-/// them, is there after a restart without the network, and goes back as any page does.
+/// Recently Deleted opens from its row over the files, with its own name and no folder above it, is there after a restart without the network, and goes back as any page does.
 #[test]
 fn a_section_of_the_files_is_a_page_that_a_restart_keeps() {
     let server = server();
@@ -18,26 +17,27 @@ fn a_section_of_the_files_is_a_page_that_a_restart_keeps() {
     host.run(&["click", "#file-tree.shared.row", "right"]);
     host.click("#file-tree.open-in-new-tab");
     host.wait("Tab \"Shared with me\"");
-    host.wait("SearchInput \"Search Shared with me\"");
+    host.wait(&title_of("Shared with me"));
     assert!(
-        !host.shown("Button \"Settings\""),
+        !host.shown("Button \"Open Settings\""),
         "no place above it is named, though it is kept in the settings"
     );
     host.double_click("#file-tree.deleted.row");
-    host.wait("SearchInput \"Search Recently Deleted\"");
+    host.wait(&title_of("Recently Deleted"));
     host.wait("TreeItem \"Old plans\"");
     host.wait("Tab \"Recently Deleted\"");
     host.snapshot("recently_deleted_open_over_the_files");
     host.synced();
     host.offline();
     host.restart();
-    host.wait("SearchInput \"Search Recently Deleted\"");
+    host.wait(&title_of("Recently Deleted"));
     host.wait("TreeItem \"Old plans\"");
-    host.restart_on_a_phone("SearchInput \"Search Recently Deleted\"");
+    host.restart_on_a_phone("Button \"Recently Deleted\" #dock.switch");
     host.wait("TreeItem \"Old plans\"");
     host.snapshot("recently_deleted_on_a_phone");
     host.click(FOLDER);
-    lists_what_is_in(&mut host, "files");
+    host.pause(600);
+    host.gone("#file-tree.page");
     // The other page's tab was shown lately. Nothing is done to it there but opening it.
     let tree = host.tree();
     let recent = tree

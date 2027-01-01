@@ -4,7 +4,7 @@ use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
-    DockGoTo, DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar,
+    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar,
     DockPlacedWindow, DockRenamed, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate,
     DockWindowPlace, Rect, collection, string,
 };
@@ -110,11 +110,6 @@ impl DockDeclaration {
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
-            collection(tab.path.len())?;
-            for place in &tab.path {
-                string(&place.title)?;
-                string(&place.glyph)?;
-            }
             for said in [&tab.group, &tab.notice].into_iter().flatten() {
                 string(said)?;
             }
@@ -408,7 +403,6 @@ impl DockTabEvent {
     pub fn tab(&self) -> &DockTabPath {
         match self {
             Self::Close(tab) | Self::Add(tab) | Self::Open(tab) => tab,
-            Self::GoTo(to) => &to.tab,
             Self::Rename(renamed) => &renamed.tab,
         }
     }
@@ -419,7 +413,6 @@ impl DockTabEvent {
             Self::Close(_) => Self::Close(tab),
             Self::Add(_) => Self::Add(tab),
             Self::Open(_) => Self::Open(tab),
-            Self::GoTo(to) => Self::GoTo(DockGoTo { tab, ..*to }),
             Self::Rename(renamed) => Self::Rename(DockRenamed {
                 tab,
                 name: renamed.name.clone(),

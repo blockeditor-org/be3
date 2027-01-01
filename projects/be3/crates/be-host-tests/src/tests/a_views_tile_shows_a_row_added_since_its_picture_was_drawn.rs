@@ -13,7 +13,7 @@ fn a_views_tile_shows_a_row_added_since_its_picture_was_drawn() {
     host.run(&["settle"]);
     host.click("#dock.tab.3.close");
     host.click("TreeItem \"My files\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click(AS_TILES);
     host.run(&["settle"]);
     host.snapshot("a_views_tile_shows_no_row");
 
