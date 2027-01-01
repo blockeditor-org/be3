@@ -159,7 +159,7 @@ impl be_block_type_host::Host for Shared {
         crate::hosting::left(shared, block);
     }
 
-    fn status(shared: &Arc<Mutex<Self>>, block: Uuid, status: &Status) {
+    fn status(shared: &Arc<Mutex<Self>>, block: Uuid, status: &Status, behind: bool) {
         let locked = {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             let said = held.replica_heads.get(&block).copied();
@@ -196,7 +196,7 @@ impl be_block_type_host::Host for Shared {
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and
             // a replica reports its status on every edit, mostly with the head unchanged.
-            if !held.graph.reports(block, status.head) {
+            if !behind && !held.graph.reports(block, status.head) {
                 held.graph.report_head(block, status.head);
             }
             if let Some(undo) = &status.undo {

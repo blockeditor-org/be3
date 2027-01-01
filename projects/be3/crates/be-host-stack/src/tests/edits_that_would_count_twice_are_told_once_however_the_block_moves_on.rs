@@ -32,7 +32,7 @@ fn edits_that_would_count_twice_are_told_once_however_the_block_moves_on() {
             }),
             ..Default::default()
         };
-        crate::worker::Shared::status(&shared, block, &status);
+        crate::worker::Shared::status(&shared, block, &status, false);
     };
     says(true);
     noticed("counting some edits twice");
