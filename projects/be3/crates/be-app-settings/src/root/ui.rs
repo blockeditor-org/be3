@@ -242,7 +242,6 @@ fn Yours(editor: Editor) -> DynamicSegment<ListItem> {
         CollectionItem {
             label: label.to_owned(),
             description: description.to_owned(),
-            disabled: false,
             ..CollectionItem::default()
         }
     };
