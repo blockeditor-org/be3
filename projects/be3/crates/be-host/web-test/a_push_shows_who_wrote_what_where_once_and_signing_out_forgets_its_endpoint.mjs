@@ -73,7 +73,7 @@ export default async function (test) {
     await press(test, 'Button "Ada (ada@localhost)"');
     await test.drive("wait", "#share.add");
     await press(test, "#share.add");
-    await test.drive("wait", 'Label value="ada@localhost"');
+    await test.drive("wait", 'Label value="ada@localhost\\nCan edit, set here"');
     await press(test, "#share.close");
     // The share reaches Ada's files from the server.
     await ada.drive("wait", 'TreeItem "Roadmap"');

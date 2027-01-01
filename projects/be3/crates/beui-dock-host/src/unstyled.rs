@@ -4772,6 +4772,9 @@ fn DockTabBar(
                                         <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
+                                            on_double_click={move || {
+                                                dock.name_in(entry, icons_only);
+                                            }}
                                         >|handle: ChoiceOptionHandle|
                                             <DockTabView
                                                 dock
@@ -4940,17 +4943,11 @@ fn DockTabView(
             handles.update(|handles| handles.retain(|_, (held, _)| *held != handle));
         }
     });
-    let press = beui_components_unstyled::Press::new()
-        .on_click_at(move |press: PointerPress| {
-            if press.clicks == 2 {
-                dock.name_in(entry, icons_only);
-            }
-        })
-        .on_middle_click(move || {
-            if closable.get_untracked() {
-                close.call(());
-            }
-        });
+    let press = beui_components_unstyled::Press::new().on_middle_click(move || {
+        if closable.get_untracked() {
+            close.call(());
+        }
+    });
     view! {
         <ContextMenu
             @node_ref=&handle

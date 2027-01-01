@@ -90,7 +90,7 @@ export default async function (test) {
     await press(test, 'Button "Ada (ada@localhost)"');
     await test.drive("wait", "#share.add");
     await press(test, "#share.add");
-    await test.drive("wait", 'Label value="ada@localhost"');
+    await test.drive("wait", 'Label value="ada@localhost\\nCan edit, set here"');
     await press(test, "#share.close");
     await ada.drive("wait", 'TreeItem "Plans"');
     await press(ada, '#file-tree.files > TreeItem "Plans"');
