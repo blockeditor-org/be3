@@ -720,11 +720,13 @@ impl Document {
             }
         }
         let layers = self.layers();
+        let (mut in_layers, mut in_windows) = (HashMap::default(), HashMap::default());
         held.keepers
             .iter()
             .filter_map(|id| Some((id, self.rects.visible(id)?)))
             .filter(|(id, _)| {
-                self.layer_of(&layers, **id).is_some() && self.window_of(**id) == window
+                self.layer_among(&layers, **id, &mut in_layers).is_some()
+                    && self.window_among(**id, &mut in_windows) == window
             })
             .flat_map(|(id, rect)| {
                 rect.subtract(typed_within.get(id).map_or(&[], |typed_into| typed_into))

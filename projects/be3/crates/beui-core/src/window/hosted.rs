@@ -214,25 +214,33 @@ impl Document {
         if !self.opens_windows() {
             return WindowId::MAIN;
         }
-        let mut current = Some(node);
-        for _ in 0..ANCESTOR_LIMIT {
-            let Some(id) = current else {
-                break;
-            };
-            if self.arena.current(id) && self.arena.try_get(id).is_none() {
-                return self.viewport_window();
-            }
-            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id)
-                && let Some(window) = self.window_by(overlay)
-            {
-                return window;
-            }
-            if Some(id) == self.root {
-                break;
-            }
-            current = self.arena.parent(id);
+        self.window_near(node, None)
+    }
+
+    /// As `window_of`, where many nodes are asked of: `seen` is what was found so far, so what is
+    /// above several of them is gone over once.
+    pub(crate) fn window_among(
+        &self,
+        node: NodeId,
+        seen: &mut HashMap<NodeId, WindowId>,
+    ) -> WindowId {
+        match self.opens_windows() {
+            true => self.window_near(node, Some(seen)),
+            false => WindowId::MAIN,
         }
-        WindowId::MAIN
+    }
+
+    fn window_near(&self, node: NodeId, seen: Option<&mut HashMap<NodeId, WindowId>>) -> WindowId {
+        let window = self.arena.nearest(node, seen, |id| {
+            if self.arena.current(id) && self.arena.try_get(id).is_none() {
+                return Some(self.viewport_window());
+            }
+            let overlay = self.arena.kind_of::<OverlayNode>(id);
+            overlay
+                .and_then(|overlay| self.window_by(overlay))
+                .or((Some(id) == self.root).then_some(WindowId::MAIN))
+        });
+        window.unwrap_or(WindowId::MAIN)
     }
 
     fn window_by(&self, overlay: NodeOf<OverlayNode>) -> Option<WindowId> {

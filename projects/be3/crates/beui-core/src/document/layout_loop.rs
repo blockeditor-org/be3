@@ -1,6 +1,8 @@
 //! The layout loop: laying the tree out until it settles, the boundaries layout did not
 //! reach, and what is reported once laid out.
 
+use be_lib_stable_hash::HashMap;
+
 use super::*;
 
 impl Document {
@@ -145,6 +147,7 @@ impl Document {
     }
 
     pub(super) fn lay_out_boundaries(&mut self, ctx: &Context, rects: &Rects) {
+        let mut windows = HashMap::default();
         for boundary in self.arena.take_boundaries() {
             if !self.arena.contains(boundary)
                 || !self.arena.unplaced(boundary)
@@ -159,7 +162,7 @@ impl Document {
                 continue;
             };
             let transform = rects.transform(held.given.space);
-            let window = self.window_of(boundary);
+            let window = self.window_among(boundary, &mut windows);
             let at_window = ctx.window_painter(window);
             let state = PainterState {
                 origin: transform.offset,
