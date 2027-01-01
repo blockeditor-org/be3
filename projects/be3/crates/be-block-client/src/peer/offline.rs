@@ -1495,6 +1495,8 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 self.refused(sequence, block, code).await
             }
+            // Its store failed, or it asks to be asked slower: the block waits to be sent again.
+            Err(error) if error.is_for_now() => Err(error),
             // The server will not make the block as it is (over a quota, too large): what this
             // device made of it is set aside, to be restored or discarded, so nothing waits
             // behind a creation that never goes.
@@ -1556,6 +1558,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
@@ -1660,6 +1663,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;

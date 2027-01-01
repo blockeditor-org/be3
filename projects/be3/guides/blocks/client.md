@@ -970,7 +970,9 @@ sends it. `Peer::write` does both.
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an
   organization's lost-access policy never deletes it, and cached listings leave
-  it out. What is made in it is set aside with its refusal. A publish refused as a change the server will never take
+  it out. What is made in it, before or after, is set aside with its refusal. A create, move or
+  definition the server's store fails on, or that it asks to be sent slower
+  (`ClientError::is_for_now`), waits for the next drain, as a publish does. A publish refused as a change the server will never take
   (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
   sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and

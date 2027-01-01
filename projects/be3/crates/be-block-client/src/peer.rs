@@ -3331,7 +3331,8 @@ impl<S: ObjectStore> Peer<S> {
     /// parent records place it now: walking up from `block`'s log, checked from the root this
     /// device pinned, through each block's last placement, each log checked from the root the
     /// placement under it names, and `above`'s matching the root this device pinned for it. A
-    /// block whose creation waits in the outbox lies where this device's own record placed it.
+    /// block whose creation waits in the outbox or was set aside lies where this device's own record
+    /// placed it.
     /// So a key of `block` is never wrapped under a scope key the server only claims is above it
     /// (projects/be3/guides/blocks/keys.md, "Parent records"). A local account has no server to claim anything.
     pub(crate) async fn signed_below(&self, block: Uuid, above: Uuid) -> Result<(), ClientError> {
