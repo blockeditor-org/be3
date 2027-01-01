@@ -138,7 +138,11 @@ fn draw(checkout: &Git, base: &str, pictures: &[(Source, &str)], images: &Path) 
     }
     for (project, paintings) in projects {
         let output = Command::new("sh")
-            .args(["scripts/buck", "run", &format!("//projects/{project}:changed")])
+            .args([
+                "scripts/buck",
+                "run",
+                &format!("//projects/{project}:changed"),
+            ])
             .args(["--", "--base", base, "--images"])
             .arg(images)
             .args(paintings)
