@@ -844,15 +844,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798833589,
+      "stage": "submitted",
+      "since": 1798841699,
       "review": {
         "commit": "ab6925bde0785b74d14be6c4e01e519840b9074e",
         "passed": true,
         "notes": "Review of ab6925bde0, the one new commit since da10c67040, which passed. Read only, nothing built or run.\nBoth suggestions are done: a cut line says where its ellipsis begins, and a span that starts there or after has no rectangle, so neither a tap nor a background reaches a link that is not shown; a link cut part of the way keeps its shown part. The test now taps along the line to its end, and the comment is wrapped. No paintings changed and the pictures still stand. Nothing further."
       },
-      "commit": null,
-      "report": "",
+      "commit": "ab6925bde0785b74d14be6c4e01e519840b9074e",
+      "report": "beui's Span takes on_press, which makes it a link in its text on both cores: the hand pointer, a press by mouse, finger and Enter, a Tab stop, the role and name of a link to a screen reader, and a drag or a held finger over it still selects. A link that wraps is pressed on its words only, and one an ellipsis stands for takes no press. It is in beui-demo (Text, Links) and the text guide; step 4 is gone from the plan. Underneath, an unstyled SpanLink and Span::controlled_by put a control over any span.\n\nTests, all passing on the last commit: beui-host, beui-text-layout, beui-demo, beui-core, beui-components-styled, beui-tests and its web-test in Chromium. beui-core-html, beui-view, beui-types and beui-components-unstyled passed on an earlier commit of the branch. Seven new beui-host tests and one drive script that runs on both cores; four new accepted paintings, a_link_in_a_text_*.\n\nLeft undone: nothing of the step.\n\nNoticed, for the plan or the backlog:\n- Each Span is its own link, so a Markdown link with emphasis or code inside it, made of several spans, would be several Tab stops and several links to a screen reader. Step 5 has to join them or this needs a link around spans.\n- on_press takes no arguments, so a footnote's popover at the link (step 5) needs a way to get the link's rectangle; @node_ref and @test_id do nothing on a Span.\n- Tab reaches a link that max_lines cut off, as in a browser, though nobody can see it there.",
       "pictures": {
         "at": 1798840269,
         "shown": [
