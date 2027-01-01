@@ -1157,6 +1157,11 @@ impl Arena {
         boundaries
     }
 
+    /// Leaves `boundaries` to the next layout, as they changed after this one laid them out.
+    pub fn keep_boundaries(&mut self, boundaries: Vec<NodeId>) {
+        self.boundaries.extend(boundaries);
+    }
+
     fn depth(&self, id: NodeId) -> usize {
         let mut depth = 0;
         let mut current = self.parent(id);
