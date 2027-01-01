@@ -32,7 +32,8 @@ control's exact keys are in its code and tests. The patterns that span them:
   end of what is filled and with Shift selecting; Ctrl+Space and Shift+Space select a column or a
   row; typing goes into the cell over what it held, F2 into what it holds, and Enter, Tab and, over
   what it held, the arrows go on to another cell. Enter goes down, typing or not, to the column the
-  Tabs before it began in. Alt+Down opens the column's menu,
+  Tabs before it began in. Ctrl+D and Ctrl+R copy the first cells selected down or across, and
+  Ctrl+Shift+D goes on with a series over the blank ones. Alt+Down opens the column's menu,
   Shift+F10 the cells'. Tab leaves the grid unless a cell is typed in.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a

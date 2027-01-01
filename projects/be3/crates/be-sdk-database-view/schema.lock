@@ -8,3 +8,4 @@ struct CopiedCell
 
 struct CopiedCells
   1 rows
+  2 fields

@@ -53,4 +53,13 @@ fn the_grid_sample_is_gone_over_typed_in_filled_and_pasted_into() {
         "a Space that ticks a box types nothing"
     );
     test.snapshot("a_grids_box_ticked");
+
+    press_key_with(&mut test, Key::End, Modifiers::CTRL);
+    press_key_with(&mut test, Key::ArrowDown, shift);
+    press_key_with(&mut test, Key::D, Modifiers::CTRL);
+    test.settle();
+    assert!(
+        test.shown("demo.budget.cell.9.0"),
+        "a fill over the blank row at the end makes it"
+    );
 }
