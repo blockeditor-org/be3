@@ -34,7 +34,7 @@
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
@@ -235,9 +235,7 @@
       "body": "A notice stands at the top right, over the document's own Undo, Share, menu and close buttons, and on a phone over the top bar; with Undo in it after every rename, move and delete that is now often. The design puts it at the bottom in the middle: one line at least 48 high, as wide as its text with its one button beside it (wrapping only where the text needs it), and never over a control a person uses there.\n- Bottom middle of the window, above whatever holds the bottom edge: the phone's navigation inset, the on-screen keyboard, an app's floating bar at the bottom (canvas, text), a display's bar. The place is known from the insets and bars that are laid out already, or comes to the host by one general means; no list of apps. On a wide window too: one place everywhere.\n- Over an open sheet or dialog as today: not under it, and not over its buttons.\n- Several at once stack upwards, the newest at the bottom; a press in the margin around one goes to what is beneath. It swipes away downwards on touch.\n- Ground and text as the look has them for what hangs over a page (glass where there is glass, no shadow, e-paper solid with a line). Screen readers hear it as before.\n- The time it stays must suffice to press Undo, and doesn't run while it is pointed at or has the focus.\nSettle there too, from the backlog: notices covering the canvas's tool bars and its \"will be lost\" line. Paintings: a phone with a text's bar, a phone with the keyboard up, a canvas with its bars, a wide window, e-paper, two notices. Update the guides (overlays.md, desktop.md where they say where notices are); desktop notifications of other programs stay where they are if they are a thing of their own.",
       "branch": "b/37-notices-lie-at-the-bottom",
       "builder": "picker",
-      "after": [
-        28
-      ],
+      "after": [],
       "hold": null,
       "stage": "queued",
       "since": 1798788148,
