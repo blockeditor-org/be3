@@ -26,7 +26,7 @@ export class Compiler {
     this.store = store; this.root = root; this.lib = lib
     const s = store
     this.facts = {
-      canon: (mod, name) => this.canon(mod, name),
+      canon: (mod, name) => this.canon(mod, name), exists: (mod, name) => !!s.get('look', mod + '#' + name), broken: m => s.get('broken', m),
       suggest: name => { if (s.get('look', 'std#' + name)) return 'std'; for (const f of fs.readdirSync(path.join(lib, 'std')).sort()) { const m = 'std/' + f.replace(/\.cvl$/, ''); if (s.get('look', m + '#' + name)?.k === 'def') return m } return null },
       shape: g => s.get('shape', g), data: g => this.want('data', g), sig: g => this.sig(g), title: g => this.want('code', g).title,
       text: (mod, file) => s.get('text', path.resolve(path.dirname(this.file(mod)), file)),
@@ -35,6 +35,7 @@ export class Compiler {
       file: p => { const st = fs.statSync(p, { throwIfNoEntry: false }); return st?.isFile() ? { size: st.size, mtime: st.mtimeMs, hash: hash(fs.readFileSync(p, 'utf8')) } : null },
       text: p => s.get('file', p) && fs.readFileSync(p, 'utf8'),
       parse: m => this.parse(m),
+      broken: m => { const p = s.get('parse', m); return !!p.missing || p.errs.length > 0 },
       item: k => { const [m, n] = split(k); return s.get('parse', m)?.items?.[n] ?? null },
       look: k => { const it = s.get('item', k); return it && it.look },
       canon: k => this.canonical(k),
@@ -90,26 +91,29 @@ export class Compiler {
   want(kind: string, g: string): any { const v = this.store.get(kind, g); if (v === null || v?.err) throw new Poison(kind + ' ' + g); return v }
   parse(mod: string): any {
     const p = this.file(mod), f = this.store.get('file', p)
-    if (!f) return { missing: true, items: {}, order: [], errs: [] }
+    if (!f) return { missing: true, items: {}, order: [], files: [], errs: [] }
     let r: ReturnType<typeof parse>
-    try { r = parse(fs.readFileSync(p, 'utf8')) } catch (e) { if (e instanceof SyntaxProblem) return { items: {}, order: [], errs: [{ g: mod + '#', id: 0, message: e.message, notes: [], line: e.line, col: e.col }] }; throw e }
-    const items: Record<string, any> = Object.create(null), order: string[] = [], errs: Report[] = []
+    try { r = parse(fs.readFileSync(p, 'utf8')) } catch (e) { if (e instanceof SyntaxProblem) return { items: {}, order: [], files: [], errs: [{ g: mod + '#', id: 0, message: e.message, notes: [], line: e.line, col: e.col }] }; throw e }
+    const items: Record<string, any> = Object.create(null), order: string[] = [], files: { from: string; id: number }[] = [], errs: Report[] = []
     const add = (n: string, look: any, code: Node | null, id: number) => {
       if (items[n]) { errs.push({ g: mod + '#', id: 0, message: `\`${n}\` is defined twice`, notes: [], ...at(r.spans, id) }); return }
       items[n] = { look, code: code && rebase(code, code.id) }; if (code) order.push(n)
     }
     const target = (v: Node) => { const q = v.args?.items[0]; return v.k === 'call' && v.a.k === 'name' && v.a.v === '#import' && q?.k === 'str' ? q.parts[0] as string : null }
+    // `(x) := file` takes `x` by its name, as from the `#import` that `file` is.
+    const named = new Map<string, string>(); for (const d of r.items) if (d.k === 'def' && d.n.k === 'name' && d.v) { const t = target(d.v); if (t) named.set(d.n.v, t) }
     r.items.forEach((d, i) => {
       if (d.k !== 'def') { errs.push({ g: mod + '#', id: 0, message: 'only definitions can be here', notes: [], ...at(r.spans, d.id) }); return }
-      const im = d.v && target(d.v)
+      const im = d.v && (target(d.v) ?? (d.n.k === 'list' && d.v.k === 'name' ? named.get(d.v.v) : null))
       if (im) {
         const m = im.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(mod), im)) : im
+        files.push({ from: m, id: d.v!.id })
         if (d.n.k === 'name') add(d.n.v, { k: 'module', module: m }, null, d.id)
         else for (const x of d.n.items) if (x.k === 'name') add(x.v, { k: 'import', from: m, name: x.v, id: x.id }, null, x.id)
       } else if (d.n.k === 'name') add(d.n.v, { k: 'def' }, d, d.id)
       else { const h = '$' + i; add(h, { k: 'def' }, { ...d, n: { k: 'name', id: d.n.id, v: h } }, d.id); d.n.items.forEach((x: Node, k: number) => { if (x.k === 'name' && x.v !== '_') add(x.v, { k: 'def' }, { k: 'def', id: x.id, n: x, title: null, ty: null, v: { k: 'part', id: x.id, of: h, i: k, n: d.n.items.length } }, x.id) }) }
     })
-    return { items, order, errs }
+    return { items, order, files, errs }
   }
   canon(mod: string, name: string): any { if (name[0] === '#') return name; const r = this.store.get('canon', mod + '#' + name); if (r?.loop) return null; return r }
   /** Follows imports and plain renames to the place where something is really defined. */
@@ -123,6 +127,18 @@ export class Compiler {
       if (c.v?.k === 'name' && !c.ty && c.v.v !== '_') return this.canon(mod, c.v.v)
     } catch (e) { if (e instanceof Loop) return { loop: true }; throw e }
     return k
+  }
+
+  /** Whether following a name leads back to it, so that it stands for nothing. */
+  leadsBack(mod: string, name: string): boolean {
+    const first = mod + '#' + name
+    for (const seen = new Set<string>();;) {
+      const k = mod + '#' + name; if (seen.has(k)) return k === first
+      seen.add(k); const l = this.store.get('look', k); if (!l) return false
+      if (l.k === 'import') { mod = l.from; name = l.name; continue }
+      const v = l.k === 'def' && this.store.get('item', k).code.v; if (v?.k !== 'name') return false
+      name = v.v
+    }
   }
 
   // ---- one definition
@@ -492,11 +508,12 @@ export class Compiler {
   /** What is wrong in one file, what depends on a mistake somewhere else, and the files it imports. */
   faults(m: string): { errs: Report[]; quiet: string[]; from: string[] } {
     const p = this.store.get('parse', m), errs: Report[] = [...p.errs], quiet: string[] = [], files = new Set<string>()
-    if (p.missing) return { errs: [{ g: m + '#', id: 0, message: `there is no file for "${m}"`, notes: [] }], quiet, from: [] }
+    for (const { from, id } of p.files) { if (!files.has(from) && !this.store.get('file', this.file(from))) errs.push({ g: m + '#', id, message: `there is no file for "${from}"`, notes: [] }); files.add(from) }
     for (const [n, it] of Object.entries(p.items) as any[]) {
-      const from = it.look.k === 'import' ? it.look.from : it.look.k === 'module' ? it.look.module : null; if (!from) continue
-      files.add(from)
-      if (it.look.k === 'import' && !this.store.get('parse', from).missing && !this.store.get('parse', from).errs.length && this.canon(m, n) === null) errs.push({ g: m + '#', id: it.look.id, message: `"${from}" has no \`${n}\``, notes: [] })
+      const l = it.look, v = it.code?.v, wrong = (g: string, id: number, message: string) => errs.push({ g, id, message, notes: [] })
+      if (l.k !== 'import' && (v?.k !== 'name' || it.code.ty) || this.canon(m, n) !== null) continue
+      if (l.k === 'import' && !this.store.get('broken', l.from) && !this.store.get('look', l.from + '#' + l.name)) wrong(m + '#', l.id, `"${l.from}" has no \`${n}\``)
+      else if (this.leadsBack(m, n)) wrong(l.k === 'import' ? m + '#' : m + '#' + n, l.k === 'import' ? l.id : v.id, `\`${n}\` only stands for itself`)
     }
     for (const n of p.order) {
       const g = m + '#' + n; errs.push(...this.store.get('check', g)); if (this.store.get('body', g)?.err?.poison) quiet.push(g)

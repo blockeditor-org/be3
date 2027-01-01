@@ -62,6 +62,7 @@ for (let e = 0; e < total; e++) {
   const bad = [...b.c.flaws, ...differences(a.c, b.c)], clean = () => cleaned ??= (() => { const x = open(main, null); x.c.clean = true; x.c.problems(x.mod); return all(x.c, x.mod) })(); let cleaned: ReturnType<typeof all> | undefined, silent = false
   const text = (es: any[] | undefined) => JSON.stringify(es ?? null)
   if (text(errs) !== text(errs2)) bad.push('mistakes')
+  if (errs.some(x => x.message.startsWith('this depends on'))) bad.push(`no mistake is reported where it is: ${errs[0].g}`)
   if (text(built?.errs) !== text(built2?.errs)) bad.push('target mistakes')
   if (built?.outs.length && !built.errs.length) {
     const there = fs.readdirSync(path.join(root, 'out'), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(root, path.join(f.parentPath, f.name))).sort()
