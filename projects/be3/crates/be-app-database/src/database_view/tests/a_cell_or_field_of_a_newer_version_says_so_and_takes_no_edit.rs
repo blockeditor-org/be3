@@ -128,6 +128,13 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
     fixture
         .harness
         .snapshot("a_cell_or_field_of_a_newer_version_says_so");
+    fixture
+        .harness
+        .click(format!("database-view.column.{total}"));
+    fixture.settle();
+    fixture
+        .harness
+        .snapshot("a_column_of_a_newer_version_has_nothing_to_style");
     let data = fixture.data();
     for (field, value) in [
         (spent, DatabaseValue::Number(4.0)),

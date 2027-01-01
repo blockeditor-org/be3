@@ -83,6 +83,6 @@ fn a_picture_in_a_text_shows_alone_and_its_line_over_it_while_the_caret_is_in_it
     let mut editor = editor.with_size(Vec2::new(411.0, 760.0)).on_phone();
     editor.run();
     let narrow = shown(&editor).rect;
-    assert!(narrow.width() > 300.0 && narrow.max.x < 411.0, "{narrow:?}");
+    assert_eq!((narrow.min.x, narrow.max.x), (0.0, 411.0));
     assert!((narrow.width() / narrow.height() - 3.0).abs() < 0.05);
 }

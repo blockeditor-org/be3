@@ -38,6 +38,10 @@ pub fn Overlay(
     /// shuts presses out, to no effect: the panel of one on its way out.
     #[prop(default = None)]
     shuts_out: Prop<Option<NodeRef>>,
+    /// Given nodes in its content, one that takes the pointer where its content is takes it on
+    /// them alone: a press between them goes to what is beneath.
+    #[prop(default = None)]
+    pieces: Prop<Option<Vec<NodeRef>>>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
     /// Keeps Tab inside it and makes it a key boundary.
     #[prop(default = true)]
@@ -67,6 +71,7 @@ pub fn Overlay(
         inert_below,
         takes_input,
         shuts_out,
+        pieces,
         level,
         contains_focus,
         shown_in,
@@ -118,6 +123,7 @@ pub fn WindowLayer(
         inert_below,
         takes_input: Prop::Static(true),
         shuts_out: Prop::Static(None),
+        pieces: Prop::Static(None),
         level,
         contains_focus,
         shown_in,
@@ -142,6 +148,7 @@ struct Layer {
     inert_below: Prop<InertBelow>,
     takes_input: Prop<bool>,
     shuts_out: Prop<Option<NodeRef>>,
+    pieces: Prop<Option<Vec<NodeRef>>>,
     level: Prop<LayerLevel>,
     contains_focus: Prop<bool>,
     shown_in: Prop<Option<WindowId>>,
@@ -166,6 +173,7 @@ fn layer(layer: Layer) -> NodeId {
         inert_below,
         takes_input,
         shuts_out,
+        pieces,
         level,
         contains_focus,
         shown_in,
@@ -199,6 +207,7 @@ fn layer(layer: Layer) -> NodeId {
         inert_below,
         takes_input,
         shuts_out,
+        pieces,
         level,
         contains_focus,
         shown_in,
@@ -229,6 +238,7 @@ pub(crate) struct OverlayProps {
     pub(crate) inert_below: Prop<InertBelow>,
     pub(crate) takes_input: Prop<bool>,
     pub(crate) shuts_out: Prop<Option<NodeRef>>,
+    pub(crate) pieces: Prop<Option<Vec<NodeRef>>>,
     pub(crate) level: Prop<LayerLevel>,
     pub(crate) contains_focus: Prop<bool>,
     pub(crate) shown_in: Prop<Option<WindowId>>,

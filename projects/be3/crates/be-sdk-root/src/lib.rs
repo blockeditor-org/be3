@@ -2146,6 +2146,22 @@ impl Embedding {
         }
     }
 
+    /// What the apps shown by `layers` say that what lies over them keeps clear of, such as their
+    /// bars, in the window's points.
+    pub fn kept_clear(&self, layers: &[Layer]) -> Vec<Rect> {
+        let kept: HashMap<LayerId, Vec<Rect>> =
+            self.apps.iter().flat_map(Embedded::kept_clear).collect();
+        let shown = layers.iter().filter(|layer| layer.shown);
+        let shown = shown.filter_map(|layer| Some((layer, kept.get(&layer.id)?)));
+        shown
+            .flat_map(|(layer, rects)| {
+                let rects = rects.iter().map(|rect| rect.intersect(layer.clip));
+                let rects = rects.filter(Rect::is_positive);
+                rects.map(|rect| layer.to_window(rect)).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Has the layers drawn last take presses where the surfaces they show last said.
     fn take_presses(&mut self) {
         let mut apps: HashMap<LayerId, PressAreas> = HashMap::default();

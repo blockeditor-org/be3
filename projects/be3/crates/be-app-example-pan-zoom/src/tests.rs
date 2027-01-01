@@ -11,12 +11,13 @@ use crate::root::PanZoomRoot;
 mod a_pan_is_shown_in_the_frame_it_is_made_in;
 mod a_view_that_was_moved_is_where_it_was_once_opened_again;
 mod clicking_a_card_selects_it;
-mod closing_the_cards_tab_hides_the_sidebar_until_the_bar_brings_it_back;
 mod focusing_a_card_shows_it_in_the_middle;
 mod nothing_beside_the_zoom_moves_as_it_changes;
 mod on_a_phone_the_cards_are_gathered_beside_the_fitted_canvas;
+mod on_a_phone_the_cards_turned_off_give_up_the_screen_and_come_back;
 mod the_editor_opens_with_its_cards_fitted_into_the_view;
 mod the_frame_zooms_an_editor_with_no_zoom_code_of_its_own_from_the_palette;
+mod the_frames_menu_turns_the_cards_and_the_zoom_bar_off_and_on;
 mod zooming_stops_the_view_following_its_fit_until_fit_is_pressed;
 
 fn editor() -> BeuiTest<PanZoomRoot> {

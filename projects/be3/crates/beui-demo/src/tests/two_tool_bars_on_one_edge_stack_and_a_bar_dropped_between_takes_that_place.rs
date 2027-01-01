@@ -18,8 +18,9 @@ fn two_tool_bars_on_one_edge_stack_and_a_bar_dropped_between_takes_that_place() 
     assert!(stage.contains_rect(tools) && stage.contains_rect(style));
     let kept = test.document().kept_clear(WindowId::MAIN);
     assert!(
-        kept.iter()
-            .any(|rect| rect.contains_rect(tools) && rect.contains_rect(style)),
+        [tools, style]
+            .iter()
+            .all(|bar| kept.iter().any(|rect| rect.contains_rect(*bar))),
         "what the stage keeps clear covers both bars: {kept:?}"
     );
     test.snapshot("two_tool_bars_float_over_the_left_of_their_stage");

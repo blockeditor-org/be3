@@ -19,16 +19,16 @@ use beui_view::reactive::*;
 
 use super::cursors::{LineCursors, Selected};
 use super::hooks::{
-    CaretKind, MarkerKind, RowCaret, TextGutterHandle, TextInlineHandle, TextInvisible,
-    TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection,
-    TextWidgetHandle,
+    CaretKind, MarkerKind, RowCaret, TextBlockHandle, TextBlockRoom, TextGutterHandle,
+    TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
+    TextRowHandle, TextSelection, TextWidgetHandle,
 };
 use super::rows::{
     Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
     TableColumns, TextTone, block_in, build_row, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
-use beui_view::types::{Align2, Extent};
+use beui_view::types::{Align2, Extent, Sides};
 
 #[component]
 pub(super) fn AllLines(cx: Context) -> NodeId {
@@ -201,7 +201,16 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let gutter = create_memo(move || Some(cx.gutter.get()));
     let renders = cx.block.is_some();
     let block = create_memo(move || model.row.get().block.filter(|_| renders));
+    let room = create_memo(move || {
+        block.get()?;
+        Some(model.row.with(|row| TextBlockRoom::of(&cx, row)))
+    });
     let stands = create_memo(move || block.get().is_some());
+    // The text of a line a widget stands in place of keeps to where text is, in the widget's room.
+    let sides = create_memo(move || {
+        let (left, right) = room.get().map_or((0.0, 0.0), |room| room.text);
+        Sides::new(left, 0.0, right, 0.0)
+    });
     // The least a block takes, as a line of text would.
     let least = create_memo(move || Extent {
         min: Some(cx.row_estimate()),
@@ -255,32 +264,38 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
                                 }}
                             </Interactive>
                         </Show>
-                        <RowText
-                            cx
-                            model
-                            text
-                            wrap=true
-                            on_laid={move |laid: Vec2| width.set(laid.x)}
-                        />
+                        <Frame padding=sides>
+                            <RowText
+                                cx
+                                model
+                                text
+                                wrap=true
+                                on_laid={move |laid: Vec2| width.set(laid.x)}
+                            />
+                        </Frame>
                     </Layers>
                 </List>
             </Frame>
             <Dynamic value={block} fallback=()>|index: usize| {
                 let render = cx.block.expect("a block is only shown when the area renders them");
+                let handle = TextBlockHandle {
+                    widget: index,
+                    room: create_memo(move || room.get().unwrap_or_default()),
+                };
                 view! {
                     <Frame @node_ref=&block_ref height=least>
-                        <BlockItem cx model index content={render.call(index)} />
+                        <BlockItem cx model index content={render.call(handle)} />
                     </Frame>
                 }
             }</Dynamic>
         </List>
     };
-    let line = TextLineHandle::new(cx, model, lines);
+    let line = TextLineHandle::new(cx, model, room, lines);
     // How far right the row's text reaches from the area's left, in the area's own units: its
     // gutter, the line's indent (`TextLineHandle::left`) and the text's own width.
     let (left, lead) = (line.left, line.code_lead);
     create_effect(move || {
-        let extent = cx.gutter.get() + left.get() + lead.get() + width.get();
+        let extent = cx.gutter.get() + left.get() + sides.get().left + lead.get() + width.get();
         untrack(|| {
             extents.update(|extents| {
                 extents.insert(id, extent);

@@ -29,7 +29,7 @@ use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
 use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
 use beui_view::types::{
-    Align, Align2, Color, Direction, Extent, LayerLevel, Placement, PointerPress,
+    Align, Align2, Color, Direction, Extent, KeptClear, LayerLevel, Placement, PointerPress,
 };
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2};
 use beui_view::window::WindowHandle;
@@ -182,10 +182,6 @@ impl State {
                     None => dock.pop_out_bar(bar),
                 },
             });
-            let hide = Callback::new(move |()| match lent {
-                Some(lent) => lent.request.call(DockRequest::HideBar(bar, true)),
-                None => dock.hide_bar(bar, true),
-            });
             let auto_hide = BarAutoHide {
                 offered: create_memo(move || dock.offers_auto_hide(bar)),
                 on: create_memo(move || {
@@ -194,7 +190,7 @@ impl State {
                 }),
                 set: Callback::new(move |hidden: bool| dock.auto_hide_band(bar, hidden)),
             };
-            let menu = bar_menu(placement, place, hide, Some(auto_hide));
+            let menu = bar_menu(placement, place, Some(auto_hide));
             provide_context(match lent {
                 Some(lent) => {
                     DockBarControl::joined(bar, Rc::new(dock), menu, lent.hosted, lent.request)
@@ -1965,15 +1961,6 @@ fn DockBarFloat(
     };
     let area = measure(built);
     let covered = measure(list);
-    keep_clear(
-        list,
-        create_memo(move || {
-            covered
-                .get()
-                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.size())])
-                .unwrap_or_default()
-        }),
-    );
     let covers = dock.covers;
     let held_tab = StoredCell::new(None::<TabId>);
     let forget = move || {
@@ -2051,15 +2038,6 @@ fn DockBarOverlay(
         </List>
     };
     let covered = measure(line);
-    keep_clear(
-        line,
-        create_memo(move || {
-            covered
-                .get()
-                .map(|covered| vec![Rect::from_min_size(Pos2::ZERO, covered.size())])
-                .unwrap_or_default()
-        }),
-    );
     let area = create_memo(move || dock.display_body(display));
     let along = move |size: Vec2| match edge.direction() {
         Direction::Horizontal => size.x,
@@ -2284,6 +2262,7 @@ fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
     let panel = view! {
         <DockBarPanel dock bar={Some(bar)} />
     };
+    keep_clear(panel, KeptClear::Control);
     // Carried on to another line, it glides there from here.
     let carried = StoredCell::new(None::<Pos2>);
     create_effect(move || {

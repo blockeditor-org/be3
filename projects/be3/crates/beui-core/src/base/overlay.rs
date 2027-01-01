@@ -200,6 +200,8 @@ pub struct OverlayNode {
     takes_input: bool,
     /// The node in its content that shuts presses out, on a layer that then takes no input.
     shuts_out: Option<NodeRef>,
+    /// The nodes in its content that are all there is of it to what is beneath, if it is in pieces.
+    pieces: Option<Vec<NodeRef>>,
     pub(crate) level: LayerLevel,
     pub(crate) contains_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
@@ -241,6 +243,7 @@ impl OverlayNode {
             inert_below: InertBelow::Everything,
             takes_input: true,
             shuts_out: None,
+            pieces: None,
             level: LayerLevel::Normal,
             contains_focus: true,
             trigger: None,
@@ -266,6 +269,11 @@ impl OverlayNode {
 
     pub(crate) fn shuts_out(&self) -> Option<NodeId> {
         self.shuts_out.as_ref().and_then(NodeRef::try_get)
+    }
+
+    pub(crate) fn pieces(&self) -> Option<Vec<NodeId>> {
+        let pieces = self.pieces.as_ref()?;
+        Some(pieces.iter().filter_map(NodeRef::try_get).collect())
     }
 
     pub fn placement(&self) -> Placement {
@@ -913,6 +921,17 @@ impl Document {
                     self.redirect_blocked_focus();
                 }
             }
+        }
+    }
+
+    pub fn set_overlay_pieces(
+        &mut self,
+        overlay: NodeOf<OverlayNode>,
+        pieces: Option<Vec<NodeRef>>,
+    ) {
+        if self.arena.get_as::<OverlayNode>(overlay).pieces != pieces {
+            self.arena.get_mut_as::<OverlayNode>(overlay).pieces = pieces;
+            self.layers_changed();
         }
     }
 

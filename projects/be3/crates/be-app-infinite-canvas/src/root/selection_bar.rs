@@ -11,7 +11,7 @@ use be_sdk_beui::beui::icons::ICON_SLIDERS_HORIZONTAL;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_type_infinite_canvas::{CanvasColor, CanvasProfile};
-use beui::{Align, Direction};
+use beui::{Align, Direction, KeptClear};
 
 #[component]
 pub(crate) fn SelectionTools(
@@ -61,7 +61,7 @@ pub(crate) fn SelectionTools(
     let bind_lines = actions.bind_lines.clone();
     let lining = create_memo(move || state.tool.get().draws_a_line());
     let tune = move || layout.open(&INSPECTOR);
-    view! {
+    let bar = view! {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
@@ -119,7 +119,9 @@ pub(crate) fn SelectionTools(
                 </Show>
             </Toolbar>
         </Frame>
-    }
+    };
+    keep_clear(bar, KeptClear::Control);
+    bar
 }
 
 #[component]

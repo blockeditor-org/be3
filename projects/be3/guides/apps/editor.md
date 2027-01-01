@@ -105,6 +105,11 @@ and game module are further examples. When the editor's dock joins the
 workspace's ([children.md](children.md#docks-across-apps)) these panes become
 the root's.
 
+The frame's menu and the palette list every titled pane beside the stage and every `DockBar` with a
+`title`, and turn each on and off, which is kept with the layout: an editor writes only the names, and
+`starts_shown=false` on the tab of a pane that starts hidden, as the database's Fields does
+(projects/be3/guides/beui/docking.md, Menus and pinned actions). Don't name a bar that shows only at times.
+
 ## Phones
 
 Below `NARROW_WIDTH` (or short and narrow in landscape) the workspace's dock

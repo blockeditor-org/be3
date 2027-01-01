@@ -19,8 +19,8 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::name_field::NameField;
 use crate::scroll::Scroll;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size};
-use crate::theme::use_tap_room;
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size};
+use crate::theme::{Theme, use_tap_room, use_theme};
 use crate::tokens::{Padding, Size, Space, Stroke};
 
 /// How high a row of a [`DataGrid`] is, before a finger or large text needs more.
@@ -58,8 +58,8 @@ where
     let menu_width = use_tap_room(MENU_WIDTH);
     let icon = use_icon_size(TextSize::Body);
     let (scale, pixels) = (use_text_scale(), pixels_per_point());
-    let text_width = move |text: &str| {
-        let font = TextStyle::BODY.font(scale.get());
+    let text_width = move |text: &str, style: TextStyle| {
+        let font = style.font(scale.get());
         let laid = lay_out_text(text, font, TextLayout::DEFAULT, pixels.get());
         laid.map_or(0.0, |laid| laid.size().x)
     };
@@ -70,7 +70,9 @@ where
         mark: MARK_WIDTH,
         head_width: Func::new(move |column: GridColumn| {
             let button = menu_width.get().px();
-            text_width(&column.label) + button + (CELL_PADDING.px() + 2.0 * Space::Xs.px())
+            text_width(&column.label, TextStyle::BODY)
+                + button
+                + (CELL_PADDING.px() + 2.0 * Space::Xs.px())
         }),
         cell_width: Func::new(move |value: GridValue| {
             let marks = [
@@ -80,7 +82,7 @@ where
             ];
             let marks = marks.into_iter().flatten();
             let marks = marks.map(|mark| mark + CELL_PADDING.px()).sum::<f32>();
-            text_width(&in_one_line(&value)) + marks + 2.0 * CELL_PADDING.px()
+            text_width(&in_one_line(&value), cell_style(&value)) + marks + 2.0 * CELL_PADDING.px()
         }),
     };
     let items_test_id = parts_test_id.clone();
@@ -318,32 +320,54 @@ fn ColumnFace(handle: GridHeadHandle, height: Memo<Size>) -> NodeId {
 
 /// A cell shows one line, whatever was pasted into it.
 fn in_one_line(value: &GridValue) -> String {
-    match (value.ticked, value.text.contains(['\n', '\r'])) {
+    let shown = value.shown();
+    match (value.ticked, shown.contains(['\n', '\r'])) {
         (Some(_), _) => String::new(),
-        (None, true) => value.text.lines().collect::<Vec<&str>>().join(" "),
-        (None, false) => value.text.clone(),
+        (None, true) => shown.lines().collect::<Vec<&str>>().join(" "),
+        (None, false) => shown.to_owned(),
     }
 }
 
+fn cell_style(value: &GridValue) -> TextStyle {
+    let look = &value.look;
+    let weight = match look.bold {
+        true => Weight::Bold,
+        false => Weight::Regular,
+    };
+    let color = match (&value.wrong, look.color) {
+        (Some(_), _) => TextColor::Danger,
+        (None, Some(color)) => TextColor::Custom(color),
+        (None, None) => TextColor::Default,
+    };
+    TextStyle::BODY
+        .weight(weight)
+        .italic(look.italic)
+        .color(color)
+}
+
 /// How a cell shows its text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Look {
     /// Whether anything stands before it ([`Marks`]).
     marked: bool,
-    wrong: bool,
-    at_end: bool,
+    style: TextStyle,
+    align: Option<TextAlign>,
+    highlight: Option<Color>,
 }
 
 impl Look {
     fn of(value: &GridValue) -> Self {
-        let wrong = value.wrong.is_some();
         Self {
-            marked: wrong || value.ticked.is_some() || value.swatch.is_some(),
-            wrong,
-            at_end: value.at_end,
+            marked: value.wrong.is_some() || value.ticked.is_some() || value.swatch.is_some(),
+            style: cell_style(value),
+            align: value.look.align,
+            highlight: value.look.highlight,
         }
     }
 }
+
+/// How much of what is behind a highlighted cell is the colour it was given, for its text to be read.
+const HIGHLIGHT: f32 = 0.25;
 
 #[component]
 fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
@@ -359,18 +383,28 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
     let look = create_memo(move || value.with(Look::of));
     let marked = move || look.get().marked;
     let text = create_memo(move || value.with(in_one_line));
-    let fill = move || match state.get().filled {
-        true => ColorRole::Picked,
-        false => ColorRole::Background,
+    let theme = use_theme();
+    let filled = move || state.get().filled;
+    // Where what is picked is another ground, as on e-paper, it is that alone, and its text that
+    // ground's: no other colour can be read on it.
+    let turned = move || filled() && Theme::on_picked(theme.kind.get()).is_some();
+    let fill = move || match (look.get().highlight.filter(|_| !turned()), filled()) {
+        (Some(color), picked) => {
+            let ground = if picked {
+                theme.picked
+            } else {
+                theme.background
+            };
+            ColorRole::Custom(ground.get().mix(color, HIGHLIGHT))
+        }
+        (None, true) => ColorRole::Picked,
+        (None, false) => ColorRole::Background,
     };
-    let color = move || match look.get().wrong {
-        true => TextColor::Danger,
-        false => TextColor::Default,
+    let style = move || match (look.get().style, turned()) {
+        (style, true) => style.color(TextColor::Default),
+        (style, false) => style,
     };
-    let align = move || match look.get().at_end {
-        true => TextAlign::End,
-        false => TextAlign::Start,
-    };
+    let align = move || look.get().align;
     view! {
         <Frame
             @test_id={id}
@@ -384,7 +418,7 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
                     <Marks cell_id={id} value />
                 </Show>
                 <ListItem grow=1.0>
-                    <Text align={align} color={color} overflow=Overflow::Ellipsis>{text}</Text>
+                    <Text align={align} style={style} overflow=Overflow::Ellipsis>{text}</Text>
                 </ListItem>
             </List>
         </Frame>

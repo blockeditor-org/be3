@@ -568,6 +568,7 @@ mod a_node_that_changes_while_a_replica_draws_it_is_drawn_changed;
 mod a_node_whose_scope_is_disposed_leaves_the_parent_that_held_it;
 mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
+mod a_number_scrubbed_in_tenths_has_no_digits_of_reckoning;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
 mod a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it;
 mod a_page_beside_the_panes_with_the_keyboard_gives_it_to_the_page_as_the_dock_narrows;
@@ -659,6 +660,7 @@ mod a_press_and_release_in_one_frame_on_a_submenu_item_selects_it_once;
 mod a_press_below_a_text_areas_last_line_drags_a_selection_up_from_its_end;
 mod a_press_beside_a_sheet_goes_a_step_back_in_it_as_back_does;
 mod a_press_beside_the_owner_of_a_window_that_blocks_it_reaches_what_is_there;
+mod a_press_between_two_toasts_goes_to_what_is_beneath;
 mod a_press_cancelled_after_the_pointer_left_does_not_wait_for_its_release;
 mod a_press_carried_onto_a_window_with_no_known_place_neither_clicks_nor_holds;
 mod a_press_claimed_by_its_modifiers_goes_to_the_claimant_and_not_the_catcher_beneath;
@@ -1013,6 +1015,7 @@ mod a_toast_only_its_buttons_answer_has_no_x_and_is_not_swiped;
 mod a_toast_stack_taller_than_its_area_scrolls_inside_it;
 mod a_toast_whose_time_runs_out_while_it_is_held_goes_once_let_go;
 mod a_toast_with_actions_reports_them_and_stays_until_answered;
+mod a_toasts_time_stands_still_while_the_pointer_or_the_focus_is_on_one;
 mod a_tool_bar_leaves_the_keyboard_but_for_the_field_in_it;
 mod a_toolbar_keeps_the_pins_it_has_room_for_and_offers_the_rest;
 mod a_toolbar_leaves_the_focus_where_it_is_but_to_a_text_field_in_it;
@@ -1073,6 +1076,7 @@ mod a_wide_tab_trades_places_with_a_narrow_one_once_it_covers_half_of_it;
 mod a_window_built_twice_paints_and_reports_the_same;
 mod a_window_dragged_far_away_keeps_its_grip_in_the_dock;
 mod a_window_drawn_at_a_new_raster_keeps_its_layout_and_lays_out_nothing;
+mod a_window_given_another_surface_at_once_shows_on_it_though_nothing_changed;
 mod a_window_given_the_keyboard_leaves_another_windows_focus_kept_until_it_returns;
 mod a_window_has_the_keyboard_only_once_its_host_names_it;
 mod a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes;
@@ -1129,6 +1133,7 @@ mod an_animation_catches_up_after_a_stalled_frame;
 mod an_animation_restarted_from_its_step_keeps_its_new_schedule;
 mod an_app_panel_moved_by_a_drop_keeps_its_state_and_resizes_once;
 mod an_aspect_ratio_frame_centres_the_largest_box_that_fits;
+mod an_aspect_ratio_frame_keeps_the_width_its_rounded_height_was_measured_by;
 mod an_aspect_ratio_frame_with_a_least_height_reaches_past_a_narrower_place;
 mod an_awake_kept_subtree_keeps_running_and_reads_as_shown_while_hidden;
 mod an_effect_bound_to_a_node_stops_with_the_scope_that_owns_the_node;
@@ -1888,7 +1893,7 @@ pub(crate) fn Area(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
-    block: Option<RenderFn<usize, NodeId>>,
+    block: Option<RenderFn<TextBlockHandle, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_widget_open: Callback<usize>,
     on_submit: Callback<()>,

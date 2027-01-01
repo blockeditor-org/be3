@@ -2,7 +2,7 @@
 //! worker, the renderer (projects/be3/crates/be-worker-pdf-render), renders a page, or the part of one shown,
 //! with PDFium, off the editor's own thread: the app calls it with a `Job` and is answered
 //! the page's pixels as RGBA, which the app uploads. The renderer keeps the
-//! last few documents it opened (`OPEN_DOCUMENTS`), so a job carries the PDF's bytes only when
+//! last few documents it opened (`be_sdk_worker::HeldFiles`), so a job carries the PDF's bytes only when
 //! its document is new to the renderer. The app depends on this crate alone, so it links no
 //! PDFium.
 
@@ -10,6 +10,7 @@ use be_wasm_schema::Schema;
 use std::time::Duration;
 
 use be_lib_geometry::{Pos2, Vec2};
+pub use be_sdk_worker::HeldFile;
 use be_sdk_worker::Worker;
 
 pub const RENDERER: Worker<Job, Answer> = Worker::new("render.wasm");
@@ -33,26 +34,13 @@ pub enum Target {
     },
 }
 
-/// How many documents the renderer keeps open, the most recently used, for every client.
-pub const OPEN_DOCUMENTS: usize = 4;
-
-/// A document the renderer holds: a revision of a block's PDF, as one client sent it. A client
-/// holds one at a time, so opening another revision lets the one it held before go.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
-#[schema(unfrozen)]
-pub struct Document {
-    /// The client that sent it, unique among the app's clients of the renderer.
-    pub client: u64,
-    pub revision: u64,
-}
-
 /// What the app asks: render `target` of page `page` of `document`. `data` is the PDF's bytes,
 /// sent when the renderer may not hold the document yet; without it, a renderer that does not
 /// answers `Unrendered::Unopened`, and the app sends the job again with them.
 #[derive(Schema)]
 #[schema(unfrozen)]
 pub struct Job {
-    pub document: Document,
+    pub document: HeldFile,
     #[schema(with = u64)]
     pub page: usize,
     pub target: Target,

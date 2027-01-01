@@ -79,7 +79,6 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NameEnd;
-pub use beui_components_unstyled::NumberDrag;
 pub use beui_components_unstyled::Status;
 pub use beui_components_unstyled::provide_secret_text;
 pub use beui_components_unstyled::search_emoji;
@@ -102,7 +101,8 @@ pub use beui_components_unstyled::{
     DragPoint, Edge, Floating, LineSelection, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuNote,
     MenuThen, MouseActions, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine,
     RemoteTextCursor, RowDrag, RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale,
-    TextAreaState, TextWidget, container_size, lay_out_prose, narrower_than,
+    TextAreaState, TextBlockHandle, TextBlockRoom, TextWidget, container_size, lay_out_prose,
+    narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -110,14 +110,15 @@ pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
 };
 pub use beui_components_unstyled::{
-    GridArea, GridColumn, GridEdit, GridFormat, GridKey, GridPick, GridReach, GridSelection,
-    GridSort, GridSource, GridValue, cells_to_text, text_to_cells,
+    GridArea, GridColumn, GridEdit, GridFormat, GridKey, GridLook, GridPick, GridReach,
+    GridSelection, GridSort, GridSource, GridValue, cells_to_text, text_to_cells,
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{
     LayerPolicy, dismiss_layer, escape_layer, layer_blocks, on_back, steps_back,
 };
 pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
+pub use beui_components_unstyled::{NumberDrag, NumberWords};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
 };
@@ -200,7 +201,7 @@ pub use theme::{
     define_themed_colors, use_tap_height, use_tap_room, use_theme,
 };
 pub use tile_button::TileButton;
-pub use toast::Toasts;
+pub use toast::{TOAST_MARGIN, Toasts};
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
 pub use toolbar::{Toolbar, ToolbarRoom};
 pub use tooltip::{Bubble, TOOLTIP_PLACEMENT, Tooltip};

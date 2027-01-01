@@ -282,7 +282,7 @@ differs. When one does, or the test made one of the snapshots `monorepo.again` n
 action (`_again`) runs the test once more as `record` does and the compare with `--again`
 compares the second run's snapshots with the first's, writing `[again]`'s `flaky`, a line per
 difference or for a second run that failed, which projects/monorepo/crates/be-tool-verify prints and
-be3's paint previews put on the pull request's summary comment. A snapshot that differs between
+be3's summary (`//projects/be3:summary`) puts on the pull request's comment. A snapshot that differs between
 two runs of the same code comes from something the test reads that varies; fix that rather than
 the snapshot. A test that failed leaves an
 earlier report at its path, so neither reads the reports of a package with a failed test, nor
@@ -318,8 +318,8 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
   projects/citygame/defs.bzl; `BROWSER_ENV` in projects/monorepo/buck/node/defs.bzl) run on a worker like any
   test, with Node, Playwright and Playwright's headless Chromium as pinned downloads (projects/monorepo/buck/tools) and the
   libraries Chromium and Node load from `third-party/sysroot:amd64-browser`
-  (projects/be3/guides/testing_a_gui.md, 7). Nothing is installed on the machine that builds. be3's paint
-  previews' browser rasterizer (`browser_program`) runs that Chromium and those libraries without Node or
+  (projects/be3/guides/testing_a_gui.md, 7). Nothing is installed on the machine that builds. be3's
+  browser rasterizer (`browser_program`) runs that Chromium and those libraries without Node or
   Playwright, here rather than on a worker.
 - **Compile-fail tests** (`compile_fail` in projects/monorepo/buck/rust/compile_fail.bzl; be3's are in
   `projects/be3/compile_fail/`) carry the `not_checked` label, so no check pass compiles them and
@@ -358,7 +358,7 @@ toolchains cells (each package's `source_fix`, and a project's `combined_fix`es,
 snapshots and each language's check pass; `snapshot-tests`, those that make snapshots, with each
 one's `[again]`; `thorough`, the thorough tests (below), which the other two leave out;
 `reports`, every `verify_report` (projects/monorepo/buck/dev/verify.bzl), which be-tool-verify runs
-after the build with `--reports BASE OUT` (be3's paint previews, `//projects/be3:paint-previews`),
+after the build with `--reports BASE OUT` (what be3 comments on a pull request, `//projects/be3:summary`),
 and `bootstrap`, what `./scripts/ci` asks for; and always the crates' rules and
 Cargo.lock (`//:cargo-plan`) and the sysroot's lockfile generated anew, and
 projects/monorepo/crates/be-tool-verify. It finds each by kind, so a new package, test or crate needs no list.
@@ -445,7 +445,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
 
 - **Features merge per plan.** A plan is `cargo test` for one platform, so a dev-dependency's
   features are on for the library too, and one plan covers every crate built for its platform:
-  the `wasi` plan is be-host's, beui-demo's and be-tool-paint-review-web's at once. What must
+  the `wasi` plan is be-host's and beui-demo's at once. What must
   differ between builds of one triple needs its own platform and plan, told apart by a
   constraint. Proc macros and build scripts are one `linux-x86_64` build with the union of what
   every plan asks.
@@ -492,8 +492,7 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   ("not a binary rule"). To apply one package's fixes without verify, run `./scripts/buck build
   -M all //projects/<project>/crates/NAME:fix --show-full-output`. The output it prints is a directory: copy the files
   under its `changed/` over the checkout at the same paths, and delete the paths its `deleted`
-  file lists. One that fails prints only `BUILD FAILED`: add `--build-report FILE`, which holds
-  what it said.
+  file lists. One that fails says what the fixes cannot make themselves.
 - **`UNAUTHENTICATED`** from the server is a wrong or missing key, which buck2 reports as failing
   to reach it.
 - **Downloads** go through third-party/dependencies.bzl (projects/monorepo/guides/dependencies.md), which gives

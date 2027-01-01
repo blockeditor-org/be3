@@ -18,8 +18,8 @@ use crate::text::{TextColor, TextSize};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     CheckColumn, DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor,
-    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
-    TextMarkerHandle, TextRowHandle, TextWidget,
+    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextBlockHandle, TextGutterHandle,
+    TextLineHandle, TextMarkerHandle, TextRowHandle, TextWidget,
 };
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
@@ -95,7 +95,7 @@ pub fn TextArea(
     #[prop(default = true)] line_numbers: Prop<bool>,
     #[prop(default = false)] scroll_past_end: bool,
     #[prop(default = true)] find: bool,
-    block: Option<RenderFn<usize, NodeId>>,
+    block: Option<RenderFn<TextBlockHandle, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_widget_open: Callback<usize>,
     on_focus_change: Callback<bool>,
@@ -285,7 +285,7 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
     }
 }
 
-fn blank_widget() -> RenderFn<usize, NodeId> {
+fn blank_widget<T: 'static>() -> RenderFn<T, NodeId> {
     RenderFn::new(|_| {
         view! {
             <Frame />

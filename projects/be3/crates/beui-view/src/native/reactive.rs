@@ -180,10 +180,10 @@ fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -
     on_cleanup(move || drop(handler));
 }
 
-pub(crate) fn keep_clear(node: NodeId, rects: Prop<Vec<crate::types::Rect>>) {
+pub(crate) fn keep_clear(node: NodeId, kept: Prop<crate::types::KeptClear>) {
     create_effect(move || {
-        let rects = rects.get();
-        with_document(|document| document.set_kept_clear(node, Some(rects)));
+        let kept = kept.get();
+        with_document(|document| document.set_kept_clear(node, Some(kept)));
     });
     on_cleanup(move || {
         try_with_document(|document| document.set_kept_clear(node, None));

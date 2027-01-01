@@ -32,8 +32,9 @@ fn a_text_that_lies_in_a_canvas_in_it_has_a_picture() {
         host.run(&["settle"]);
     }
     host.click("#file-tree.files > TreeItem \"My files\"");
-    // What says that it wasn't moved lies over the bar's menu.
+    // What says that it wasn't moved, which slides off.
     host.click("Button \"Dismiss\"");
+    host.pause(300);
     host.click(AS_TILES);
     host.run(&["settle"]);
     host.run(&["settle"]);

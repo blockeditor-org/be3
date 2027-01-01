@@ -103,7 +103,7 @@ fn rank(node: &DockTreeNode) -> u32 {
     }
 }
 
-fn split_size(first: DockLength, second: DockLength) -> SplitSize {
+pub fn split_size(first: DockLength, second: DockLength) -> SplitSize {
     match (first, second) {
         (DockLength::Points(points), _) => SplitSize::First(points),
         (_, DockLength::Points(points)) => SplitSize::Second(points),
@@ -117,7 +117,7 @@ fn split_size(first: DockLength, second: DockLength) -> SplitSize {
     }
 }
 
-fn lengths(size: SplitSize) -> (DockLength, DockLength) {
+pub fn lengths(size: SplitSize) -> (DockLength, DockLength) {
     match size {
         SplitSize::Fraction(share) => (DockLength::Share(share), DockLength::Share(1.0 - share)),
         SplitSize::First(points) => (DockLength::Points(points), DockLength::Share(1.0)),

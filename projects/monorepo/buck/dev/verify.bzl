@@ -159,24 +159,19 @@ bootstrap_unpinned = rule(
 )
 
 # A report ./scripts/ci makes after its build (the reports part of
-# projects/monorepo/buck/dev/verify.bxl), such as a project's previews of what a pull request
-# changed: projects/monorepo/crates/be-tool-verify runs `tool` with `args`, then the build's
+# projects/monorepo/buck/dev/verify.bxl), such as what a project comments on a pull
+# request: projects/monorepo/crates/be-tool-verify runs `tool` with `args`, then the build's
 # manifest, `--reports BASE OUT` as ./scripts/ci was given them, and `--unchecked PACKAGE` for
-# each package whose test outputs a failed build cannot stand behind, or `--unchecked-all`. The
-# manifest names each of `inputs` by its key, as "KEY<TAB>PATH", built for the same platform.
-VerifyReportInfo = provider(fields = {"inputs": dict[str, Artifact]})
-
+# each package whose test outputs a failed build cannot stand behind, or `--unchecked-all`.
 def _verify_report_impl(ctx: AnalysisContext) -> list[Provider]:
     return [
         DefaultInfo(),
         RunInfo(args = cmd_args(ctx.attrs.tool[RunInfo], ctx.attrs.args)),
-        VerifyReportInfo(inputs = {key: dep[DefaultInfo].default_outputs[0] for key, dep in ctx.attrs.inputs.items()}),
     ]
 
 verify_report = rule(
     attrs = {
         "args": attrs.list(attrs.string(), default = []),
-        "inputs": attrs.dict(default = {}, key = attrs.string(), value = attrs.dep()),
         "tool": attrs.dep(providers = [RunInfo]),
     },
     impl = _verify_report_impl,

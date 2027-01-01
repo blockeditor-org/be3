@@ -328,6 +328,7 @@ pub fn apply(sheet: &str, base: Option<&State>, state: &mut State, now: u64) -> 
                 after: after(entry)?,
                 hold: entry.hold.clone(),
                 no_review: entry.no_review,
+                pictures: None,
                 plan: entry.plan.clone(),
                 stage: Stage::Queued,
                 since: now,

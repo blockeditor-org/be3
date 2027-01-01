@@ -9,7 +9,7 @@ use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
 use be_block_type_host::Modules;
 use be_sdk_type_api::{Change as Edit, Description, FileChange};
-use be_sdk_ui_database::{ValueLabels, parse_cell_value, shown_text};
+use be_sdk_ui_database::{ValueLabels, held_text, parse_cell_value};
 use be_type_database::database::{
     CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, Made, RowRef,
     inverses, short_id,
@@ -19,6 +19,7 @@ use be_type_database::database_schema::{
     FieldDefault, HoldsFields, SchemaField, defaults,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
+use be_type_database::style::CellStyle;
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 use uuid::Uuid;
 
@@ -867,7 +868,7 @@ impl<S: ObjectStore> Tracker<S> {
                     });
                 }
                 let cell = entry.cell(&field)?;
-                let text = shown_text(&cell, &field, &labels.shown);
+                let text = held_text(&cell, &field, &CellStyle::default(), &labels.shown);
                 let links = cell.links().into_iter();
                 let links = links.map(|link| {
                     let shown = labels.shown.row(&link);

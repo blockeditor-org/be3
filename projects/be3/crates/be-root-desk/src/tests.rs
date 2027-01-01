@@ -108,6 +108,7 @@ fn ShellBar(shell: Shell, display: u32) -> beui::dock::DockNode {
     view! {
         <DockBar
             id={BARS + u64::from(display)}
+            title="Tools"
             placement=foot
             display={(display > 0).then(|| name_of(display))}
             like={(display > 0).then_some(BARS)}

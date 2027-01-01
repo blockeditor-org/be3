@@ -3414,9 +3414,15 @@ dependencies = [
 name = "be-tool-factory"
 version = "0.1.0"
 dependencies = [
+ "be-lib-sha256",
  "be-lib-snapshot-accept",
+ "be-tool-storage",
+ "image",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
+ "syn 2.0.117",
 ]
 
 [[package]]
@@ -3508,7 +3514,6 @@ dependencies = [
  "be-lib-sha256",
  "be-tool-fix-rust",
  "be-tool-paint-compare",
- "be-tool-paint-review-manifest",
  "be-tool-run-test",
  "be-tool-storage",
  "beui-html",
@@ -3542,41 +3547,6 @@ version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
  "beui-paint-snapshot",
-]
-
-[[package]]
-name = "be-tool-paint-review"
-version = "0.1.0"
-dependencies = [
- "be-sdk-test",
- "be-tool-paint-review-manifest",
- "beui",
- "beui-host",
-]
-
-[[package]]
-name = "be-tool-paint-review-manifest"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "be-tool-paint-review-web"
-version = "0.1.0"
-dependencies = [
- "be-lib-window-system",
- "be-tool-paint-review",
- "be-tool-paint-review-manifest",
- "be-wasm-threads",
- "beui",
- "beui-host",
- "image",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]
@@ -3650,7 +3620,10 @@ name = "be-tool-storage"
 version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
+ "rustls",
+ "rustls-native-certs",
  "ureq",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -4459,6 +4432,31 @@ dependencies = [
 [[package]]
 name = "be-wasm-threads"
 version = "0.1.0"
+
+[[package]]
+name = "be-worker-book"
+version = "0.1.0"
+dependencies = [
+ "be-sdk-worker",
+ "be-wasm-schema",
+]
+
+[[package]]
+name = "be-worker-book-convert"
+version = "0.1.0"
+dependencies = [
+ "be-lib-picture-size",
+ "be-sdk-worker",
+ "be-worker-book",
+ "comrak",
+ "finl_unicode",
+ "flate2",
+ "image",
+ "percent-encoding",
+ "quick-xml 0.42.0",
+ "rand 0.9.4",
+ "zip",
+]
 
 [[package]]
 name = "be-worker-map"

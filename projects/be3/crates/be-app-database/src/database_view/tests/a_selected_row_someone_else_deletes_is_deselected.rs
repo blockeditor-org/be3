@@ -18,7 +18,7 @@ fn a_selected_row_someone_else_deletes_is_deselected() {
 
     assert_eq!(fixture.data().cells.picked.get_untracked(), None);
     assert_eq!(
-        fixture.harness.label("database-view.cell-editor.cell"),
+        fixture.harness.label("database-view.cell-editor.none"),
         "Select a cell"
     );
 }

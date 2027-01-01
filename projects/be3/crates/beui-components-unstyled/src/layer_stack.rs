@@ -623,6 +623,7 @@ pub fn Overlay(
     >,
     #[prop(default = None)] bounds: Prop<Option<beui_view::types::Rect>>,
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
+    #[prop(default = None)] pieces: Prop<Option<Vec<NodeRef>>>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
     #[prop(default = true)] contains_focus: Prop<bool>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
@@ -677,6 +678,7 @@ pub fn Overlay(
             inert_below={move || policy.get().inert_below()}
             takes_input={move || policy.get().takes_input()}
             shuts_out={leaving}
+            pieces
             level={level}
             contains_focus={contains_focus}
             shown_in={shown_in}

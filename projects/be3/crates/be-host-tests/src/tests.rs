@@ -11,6 +11,7 @@ mod a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops;
 mod a_block_hosted_with_no_editor_open_draws_no_frame_at_rest;
 mod a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
+mod a_canvas_keeps_the_bar_its_menu_turned_off_through_a_restart_and_a_phones_menu_turns_it_on;
 mod a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl;
 mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
 mod a_canvas_revision_previews_under_its_revision_bar;
@@ -315,6 +316,8 @@ mod no_file_of_a_devices_recording_holds_its_secrets;
 mod no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block;
 mod no_file_of_a_recording_holds_a_secret;
 mod no_frame_of_an_ordinary_session_says_it_carries_a_secret;
+mod notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field;
+mod notices_lie_at_the_foot_clear_of_what_is_pressed_there;
 mod on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet;
 mod on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too;
 mod on_a_phone_a_block_put_in_a_text_is_there_after_a_back_right_away;
@@ -333,6 +336,7 @@ mod on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_l
 mod on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host;
 mod on_a_phone_a_finger_a_canvas_ignores_is_offered_to_turn_touch_on;
 mod on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back;
+mod on_a_phone_a_notice_lies_above_a_texts_bar_and_the_keyboard;
 mod on_a_phone_a_page_fades_out_beneath_the_clock;
 mod on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files;
 mod on_a_phone_a_page_runs_on_to_the_screens_edges;
@@ -504,6 +508,50 @@ const BLUE: [u8; 128] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xbe, 0x0c, 0x85, 0x98, 0x00, 0x01,
     0x4f, 0xc3, 0x70, 0x8f, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
+
+/// The first of the root's notices.
+const FIRST_NOTICE: &str = "#toast.9223372036854775808";
+
+/// Where something is: its left, top, width and height.
+type Place = (f32, f32, f32, f32);
+
+/// Renames the file `from` in the files, which a notice says, with Undo.
+fn rename_with_notice(host: &mut HostTest, from: &str, to: &str) {
+    host.run(&["click", &format!("TreeItem \"{from}\""), "right"]);
+    host.click("MenuItem \"Rename\"");
+    host.wait(&format!("TextInput \"Name\" value=\"{from}\" focused"));
+    host.type_text(to);
+    host.key("Enter");
+    host.wait(&format!("TreeItem \"{to}\""));
+    host.wait("Button \"Undo\" #toast.");
+    host.run(&["settle"]);
+    host.pause(600);
+}
+
+fn leaves_free(one: Place, other: Place) -> bool {
+    one.0 + one.2 <= other.0
+        || other.0 + other.2 <= one.0
+        || one.1 + one.3 <= other.1
+        || other.1 + other.3 <= one.1
+}
+
+/// `notice` lies by the middle of the foot of a window `size` large, clear of `controls`.
+#[track_caller]
+fn lies_clear_of(host: &mut HostTest, notice: &str, size: (f32, f32), controls: &[&str]) -> Place {
+    let place = host.place(notice);
+    assert!(
+        (place.0 + place.2 / 2.0 - size.0 / 2.0).abs() < 1.0 && place.1 > size.1 / 2.0,
+        "{place:?} is by the middle of the foot"
+    );
+    for control in controls {
+        let control = host.place(control);
+        assert!(
+            leaves_free(place, control),
+            "{place:?} leaves {control:?} free"
+        );
+    }
+    place
+}
 
 /// The path of a file, `Blue.png`, holding `BLUE`.
 fn blue_picture() -> String {

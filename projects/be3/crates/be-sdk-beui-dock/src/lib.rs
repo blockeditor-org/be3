@@ -30,7 +30,7 @@ pub use convert::{
 };
 pub use menu::{MenuMirror, RunAction, tab_menu};
 pub use place::{Placed, keyboard_asks, stacked};
-pub use tree::{TabKeys, kept_nodes, own_edit, own_state, tab_node};
+pub use tree::{TabKeys, kept_nodes, lengths, own_edit, own_state, split_size, tab_node};
 
 use convert::{arrange_root, declaration_from_api, hosted_to_api, request_from_api};
 use tree::{Names, Trees, empty_of, stands_aside};

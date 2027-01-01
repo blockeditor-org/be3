@@ -22,7 +22,7 @@ use be_sdk_beui::{
     watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
-use beui::{Align, Direction, Overflow, ScrollPosition};
+use beui::{Align, Direction, KeptClear, Overflow, ScrollPosition};
 use uuid::Uuid;
 
 type Chat = ContentProjection<ChatContent>;
@@ -797,7 +797,8 @@ pub fn Chat(editor: Editor) -> NodeId {
         }
     };
 
-    view! {
+    let write = NodeRef::new();
+    let page = view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
                 <Scroll
@@ -849,7 +850,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                     </ListItem>
                 </Scroll>
             </ListItem>
-            <Frame padding={Padding::all(Space::Lg)}>
+            <Frame @node_ref=&write padding={Padding::all(Space::Lg)}>
                 <List spacing=Space::Sm>
                     <Show
                         value={move || unread.get().filter(|count| *count > 0)}
@@ -956,7 +957,9 @@ pub fn Chat(editor: Editor) -> NodeId {
                 </List>
             </Frame>
         </List>
-    }
+    };
+    keep_clear(write.get(), KeptClear::Control);
+    page
 }
 
 /// How many messages others sent since this account last read the chat, among the entries

@@ -1158,6 +1158,7 @@ struct FrameReport
   17 keeps_focus
   18 scrim
   19 holds_content
+  20 kept_clear
 
 struct FrameSpec
   1 retired chrome

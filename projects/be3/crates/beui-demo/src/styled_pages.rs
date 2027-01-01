@@ -3580,7 +3580,7 @@ fn ToastArea() -> NodeId {
                     <Text color=TextColor::Muted>{chosen}</Text>
                 </List>
                 <Text style=TextStyle::CAPTION>
-                    "Swipe a toast sideways, or throw it, to dismiss it."
+                    "Swipe a toast down, or throw it, to dismiss it."
                 </Text>
                 <Toasts
                     anchor={area}
@@ -4463,12 +4463,17 @@ fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
 /// What doesn't read as a cost is kept as it was typed, and marked.
 #[sample]
 fn budget_value(column: usize, text: String) -> GridValue {
-    let cost = column == 1;
-    let wrong = cost && !text.is_empty() && text.parse::<f64>().is_err();
+    let cost = text.parse::<f64>().ok().filter(|_| column == 1);
+    let wrong = column == 1 && !text.is_empty() && cost.is_none();
     GridValue {
+        shown: cost.map(|cost| format!("€{cost:.2}")),
         ticked: (column == 2).then(|| text == "yes"),
         wrong: wrong.then(|| "Not a number".to_owned()),
-        at_end: cost && !wrong,
+        look: GridLook {
+            bold: column == 0,
+            align: cost.map(|_| TextAlign::End),
+            ..GridLook::default()
+        },
         text,
         swatch: None,
     }
@@ -6124,41 +6129,52 @@ fn LayersSide() -> NodeId {
 
 #[component]
 pub(crate) fn DockBarsPage() -> NodeId {
-    let layout = DockingLayout::<u64>::new();
+    let menu = menu_scope();
     view! {
-        <Docking layout>
+        <Docking>
             <DockSplit id="bars" size={SplitSize::Second(BARS_SIDE_WIDTH)}>
-                <DockPane id="stage" bare=true>
-                    <DockTab id=1u64 title="Stage" icon=beui::icons::ICON_PEN_TOOL>
-                        <BarsStage layout />
+                <DockPane id="stage" stage=true>
+                    <DockTab id=1u64>
+                        <BarsStage menu />
                     </DockTab>
                 </DockPane>
                 <DockPane id="side">
-                    <DockTab id=4u64 title="Layers" icon=beui::icons::ICON_LAYERS>
+                    <DockTab id=4u64 title="Layers" icon=beui::icons::ICON_LAYERS bare=true>
                         <LayersSide />
                     </DockTab>
                 </DockPane>
             </DockSplit>
             <DockBar
                 id=5u64
+                title="Status"
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
             >
                 <DemoToolBar name="status" tools={STATUS_TOOLS.to_vec()} />
             </DockBar>
             <DockBar
                 id=6u64
+                title="Pages"
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
             >
                 <DemoToolBar name="pages" tools={PAGE_TOOLS.to_vec()} />
             </DockBar>
-            <DockBar id=7u64 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End)}>
+            <DockBar
+                id=7u64
+                title="Zoom"
+                placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End)}
+            >
                 <DemoToolBar name="zoom" tools={ZOOM_TOOLS.to_vec()} />
             </DockBar>
-            <DockBar id=8u64 placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}>
+            <DockBar
+                id=8u64
+                title="History"
+                placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}
+            >
                 <DemoToolBar name="history" tools={HISTORY_TOOLS.to_vec()} />
             </DockBar>
             <DockBar
                 id=2u64
+                title="Tools"
                 parent=1u64
                 placement={DockBarPlacement::Over(DockEdge::Left, DockAlign::Center)}
             >
@@ -6166,6 +6182,7 @@ pub(crate) fn DockBarsPage() -> NodeId {
             </DockBar>
             <DockBar
                 id=3u64
+                title="Style"
                 parent=1u64
                 placement={DockBarPlacement::Over(DockEdge::Left, DockAlign::Center)}
             >
@@ -6285,11 +6302,8 @@ fn FolderPage(folder: u64, go: Callback<u64>) -> NodeId {
     }
 }
 
-const BARS: [u64; 6] = [2, 3, 5, 6, 7, 8];
-
 #[component]
-fn BarsStage(layout: DockingLayout<u64>) -> NodeId {
-    let hidden = create_memo(move || BARS.iter().any(|bar| layout.is_bar_hidden(bar)));
+fn BarsStage(menu: Memo<Vec<MenuNode>>) -> NodeId {
     view! {
         <Frame @test_id="bars.stage" fill=ColorRole::Background>
             <Scroll>
@@ -6306,21 +6320,17 @@ fn BarsStage(layout: DockingLayout<u64>) -> NodeId {
                      floating over one edge stack, bars docked along one edge share its band side \
                      by side, and a bar dropped between or beside them takes that place. The \
                      grip's menu moves it without dragging, or hides it: a hidden bar takes no \
-                     room until the button below shows it again. Bars floating over the whole \
+                     room until the menu below, which an app has as its own, shows it again. \
+                     It turns Layers off too. Bars floating over the whole \
                      dock and popped-out bars stay above its floating windows."
                         </Text>
-                        <Show value={hidden}>
-                            <Button
-                                @test_id="bars.show"
-                                label="Show hidden bars"
-                                glyph={Some(beui::icons::ICON_EYE)}
-                                on_click={move || {
-                                    for bar in BARS {
-                                        layout.show_bar(&bar);
-                                    }
-                                }}
-                            />
-                        </Show>
+                        <Button
+                            @test_id="bars.menu"
+                            label="Menu"
+                            menu={view! {
+                                <MenuNodes nodes={menu} test_prefix="bars.menu" />
+                            }}
+                        />
                     </List>
                 </Frame>
             </Scroll>

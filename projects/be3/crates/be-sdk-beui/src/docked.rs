@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use be_wasm_schema::Schema;
 use beui::canvas::Portal;
 use beui::styled::{MenuNode, menu_action};
-use beui::{Rect, WindowId};
+use beui::{KeptClear, Rect, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -797,7 +797,9 @@ impl ProtocolLink {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
                         let hosted = hosted.as_ref();
-                        hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
+                        KeptClear::HostCovers(
+                            hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab)),
+                        )
                     })
                 });
                 keep_clear(body, covers);

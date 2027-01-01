@@ -27,7 +27,7 @@ use beui_types::geometry::Region;
 use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
-use beui_types::{EscapedLayer, HostTransform, LayerPlacement, LayerSpace, Placement};
+use beui_types::{EscapedLayer, HostTransform, KeptClear, LayerPlacement, LayerSpace, Placement};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
@@ -306,9 +306,13 @@ impl Document {
                 (_, Placement::Edge(_)) if scrim.is_some() => Some(to_host.inverse_rect(reach)),
                 _ => content,
             };
+            let floating = match &layer.pieces {
+                Some(_) => self.layer_covers(layer),
+                None => floating.into_iter().collect(),
+            };
             let floating = floating
-                .map(|rect| to_host.rect(rect))
                 .into_iter()
+                .map(|rect| to_host.rect(rect))
                 .collect();
             let drawn = painted
                 .iter()
@@ -338,6 +342,13 @@ impl Document {
                 },
                 painted,
                 floating,
+                kept_clear: self
+                    .kept_clear_in(layer.window, |node, kept| {
+                        *kept == KeptClear::Control && self.escape_holding(node) == Some(id)
+                    })
+                    .into_iter()
+                    .map(|rect| to_host.rect(rect))
+                    .collect(),
                 scrim,
                 // One that dims (a confirmation) blocks only its own frame, inside which the
                 // document shuts presses out itself: a press in a sibling frame leaves it open.

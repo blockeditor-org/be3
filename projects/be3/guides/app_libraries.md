@@ -54,7 +54,7 @@ leaves out on wasm), so C libraries are built from source on it (as
 ## Tests
 
 An app's tests (`app_tests` in `projects/be3/buck/wasm/defs.bzl`: every `app()`'s, and
-be-sdk's, be-sdk-beui's, beui-demo's and paint-review's) are one module linked
+be-sdk's, be-sdk-beui's and beui-demo's) are one module linked
 against the same libraries as the app, so they run against the libraries apps
 ship with. Where those hold base and beui they also link **test**,
 `projects/be3/crates/be-sdk-library-test`, above beui: be-sdk-test and what only it uses

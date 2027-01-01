@@ -9,7 +9,7 @@ fn a_toast_stack_taller_than_its_area_scrolls_inside_it() {
         let toasts = (1..=3)
             .map(|id| Toast {
                 id,
-                title: format!("Toast {id}"),
+                title: format!("Toast {id} ").repeat(30),
                 message: "word ".repeat(80),
                 sticky: true,
                 ..Toast::default()
@@ -22,7 +22,7 @@ fn a_toast_stack_taller_than_its_area_scrolls_inside_it() {
         }
     });
     let mut harness = Harness::new(document);
-    harness.frame(Vec::new());
+    harness.settle();
     let first = harness
         .test_ids()
         .rect("toast.1")

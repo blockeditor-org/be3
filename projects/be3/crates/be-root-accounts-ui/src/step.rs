@@ -1,6 +1,6 @@
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Align2, Direction, Justify, NodeId, Vec2};
+use beui::{Align, Align2, Direction, Justify, KeptClear, NodeId, Vec2};
 
 const WIDTH: Size = Size::Custom(460.0);
 /// Below this width a page is a phone's: from its top, with what goes on from it along its bottom.
@@ -100,12 +100,19 @@ pub fn StepPage(
                             </Frame>
                         </Scroll>
                     </ListItem>
-                    {actions.map(|actions| view! {
-                        <Frame padding={around} align={Align2::new(Align::Center, Align::Start)}>
-                            <Frame width={Length::AtMost(WIDTH)}>
-                                <List spacing=Space::Sm>{actions.call()}</List>
+                    {actions.map(|actions| {
+                        let buttons = view! {
+                            <List spacing=Space::Sm>{actions.call()}</List>
+                        };
+                        keep_clear(buttons, KeptClear::Control);
+                        view! {
+                            <Frame
+                                padding={around}
+                                align={Align2::new(Align::Center, Align::Start)}
+                            >
+                                <Frame width={Length::AtMost(WIDTH)}>{buttons}</Frame>
                             </Frame>
-                        </Frame>
+                        }
                     })}
                 </List>
             }

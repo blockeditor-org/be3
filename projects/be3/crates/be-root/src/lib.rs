@@ -40,8 +40,8 @@ pub const ROOT_LAYER: LayerId = LayerId(0);
 /// The layer showing `TOAST_SURFACE`, over everything else, while a toast shows.
 pub const TOAST_LAYER: LayerId = LayerId(3);
 
-/// A surface of the root's own that beui draws its host's notices on, as toasts at its top
-/// right: clear but for them. It and every other surface of the root's but the statistics
+/// A surface of the root's own that beui draws its host's notices on, as toasts in the middle of
+/// its foot: clear but for them. It and every other surface of the root's but the statistics
 /// panel's and the other displays' lock screens fill the host's window (`frame-request`'s
 /// `window`), at its pixels per point, and follow it as it resizes.
 pub const TOAST_SURFACE: u32 = 4;
@@ -255,5 +255,7 @@ mod tests;
 
 #[cfg(any(test, target_arch = "wasm32"))]
 pub mod arrival;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod foot;
 #[cfg(target_arch = "wasm32")]
 mod guest;

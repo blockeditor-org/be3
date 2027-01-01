@@ -1,8 +1,6 @@
 use be_sdk_beui::beui::canvas::{self, Camera, Canvas, CanvasItem, Interactive};
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
-use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
@@ -11,7 +9,6 @@ use be_sdk_beui::{Editor, EditorExt, ZoomBar};
 const STAGE: &str = "stage";
 const CARDS_TAB: &str = "cards";
 const ZOOM: &str = "zoom";
-const REOPEN: &str = "reopen";
 const SIDEBAR_WIDTH: f32 = 220.0;
 const PANEL_SPACING: Space = Space::Md;
 const CARD_TITLE_SIZE: f32 = 17.0;
@@ -95,7 +92,6 @@ pub const CARDS: &[Card] = &[
 
 #[component]
 pub fn PanZoom(editor: Editor) -> NodeId {
-    let open = create_signal(true);
     let selected = create_signal(None::<usize>);
     let stage = NodeRef::new();
     editor.frame(&stage);
@@ -107,13 +103,11 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     view! {
         <Docking>
             <DockSplit size={SplitSize::First(SIDEBAR_WIDTH)}>
-                <Show value={open}>
-                    <DockPane id="sidebar">
-                        <DockTab id=CARDS_TAB title="Cards" on_close={move || open.set(false)}>
-                            <Sidebar camera selected />
-                        </DockTab>
-                    </DockPane>
-                </Show>
+                <DockPane id="sidebar">
+                    <DockTab id=CARDS_TAB title="Cards">
+                        <Sidebar camera selected />
+                    </DockTab>
+                </DockPane>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
                         <Frame @node_ref={&stage}>
@@ -125,37 +119,12 @@ pub fn PanZoom(editor: Editor) -> NodeId {
             <DockBar
                 id=ZOOM
                 parent=STAGE
+                title="Zoom"
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
             >
                 <ZoomBar editor />
             </DockBar>
-            <Show value={move || !open.get()}>
-                <DockBar
-                    id=REOPEN
-                    parent=STAGE
-                    placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
-                >
-                    <ReopenBar open />
-                </DockBar>
-            </Show>
         </Docking>
-    }
-}
-
-#[component]
-fn ReopenBar(open: Signal<bool>) -> NodeId {
-    let show = move || open.set(true);
-    view! {
-        <DockBarSurface label="Zoom">||
-            <DockBarGrip />
-            <Button
-                icon_only=true
-                glyph=ICON_PANEL_LEFT_OPEN
-                label="Show the sidebar"
-                @test_id={"pan_zoom.show_sidebar"}
-                on_click={show}
-            />
-        </DockBarSurface>
     }
 }
 

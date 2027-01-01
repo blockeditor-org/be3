@@ -3,8 +3,10 @@
 //! branch, and says what its caller does next, which may be to send the message that wakes whoever
 //! was waiting for that. None waits for anything.
 
+mod changed;
 mod git;
 mod github;
+mod pictures;
 mod run;
 mod sheet;
 mod state;
@@ -19,7 +21,8 @@ use std::{
 
 use git::Git;
 use github::{Gh, GitHub};
-use state::{Member, ORCHESTRATOR, Review, Stage, State, Task};
+use pictures::{Gallery, Previews};
+use state::{Member, ORCHESTRATOR, Pictures, Review, Stage, State, Task};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -44,9 +47,14 @@ The orchestrator:
 
 A builder:
   next                      the task to work on
+  pictures PICTURE...       what the task it works on changed, as people see it, in place of any before:
+                            'PAINTING[#FRAME]: WHAT TO LOOK AT', a painting by its path, drawn as it was at the
+                            merge base and as it is on the branch, or '[BEFORE.png] AFTER.png: WHAT TO LOOK AT'.
+                            Anyone can see them
   review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
   branch NAME               the task it works on is now on the pushed branch NAME
-  submit REPORT             hand in the task it works on
+  submit REPORT             hand in the task it works on, once the fixes and the tests of what its
+                            branch changed build, in the worktree that has the branch checked out
 
 WHY, NOTES and REPORT are the text itself, not a file's name, and do not begin with --.
 FILE may be - for standard input.
@@ -58,6 +66,7 @@ const STUCK: u64 = 3 * 60 * 60;
 struct Factory<'a> {
     git: Git,
     github: &'a dyn GitHub,
+    gallery: &'a dyn Gallery,
     /// Seconds since 1970.
     now: u64,
     /// The file that says who this machine's agent is.
@@ -83,6 +92,7 @@ pub fn main(arguments: &[String]) -> Result<String> {
     Factory {
         git,
         github: &github,
+        gallery: &Previews,
         now,
         me: PathBuf::from(home).join(".config/be3/factory-name"),
     }
@@ -118,6 +128,7 @@ impl Factory<'_> {
                 self.review(number(id)?, false, &text(notes)?)
             }
             ["branch", name] => self.branch(name),
+            ["pictures", pictures @ ..] => self.pictures(pictures),
             ["submit", report @ ..] if !report.is_empty() => self.submit(&text(report)?),
             _ => Err(format!("{:?} is no command\n\n{HELP}", arguments.join(" "))),
         }
@@ -570,6 +581,44 @@ impl Factory<'_> {
         ))
     }
 
+    /// The worktree that has `branch` checked out at its `tip`, where what it changed is built, and
+    /// the commit it left main at.
+    fn checkout_of(&self, branch: &str, tip: &str) -> Result<(Git, String)> {
+        let checkout = self.git.clean_worktree_at(tip).map_err(|why| {
+            format!("{why}; what {branch} changed is built where it is checked out")
+        })?;
+        let main = self.git.needed_tip("main")?;
+        Ok((checkout, self.git.run(&["merge-base", &main, tip])?))
+    }
+
+    fn pictures(&self, pictures: &[&str]) -> Result<String> {
+        let name = self.name()?;
+        let (state, _) = self.git.state()?;
+        let task = state.working(&name)?;
+        let (id, branch) = (task.id, task.branch.clone());
+        let tip = self.git.needed_tip(&branch)?;
+        let (checkout, base) = self.checkout_of(&branch, &tip)?;
+        let shown = pictures::take(&checkout, &base, pictures, self.gallery)?;
+        let pictures = Pictures {
+            at: self.now,
+            shown,
+        };
+        let said = describe_pictures(&pictures);
+        let pictures = Some(pictures).filter(|pictures| !pictures.shown.is_empty());
+        let update = self.update(&format!("pictures of {id}"), |state| {
+            if state.working(&name)?.id != id {
+                return Err(format!("{name} no longer works on task {id}"));
+            }
+            state.task_mut(id)?.pictures.clone_from(&pictures);
+            Ok(())
+        })?;
+        Ok(format!(
+            "Task {id} has {} pictures. Look at each.\n{said}{}",
+            pictures.map_or(0, |pictures| pictures.shown.len()),
+            update.said
+        ))
+    }
+
     fn submit(&self, report: &str) -> Result<String> {
         let name = self.name()?;
         let (state, _) = self.git.state()?;
@@ -589,7 +638,7 @@ impl Factory<'_> {
             Some(reviewed) => *reviewed != tip && self.git.same_change(reviewed, &tip)?,
             None => false,
         };
-        let update = self.update(&format!("submit {id}"), |state| {
+        let hand_in = |state: &mut State| {
             if state.working(&name)?.id != id {
                 return Err(format!("{name} no longer works on task {id}"));
             }
@@ -602,7 +651,13 @@ impl Factory<'_> {
             }
             self.end_search(state, id, &tip)?;
             state.submit(id, &tip, report, self.now)
-        })?;
+        };
+        // What is refused anyway is so before the build, which may take minutes.
+        hand_in(&mut state.clone())?;
+        let (checkout, base) = self.checkout_of(&branch, &tip)?;
+        changed::builds(&checkout, &base)?;
+
+        let update = self.update(&format!("submit {id}"), hand_in)?;
         Ok(format!(
             "Handed in task {id}.\n{}Now run: ./scripts/factory next\n",
             update.said
@@ -650,6 +705,21 @@ fn describe(state: &State, task: &Task) -> String {
     }
     if !task.report.is_empty() {
         let _ = writeln!(said, "\nIts builder's report:\n{}", task.report);
+    }
+    if let Some(pictures) = &task.pictures {
+        let _ = write!(said, "\nIts pictures:\n{}", describe_pictures(pictures));
+    }
+    said
+}
+
+fn describe_pictures(pictures: &Pictures) -> String {
+    let mut said = String::new();
+    for picture in &pictures.shown {
+        let _ = writeln!(said, "{}", picture.says);
+        if let Some(before) = &picture.before {
+            let _ = writeln!(said, "  before {}", before.url);
+        }
+        let _ = writeln!(said, "  after  {}", picture.after.url);
     }
     said
 }

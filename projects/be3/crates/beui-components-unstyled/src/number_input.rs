@@ -17,11 +17,22 @@ pub enum NumberDrag {
     Logarithmic { factor: f64 },
 }
 
+/// How a number is written and read where that is not as plain digits, such as `7%` for 0.07.
+#[derive(Clone, Copy)]
+pub struct NumberWords {
+    pub write: Func<f64, String>,
+    /// None where the text is no number.
+    pub read: Func<String, Option<f64>>,
+    /// Hears a text that reads as a number as it is kept, in place of `value`, for what it says
+    /// besides the number.
+    pub on_keep: Callback<String>,
+}
+
 impl NumberDrag {
     fn applied(self, start: f64, points: f64) -> Option<f64> {
         match self {
             NumberDrag::Off => None,
-            NumberDrag::Linear { speed } => Some(start + points * speed),
+            NumberDrag::Linear { speed } => Some(tidied(start + points * speed, [start, speed])),
             NumberDrag::Logarithmic { factor } if factor > 1.0 => {
                 let base = factor.ln();
                 let exponent = start.max(f64::MIN_POSITIVE).ln() / base;
@@ -55,7 +66,8 @@ struct NumberInputRoot {
     min: f64,
     max: f64,
     decimals: Memo<Option<u32>>,
-    drag: NumberDrag,
+    words: Option<NumberWords>,
+    drag: Memo<NumberDrag>,
     disabled: Memo<bool>,
     text: Signal<String>,
     editing: Signal<bool>,
@@ -71,8 +83,8 @@ impl NumberInputRoot {
     }
 
     fn show(&self, value: f64) {
-        self.text
-            .set(format_number(value, self.decimals.get_untracked()));
+        let text = untrack(|| written(value, self.decimals.get(), self.words));
+        self.text.set(text);
     }
 
     fn open(&self) {
@@ -82,7 +94,7 @@ impl NumberInputRoot {
     }
 
     fn typed(&self) -> Option<f64> {
-        let typed = self.text.with_untracked(|text| parse(text));
+        let typed = self.text.with_untracked(|text| read(text, self.words));
         typed.map(|typed| typed.clamp(self.min, self.max))
     }
 
@@ -93,8 +105,12 @@ impl NumberInputRoot {
         self.editing.set(false);
         match self.typed().filter(|_| keep) {
             Some(typed) => {
+                let text = self.text.get_untracked();
                 self.show(typed);
-                self.value.update(|held| *held = typed);
+                match self.words {
+                    Some(words) => words.on_keep.call(text),
+                    None => self.value.update(|held| *held = typed),
+                }
             }
             None => self.show(self.value.get_untracked()),
         }
@@ -114,19 +130,25 @@ pub fn NumberInput(
     #[prop(default = f64::INFINITY)] max: f64,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = NumberDrag::Linear { speed: 1.0 })] drag: NumberDrag,
+    #[prop(default = NumberDrag::Linear { speed: 1.0 })] drag: Prop<NumberDrag>,
     #[prop(default = None)] decimals: Prop<Option<u32>>,
+    #[prop(default = None)] words: Option<NumberWords>,
     on_preview: Callback<Option<f64>>,
     on_scrub: Callback<ValueDrag>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let decimals = decimals.memo();
     let disabled = disabled.memo();
+    let drag = drag.memo();
+    let editing = create_signal(false);
     let text = create_linked_signal(move |typed: Option<&String>| {
         let next = value.get();
-        match typed {
-            Some(typed) if parse(typed) == Some(next) => typed.clone(),
-            _ => format_number(next, decimals.get_untracked()),
+        let written = written(next, decimals.get_untracked(), words);
+        // What says more than its number is as it was typed only while it is typed.
+        let stays = words.is_none() || editing.get_untracked();
+        match typed.filter(|typed| stays && untrack(|| read(typed, words)) == Some(next)) {
+            Some(typed) => typed.clone(),
+            None => written,
         }
     });
     let label = label.memo();
@@ -147,10 +169,11 @@ pub fn NumberInput(
         min,
         max,
         decimals,
+        words,
         drag,
         disabled,
         text,
-        editing: create_signal(false),
+        editing,
         refocus: create_signal(false),
         scrub: DragReport::new(on_scrub),
         on_preview,
@@ -203,7 +226,7 @@ pub fn NumberInputScrubber(
             return;
         };
         let points = at.pos.x - origin.x;
-        let Some(next) = drag.applied(start, f64::from(points)) else {
+        let Some(next) = drag.get_untracked().applied(start, f64::from(points)) else {
             return;
         };
         held.set(Some((origin, start, true)));
@@ -262,7 +285,7 @@ pub fn NumberInputScrubber(
                             }
                         }}
                         on_activate={move || root.open()}
-                        cursor={move || match drag != NumberDrag::Off && !disabled.get() {
+                        cursor={move || match drag.get() != NumberDrag::Off && !disabled.get() {
                             true => CursorIcon::ResizeHorizontal,
                             false => CursorIcon::Default,
                         }}
@@ -311,6 +334,35 @@ pub fn NumberInputField(
                 <Kept>{face}</Kept>
             </Show>
         </KeepAlive>
+    }
+}
+
+/// `number` without the digits that reckoning in binary leaves far behind those of what it came `of`.
+fn tidied(number: f64, of: [f64; 2]) -> f64 {
+    let digits = |number: f64| {
+        let text = number.to_string();
+        text.split_once('.').map_or(0, |(_, rest)| rest.len())
+    };
+    let [start, speed] = of.map(digits);
+    // The two more are for the parts of a point that a pointer goes.
+    let places = start.max(speed) + 2;
+    match places <= MAX_DECIMALS as usize {
+        true => format!("{number:.places$}").parse().unwrap_or(number),
+        false => number,
+    }
+}
+
+fn read(text: &str, words: Option<NumberWords>) -> Option<f64> {
+    match words {
+        Some(words) => words.read.call(text.to_owned()),
+        None => parse(text),
+    }
+}
+
+fn written(value: f64, decimals: Option<u32>, words: Option<NumberWords>) -> String {
+    match words {
+        Some(words) => words.write.call(value),
+        None => format_number(value, decimals),
     }
 }
 

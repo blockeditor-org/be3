@@ -93,6 +93,7 @@ mod undo_at_a_session_restart_says_so_and_offers_version_history;
 mod undo_in_the_menu_asks_the_host_for_a_block_it_cannot_open;
 mod what_a_reader_of_a_block_edits_does_not_land;
 mod what_a_viewer_asks_of_a_block_is_refused;
+mod what_the_frames_menu_turned_off_is_kept_and_every_instance_follows_it;
 mod with_a_host_palette_the_menu_asks_the_host_for_it;
 
 const SLIDE: Uuid = Uuid::from_u128(0x0001);

@@ -21,7 +21,7 @@ use beui_view::reactive::NodeId;
 use crate::list::List;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction, Extent, Justify};
+use beui_view::types::{Align, Direction, Extent, Justify, KeptClear};
 
 const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
 const SPACING: Space = Space::Lg;
@@ -261,7 +261,7 @@ fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
     let narrow = handle.narrow;
     let start = create_memo(move || footer.get().start);
     let end = create_memo(move || footer.get().end);
-    view! {
+    let buttons = view! {
         <List spacing=Space::None @test_id={named(id, "actions")}>
             <Show
                 value={narrow}
@@ -292,7 +292,9 @@ fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
                 </List>
             </Show>
         </List>
-    }
+    };
+    keep_clear(buttons, KeptClear::Control);
+    buttons
 }
 
 fn button_role(role: ActionRole) -> ButtonRole {

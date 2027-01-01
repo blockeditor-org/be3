@@ -241,7 +241,7 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
 }
 
 /// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
-/// at the top right of its surface, each gone at once from here when dismissed,
+/// by the middle of its surface's foot, each gone at once from here when dismissed,
 /// as whoever showed it lets go of it; and its `own`, which say something of its own or of an
 /// embedded editor's, gone when dismissed. `clock_ahead` is what says this device's clock is ahead, while it is,
 /// until it is dismissed. While the server runs another build one says so, with the `update` that
@@ -356,7 +356,6 @@ pub(super) fn Notices(
             <Frame @node_ref=&area />
             <Toasts
                 anchor=area
-                edge=Edge::TopEnd
                 toasts={shown}
                 on_dismiss={move |id: u64| {
                     if id == SLOW_SAVE_TOAST {

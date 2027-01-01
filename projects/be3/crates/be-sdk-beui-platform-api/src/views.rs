@@ -50,6 +50,8 @@ pub struct Report {
     pub claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard with the app's view that has it.
     pub keeps_focus: Vec<Rect>,
+    /// What the root keeps its notices clear of (`keep_clear`).
+    pub kept_clear: Vec<Rect>,
     pub fitted: Option<Vec2>,
     /// What the view shows still waits for something (its content, a child's picture), so a
     /// picture of it now would show a placeholder (`presented-frame.loading`).

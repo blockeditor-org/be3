@@ -39,8 +39,8 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         .expect("the second toast shows");
     assert!(first.bottom() <= second.top(), "the toasts stack in order");
     assert!(
-        second.right() > VIEWPORT.x - 40.0 && second.bottom() > VIEWPORT.y - 40.0,
-        "the toasts sit in the bottom corner, at {second:?}"
+        (second.center().x - VIEWPORT.x / 2.0).abs() < 1.0 && second.bottom() > VIEWPORT.y - 40.0,
+        "the toasts lie by the middle of the foot, at {second:?}"
     );
 
     let dismiss = harness
@@ -48,7 +48,14 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         .rect("toast.1.dismiss")
         .expect("a toast has a dismiss button")
         .center();
+    assert!(read_out(&mut harness, "Toast 1"));
     harness.click(dismiss);
+    harness.frame(Vec::new());
+    assert!(
+        !read_out(&mut harness, "Toast 1"),
+        "one on its way off is read out no more"
+    );
+    assert!(read_out(&mut harness, "Toast 2"));
     // It slides off before it goes.
     harness.settle();
     harness.frame(Vec::new());
@@ -61,6 +68,7 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         "the other toast stays"
     );
 
+    // The pointer is where the first was, off the second.
     harness.advance(TOAST_DURATION);
     harness.frame(Vec::new());
     harness.settle();
@@ -69,4 +77,11 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         harness.test_ids().rect("toast.2").is_none(),
         "a toast goes when its time is up"
     );
+}
+
+fn read_out(harness: &mut Harness, label: &str) -> bool {
+    let nodes = harness.accessible();
+    nodes
+        .iter()
+        .any(|node| node.label() == Some(label) && !node.is_hidden())
 }

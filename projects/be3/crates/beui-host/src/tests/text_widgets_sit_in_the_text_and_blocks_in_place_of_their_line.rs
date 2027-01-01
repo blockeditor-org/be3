@@ -37,7 +37,7 @@ fn text_widgets_sit_in_the_text_and_blocks_in_place_of_their_line() {
                 <Area
                     state={state}
                     widgets={widgets}
-                    block={move |_: usize| view! {
+                    block={move |_: TextBlockHandle| view! {
                         <Frame width={Extent::at_most(BLOCK.x)}>
                             <Frame @node_ref=&block width={BLOCK.x} height={BLOCK.y} />
                         </Frame>

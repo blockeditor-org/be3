@@ -6,10 +6,11 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, Sp
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, narrow_chrome, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_database_view::grid::CellsMenu;
+use be_sdk_database_view::styles::CellStyles;
 use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::short_id;
@@ -32,6 +33,9 @@ use beui::{Align, Direction};
 const CELL_LABEL_WIDTH: f32 = 56.0;
 const CELL_EDITOR_HEIGHT: Size = Size::Xl;
 const CELL_EDITOR_WIDTH: Size = Size::Custom(360.0);
+/// Where little room is, so that the first of what sets its look is beside it and the rest is seen
+/// to go on.
+const CELL_EDITOR_NARROW: Size = Size::Custom(144.0);
 const STAGE: &str = "stage";
 const CELL_BAR: &str = "cell-editor";
 const ROW_WIDTH: f32 = 460.0;
@@ -106,8 +110,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
         _ => data.selected_row(),
     });
     let row_open = create_memo(move || opened.get().is_some());
-    let fields_open = data.fields_open;
-    let beside = create_memo(move || row_open.get() || fields_open.get());
     let code = move || {
         opened
             .get()
@@ -135,35 +137,27 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                         </List>
                     </DockTab>
                 </DockPane>
-                <Show value={beside}>
-                    <DockPane>
-                        <Show value={row_open}>
-                            <DockTab
-                                id=ROW
-                                title={code}
-                                bare=true
-                                on_close={move || data.cells.deselect()}
-                            >
-                                <OpenRow data={data} row={opened} />
-                            </DockTab>
-                        </Show>
-                        <Show value={fields_open}>
-                            <DockTab
-                                id=FIELDS
-                                title="Fields"
-                                bare=true
-                                on_close={move || fields_open.set(false)}
-                            >
-                                <FieldsPanel data={data} @test_id={"database.fields"} />
-                            </DockTab>
-                        </Show>
-                    </DockPane>
-                </Show>
+                <DockPane>
+                    <Show value={row_open}>
+                        <DockTab
+                            id=ROW
+                            title={code}
+                            bare=true
+                            on_close={move || data.cells.deselect()}
+                        >
+                            <OpenRow data={data} row={opened} />
+                        </DockTab>
+                    </Show>
+                    <DockTab id=FIELDS title="Fields" bare=true starts_shown=false>
+                        <FieldsPanel data={data} @test_id={"database.fields"} />
+                    </DockTab>
+                </DockPane>
             </DockSplit>
             <Show value={move || data.kind.get() == DatabaseViewKind::Spreadsheet}>
                 <DockBar
                     id=CELL_BAR
                     parent=STAGE
+                    title="Cell"
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
                 >
                     <DockBarSurface
@@ -186,7 +180,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
 fn FieldsPanel(data: Data) -> NodeId {
     on_back(true, move |gesture| {
         if gesture == BackGesture::Invoked {
-            data.fields_open.set(false);
+            data.layout.turn_off(&FIELDS);
         }
     });
     view! {
@@ -271,7 +265,7 @@ fn CellEditor(data: Data) -> NodeId {
     let chosen = create_memo(move || field.get().is_some());
     let label = create_memo(move || {
         let (Some(selection), Some(field)) = (data.cells.picked.get(), field.get()) else {
-            return "Select a cell".to_owned();
+            return String::new();
         };
         let column = data.position(field.id);
         match column {
@@ -296,9 +290,16 @@ fn CellEditor(data: Data) -> NodeId {
         };
         data.misread(row, field).map(|misread| (field, misread))
     });
+    let formats = create_memo(move || {
+        let format = data.cells.picked.get().and_then(|selection| {
+            let style = |field: &DatabaseField| data.style(selection.row, field);
+            field.with(|field| Some((field.as_ref()?.id, style(field.as_ref()?).number)))
+        });
+        format.into_iter().collect::<BTreeMap<_, _>>()
+    });
     let changed = move |change: DatabaseValueChange| {
         if let Some(selection) = data.cells.picked.get_untracked() {
-            data.set_cell(selection.row, change.field_id, change.value);
+            data.change_cell(selection.row, change);
         }
     };
     let picked = move |request: DatabaseBlockPickRequest| {
@@ -307,7 +308,11 @@ fn CellEditor(data: Data) -> NodeId {
         }
     };
     let submitted = move |_: Uuid| data.cells.step(1, 0);
-    let width = use_text_room(CELL_EDITOR_WIDTH);
+    let narrow = narrow_chrome();
+    let width = use_text_room(create_memo(move || match narrow.get() {
+        true => CELL_EDITOR_NARROW,
+        false => CELL_EDITOR_WIDTH,
+    }));
     let labels = data.labels;
     let read_only = data.table_read_only;
     view! {
@@ -319,12 +324,23 @@ fn CellEditor(data: Data) -> NodeId {
                         <Text @test_id={"database-view.cell-editor.cell"}>{label}</Text>
                     </Frame>
                 </ListItem>
-                <Show value={chosen}>
-                    <ListItem length={move || width.get().px()}>
+                <ListItem length={move || width.get().px()}>
+                    <Show
+                        value={chosen}
+                        fallback={|| view! {
+                            <Text
+                                color=TextColor::Muted
+                                @test_id={"database-view.cell-editor.none"}
+                            >
+                                "Select a cell"
+                            </Text>
+                        }}
+                    >
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
                             unread={move || unread.get().into_iter().collect::<BTreeMap<_, _>>()}
+                            formats={formats}
                             labels={labels}
                             disabled={read_only}
                             prefix="database-view.cell-editor"
@@ -333,8 +349,9 @@ fn CellEditor(data: Data) -> NodeId {
                             on_pick={picked}
                             on_submit={submitted}
                         />
-                    </ListItem>
-                </Show>
+                    </Show>
+                </ListItem>
+                <CellStyles data={*data} />
             </List>
         </Frame>
     }

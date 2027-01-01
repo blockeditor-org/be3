@@ -157,6 +157,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=MODE
                 parent=STAGE
+                title="Mode"
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
             >
                 <ModeBar />
@@ -164,6 +165,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=TOOLS
                 parent=STAGE
+                title="Tools"
                 placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
             >
                 <ToolBar state size={bar_size} />
@@ -171,6 +173,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=ZOOM
                 parent=STAGE
+                title="Zoom"
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
             >
                 <ZoomBar editor />

@@ -12,6 +12,7 @@ fn a_subagent_is_a_member_like_any_other() {
         let factory = Factory {
             git: world.git("sub"),
             github: &world.github,
+            gallery: &FakeGallery::default(),
             now: 1000,
             me: world.directory.join("orchestrator-name"),
         };

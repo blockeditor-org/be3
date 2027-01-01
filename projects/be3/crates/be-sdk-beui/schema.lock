@@ -20,6 +20,8 @@ struct SavedDock
   2 keys
   3 nodes
   4 arranged
+  5 shown
+  6 sizes
 
 struct SavedDockLayout
   1 retired layout

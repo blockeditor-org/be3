@@ -5,7 +5,7 @@ use be_sdk::toolkit::Toolkit;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
-use beui::dock::TabId;
+use beui::dock::{LISTED_MENU, TabId};
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
     ICON_TERMINAL, ICON_UNDO_2,
@@ -591,7 +591,10 @@ pub(crate) fn FrameMenu(
             ]
         });
         let of_block = of_block.chain([&palette]).map(MenuNode::action).collect();
-        let mut parts = [of_block, items.get()];
+        // How the editor is laid out comes last: it is wanted less than anything of the block.
+        let (layout, added) =
+            (items.get().into_iter()).partition::<Vec<_>, _>(|node| node.id() == Some(LISTED_MENU));
+        let mut parts = [of_block, added];
         // One with a history of its own is about more than its block, so what it adds comes first,
         // also of what a narrow bar has room to pin.
         if own_history.with(Option::is_some) {
@@ -608,6 +611,8 @@ pub(crate) fn FrameMenu(
         if let Some(keep_hosting) = keep_hosting.get() {
             listed.push(MenuNode::action(&keep_hosting));
         }
+        listed.push(MenuNode::Separator);
+        listed.extend(layout);
         tidy_menu(listed)
     });
     let toolkit = Toolkit::of(editor);

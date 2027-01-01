@@ -205,6 +205,9 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
             blocking = true;
             continue;
         }
+        if beside_pieces(rects, layer, pos) {
+            continue;
+        }
         let walked = walk(doc, rects, content, pos);
         if matches!(walked, Walk::Declined) {
             continue;
@@ -231,6 +234,15 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
         triggered,
         ..Hit::default()
     }
+}
+
+/// Whether `pos` is between the pieces of a `layer` that is in pieces, where it is not there.
+fn beside_pieces(rects: &Rects, layer: &crate::layer::Layer, pos: Pos2) -> bool {
+    let on = |piece: &NodeId| {
+        let shown = rects.visible(piece);
+        shown.is_some_and(|rect| rect.contains_half_open(pos))
+    };
+    (layer.pieces.as_ref()).is_some_and(|pieces| !pieces.iter().any(on))
 }
 
 /// Whether `layer`, which takes no input, keeps a press at `pos` from what is beneath it.
@@ -271,6 +283,9 @@ pub fn claimant(
             if shut_out(rects, layer, pos) {
                 return None;
             }
+            continue;
+        }
+        if beside_pieces(rects, layer, pos) {
             continue;
         }
         let top = match index {

@@ -20,7 +20,7 @@ fn a_blocks_long_name_is_cut_in_its_toolbar_and_the_keys_start_its_menu_after_it
                 @node_ref=&area
                 state={state}
                 widgets={widgets}
-                block={move |_: usize| view! {
+                block={move |_: TextBlockHandle| view! {
                     <Frame @node_ref=&block width=120.0 height=60.0 />
                 }}
                 on_widget_open={move |_: usize| opened.set(opened.get_untracked() + 1)}

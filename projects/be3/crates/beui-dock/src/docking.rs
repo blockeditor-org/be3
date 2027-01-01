@@ -23,8 +23,9 @@ use crate::link::{
     DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog,
     DockDeclaredGroup, DockDeclaredHost, DockDeclaredLifted, DockDeclaredTab, DockHostEvent,
     DockHostLink, DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest,
-    DockWindowPlace, Joined, Registry, use_dock_join,
+    DockTurned, DockTurnedKept, DockWindowPlace, Joined, Registry, use_dock_join,
 };
+use crate::listed::{Listed, ListedKind, list};
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
 
@@ -118,6 +119,10 @@ struct LayoutInner {
     putting_back: RefCell<Option<(DockState, Vec<(DockId, TabId)>)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
+    /// The panes the person turned on and off.
+    turned: Signal<DockTurned>,
+    /// What the frame's menu turns on and off, as last declared.
+    listed: RefCell<Vec<Listed>>,
 }
 
 /// How a tab is asked for (`DockRequest`).
@@ -295,9 +300,14 @@ impl<K: DockKey> DockingLayout<K> {
     }
 
     /// Switches to its tab: at once, or as it is declared, unless the person goes to another tab
-    /// first. Back goes from it where it did before.
+    /// first. Back goes from it where it did before. A pane that is turned off is turned on.
     pub fn show(&self, key: &K) {
         self.any.ask_for(DockId::of(key), Asked::Show);
+    }
+
+    /// Turns off the pane `key`, one that is listed in the frame's menu (`Docking`).
+    pub fn turn_off(&self, key: &K) {
+        self.any.turn(&DockId::of(key), false);
     }
 
     /// Shows its tab as `show` does, as one opened from the tab shown, which back returns to. A tab
@@ -445,6 +455,8 @@ impl AnyDockingLayout {
             awaited: RefCell::default(),
             putting_back: RefCell::default(),
             restoring: Cell::new(false),
+            turned: create_signal(DockTurned::default()),
+            listed: RefCell::default(),
         };
         let layout = move |inner| Self {
             state,
@@ -473,6 +485,7 @@ impl AnyDockingLayout {
         let tab = self.tab_of_id(&id);
         let held = tab.filter(|tab| untrack(|| self.contains_tab(Some(*tab))));
         let Some(tab) = held else {
+            self.turn(&id, true);
             let inner = self.inner();
             let mut awaited = inner.awaited.borrow_mut();
             match &mut *awaited {
@@ -489,6 +502,33 @@ impl AnyDockingLayout {
                 DockRequest::Open(tab, from.and_then(|from| self.tab_of_id(&from)))
             }
         });
+    }
+
+    /// Turns a pane that is listed on or off.
+    fn turn(&self, id: &DockId, on: bool) {
+        let inner = self.inner();
+        let turns = ListedKind::Pane { on: !on };
+        let mut listed = inner.listed.borrow().clone().into_iter();
+        if !listed.any(|listed| listed.id == *id && listed.kind == turns) {
+            return;
+        }
+        let dragged = match &*inner.declared.borrow() {
+            Some(spec) if !on => self.state.with_untracked(|state| state.dragged_sizes(spec)),
+            _ => Vec::new(),
+        };
+        inner.turned.update(|turned| {
+            turned.shown.insert(id.key().to_owned(), on);
+            turned.sizes.extend(dragged);
+        });
+    }
+
+    /// Turns what is listed on or off, as the person asks in the menu.
+    pub(crate) fn turn_listed(&self, id: &DockId, bar: Option<TabId>, on: bool) {
+        match (bar, on) {
+            (Some(bar), on) => self.ask(DockRequest::HideBar(bar, !on)),
+            (None, true) => self.ask_for(id.clone(), Asked::Show),
+            (None, false) => self.turn(id, false),
+        }
     }
 
     /// Forgets the tab asked for before it was declared once the person goes to another of the tabs
@@ -538,6 +578,7 @@ impl AnyDockingLayout {
     }
 
     pub fn reset(&self) {
+        self.inner().turned.set(DockTurned::default());
         self.inner().registry.keep_joined();
         match self.host() {
             Some(host) => host.request(DockRequest::Restore(DockState::default())),
@@ -927,7 +968,7 @@ impl AnyDockingLayout {
             .iter()
             .filter_map(|bar| {
                 let (key, like) = match found.bars.get(&bar.bar) {
-                    Some((key, like, _)) => (key.clone(), *like),
+                    Some(bar) => (bar.id.key().to_owned(), bar.like),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
@@ -1071,6 +1112,7 @@ impl AnyDockingLayout {
                 placement,
                 display,
                 like,
+                title,
                 content,
             } = &node.kind
             {
@@ -1081,9 +1123,13 @@ impl AnyDockingLayout {
                 );
                 let owner = parent.as_ref().map(|parent| self.mint(parent));
                 let like = like.as_ref().map(|like| self.mint(like));
-                found
-                    .bars
-                    .insert(bar, (id.key().to_owned(), like, *content));
+                let declared = DeclaredBar {
+                    id: id.clone(),
+                    like,
+                    title: *title,
+                    content: *content,
+                };
+                found.bars.insert(bar, declared);
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
@@ -1205,6 +1251,8 @@ impl AnyDockingLayout {
                 children,
             } => {
                 let key = key.get(&mut found.held_keys, || place.to_owned(), stepped);
+                let turned = self.inner().turned;
+                let dragged = turned.with(|turned| turned.sizes.get(&key).copied());
                 let mut parts: Vec<DockSpecNode> = children
                     .items()
                     .iter()
@@ -1216,9 +1264,10 @@ impl AnyDockingLayout {
                 }
                 let second = parts.swap_remove(1);
                 let first = parts.swap_remove(0);
-                let size = match size {
-                    Some(size) => size.get(),
-                    None => match &found.stage {
+                let size = match (dragged, size) {
+                    (Some(dragged), _) => dragged,
+                    (None, Some(size)) => size.get(),
+                    (None, None) => match &found.stage {
                         Some((stage, _)) if holds(&first, stage) => {
                             SplitSize::Second(SIDE_PANEL_WIDTH)
                         }
@@ -1268,11 +1317,16 @@ impl AnyDockingLayout {
                 if empty.is_some() {
                     found.panes.insert(key.clone(), Rc::clone(node));
                 }
+                let listed = found.staged && !*stage;
+                let off = found.off;
                 let entries: Vec<DockSpecEntry> = entries
                     .items()
                     .iter()
-                    .filter_map(|entry| self.entry(entry, &key, found))
+                    .filter_map(|entry| self.entry(entry, &key, listed, found))
                     .collect();
+                if entries.is_empty() && found.off > off && empty.is_none() {
+                    return None;
+                }
                 let own = |entry: &DockSpecEntry| match entry {
                     DockSpecEntry::Tab(tab) => Some(*tab),
                     DockSpecEntry::Group { .. } => None,
@@ -1314,15 +1368,44 @@ impl AnyDockingLayout {
         }
     }
 
-    /// A tab with no id takes its title after its pane's key, stepped past any tab holding that.
-    fn entry(&self, entry: &Rc<DockEntry>, pane: &str, found: &mut Found) -> Option<DockSpecEntry> {
+    /// A tab with no id takes its title after its pane's key, stepped past any tab holding that. Where
+    /// its pane's are `listed`, one that is turned off is none of the dock's.
+    fn entry(
+        &self,
+        entry: &Rc<DockEntry>,
+        pane: &str,
+        listed: bool,
+        found: &mut Found,
+    ) -> Option<DockSpecEntry> {
         match &entry.kind {
-            EntryKind::Tab { id, title, .. } => {
+            EntryKind::Tab {
+                id,
+                title,
+                on_close,
+                starts_shown,
+                ..
+            } => {
                 let id = id.get(
                     &mut found.held_tabs,
                     || DockId::derived(format!("{pane}/{}", title.get_untracked())),
                     |base, next| DockId::derived(stepped(&base.key().to_owned(), next)),
                 );
+                let listed =
+                    listed && on_close.is_none() && !title.with_untracked(String::is_empty);
+                assert!(
+                    listed || *starts_shown,
+                    "nothing turns on the tab {id:?}, which starts turned off"
+                );
+                if listed {
+                    let turned = self.inner().turned;
+                    let shown = turned.with(|turned| turned.shown.get(id.key()).copied());
+                    let on = shown.unwrap_or(*starts_shown);
+                    found.listed.push((id.clone(), *title, on));
+                    if !on {
+                        found.off += 1;
+                        return None;
+                    }
+                }
                 let tab = self.mint(&id);
                 // A key declared as a dialog is that dialog, not a tab, even when a pane lists
                 // it as a tab too (a dialog stays a dialog; `a_dock_dialog_is_never_a_tab`), so
@@ -1519,6 +1602,14 @@ impl AnyDockingLayout {
     }
 }
 
+struct DeclaredBar {
+    id: DockId,
+    /// The one it starts out as (`DockDeclaredBar::like`).
+    like: Option<TabId>,
+    title: Option<Memo<String>>,
+    content: BuildFn<NodeId>,
+}
+
 struct Found {
     foreign: HashMap<TabId, (Rc<Joined>, TabId)>,
     hosts: Vec<(TabId, DockSpecNode, Option<TabId>)>,
@@ -1528,8 +1619,7 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`), and its content.
-    bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
+    bars: HashMap<TabId, DeclaredBar>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
     lifted: Vec<(TabId, u64, ClosedParts)>,
@@ -1548,6 +1638,9 @@ struct Found {
     /// The containers' and tabs' keys held so far this pass (`Keyed::get`).
     held_keys: HashSet<String>,
     held_tabs: HashSet<DockId>,
+    /// The panes the menu turns on and off, whether each is on, and how many are not.
+    listed: Vec<(DockId, Memo<String>, bool)>,
+    off: usize,
 }
 
 impl Default for Found {
@@ -1575,6 +1668,8 @@ impl Default for Found {
             bare: HashSet::default(),
             held_keys: HashSet::default(),
             held_tabs: HashSet::default(),
+            listed: Vec::new(),
+            off: 0,
         }
     }
 }
@@ -1649,6 +1744,26 @@ impl Found {
         self.closed.iter().copied().chain(lifted)
     }
 
+    /// What the frame's menu turns on and off: a bar only while its tab is there.
+    fn listed(&self) -> Vec<Listed> {
+        let panes = self.listed.iter().map(|(id, title, on)| Listed {
+            id: id.clone(),
+            title: title.get(),
+            kind: ListedKind::Pane { on: *on },
+        });
+        let bars = self.spec_bars.iter().filter_map(|bar| {
+            let declared = self.bars.get(&bar.bar)?;
+            let title = declared.title?.get();
+            let there = |owner| self.tabs.contains_key(&owner);
+            (bar.owner.is_none_or(there) && !title.is_empty()).then(|| Listed {
+                id: declared.id.clone(),
+                title,
+                kind: ListedKind::Bar(bar.bar),
+            })
+        });
+        panes.chain(bars).collect()
+    }
+
     fn panel(&self, tab: TabId) -> bool {
         self.panels.contains(&tab) && !self.bare.contains(&tab)
     }
@@ -1670,6 +1785,7 @@ impl Found {
                     unread,
                     on_close,
                     on_add,
+                    starts_shown,
                     may_rename,
                     back_closes,
                     may_fullscreen,
@@ -1684,7 +1800,7 @@ impl Found {
                     icon: icon.get(),
                     picture: picture.get(),
                     unread: unread.get(),
-                    closable: on_close.is_some(),
+                    closable: on_close.is_some() || !starts_shown,
                     adds: on_add.is_some(),
                     may_rename: may_rename.get(),
                     back_closes: back_closes.get(),
@@ -1723,7 +1839,11 @@ impl Found {
                 EntryKind::Tab { id, .. } => Some((*tab, id.keyed().key().to_owned())),
                 EntryKind::Group { .. } => None,
             })
-            .chain(self.bars.iter().map(|(bar, (key, ..))| (*bar, key.clone())))
+            .chain(
+                self.bars
+                    .iter()
+                    .map(|(tab, bar)| (*tab, bar.id.key().to_owned())),
+            )
             .collect();
         keys.sort();
         keys
@@ -1824,6 +1944,10 @@ fn place_foreign(
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
 /// stage, else on its first pane.
+///
+/// The menu of the frame around it lists its tool bars that have a title, and, where it has a stage,
+/// its panes beside that, in one submenu that turns each on and off; so does the command palette
+/// (`dock.show.<id>`). One turned off gives up its room. Which are is saved with the layout.
 #[component]
 pub fn Docking(
     layout: Option<AnyDockingLayout>,
@@ -1842,13 +1966,24 @@ pub fn Docking(
         });
         match close {
             Ok(Some(close)) => close.call(()),
-            Ok(None) => {}
+            // One listed, that starts turned off or that back closes, is turned off.
+            Ok(None) => {
+                if let Some(id) = layout.id_of(tab) {
+                    layout.turn(&id, false);
+                }
+            }
             Err((joined, inner)) => joined.tell(DockHostEvent::Close(inner)),
         }
     });
     let body = RenderFn::new(move |tab: TabId| {
-        let bar = |found: &Rc<Found>| found.bars.get(&tab).map(|(.., bar)| *bar);
-        if let Some(content) = found.with_untracked(bar) {
+        let bar = |found: &Rc<Found>| {
+            let bar = found.bars.get(&tab)?;
+            Some((bar.title.is_some(), bar.content))
+        };
+        if let Some((listed, content)) = found.with_untracked(bar) {
+            if let Some(control) = use_context::<DockBarControl>().filter(|_| listed) {
+                provide_context(control.hiding());
+            }
             return content.call();
         }
         if let Some((content, panel)) =
@@ -1900,11 +2035,7 @@ pub fn Docking(
     let changed = registry.changed;
     let laying = create_trigger();
     let laid = Rc::clone(&registry);
-    create_effect(move || {
-        layout.restores.track();
-        if nests {
-            changed.track();
-        }
+    let respec = move || {
         let items = nodes.items();
         let mut held = Found::default();
         let declared = layout.spec(&items, focus.as_ref(), &mut held);
@@ -1912,6 +2043,8 @@ pub fn Docking(
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
         let unopened: Vec<TabId> = held.unopened().map(|(tab, _)| tab).collect();
         untrack(|| {
+            let listed = held.listed();
+            layout.inner().listed.replace(listed);
             found.set(Rc::new(held));
             layout.declared(&declared, &dialogs, &hosts, &unopened);
             spec.set(Some(declared));
@@ -1919,7 +2052,17 @@ pub fn Docking(
                 laying.notify();
             }
         });
+    };
+    let respec = Rc::new(respec);
+    let specs = Rc::clone(&respec);
+    create_effect(move || {
+        layout.restores.track();
+        if nests {
+            changed.track();
+        }
+        specs();
     });
+    list(layout, move || found.with(|found| found.listed()));
     let declaring = Rc::clone(&link);
     create_effect(move || {
         laying.track();
@@ -2037,7 +2180,20 @@ pub fn Docking(
         });
     }
     if let Some(keep) = keeper {
-        keep(local.then(|| DockKept {
+        let turned = layout.inner().turned;
+        let declaring = Rc::clone(&link);
+        let restore = Callback::new(move |kept: DockTurned| {
+            turned.set(kept);
+            respec();
+            if let Some(spec) = spec.get_untracked() {
+                declaring.declare(layout.declaration(spec, found));
+            }
+        });
+        let turned = DockTurnedKept {
+            turned: turned.read_only(),
+            restore,
+        };
+        let kept = local.then(|| DockKept {
             layout: create_memo(move || {
                 hosted.with(|hosted| match hosted {
                     Some(hosted) => hosted.state.clone(),
@@ -2046,7 +2202,8 @@ pub fn Docking(
             }),
             keys: create_memo(move || found.with(|found| found.own_keys())),
             restore: Callback::new(move |state: DockState| layout.keep_state(state)),
-        }));
+        });
+        keep(turned, kept);
     }
     let inner = layout.inner;
     let withdrawing = Rc::clone(&link);

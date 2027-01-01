@@ -37741,6 +37741,7 @@ third_party = {
             "wasi-guest": {
                 "features": [
                     "alloc",
+                    "default",
                     "std",
                 ],
             },
@@ -41441,6 +41442,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41452,6 +41454,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41463,6 +41466,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41485,6 +41489,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41496,8 +41501,17 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":memchr-2.8.3",
+                ],
+                "features": [
+                    "escape-html",
                 ],
             },
             "windows-arm64": {
@@ -41507,6 +41521,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41518,6 +41533,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -56070,6 +56086,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "linux-arm64": {
@@ -56087,6 +56104,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "linux-x86_64": {
@@ -56124,6 +56142,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "macos-x86_64": {
@@ -56141,6 +56160,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "windows-arm64": {
@@ -56158,6 +56178,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "windows-x86_64": {
@@ -56175,6 +56196,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
         },
@@ -62441,6 +62463,12 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "default",
                     "std",
@@ -76045,6 +76073,19 @@ third_party = {
                     "deflate-flate2",
                     "deflate-flate2-zlib-rs",
                     "deflate-zopfli",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":crc32fast-1.5.0",
+                    ":flate2-1.1.9",
+                    ":indexmap-2.14.0",
+                    ":memchr-2.8.3",
+                    ":typed-path-0.12.3",
+                ],
+                "features": [
+                    "_deflate-any",
+                    "deflate-flate2",
                 ],
             },
             "windows-arm64": {

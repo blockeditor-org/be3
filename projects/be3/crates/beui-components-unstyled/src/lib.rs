@@ -124,9 +124,9 @@ pub use context_menu::{
 };
 pub use data_grid::{
     DataGrid, DataGridHandle, DataGridItems, GridArea, GridCellHandle, GridColumn, GridEdit,
-    GridFace, GridFieldHandle, GridFormat, GridHeadHandle, GridKey, GridMetrics, GridPick,
-    GridReach, GridRowHeadHandle, GridSelection, GridSort, GridSource, GridValue, GridWidthItems,
-    cells_to_text, text_to_cells,
+    GridFace, GridFieldHandle, GridFormat, GridHeadHandle, GridKey, GridLook, GridMetrics,
+    GridPick, GridReach, GridRowHeadHandle, GridSelection, GridSort, GridSource, GridValue,
+    GridWidthItems, cells_to_text, text_to_cells,
 };
 pub use date_time_picker::{
     DateTimeParts, DateTimePicker, DateTimePickerCalendarHandle, DateTimePickerContent,
@@ -167,7 +167,7 @@ pub use mouse_actions::MouseActions;
 pub use name_field::{NameEnd, NameField};
 pub use number_input::{
     NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
-    NumberInputScrubberHandle,
+    NumberInputScrubberHandle, NumberWords,
 };
 pub use on_paste::OnPaste;
 pub use pan_zoom::{Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP};
@@ -215,17 +215,17 @@ pub use text_area::{
     CaretKind, CheckColumn, Completion, CompletionMenu, CompletionRowHandle, Cursors,
     DocumentGeometry, Lettering, LineSelection, MarkerColumn, MarkerKind, Prose, ProseLine,
     QuoteBar, RemoteTextCursor, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
-    TextAreaLayout, TextAreaScrollHandle, TextAreaState, TextFold, TextGutterHandle,
-    TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
-    TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget, TextWidgetHandle, lay_out_prose,
-    search_emoji,
+    TextAreaLayout, TextAreaScrollHandle, TextAreaState, TextBlockHandle, TextBlockRoom, TextFold,
+    TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget,
+    TextWidgetHandle, lay_out_prose, search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;
 pub use time_list::{TimeList, TimeListHandle, TimeListOption, TimeListOptionHandle};
 pub use toast::{
-    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastEntry, ToastHandle, ToastLog, Toasts,
-    ToastsHandle,
+    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastEntry, ToastHandle, ToastLog, ToastPiece,
+    Toasts, ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom};

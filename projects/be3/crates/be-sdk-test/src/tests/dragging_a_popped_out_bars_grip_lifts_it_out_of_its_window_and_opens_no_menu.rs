@@ -23,6 +23,7 @@ impl BeuiRoot for PoppedRoot {
                     </DockPane>
                     <DockBar
                         id=9u64
+                        title="Tools"
                         placement={DockBarPlacement::Window {
                             edge: DockEdge::Top,
                             origin: pos2(200.0, 150.0),

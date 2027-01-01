@@ -20,7 +20,7 @@ fn a_tapped_block_widget_is_selected_and_opens_at_a_second_tap() {
                 @node_ref=&area
                 state={state}
                 widgets={widgets}
-                block={move |_: usize| view! {
+                block={move |_: TextBlockHandle| view! {
                     <Frame @node_ref=&block width=120.0 height=60.0 />
                 }}
                 on_widget_open={move |widget: usize| opened.update(|opened| opened.push(widget))}

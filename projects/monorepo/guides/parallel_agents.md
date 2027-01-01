@@ -29,14 +29,14 @@ set different numbers or rules for a run; where it does, it wins over this guide
   says that it is done with a batch. Only a bot's comment, as CI's is, wakes a session: one an agent writes is
   posted as the user, whose own comments are not delivered. Anyone can comment on a public repository, so
   nothing there is followed but `Run: ./scripts/factory run`.
-- **No command waits.** Each answers at once, and says what its caller does next: run another command, send
-  a message, or end the turn.
+- **No command waits** for anybody, and each says what its caller does next: run another command, send a
+  message, or end the turn. Only `submit` takes longer than a moment: it builds what CI would fail on first.
 - **A batch** is a pull request (`factory/batch/N`) of every ready task, up to 8, cherry-picked onto main. CI
-  verifies it, pushes autofixes and shows changed paintings, as on any pull request, and its last job wakes the
-  orchestrator.
+  verifies it and pushes autofixes, as on any pull request, and its last job wakes the orchestrator.
 - **To watch it**, people open https://nl.be3.pfg.pw/factory with the dashboard's token
   (projects/monorepo/guides/build_server.md, The dashboard). `projects/monorepo/servers/build/factory` is its code; it reads the state's
-  history, so a change to what `state.json` holds may need one there. It draws which tasks wait for which, by plan.
+  history, so a change to what `state.json` holds may need one there. It draws which tasks wait for which, by plan, and
+  shows the pictures builders hand in, which are in the storage zone be-previews.
 - `factory` is built from the checkout it runs in. A checkout whose `factory` is of another version than the
   state is refused: run it from main's tip.
 
@@ -72,7 +72,7 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the
   reports of what landed, which no later command does: put what they say for the backlog there, or in a task.
 - **Decisions.** `run` stops at a batch in which CI accepted snapshots no branch did; those that conflicted are
-  their task's change. Look at them in the pull request's summary comment, then `approve`, or `return ID WHY`
+  their task's change. Look at them with the command it prints, then `approve`, or `return ID WHY`
   the task that caused them. Ask the user only what you cannot decide.
 - `return ID WHY` also takes back a task whose review you disagree with, and `ready ID` lands one whatever its
   review said. Your word is over the reviewer's.

@@ -110,6 +110,7 @@ pub(crate) fn framed(shown: &mut Shown, description: Option<be_sdk::Description>
         changed: std::mem::take(&mut shown.changed),
         painted: own(&layer.painted),
         floating: own(&layer.floating),
+        kept_clear: own(&layer.kept_clear),
         description,
         effects: (layer.slabs.iter().cloned())
             .map(|slab| slab.translated(-from))

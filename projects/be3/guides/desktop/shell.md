@@ -50,8 +50,10 @@ for the display it is on, whose windows and settings it shows. Each further disp
 `HostView::Display` draws only its level display and the Apps panel where no Apps bar shows
 (`DisplayBody`).
 
-Hiding a bar (grip menu > Hide) leaves "Show this display's bars" (`desktop.apps.bars`) in the
-Apps panel, and Super still opens the panel, centred over the windows' area
+Hiding a bar (grip menu > Hide, or its `Show` action in the palette) leaves "Show this display's bars"
+(`desktop.apps.bars`) in the Apps panel, as a session has no menu
+of its own to show it from (`DesktopBody`'s `menu_scope` keeps the dock's toggles out of its windows'),
+and Super still opens the panel, centred over the windows' area
 (`ProgramsPanelOverlay`).
 
 ## The Status bar

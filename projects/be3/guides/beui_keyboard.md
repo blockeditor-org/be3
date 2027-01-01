@@ -34,7 +34,8 @@ control's exact keys are in its code and tests. The patterns that span them:
   what it held, the arrows go on to another cell. Enter goes down, typing or not, to the column the
   Tabs before it began in. Ctrl+D and Ctrl+R copy the first cells selected down or across, and
   Ctrl+Shift+D goes on with a series over the blank ones. Alt+Down opens the column's menu,
-  Shift+F10 the cells'. Tab leaves the grid unless a cell is typed in.
+  Shift+F10 the cells'. Tab leaves the grid unless a cell is typed in. In a database's, Ctrl+B and
+  Ctrl+I make the cells selected bold or italic.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.
