@@ -1,0 +1,8 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "commands_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# The Counter app's commands (projects/be3/guides/adding_an_app.md, Commands), which be-tool-cli's
+# tests run.
+commands_module(module = "counter_commands")

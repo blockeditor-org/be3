@@ -40,6 +40,8 @@ pub struct Grants {
     pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
+    /// The host's own process: its arguments, its standard streams and its exit code.
+    pub process: Option<crate::Process>,
     /// The sandbox, answered at its end as these are, made on its thread as it starts.
     pub sandbox: Option<MakeInterface>,
     /// The platform's extensions, each by its name, answered as the sandbox is.
@@ -99,6 +101,7 @@ impl Grants {
             && !self.timers
             && self.audio.is_none()
             && self.files.is_none()
+            && self.process.is_none()
             && self.sandbox.is_none()
             && self.extensions.is_empty()
     }

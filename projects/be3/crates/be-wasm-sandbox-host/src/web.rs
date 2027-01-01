@@ -363,6 +363,7 @@ pub fn granted_sandbox(
         clock: Clock::held_at(get("held").as_f64()),
         timers: held("timers").is_some(),
         files: get("files").as_string().map(Into::into),
+        process: None,
         display: held("display"),
         extensions: Extensions::Named(extensions),
     }))

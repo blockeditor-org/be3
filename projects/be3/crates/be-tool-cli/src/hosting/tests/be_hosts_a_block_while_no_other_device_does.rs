@@ -25,6 +25,10 @@ fn be_hosts_a_block_while_no_other_device_does() {
     });
     hosted.stopper.stop();
     let (told, ended) = hosted.ends();
-    assert_eq!((told, ended), (Vec::new(), Ok(())), "all it wrote is saved");
+    assert_eq!(
+        (told, ended),
+        (Vec::new(), Ok(None)),
+        "all it wrote is saved"
+    );
     assert_eq!(count(), Some(1));
 }

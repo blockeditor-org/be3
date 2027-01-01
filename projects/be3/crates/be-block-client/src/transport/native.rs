@@ -7,7 +7,7 @@ use tokio::time::Instant;
 
 use super::Frame;
 
-mod http;
+pub(crate) mod http;
 
 pub(crate) use http::{post_once, request};
 
@@ -97,7 +97,7 @@ fn delayed(mut writer: Writer, mut reader: Reader, delay: Duration) -> (Writer, 
 
 async fn open(url: &str) -> Result<(Writer, Reader), String> {
     if url.starts_with("http://") || url.starts_with("https://") {
-        let (writer, reader) = http::connect(url).await?;
+        let (writer, reader) = http::connect(url, crate::gateway_header(url)).await?;
         return Ok((Writer::Channel(writer), Reader::Channel(reader)));
     }
     socket(url, None).await

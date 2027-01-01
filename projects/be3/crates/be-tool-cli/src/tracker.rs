@@ -1539,13 +1539,20 @@ impl<S: ObjectStore> Tracker<S> {
             .and_then(|row| row.page()))
     }
 
+    /// The text of `block`, a text block.
     pub async fn text(&self, block: Uuid) -> Result<String, String> {
+        let text = self.plain_text(block, TextContent::CONTENT_TYPE).await?;
+        Ok(text.text)
+    }
+
+    /// The plain file of `block`, of `block_type`, which is text.
+    pub async fn plain_text(&self, block: Uuid, block_type: Uuid) -> Result<PlainText, String> {
         let bytes = self.read_bytes(block).await?;
-        self.plain_text(TextContent::CONTENT_TYPE, bytes).await
+        self.text_of(block_type, bytes).await
     }
 
     pub async fn write_text(&self, block: Uuid, body: &Body) -> Result<String, String> {
-        self.write_file(block, |now| match body {
+        self.write_file(block, TextContent::CONTENT_TYPE, |now| match body {
             Body::Keep => None,
             Body::Replace(text) => Some(text.clone()),
             Body::Append(text) => Some(match now.is_empty() || now.ends_with('\n') {
@@ -1556,14 +1563,17 @@ impl<S: ObjectStore> Tracker<S> {
         .await
     }
 
+    /// Saves `edited`, made of `base`, as the plain file of `block`, of `block_type`, merged by
+    /// lines with what changed since, and answers whether nothing in them conflicted.
     pub async fn rewrite_text(
         &self,
         block: Uuid,
+        block_type: Uuid,
         base: &str,
         edited: &str,
     ) -> Result<bool, String> {
         let mut clean = true;
-        self.write_file(block, |now| {
+        self.write_file(block, block_type, |now| {
             Some(match now == base {
                 true => edited.to_owned(),
                 false => {
@@ -1969,39 +1979,59 @@ impl<S: ObjectStore> Tracker<S> {
         }
     }
 
-    async fn plain_text(
+    /// The plain file of content `bytes` of `content_type`, which is text. A block that holds
+    /// nothing yet has an empty one, if its type makes text of it.
+    async fn text_of(
         &self,
         content_type: Uuid,
         bytes: Option<Vec<u8>>,
-    ) -> Result<String, String> {
-        let Some(bytes) = bytes else {
-            return Ok(String::new());
+    ) -> Result<PlainText, String> {
+        let none = "this block has no plain-file form";
+        let mut types = self.types().await;
+        let empty = bytes.is_none();
+        let bytes = match bytes {
+            Some(bytes) => bytes,
+            None => {
+                let nothing = Edit::FromFile(FileChange {
+                    name: String::new(),
+                    bytes: Vec::new(),
+                });
+                let made = types.apply(content_type, None, CLIENT, nothing).await?;
+                made.ok_or(none)?
+            }
         };
-        let file = self
-            .types()
-            .await
+        let file = types
             .to_files(vec![(content_type, bytes)])
             .await
             .pop()
             .unwrap_or_else(|| Err("the type module did not answer".to_owned()))?
-            .ok_or("this block has no plain-file form")?;
-        Ok(String::from_utf8_lossy(&file.bytes).into_owned())
+            .ok_or(none)?;
+        if empty && !file.media_type.starts_with("text/") {
+            return Err("this block holds no file yet".to_owned());
+        }
+        let text =
+            String::from_utf8(file.bytes).map_err(|_| "this block's plain file is not text")?;
+        Ok(PlainText {
+            text,
+            name: file.name.unwrap_or_default(),
+            extension: file.extension,
+        })
     }
 
     async fn write_file(
         &self,
         block: Uuid,
+        content_type: Uuid,
         mut wanted: impl FnMut(&str) -> Option<String>,
     ) -> Result<String, String> {
-        let content_type = TextContent::CONTENT_TYPE;
         let written = self
             .edit(block, content_type, async |current| {
-                let now = self.plain_text(content_type, current.clone()).await?;
-                let Some(text) = wanted(&now) else {
+                let now = self.text_of(content_type, current.clone()).await?;
+                let Some(text) = wanted(&now.text) else {
                     return Ok(None);
                 };
                 let change = Edit::FromFile(FileChange {
-                    name: String::new(),
+                    name: now.name,
                     bytes: text.into_bytes(),
                 });
                 self.types()
@@ -2010,8 +2040,18 @@ impl<S: ObjectStore> Tracker<S> {
                     .await
             })
             .await?;
-        self.plain_text(content_type, written).await
+        Ok(self.text_of(content_type, written).await?.text)
     }
+}
+
+/// A block's plain file that is text, as `be BLOCK edit` opens it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlainText {
+    pub text: String,
+    /// The file's own name, if it has one: a type may make all it says of a file of it.
+    pub name: String,
+    /// What a file of it is named with, if its type says.
+    pub extension: String,
 }
 
 fn option_names(field: &DatabaseField) -> String {

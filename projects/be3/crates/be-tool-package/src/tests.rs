@@ -1,6 +1,7 @@
 mod only_a_released_app_is_not_debuggable;
 mod stage_lists_every_file_beside_an_executable;
 mod stage_names_libraries_by_their_sha256_and_apps_by_their_id;
+mod stage_puts_an_apps_commands_beside_it;
 mod stage_puts_an_apps_workers_under_its_id;
 mod stage_refuses_a_module_its_manifest_does_not_name;
 mod stage_refuses_two_apps_with_one_id;

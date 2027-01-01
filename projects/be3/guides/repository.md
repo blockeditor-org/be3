@@ -16,6 +16,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   the platform and aren't apps a person uses.
 - `be-type-*`: the block type module of the app of the same name; `be-type-bundle` holds every
   first-party type module by app id.
+- `be-command-*`: the commands of the app of the same name, which `be` runs on a block
+  (projects/be3/guides/adding_an_app.md, Commands).
 - `be-worker-*`: apps' workers (projects/be3/guides/adding_an_app.md, Workers): `be-worker-<app>` the
   jobs its workers take and their answers, which the app depends on, and each
   `be-worker-<app>-<worker>` a worker's `Work` and module, which only the module and the app's

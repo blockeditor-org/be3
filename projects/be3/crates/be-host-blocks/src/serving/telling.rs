@@ -67,8 +67,10 @@ impl Serving {
         let context = EditorContext {
             editable,
             // An editor of a block is opened to be shown: its block's others see it from the
-            // first. One that draws a picture is no one there.
-            presence: matches!(blocks.role, InstanceRole::Editor(..)) && blocks.given.is_none(),
+            // first. One that draws a picture is no one there, nor is one nobody sees.
+            presence: matches!(blocks.role, InstanceRole::Editor(..))
+                && blocks.given.is_none()
+                && !blocks.unattended,
             focus: focus.clone(),
             hosting: match blocks.role {
                 InstanceRole::Editor(_, block) => host.hosting(block.id),

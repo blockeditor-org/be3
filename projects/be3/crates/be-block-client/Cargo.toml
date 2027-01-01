@@ -33,6 +33,7 @@ rusqlite = { workspace = true, features = ["bundled"] }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 tokio = { workspace = true, features = [
     "io-util",
     "macros",

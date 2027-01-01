@@ -26,9 +26,9 @@ use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, DrawnThumbnail,
-    EditorApp, EditorAsks, Given, GivenOf, HeadlessEditor, HeadlessEditors, HostedBlock,
-    IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, Does,
+    DrawnThumbnail, EditorApp, EditorAsks, Given, GivenOf, HeadlessEditor, HeadlessEditors,
+    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
     OpeningFailure, PictureGiven, PictureStands, PlacedAfter, PreviewedHead, PreviewedHeads,
     SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail,
     ThumbnailRead, stack::exports as stack,
@@ -139,8 +139,11 @@ pub trait Editors {
     /// What its editors asked of the root (`editor-asks`), with generation 0 and no leaves, which
     /// the core counts.
     fn editor_asks(&self) -> EditorAsks;
-    /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.host-block`).
+    /// Hosts `block`, of `block_type`, with no editor of it open (`core-command.do`).
     fn host(&mut self, block: Uuid, block_type: Uuid);
+    /// Runs the commands of the app that edits `block`, of `block_type`, on it
+    /// (`core-command.do`).
+    fn command(&mut self, block: Uuid, block_type: Uuid);
     /// How often what the root shows (`show-children`) changed.
     fn shown_changes(&self) -> u64;
     /// The blocks the root shows as previews (`previewed-heads`), and what the pictures it shows of
@@ -1172,10 +1175,14 @@ impl stack::Guest for Stack {
         match command {
             // The editors run the host components (`Editors::stop_hosting`).
             CoreCommand::StopHosting(block) => self.0.editors.borrow_mut().stop_hosting(block),
-            CoreCommand::HostBlock(task) => {
-                let (block, block_type) = (task.block, task.block_type);
-                self.with_core(|core| core.ask(CoreCommand::HostBlock(task)));
-                self.0.editors.borrow_mut().host(block, block_type);
+            CoreCommand::Do(task) => {
+                let (block, block_type, does) = (task.block, task.block_type, task.does);
+                self.with_core(|core| core.ask(CoreCommand::Do(task)));
+                let mut editors = self.0.editors.borrow_mut();
+                match does {
+                    Does::Host => editors.host(block, block_type),
+                    Does::Command => editors.command(block, block_type),
+                }
             }
             // Nothing of the accounts opens without them: all the stack keeps goes, as long as
             // they do not read when they are opened once more.

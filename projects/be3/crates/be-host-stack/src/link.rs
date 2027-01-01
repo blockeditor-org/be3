@@ -73,13 +73,22 @@ pub async fn connect(
     open(server_url, token, &Clock::real()).await
 }
 
+/// How a session with `token` signs in: with none, by the Authorization header a proxy puts on
+/// each request (`be TARGET ARGS` in a cloud environment).
+pub fn credentials(token: &str) -> Credentials {
+    match token.is_empty() {
+        true => Credentials::Header,
+        false => Credentials::Token(token.to_owned()),
+    }
+}
+
 async fn open(
     server_url: &str,
     token: &str,
     clock: &Clock,
 ) -> Result<(Arc<Connection>, Authenticated), ClientError> {
     let socket = be_block_client::socket_url(server_url);
-    let credentials = Credentials::Token(token.to_owned());
+    let credentials = credentials(token);
     #[cfg(not(target_arch = "wasm32"))]
     {
         let clock = clock.clone();

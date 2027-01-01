@@ -170,6 +170,7 @@ impl Deployed {
                 "server": settings.server,
                 "organization": settings.organization,
                 "token": settings.token,
+                "authentication": settings.token.is_empty().then_some("proxy"),
                 "recovery_phrase": settings.phrase,
             }),
         }
@@ -185,6 +186,25 @@ impl Deployed {
         command
     }
 
+    /// Runs `be ARGUMENTS` to its end, with `typed` on its standard input.
+    pub async fn run(&self, arguments: &[&str], typed: &str) -> Ran {
+        let be = self.talk(arguments);
+        be.ends(typed).await
+    }
+
+    /// Starts `be ARGUMENTS`, to be typed to.
+    pub fn talk(&self, arguments: &[&str]) -> Talking {
+        let mut command = self.command(arguments);
+        let piped = std::process::Stdio::piped;
+        command.stdin(piped()).stdout(piped()).stderr(piped());
+        let mut child = command.spawn().expect("be runs");
+        let said = std::io::BufReader::new(child.stdout.take().unwrap());
+        Talking {
+            child: Some(child),
+            said: Some(said),
+        }
+    }
+
     /// The files of its release it downloaded since this was last asked, in order.
     pub fn take_downloaded(&self) -> Vec<String> {
         let release = format!("/data/{BUILD}/web/");
@@ -192,5 +212,92 @@ impl Deployed {
             .into_iter()
             .map(|path| path.strip_prefix(&release).unwrap_or(&path).to_owned())
             .collect()
+    }
+}
+
+/// How a `be` that ran ended.
+#[derive(Debug)]
+pub(super) struct Ran {
+    pub code: Option<i32>,
+    pub said: String,
+    pub complained: String,
+}
+
+impl Ran {
+    /// What it printed, which did not fail.
+    pub fn printed(self) -> String {
+        assert_eq!(self.code, Some(0), "{self:?}");
+        self.said
+    }
+}
+
+/// A `be` running, which goes with the test should it fail.
+pub(super) struct Talking {
+    child: Option<std::process::Child>,
+    said: Option<std::io::BufReader<std::process::ChildStdout>>,
+}
+
+impl Drop for Talking {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Talking {
+    /// The next line it prints, once it does.
+    pub async fn says(&mut self) -> String {
+        let mut said = self.said.take().unwrap();
+        let (line, said) = tokio::task::spawn_blocking(move || {
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut said, &mut line).unwrap();
+            (line, said)
+        })
+        .await
+        .unwrap();
+        self.said = Some(said);
+        line.trim_end().to_owned()
+    }
+
+    pub fn id(&self) -> u32 {
+        self.child.as_ref().unwrap().id()
+    }
+
+    /// Waits for it to end with its standard input left open.
+    pub async fn stops(mut self) -> Ran {
+        let input = self.child.as_mut().unwrap().stdin.take();
+        let ran = tokio::task::spawn_blocking(move || self.ended()).await;
+        drop(input);
+        ran.unwrap()
+    }
+
+    /// Types `typed` and no more, and answers how it ended, with what it said since.
+    pub async fn ends(self, typed: &str) -> Ran {
+        let typed = typed.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let mut input = self.child.as_ref().unwrap().stdin.as_ref().unwrap();
+            // One that reads none may have ended already.
+            let _ = std::io::Write::write_all(&mut input, typed.as_bytes());
+            self.ended()
+        })
+        .await
+        .unwrap()
+    }
+
+    /// Waits for it to end, with nothing more typed.
+    fn ended(mut self) -> Ran {
+        let mut said = String::new();
+        let mut printed = self.said.take().unwrap();
+        let child = self.child.as_mut().unwrap();
+        drop(child.stdin.take());
+        std::io::Read::read_to_string(&mut printed, &mut said).unwrap();
+        let output = self.child.take().unwrap().wait_with_output().unwrap();
+        Ran {
+            code: output.status.code(),
+            said,
+            complained: String::from_utf8(output.stderr).unwrap(),
+        }
     }
 }

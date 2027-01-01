@@ -67,6 +67,7 @@ fn root_holds(start: &RootStart) -> Holds {
         clock: start.clock.clone(),
         timers: true,
         files: Some(start.granted.clone()),
+        process: start.process.clone(),
         display: Some(start.display.clone()),
         extensions: Extensions::All,
     }
@@ -90,6 +91,7 @@ pub fn root_holds(granted: std::path::PathBuf) -> Holds {
         clock: Default::default(),
         timers: true,
         files: Some(granted),
+        process: None,
         display: Some(()),
         extensions: Extensions::All,
     }
@@ -129,6 +131,9 @@ pub struct RootStart {
     pub device: be_wasm_root_api::Device,
     /// What the host was started with that it does not know itself.
     pub arguments: Arguments,
+    /// The host's own process, which the root may grant an app it runs as a program of it: only
+    /// `be` gives any.
+    pub process: Option<be_wasm_host::Process>,
     /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
     pub warm_apps: Vec<String>,
     /// What it last had its host keep on the device (`host.kept`).

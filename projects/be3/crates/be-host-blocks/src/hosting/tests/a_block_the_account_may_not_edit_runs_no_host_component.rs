@@ -66,6 +66,7 @@ fn a_block_the_account_may_not_edit_runs_no_host_component() {
             levels: Vec::new(),
         }],
         workers: Vec::new(),
+        commands: None,
     });
     let types = HostedTypes::of(&[app]);
     let block = Uuid::from_u128(1);

@@ -58,6 +58,12 @@ fn arguments_parse_into_commands() {
     assert_eq!(column.options.column.inverse, "Blocking");
     assert!(parse(&["Issues", "rows", "--frobnicate"]).is_err());
 
+    let typed = ["say", "--json", "-", "--", "--in", "x"];
+    let app = parse(&[&["--json", "a1f3"], &typed[..]].concat()).unwrap();
+    assert_eq!(app.target.as_deref(), Some("a1f3"));
+    assert_eq!((app.verb.as_str(), app.json), ("", true));
+    assert_eq!(app.arguments, typed, "what follows the block is its app's");
+
     assert_eq!(
         cli::edited_body(&cli::edit_document("BE-1", "# Heading\nbody\n")),
         "# Heading\nbody\n"

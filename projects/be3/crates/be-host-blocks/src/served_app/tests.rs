@@ -606,5 +606,6 @@ pub(crate) fn app() -> AppManifest {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
+        commands: None,
     }
 }

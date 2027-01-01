@@ -9,6 +9,7 @@ pub mod agents;
 mod app;
 mod asked;
 mod clock;
+pub mod command;
 mod content;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod cooldown;
@@ -149,6 +150,38 @@ pub mod __private {
         }
     }
 
+    /// Starts an app's commands (`commands!`): `open` opens whichever editor it is asked for.
+    #[cfg(target_arch = "wasm32")]
+    pub fn start_commands(
+        name: &str,
+        open: fn(crate::Opening) -> Box<dyn std::any::Any>,
+        waker: Waker,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<Editor, String> {
+        let opener = crate::screens::Opener {
+            open,
+            views: |_| panic!("an app's commands show nothing"),
+        };
+        let started = crate::wasm::Started {
+            openers: vec![(None, opener)],
+            id: name.to_owned(),
+            name: name.to_owned(),
+            version: String::new(),
+        };
+        Editor::start(started, waker, outbound)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn open_command<F>(
+        opening: crate::Opening,
+        run: fn(crate::Editor, Vec<String>) -> F,
+    ) -> Box<dyn std::any::Any>
+    where
+        F: Future<Output = Result<(), String>> + 'static,
+    {
+        crate::command::open(opening, run)
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub fn start_wasm(
         manifest: &str,
@@ -191,7 +224,7 @@ pub mod __private {
                     open: entry.open,
                     views: entry.views,
                 };
-                (id, opener)
+                (Some(id), opener)
             })
             .collect();
         let identity = manifest.identity;
@@ -213,7 +246,7 @@ pub mod __private {
 #[cfg(target_arch = "wasm32")]
 #[macro_export]
 macro_rules! platform_entry {
-    ($manifest:ident, $entries:expr) => {
+    ($start:expr) => {
         struct AppGuest($crate::__private::Editor);
 
         impl $crate::__private::Guest for AppGuest {
@@ -221,7 +254,7 @@ macro_rules! platform_entry {
                 waker: $crate::__private::Waker,
                 outbound: &mut Vec<Vec<u8>>,
             ) -> Result<Self, String> {
-                $crate::__private::start_wasm($manifest, $entries, waker, outbound).map(AppGuest)
+                $start(waker, outbound).map(AppGuest)
             }
 
             fn step(
@@ -240,7 +273,23 @@ macro_rules! platform_entry {
 #[cfg(not(target_arch = "wasm32"))]
 #[macro_export]
 macro_rules! platform_entry {
-    ($manifest:ident, $entries:expr) => {};
+    ($start:expr) => {};
+}
+
+/// The entry points of an app's commands, a program of their own
+/// (projects/be3/guides/adding_an_app.md, "Commands"): `$run`, an
+/// `async fn(Editor, Vec<String>) -> Result<(), String>`, runs on the block the program is opened
+/// on, with what was typed after it.
+#[macro_export]
+macro_rules! commands {
+    ($run:expr) => {
+        $crate::platform_entry!(|waker, outbound| $crate::__private::start_commands(
+            module_path!(),
+            |opening| $crate::__private::open_command(opening, $run),
+            waker,
+            outbound
+        ));
+    };
 }
 
 #[macro_export]
@@ -248,11 +297,13 @@ macro_rules! app {
     ($manifest:expr, { $($name:ident => $app:ty),+ $(,)? }) => {
         const APP_MANIFEST: &str = include_str!($manifest);
 
-        $crate::platform_entry!(
+        $crate::platform_entry!(|waker, outbound| $crate::__private::start_wasm(
             APP_MANIFEST,
             vec![$(
                 $crate::__private::editor_entry::<$app>(stringify!($name))
-            ),+]
-        );
+            ),+],
+            waker,
+            outbound
+        ));
     };
 }

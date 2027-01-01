@@ -11,7 +11,7 @@ fn be_starts_a_crashed_block_stack_again_unless_it_crashed_as_it_started() {
     let mut task = device.task(Uuid::now_v7(), CounterContent::CONTENT_TYPE);
     task.identity = Password::new(b"no key".to_vec());
     let directory = data_dir();
-    let mut hosting = Hosting::start(&task, &directory).expect("be-root starts");
+    let mut hosting = Hosting::start(&task, Vec::new(), &directory).expect("be-root starts");
     let mut now = Instant::now();
     let mut said = Vec::new();
     while !matches!(said.last(), Some(TaskSaid::Failed(_))) {
