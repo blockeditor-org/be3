@@ -136,15 +136,15 @@
       "builder": "glass",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798761814,
+      "stage": "submitted",
+      "since": 1798770514,
       "review": {
         "commit": "e53ece91d312dbc9872697ed83f28cea775fc2eb",
         "passed": true,
         "notes": "Reviewed the new commit e53ece91d3, by reading only. All three things that had to be fixed are: a control pointed at on e-paper has its outline as wide as the focus ring, a disabled field is half drawn, each with a test, and both guides agree with the code. Both suggestions are taken too.\n\nSuggestions, which don't block:\n- On e-paper nothing is half drawn, and TextInputFrame drops the ink `unavailable` gives, so a disabled TextInput still looks like an enabled one there. main has the same; its text could take that muted ink.\n- In the colour themes the segments and the calendar icon of a disabled date field are muted and then half drawn, so fainter than a disabled button's or Select's text. They could take their ink from `unavailable`, as Select does.\n- Look at CI's e-paper paintings: the wider outline now also goes around whatever else is pointed at without a border of its own, such as rows of menus and lists, which had a hairline."
       },
-      "commit": null,
-      "report": "",
+      "commit": "e53ece91d312dbc9872697ed83f28cea775fc2eb",
+      "report": "Steps 1 and 2 of the look and the four small things, on b/look-3b at e53ece91d3; review passed at that commit.\n\nRan on that code (formatting applied after): beui-host 1751, beui-demo 212, be-app-settings 85, be-app-database 75, be-host-tests on_e_paper 18, all passing; the changed crates' :fix, test harnesses and be-host:web build. Before the review's last fixes (disabled fields half drawn, wider outline on e-paper): be-app-chat, checklist, workspace, infinite-canvas, text, presentation, terminal, be-host-tests on_a_phone and beui-tests all passing. beui-tests in a browser last ran before the restyling.\n\nPaintings are left to CI: nearly every one changes, and what_lies_on_a_panel_* are new. Worth a look on e-paper: rows of menus and lists pointed at now have the wide outline, before a hairline.\n\nLeft undone, for the backlog: a disabled TextInput looks enabled on e-paper (as on main); a disabled date field is muted and half drawn, fainter than a Select; controls on a hovered or pressed fill blend in on panels; Fullscreen opened from a panel still counts as on it. Cards keep their line. Kind icons in tinted squares on cards, tiles and empty places went to the plan's step The pages. The detail under a disabled row on glass does not fade: it says why the row can't be done, and the test the_keys_light_a_menu_row_that_cannot_be_done_too holds it so.",
       "returned": null
     },
     {
