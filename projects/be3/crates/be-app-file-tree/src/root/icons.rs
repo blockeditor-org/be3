@@ -228,16 +228,24 @@ fn Pictured(editor: Editor, row: Memo<Option<Row>>, at: PictureAt) -> NodeId {
             there.then_some(ChildTarget::new(row.id?, row.block_type))
         })
     });
-    let pictured = create_signal(false);
+    let preview = create_signal(ChildPreview::Waiting);
     let heard = move |state: ChildState| {
-        let shown = matches!(state.preview, ChildPreview::Image(_));
-        if pictured.get_untracked() != shown {
-            pictured.set(shown);
+        if preview.get_untracked() != state.preview {
+            preview.set(state.preview);
         }
     };
+    // E-paper flashes where a picture takes the place of an icon: the place is left empty for it.
+    let stands_in = create_memo(move || match preview.get() {
+        ChildPreview::Image(_) => false,
+        ChildPreview::Label => true,
+        // One the host has said nothing of yet reads as hosted.
+        ChildPreview::Waiting | ChildPreview::Hosted => {
+            !theme.lined.get() || target.with(Option::is_none)
+        }
+    });
     let layers = view! {
         <Layers>
-            <Show value={move || !pictured.get()}>
+            <Show value={stands_in}>
                 <Show
                     value={move || thumbhash.with(Option::is_some)}
                     fallback={move || match at {

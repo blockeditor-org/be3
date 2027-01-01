@@ -33,6 +33,24 @@ fn a_preview_takes_no_turn_while_nothing_shows_its_page() {
             assert_eq!(next(), Turn::Stay, "nor is its block drawn live there");
         }
 
+        let of = Rc::new(thumbnails::Contents {
+            empty: true,
+            ..thumbnails::Contents::default()
+        });
+        *child.editor.thumbnail.borrow_mut() = Thumb::Kept(thumbnails::Picture {
+            of,
+            ..picture().unwrap()
+        });
+        assert_eq!(next(), Turn::Stay);
+        thumbnails::previewed_at(be_wasm_stack_api::PreviewedHeads {
+            heads: vec![be_wasm_stack_api::PreviewedHead {
+                block: Uuid::from_bytes([1; 16]),
+                head: vec![2],
+            }],
+            ..Default::default()
+        });
+        assert_eq!(next(), Turn::Hide, "it has something to picture, maybe");
+
         shows(false);
         assert_eq!(next(), Turn::Open);
         *child.editor.thumbnail.borrow_mut() = Thumb::Unseen { stale: picture() };
