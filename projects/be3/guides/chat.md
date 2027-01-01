@@ -131,8 +131,10 @@ folded apart from the chat's own by their places in the chat they were
 written in, so an imported edit, reaction, deletion or reply names only
 imported messages, and none of the chat's own names one of them. The editor
 shows it above the chat's own messages, read-only, under "Imported by
-{importer} from an export", with no verdict on when a message arrived (the
-file's word). An entry that may not be history here (`Bad`: not the log's
+{importer} from an export", or, where its first run was written in this chat itself
+(`History::block`: what an account on one device wrote before it was attached to another;
+client.md, "Attaching a local account"), "Added by {importer} from an account on one device", with no
+verdict on when a message arrived (the file's word). An entry that may not be history here (`Bad`: not the log's
 leading run at the place its importer signed, or not appended by the chat's
 creator) is hidden. An export carries the history ahead of the chat's own
 messages, so history can hold runs from several chats (imported, exported

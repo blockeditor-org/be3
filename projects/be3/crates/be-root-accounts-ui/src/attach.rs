@@ -1,6 +1,6 @@
 use be_sdk_ui::bytes_label;
 use be_wasm_stack_api::{
-    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn,
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn, There,
 };
 use beui::icons::ICON_CLOUD;
 use beui::reactive::*;
@@ -264,8 +264,8 @@ fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
 fn FileLine(file: ReadSignal<(usize, File)>) -> NodeId {
     let name = create_memo(move || file.with(|(_, file)| file.name.clone()));
     let detail = create_memo(move || file.with(|(_, file)| file.detail.clone()));
-    let shared = create_memo(move || file.with(|(_, file)| file.shared.clone()));
-    let weight = create_memo(move || match shared.with(Option::is_some) {
+    let goes = create_memo(move || file.with(|(_, file)| file.goes.clone()));
+    let weight = create_memo(move || match goes.with(Option::is_some) {
         true => Weight::Medium,
         false => Weight::Regular,
     });
@@ -274,8 +274,8 @@ fn FileLine(file: ReadSignal<(usize, File)>) -> NodeId {
             <ListItem grow=1.0>
                 <List spacing=Space::None>
                     <Text weight={weight}>{name}</Text>
-                    <Show value={shared}>|shared: ReadSignal<String>|
-                        <Text style=TextStyle::CAPTION>{shared}</Text>
+                    <Show value={goes}>|goes: ReadSignal<String>|
+                        <Text style=TextStyle::CAPTION>{goes}</Text>
                     </Show>
                 </List>
             </ListItem>
@@ -298,8 +298,8 @@ struct Group {
 #[derive(Clone, Debug, PartialEq)]
 struct File {
     name: String,
-    /// What others read that it goes onto or into.
-    shared: Option<String>,
+    /// What it goes onto or into.
+    goes: Option<String>,
     detail: String,
 }
 
@@ -387,7 +387,7 @@ fn groups(compared: &Compared) -> Vec<Group> {
             title,
             amount: amount(blocks, bytes),
             says,
-            told,
+            told: told || rows.iter().any(|row| row.there.is_some()),
             files: rows.into_iter().map(file).collect(),
         });
     }
@@ -409,7 +409,7 @@ fn file(row: &AttachedRow) -> File {
             Arrives::MyFiles | Arrives::MyFilesBeside => "Files and folders".to_owned(),
             _ => named(row.name.as_ref()),
         },
-        shared: row.shared.as_ref().map(shared),
+        goes: (row.shared.as_ref().map(shared)).or_else(|| row.there.as_ref().and_then(there)),
         detail: match row.arrives {
             Arrives::Another => String::new(),
             Arrives::Damaged => "Damaged".to_owned(),
@@ -432,7 +432,7 @@ fn apart(row: &ApartRow) -> File {
     };
     File {
         name: named(row.name.as_ref()),
-        shared: None,
+        goes: None,
         detail: detail.to_owned(),
     }
 }
@@ -446,6 +446,14 @@ fn shared(shared: &SharedIn) -> String {
     match &shared.name {
         Some(name) => format!("In “{name}”, shared by {by}"),
         None => format!("Shared by {by}"),
+    }
+}
+
+fn there(there: &There) -> Option<String> {
+    match there {
+        There::In(name) => name.as_ref().map(|name| format!("In “{name}”")),
+        There::SameName => Some("Beside one of the same name".to_owned()),
+        There::Of(name) => Some(format!("{name} has it")),
     }
 }
 

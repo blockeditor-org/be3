@@ -486,7 +486,7 @@ impl Editor {
 
     /// Whether the account has a server to share through (`opening.offers-share`), which a local
     /// account has not: it is shown no access a block is viewed at and nothing shared with it, and
-    /// Share says that it needs an account.
+    /// Share offers to attach it to one that has (`Editor::attach_account`).
     /// Whether a block may be shared is its access, apart from this (projects/be3/guides/apps/host_services.md,
     /// "Offered and permitted").
     pub fn offers_share(&self) -> bool {

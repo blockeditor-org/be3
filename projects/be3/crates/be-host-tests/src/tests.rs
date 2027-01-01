@@ -418,7 +418,7 @@ mod revision_history_previews_and_restores_a_text_file;
 mod rises_the_host_menu_as_a_sheet_on_a_phone;
 mod settings_open_from_the_profile_menu_and_a_phone_goes_back;
 mod settles_while_an_app_is_held;
-mod sharing_from_a_local_account_says_that_it_needs_an_account;
+mod sharing_from_a_local_account_offers_to_attach_it;
 mod shows_a_picker_a_canvas_places;
 mod shows_a_presentations_slides_as_previews;
 mod shows_an_artifacts_settings;

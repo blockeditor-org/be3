@@ -96,6 +96,15 @@ struct be_block_client::peer::forks::SharedHead
   3 signature: [u8]
   4 updated: i64
 
+frozen be_block_client::peer::former::FormerAccount
+  golden 18471704746578742720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5391d08011a150102030405060708090a0b0c0d0e0f10240000000000000080
+struct be_block_client::peer::former::FormerAccount
+  keeps unknown
+  1 name: text
+  2 signing: be_block_keys::SigningPublic
+  3 workspaces: [(uuid, i64)]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
 frozen be_block_client::peer::log::Authored
   golden 182d182b1704746578742720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5
   golden 18032701a5
@@ -1446,16 +1455,23 @@ struct be_block_client::refs::kept_rows::KeptAwaited
   1 entries: set<[u8; 32]>
 
 frozen be_block_client::refs::kept_rows::KeptContacts
-  golden 18b019ae0801ab150102030405060708090a0b0c0d0e0f10289818621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a547047465787457047465787424ffffffffffffffff34ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 18fd0f0119ae0801ab150102030405060708090a0b0c0d0e0f10289818621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a547047465787457047465787424ffffffffffffffff34ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5295d08015a150102030405060708090a0b0c0d0e0f1028471704746578742720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5391d08011a150102030405060708090a0b0c0d0e0f10240000000000000080
+  older 18b019ae0801ab150102030405060708090a0b0c0d0e0f10289818621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a547047465787457047465787424ffffffffffffffff34ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
 struct be_block_client::contacts::OwnContact
   keeps unknown
   1 card: be_block_keys::ContactCard
   2 verified: u64
   3 through: u64
   4 holds: option<be_block_keys::RecoveryPublic>
+struct be_block_client::peer::former::FormerAccount
+  keeps unknown
+  1 name: text
+  2 signing: be_block_keys::SigningPublic
+  3 workspaces: [(uuid, i64)]
 struct be_block_client::refs::kept_rows::KeptContacts
   keeps unknown
   1 contacts: [(uuid, be_block_client::contacts::OwnContact)]
+  2 former: [(uuid, be_block_client::peer::former::FormerAccount)]
 struct be_block_keys::ContactCard
   keeps unknown
   1 account: [u8; 16]
@@ -1465,6 +1481,25 @@ struct be_block_keys::ContactCard
   5 email: text
 newtype be_block_keys::RecoveryPublic: [u8; 32]
 newtype be_block_keys::SigningPublic: [u8; 32]
+first root be_block_client::refs::kept_rows::KeptContacts
+first struct be_block_client::contacts::OwnContact
+  keeps unknown
+  1 card: be_block_keys::ContactCard
+  2 verified: u64
+  3 through: u64
+  4 holds: option<be_block_keys::RecoveryPublic>
+first struct be_block_client::refs::kept_rows::KeptContacts
+  keeps unknown
+  1 contacts: [(uuid, be_block_client::contacts::OwnContact)]
+first struct be_block_keys::ContactCard
+  keeps unknown
+  1 account: [u8; 16]
+  2 public: be_block_keys::RecoveryPublic
+  3 signing: be_block_keys::SigningPublic
+  4 display_name: text
+  5 email: text
+first newtype be_block_keys::RecoveryPublic: [u8; 32]
+first newtype be_block_keys::SigningPublic: [u8; 32]
 
 frozen be_block_client::refs::kept_rows::KeptEntry
   golden 185c14ffffffffffffffff250102030405060708090a0b0c0d0e0f10350102030405060708090a0b0c0d0e0f104400000000000000805720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a56701a57701a5

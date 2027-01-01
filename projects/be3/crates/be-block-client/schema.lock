@@ -98,6 +98,12 @@ enum ForkKind
   1 Forked
   2 Misbehaved
 
+struct FormerAccount
+  frozen from 4
+  1 name
+  2 signing
+  3 workspaces
+
 struct Handed
   frozen from 5
   1 scope
@@ -229,6 +235,7 @@ struct KeptContact#Removed
 struct KeptContacts
   frozen from 2
   1 contacts
+  2 former
 
 enum KeptEdit
   1 Frame

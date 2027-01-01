@@ -3763,14 +3763,14 @@ impl State {
         });
     }
 
-    /// Whether the editor `instance` may open the root's palette (`shell-message.open-palette`),
-    /// as be-host's `may_open_palette` says: it shows a view, and either one of its screens has
+    /// Whether the editor `instance` may open the root's palette (`shell-message.open-palette`) or
+    /// the pages that attach the account (`shell-message.attach-account`): it shows a view, and either one of its screens has
     /// the keyboard or the person picked from its frame menu, or pressed a chord that went to it
     /// ahead of the focus or from the root's dock (`press_chord`), within its last
     /// `ACTED_ON_COMMITS` layout commits, so an editor in the background
     /// cannot. The root opens no revision previews, which be-host also refuses: the block stack's
     /// history is the host's.
-    fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {
+    fn may_ask_root(&mut self, instance: EditorInstanceId) -> bool {
         let picked = self.acted_on.remove(&instance).is_some();
         let shown = self
             .painted
@@ -4007,9 +4007,22 @@ impl State {
                 // The root's palette, asked for from the editor's menu or its own chord: the
                 // root opens it with its next frame (`Embedding::take_palette_ask`).
                 ShellMessage::OpenPalette => {
-                    if self.may_open_palette(instance) {
+                    if self.may_ask_root(instance) {
                         self.palette_asked = Some(instance);
                         self.wake();
+                    }
+                }
+                // What the host's menu offers too, which leaves the session: only as the person
+                // asks for it in the editor.
+                ShellMessage::AttachAccount => {
+                    if self.may_ask_root(instance) {
+                        let told = crate::stack::reached(|stack| {
+                            stack.ask_core(be_wasm_stack_api::CoreCommand::AttachAccount)
+                        });
+                        be_wasm_ops::guest::spawn(async move {
+                            // A host that stopped answering stops the root too.
+                            let _ = told.await;
+                        });
                     }
                 }
                 // What its root says to the person (`Embedding::take_notices`).

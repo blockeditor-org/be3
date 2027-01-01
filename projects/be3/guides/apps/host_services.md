@@ -502,7 +502,8 @@ editor that closes has what it asked answered as cancelled.
 
 Whether the account has a server to share through is the host's
 (`opening.offers-share`, `Editor::offers_share`): false for a local account,
-where Share opens a dialog that says it needs an account and menus leave out
+where Share opens a dialog that offers to attach it to one that has
+(`Editor::attach_account`, `shell-message.attach-account`) and menus leave out
 the access a block is viewed at. Whether this account may
 share a given block is its access (it manages the block: the frame's
 `can_share`, be-sdk-shell's `Permissions::share`), which only enables or

@@ -115,10 +115,21 @@ pub struct Row {
     pub arrives: Arrives,
     /// Who else reads what it goes onto or into, and so sees it too.
     pub shared: Option<Shared>,
+    /// What the account has where it goes, if only the account reads that.
+    pub there: Option<There>,
     /// Of `block` and what is new in it.
     pub blocks: u64,
     /// At most: what the account's space already holds of it counts too.
     pub bytes: u64,
+}
+
+/// What the account has where a file goes (`Row::there`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum There {
+    /// The workspace it goes into, by its name.
+    In(Option<String>),
+    /// A workspace of the same name as the one that arrives.
+    SameName,
 }
 
 /// A block that others were let into, as its signed logs say (`Peer::shared_at`).
@@ -162,8 +173,10 @@ pub trait Lists {
     ) -> Asked<'_, Result<Option<(Vec<u8>, Description)>, String>>;
 }
 
-/// The names of what is made for the files of My files and Unfiled where the account has its own.
+/// The name of the local account, and of what is made for the files of its My files and Unfiled
+/// where the account on the server has its own.
 pub struct Names {
+    pub account: String,
     pub workspace: String,
     pub unfiled: String,
 }
@@ -188,6 +201,15 @@ impl Survey {
     pub fn stopped(&self) -> bool {
         let another = |row: &Row| matches!(row.arrives, Arrives::Another { .. });
         self.lacks() > 0 || self.rows.iter().any(another)
+    }
+
+    /// The workspaces that are new to the account, whose `own` My files and Unfiled are not.
+    fn arriving(&self, own: &[Uuid; 2]) -> impl Iterator<Item = Uuid> {
+        let rows = (self.rows.iter()).filter(|row| row.arrives == Arrives::Workspace);
+        let made = (self.made.iter()).filter(|made| made.over.is_none());
+        let made = made.filter(|made| made.parent == BlockParent::Root);
+        let made = made.map(|made| made.block.id);
+        (rows.filter_map(|row| row.block)).chain(made.filter(|made| !own.contains(made)))
     }
 
     fn row(&mut self, row: Row) -> usize {
@@ -226,6 +248,11 @@ pub async fn attach<S: ObjectStore>(
             Ok(_) | Err(ClientError::Refused(ErrorCode::BlockAlreadyExists, _)) => {}
             Err(error) => return Err(error.into()),
         }
+    }
+    // Before they are carried: a stop in between leaves it named, and carried again.
+    if !survey.rows.is_empty() {
+        let workspaces: Vec<Uuid> = survey.arriving(&own).collect();
+        to.keep_former(from, &names.account, &workspaces).await?;
     }
     match to.carry(from, &survey.made, &survey.carried).await {
         Err(ClientError::Contended) => Err(NotAttached::Changed),
@@ -339,12 +366,10 @@ pub async fn survey<S: ObjectStore>(
     };
     let row = |summary: &BlockSummary, arrives, shared, blocks, bytes| Row {
         block: Some(summary.id),
-        name: from
-            .metadata(summary)
-            .ok()
-            .and_then(|metadata| metadata.name()),
+        name: name_of(from, summary),
         arrives,
         shared,
+        there: None,
         blocks,
         bytes,
     };
@@ -452,6 +477,7 @@ pub async fn survey<S: ObjectStore>(
                         name: (!in_own).then(|| names.workspace.clone()),
                         arrives: Arrives::MyFiles { own: in_own },
                         shared: None,
+                        there: None,
                         blocks: 0,
                         bytes: 0,
                     })
@@ -483,6 +509,7 @@ pub async fn survey<S: ObjectStore>(
             }
         }
     }
+    meet(to, &mut survey.rows).await?;
     let told: HashSet<Option<Uuid>> = (survey.rows.iter())
         .filter(|row| matches!(row.arrives, Arrives::Stays(_)))
         .map(|row| row.block)
@@ -530,6 +557,53 @@ pub async fn survey<S: ObjectStore>(
     Ok(survey)
 }
 
+/// Says of each of `rows` that only the account reads what `to` has where it goes.
+async fn meet<S: ObjectStore>(to: &Peer<S>, rows: &mut [Row]) -> Result<(), ClientError> {
+    let arrives = |row: &&mut Row| row.arrives == Arrives::Workspace && row.name.is_some();
+    let mut arriving = rows.iter_mut().filter(arrives).peekable();
+    if arriving.peek().is_some() {
+        let top = be_block_protocol::Listing::Children(BlockParent::Root);
+        let workspaces = to.listing(top).await?.blocks;
+        let workspaces =
+            (workspaces.iter()).filter(|summary| be_block::is_workspace_type(summary.content_type));
+        let names: HashSet<String> = workspaces.filter_map(|it| name_of(to, it)).collect();
+        for row in arriving.filter(|row| (row.name.as_ref()).is_some_and(|it| names.contains(it))) {
+            row.there = Some(There::SameName);
+        }
+    }
+    let mut workspaces: HashMap<Uuid, Option<String>> = HashMap::new();
+    for row in rows.iter_mut().filter(|row| row.shared.is_none()) {
+        let Arrives::Added { inside } = row.arrives else {
+            continue;
+        };
+        if !workspaces.contains_key(&inside) {
+            workspaces.insert(inside, workspace_over(to, inside).await?);
+        }
+        row.there = Some(There::In(workspaces[&inside].clone()));
+    }
+    Ok(())
+}
+
+/// The name of the workspace `block` lies in, or is.
+async fn workspace_over<S: ObjectStore>(
+    to: &Peer<S>,
+    block: Uuid,
+) -> Result<Option<String>, ClientError> {
+    let mut above = to.summary(block).await?;
+    // It ends where the server says that one lies in itself.
+    let mut passed = HashSet::from([block]);
+    while let Some(parent) = above.parent.and_then(|parent| parent.block())
+        && passed.insert(parent)
+    {
+        above = to.summary(parent).await?;
+    }
+    Ok(name_of(to, &above))
+}
+
+fn name_of<S: ObjectStore>(peer: &Peer<S>, summary: &BlockSummary) -> Option<String> {
+    (peer.metadata(summary).ok()).and_then(|metadata| metadata.name())
+}
+
 /// The rows of what stays in `from` beside what was compared: the blocks that say nothing of
 /// themselves, the `lost` ones by what they lie in, and the edits that were set aside.
 fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
@@ -542,6 +616,7 @@ fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
                 name,
                 arrives: Arrives::Stays(why),
                 shared: None,
+                there: None,
                 blocks,
                 bytes: 0,
             }),
@@ -633,8 +708,7 @@ async fn goes_onto<S: ObjectStore>(
         let Some((block, owner)) = to.shared_at(there.id).await? else {
             return Ok(None);
         };
-        let metadata = to.metadata(&to.summary(block).await?);
-        let name = metadata.ok().and_then(|metadata| metadata.name());
+        let name = name_of(to, &to.summary(block).await?);
         Ok(Some(Shared { block, name, owner }))
     };
     match shared.await {

@@ -271,10 +271,16 @@ fn UnsharedDialog(workspace: Workspace) -> NodeId {
             title="Sharing needs an account"
             id="share.needs-account"
             on_dismiss={move || workspace.close_dialog()}
-            actions={vec![DialogAction::primary("OK", move || workspace.close_dialog())]}
+            actions={vec![
+                DialogAction::cancel("Cancel"),
+                DialogAction::primary("Attach to an account", move || {
+                    workspace.close_dialog();
+                    workspace.editor().attach_account();
+                }),
+            ]}
         >
             <Text>
-                "These files are on this device only. To share files, sign in or create an account from Manage accounts, and make them there."
+                "These files are on this device only. Attach this account to one on a server to sync and share them."
             </Text>
         </Dialog>
     }

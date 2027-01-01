@@ -100,13 +100,14 @@ needs a connection.
   device sends after a long time offline: its commits since the two parted, then the merge. The server thins versions as
   it does anyone's.
 - **My files and Unfiled** have ids worked out from the account, the same in every local account, so these two folders are
-  never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens the reader's.
+  never sent. What lies in them keeps its ids and gets another parent. A link to an offline My files opens nothing once attached.
 - **Sending** is the outbox: creations, then commits in their order. The rows of the new scope and what waits in its
   outbox are written in one transaction.
-- **History** names who made a change by account. The device tells the account of the offline ids it had, so those say
-  "You".
-- **Links** (`#block/<organization>/<block>`) name the organization. One this account isn't in is looked up in the
-  organization of the document the link is in, for every reader alike, so no text is rewritten.
+- **History** names who wrote an entry by account. The account's own block keeps the offline ids it had, with what each
+  signed with (`AccountBlock::former`), so those say "You" on all its devices. Others know no such account, and see what it
+  wrote as not verified.
+- **Links** (`#block/<organization>/<block>`) name the organization, and a block's id is the same file in each: a link whose
+  block is here shows and references it, whichever organization it names, so no text is rewritten.
 - **Another account's ids**: a server's personal accounts share one organization, in which a block's id is there once. So
   "the same id is the same file" holds for the whole server. Moving files between accounts is the handing over of
   ownership that exists (offered by the owner's record in the block's log, accepted by the other), of each file or
@@ -122,16 +123,6 @@ needs a connection.
 
 ## Steps
 
-### 3. Links, history and where files came from
-
-- A link names the offline organization (`#block/<organization>/<block>`): one this account isn't in is looked up in the
-  organization of the document the link is in.
-- History names the offline account's ids: the device tells the account of them, so those say "You".
-- A workspace that arrived says in its details from which account and when.
-- What the page shows says under which workspace each new file goes that only the account reads, whose the files are that
-  stop an attach (both are known: `Arrives::Added`, `Arrives::Another`), and which workspace has the name of one there.
-- Share says that it needs an account: it offers to attach there too, as the account's menu does.
-
 ### 4. Download everything, and detach
 
 A chat comes along to read only: what is written in a log on both sides has no order to be merged in, so attached again
@@ -142,7 +133,7 @@ repository's versions come along (`Peer::brings` knows them of a local account).
 
 ### 5. Attach again
 
-Depends on: steps 3 and 4.
+Depends on: step 4.
 
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
 back), files made on either side, files shared with the account, and those handed over from another account. Files moved on one

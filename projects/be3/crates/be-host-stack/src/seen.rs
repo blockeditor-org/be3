@@ -193,6 +193,8 @@ pub struct Seen {
     /// The contacts' records this device pinned (`Peer::contact_pins`), for a new phrase to
     /// follow their key changes by (`accounts::set_recovery_key`).
     pub contact_pins: Part<HashMap<Uuid, be_block_client::contacts::OwnContact>>,
+    /// The accounts kept on a device alone whose files came to this one.
+    pub former: Part<Vec<(Uuid, be_block_client::FormerAccount)>>,
     /// Invitation codes this stack's account made or listed (`crate::is_own_invitation`).
     pub own_invitations: Part<Vec<OwnInvitation>>,
     /// The account's storage, while an editor watches it (`watch_storage`).

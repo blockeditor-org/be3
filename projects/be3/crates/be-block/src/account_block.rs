@@ -43,6 +43,9 @@ pub struct AccountBlock {
     /// other devices compare theirs with (projects/be3/guides/blocks/keys.md, "Forks"). Bounded: past
     /// `be_block_client`'s `KEPT_HEADS` the oldest shared go.
     pub log_heads: Map<(Uuid, Uuid), Vec<u8>>,
+    /// The accounts kept on a device alone whose files came to this one, by their ids
+    /// (`be_block_client`'s `FormerAccount`): what they wrote is this account's.
+    pub former: Map<Uuid, Vec<u8>>,
 }
 
 impl AccountBlock {
@@ -101,6 +104,12 @@ impl AccountBlock {
     pub fn set_log_head(organization: Uuid, block: Uuid, head: Option<Vec<u8>>) -> Edit {
         Self::LOG_HEADS
             .put(ObjectId::ROOT, &(organization, block), head.as_ref())
+            .into()
+    }
+
+    pub fn set_former(account: Uuid, former: Option<Vec<u8>>) -> Edit {
+        Self::FORMER
+            .put(ObjectId::ROOT, &account, former.as_ref())
             .into()
     }
 

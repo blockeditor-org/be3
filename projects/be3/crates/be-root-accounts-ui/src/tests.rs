@@ -7,7 +7,7 @@ use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 
 use super::*;
 use be_wasm_stack_api::{
-    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn,
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn, There,
 };
 
 fn painting_of(name: &str, document: beui::native::Document) {
@@ -157,6 +157,7 @@ fn row(name: &str, arrives: Arrives, blocks: u64, bytes: u64) -> AttachedRow {
         name: Some(name.to_owned()),
         arrives,
         shared: None,
+        there: None,
         blocks,
         bytes,
     }

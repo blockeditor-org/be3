@@ -27,7 +27,7 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   what is hashed, how parts are packed and sealed, each held by a test of recorded values, as no type
   describes them; a backup's sealing has none, and is held by the snapshot of a server;
 - access logs, signed logs and what an entry of one says (`Said`, `Payload`, `Authored`), key rows and the keys in them, escrow, mailbox letters, and the account
-  block (contacts, link codes, retired keys). What a check of a log takes (`check_log`) it goes on
+  block (contacts, link codes, retired keys, accounts whose files came to it). What a check of a log takes (`check_log`) it goes on
   taking: a stricter rule refuses a log already signed, and with it the block;
 - the server's SQLite database, passkey rows among it, its objects, each at `objects/<the first two
   digits of its hash>/<the rest>`, and backups;

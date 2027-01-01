@@ -208,7 +208,7 @@ pub(crate) fn answer_in(
 /// who signed each as that app's, judged by its arrival (`Peer::verify_entry`); `unknown` where
 /// that cannot be told now (offline, or unopened), `redacted` for an entry whose payload is
 /// gone, and `bad` for one whose payload opens to no salt. An author that cannot be told of is asked about once a page, not once an entry.
-async fn log_items<S: be_block_store::ObjectStore>(
+pub(crate) async fn log_items<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     app: &str,
@@ -232,7 +232,7 @@ async fn log_items<S: be_block_store::ObjectStore>(
             items.push(be_block_content::LogItem {
                 seq: logged.entry.seq,
                 id: logged.entry.id,
-                author: original.author,
+                author: peer.is_now(original.author),
                 arrival: original.arrival,
                 payload: original.said.map(|said| said.bytes),
                 signer,

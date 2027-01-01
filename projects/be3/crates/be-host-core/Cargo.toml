@@ -32,6 +32,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 be-host-staged = { path = "../be-host-staged" }
 be-host-testing = { path = "../be-host-testing" }
 be-type-text = { path = "../be-type-text" }
+rusqlite = { workspace = true, features = ["bundled"] }
 
 [lints]
 workspace = true

@@ -9,7 +9,10 @@ fn what_stops_an_attach_is_told() {
         Comparing::Done(Compared { rows, apart, lacks })
     };
     let another = vec![
-        row("Budget", Arrives::Another, 1, 0),
+        AttachedRow {
+            there: Some(There::Of("Robin".to_owned())),
+            ..row("Budget", Arrives::Another, 1, 0)
+        },
         row("Garden", Arrives::Workspace, 214, 96_000_000),
     ];
     let garden = vec![row("Garden", Arrives::Workspace, 214, 96_000_000)];

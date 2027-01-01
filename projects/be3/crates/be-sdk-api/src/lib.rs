@@ -1242,7 +1242,7 @@ pub mod types {
         pub settings: Vec<(BlockId, BlockTypeId)>,
         /// Whether the account has a server to share through, which a local account has not
         /// (projects/be3/guides/hosting.md, Local accounts): its editors show no access a block is
-        /// viewed at, and Share says that it needs an account. Whether the
+        /// viewed at, and Share offers to attach it to one that has. Whether the
         /// account may share a given block is its access, apart from this. It
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
@@ -3118,6 +3118,10 @@ pub mod shell_types {
         /// Opens the host's command palette (`open-block.host-palette`) on the
         /// instance's actions and those of the instances around it.
         OpenPalette,
+        /// The person asked to attach the account, kept on this device alone
+        /// (`opening.offers-share`), to one on a server. The host leaves the account for
+        /// the pages that do.
+        AttachAccount,
         /// A finger landed where one draws in the editor and did nothing, as the person has
         /// touch off on canvases (`preferences.canvas-touch`). The host may say so.
         TouchIgnored,
@@ -4605,6 +4609,18 @@ pub mod account {
         pub mode: NotifyMode,
     }
 
+    /// A workspace that came from an account kept on a device alone, as that was attached to this
+    /// one.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CameFrom {
+        pub block: BlockId,
+        /// That account's name.
+        pub account: String,
+        /// When, in milliseconds since the epoch.
+        pub at: i64,
+    }
+
     pub trait Account {
         fn standing() -> Watch<AccountStanding>;
         /// What the host says of the device, whose `push` `host-services.set-push-device`
@@ -4618,6 +4634,8 @@ pub mod account {
         /// no server). Changes made on other devices arrive as the server tells
         /// the host.
         fn mutes() -> Watch<Option<Vec<BlockMute>>>;
+        /// The workspaces that came from other accounts.
+        fn came_from() -> Watch<Vec<CameFrom>>;
     }
 }
 
@@ -5599,8 +5617,10 @@ pub use types::{
 };
 
 pub use account::AccountStorage;
-pub use account::guest::{DeviceWatch, MutesWatch, StandingWatch, StorageUsageWatch};
-pub use account::{AccountRole, AccountStanding, BlockMute, NotifyMode};
+pub use account::guest::{
+    CameFromWatch, DeviceWatch, MutesWatch, StandingWatch, StorageUsageWatch,
+};
+pub use account::{AccountRole, AccountStanding, BlockMute, CameFrom, NotifyMode};
 pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;

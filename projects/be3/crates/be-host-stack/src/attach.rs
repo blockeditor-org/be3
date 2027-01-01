@@ -7,7 +7,7 @@ use be_block_store::ObjectStore;
 use be_block_type_host::attach::{self, Arrives, Lists, Names, NotAttached, Row, Survey, Why};
 use be_block_type_host::transfer::Asked;
 use be_sdk_type_api::{Change, Description};
-use be_wasm_stack_api::{ApartRow, AttachedRow, Lies, SharedBy, SharedIn};
+use be_wasm_stack_api::{ApartRow, AttachedRow, Lies, SharedBy, SharedIn, There};
 use uuid::Uuid;
 
 use crate::calls::{Ask, At, Unmade, call};
@@ -41,6 +41,7 @@ impl Local {
 
     fn names(&self) -> Names {
         Names {
+            account: self.name.clone(),
             workspace: format!("Files from {}", self.name),
             unfiled: "Unfiled".to_owned(),
         }
@@ -179,6 +180,14 @@ fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
                 }
             },
         }),
+        there: match (&row.there, row.arrives) {
+            (Some(attach::There::In(name)), _) => Some(There::In(name.clone())),
+            (Some(attach::There::SameName), _) => Some(There::SameName),
+            (None, Arrives::Another { of }) => {
+                (of.and_then(|of| peer.contact_name(of))).map(There::Of)
+            }
+            (None, _) => None,
+        },
         blocks: row.blocks,
         bytes: row.bytes,
     }

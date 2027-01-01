@@ -24,6 +24,7 @@ use uuid::Uuid;
 use super::kept_ops::KeptWrap;
 use super::{KnownSigner, ListedBlock, SentLowering};
 use crate::contacts::OwnContact;
+use crate::peer::former::FormerAccount;
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(frozen, grows, mirrors = OrganizationRole)]
@@ -162,6 +163,8 @@ pub(super) struct KeptUnsure {
 #[schema(frozen)]
 pub(super) struct KeptContacts {
     pub(super) contacts: Vec<(Uuid, OwnContact)>,
+    /// The accounts whose files came to this one, as the account's block names them.
+    pub(super) former: Vec<(Uuid, FormerAccount)>,
     #[schema(unknown)]
     pub(super) rest: Unknown,
 }

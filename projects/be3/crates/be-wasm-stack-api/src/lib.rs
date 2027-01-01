@@ -283,9 +283,22 @@ pub mod types {
         pub arrives: Arrives,
         /// Who else reads what it goes onto or into, and so sees it too.
         pub shared: Option<SharedIn>,
+        pub there: Option<There>,
         /// How many blocks it is.
         pub blocks: u64,
         pub bytes: u64,
+    }
+
+    /// What the account attached to has where a file goes.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum There {
+        /// The workspace it goes into, by its name.
+        In(Option<String>),
+        /// A workspace of the same name as the one that arrives.
+        SameName,
+        /// The very file, which is this contact's.
+        Of(String),
     }
 
     /// A file or workspace that others were let into.
@@ -2306,7 +2319,7 @@ pub use types::{
     SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings,
     SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown,
     ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
-    StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, There, ThumbnailRead, Tries, UnlockArea,
     UnsentEdit, WaitingLink,
 };
 

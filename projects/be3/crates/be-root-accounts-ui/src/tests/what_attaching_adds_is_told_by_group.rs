@@ -6,7 +6,14 @@ use super::*;
 fn what_attaching_adds_is_told_by_group() {
     let mb = 1_000_000;
     let rows = vec![
-        row("Garden", Arrives::Workspace, 214, 96 * mb),
+        AttachedRow {
+            there: Some(There::SameName),
+            ..row("Garden", Arrives::Workspace, 214, 96 * mb)
+        },
+        AttachedRow {
+            there: Some(There::In(Some("Work".to_owned()))),
+            ..row("Minutes", Arrives::Added, 1, 4_000)
+        },
         row("My files", Arrives::MyFiles, 38, 12 * mb),
         row("Recipes", Arrives::Changed, 1, 40_000),
         row("Budget", Arrives::Changed, 1, 9_000),

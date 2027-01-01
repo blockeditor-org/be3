@@ -15,6 +15,8 @@ use be_lib_parts::Hash;
 use be_wasm_schema::{Decode, Encode, ErrorKind, Unknown, Via, Wire, Writer};
 use uuid::Uuid;
 
+use crate::peer::former::FormerAccount;
+
 mod announcements;
 pub(crate) mod batch;
 mod kept_logs;
@@ -3871,6 +3873,23 @@ impl Refs {
                 return Ok(());
             }
             state.contacts.contacts = contacts;
+            state.contacts.clone()
+        };
+        self.write(vec![row!(Table::Contacts, &(), &kept)])
+    }
+
+    /// The accounts whose files came to this one (`Peer::former_accounts`).
+    pub fn former(&self) -> Vec<(Uuid, FormerAccount)> {
+        self.state.lock().unwrap().contacts.former.clone()
+    }
+
+    pub fn set_former(&self, former: Vec<(Uuid, FormerAccount)>) -> Result<(), StoreError> {
+        let kept = {
+            let mut state = self.state.lock().unwrap();
+            if state.contacts.former == former {
+                return Ok(());
+            }
+            state.contacts.former = former;
             state.contacts.clone()
         };
         self.write(vec![row!(Table::Contacts, &(), &kept)])
