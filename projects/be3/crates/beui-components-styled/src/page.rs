@@ -8,7 +8,7 @@ use crate::border::Separator;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
-use crate::text::{Text, TextStyle};
+use crate::text::{Text, TextColor, TextStyle};
 use crate::tokens::{Padding, Space};
 
 const WIDTH: f32 = 680.0;
@@ -57,6 +57,7 @@ pub fn Page(
                                         inset=Padding::ZERO
                                         title
                                         description
+                                        about={TextStyle::BODY.color(TextColor::Muted)}
                                     />
                                     {sections.call()}
                                 </List>
@@ -92,7 +93,7 @@ pub fn Section(
     };
     view! {
         <List spacing=SECTION_SPACING>
-            <Heading style=TextStyle::SECTION inset title description />
+            <Heading style=TextStyle::SECTION inset title description about=TextStyle::CAPTION />
             {content}
         </List>
     }
@@ -156,6 +157,7 @@ fn Heading(
     inset: Padding,
     title: Prop<String>,
     description: Prop<String>,
+    about: TextStyle,
 ) -> DynamicSegment<ListItem> {
     let title = title.memo();
     let description = description.memo();
@@ -169,7 +171,7 @@ fn Heading(
                         <Text style>{title}</Text>
                     </Show>
                     <Show value={described}>
-                        <Text style=TextStyle::CAPTION>{description}</Text>
+                        <Text style=about>{description}</Text>
                     </Show>
                 </List>
             </Frame>
