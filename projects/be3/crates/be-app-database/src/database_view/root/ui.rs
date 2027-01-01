@@ -325,14 +325,17 @@ fn CellEditor(data: Data) -> NodeId {
                     </Frame>
                 </ListItem>
                 <ListItem length={move || width.get().px()}>
-                    <Show value={chosen} fallback={|| view! {
-                        <Text
-                            color=TextColor::Muted
-                            @test_id={"database-view.cell-editor.none"}
-                        >
-                            "Select a cell"
-                        </Text>
-                    }}>
+                    <Show
+                        value={chosen}
+                        fallback={|| view! {
+                            <Text
+                                color=TextColor::Muted
+                                @test_id={"database-view.cell-editor.none"}
+                            >
+                                "Select a cell"
+                            </Text>
+                        }}
+                    >
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}

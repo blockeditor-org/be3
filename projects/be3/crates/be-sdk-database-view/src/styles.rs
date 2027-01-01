@@ -80,16 +80,8 @@ pub fn CellStyles(data: TableView) -> NodeId {
     let [bold, italic] = style_actions(data).map(ActionBuilder::detached);
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <ToggleButton
-                icon_only=true
-                action={bold}
-                @test_id={"database-view.style.bold"}
-            />
-            <ToggleButton
-                icon_only=true
-                action={italic}
-                @test_id={"database-view.style.italic"}
-            />
+            <ToggleButton icon_only=true action={bold} @test_id={"database-view.style.bold"} />
+            <ToggleButton icon_only=true action={italic} @test_id={"database-view.style.italic"} />
             <AlignButton data style disabled />
             <ColorButton
                 chosen={create_memo(move || style.with(|style| style.color.clone()))}
