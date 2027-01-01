@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -157,16 +157,16 @@
         13
       ],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798781510,
+      "stage": "returned",
+      "since": 1798782002,
       "review": {
         "commit": "b34a71c483eabed89c4910fd6ab3d97fa1b027a2",
         "passed": true,
         "notes": "Reviewed b34a71c483 by reading; nothing was built or run, and the three changed paintings were not looked at. It answers suggestions 1, 3 and 4 of the last review correctly: a name counts as sent only once nothing of its block waits, a former account's record that does not read is left alone, and the lookup copies nothing. Nothing must be fixed. Notes:\n1. Neither new branch has a test (drain_define's Rejected with the commit kept, keep_former over a record that does not decode). The second is cheap to add.\n2. In that Rejected branch any waiting op of the block leaves the name marked as new, a carried log entry too, and nothing clears the mark later. An attach again could then bring the name over a newer one. Looking only for a waiting Publish or Define would be closer.\n3. Still open from the last review, and still not blocking: a rename in the server account while a carried name waits, then an attach again, brings the old name back (2); the authors in version.rs are not mapped, which no UI shows (5)."
       },
-      "commit": "b34a71c483eabed89c4910fd6ab3d97fa1b027a2",
+      "commit": null,
       "report": "/tmp/claude-0/s/915489119215/scratchpad/report25.md",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-root-accounts-ui/src/attach.rs, projects/be3/crates/be-wasm-stack-api/src/lib.rs. Rebase it onto main."
     },
     {
       "id": 26,
