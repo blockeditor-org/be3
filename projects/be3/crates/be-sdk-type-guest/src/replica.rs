@@ -3266,7 +3266,7 @@ where
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
     /// from it. Once another was heard, the server let go of this one as that replaced it: the
-    /// replica opens again on its journal, which starts from the newest. In a session of this
+    /// replica opens again on its journal, which starts from the newest, and what came after waits. In a session of this
     /// device's own no other is heard, and the replica compares with the head itself.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
@@ -3275,12 +3275,12 @@ where
             self.jobs.push_back(Job::Reconcile);
             return;
         }
+        self.heard_seals.push_front(seal);
         // So may another seal.
         let behind = |job: &Job<C>| matches!(job, Job::Input(Input::Sealed(_)));
-        if !self.heard_seals.is_empty() || self.jobs.iter().any(behind) {
+        if self.heard_seals.len() > 1 || self.jobs.iter().any(behind) {
             return self.rejoin();
         }
-        self.heard_seals.push_front(seal);
         self.seal_read_retry.failed(self.now);
     }
 

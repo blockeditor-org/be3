@@ -893,6 +893,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     late_seals: Option<Vec<LateSeal>>,
     /// The devices whose replicas asked to be opened again (`host.rejoin`).
     rejoins: VecDeque<usize>,
+    /// They stay as they are until this ends.
+    stalled_rejoins: bool,
     journal_tag: SessionTag,
     /// The order's last number as the run it is in began, below which no seal of it is taken.
     run_starts: u64,
@@ -1003,6 +1005,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             refuse_trims: false,
             late_seals: None,
             rejoins: VecDeque::new(),
+            stalled_rejoins: false,
             journal_tag: TAG,
             run_starts: 0,
             log: Vec::new(),
@@ -1747,7 +1750,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             self.handle_frames();
         }
         // Those that asked are opened again on the journal, as the host does once it joined.
-        while let Some(device) = self.rejoins.pop_front() {
+        while !self.stalled_rejoins
+            && let Some(device) = self.rejoins.pop_front()
+        {
             if self.devices[device].replica.is_some() {
                 self.reopen(device);
             }
