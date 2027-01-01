@@ -6158,10 +6158,18 @@ pub(crate) fn DockBarsPage() -> NodeId {
             >
                 <DemoToolBar name="pages" tools={PAGE_TOOLS.to_vec()} />
             </DockBar>
-            <DockBar id=7u64 title="Zoom" placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End)}>
+            <DockBar
+                id=7u64
+                title="Zoom"
+                placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End)}
+            >
                 <DemoToolBar name="zoom" tools={ZOOM_TOOLS.to_vec()} />
             </DockBar>
-            <DockBar id=8u64 title="History" placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}>
+            <DockBar
+                id=8u64
+                title="History"
+                placement={DockBarPlacement::Over(DockEdge::Right, DockAlign::Center)}
+            >
                 <DemoToolBar name="history" tools={HISTORY_TOOLS.to_vec()} />
             </DockBar>
             <DockBar

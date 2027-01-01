@@ -49,11 +49,13 @@ pub(crate) fn list(layout: AnyDockingLayout, listed: impl Fn() -> Vec<Listed> + 
             });
             let named = format!("dock.show.{}", id.key());
             let toggle = move || layout.turn_listed(&id, bar, !on.get_untracked());
-            let label = match bar {
-                Some(_) => format!("Show {title} bar"),
-                None => format!("Show {title}"),
+            let title = match bar {
+                Some(_) => format!("{title} bar"),
+                None => title,
             };
-            let action = Action::new(named, label, toggle).checked(on).register();
+            let action = Action::new(named, format!("Show {title}"), toggle)
+                .checked(on)
+                .register();
             MenuNode::labelled(&action, title)
         });
         let toggles = toggles.collect();
