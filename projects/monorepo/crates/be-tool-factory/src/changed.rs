@@ -41,7 +41,10 @@ pub fn builds(checkout: &Git, base: &str) -> Result<()> {
             .iter()
             .filter(|file| file.ends_with(".rs") && crate_of(file).is_some())
             // One that is not there before, or after, declared nothing then.
-            .filter_map(|file| checkout.run(&["show", &format!("{commit}:{file}")]).ok());
+            .filter_map(|file| {
+                let text = checkout.run(&["show", &format!("{commit}:{file}")]);
+                Some((file.as_str(), text.ok()?))
+            });
         interface(shown)
     };
     let names = differing(&sources(base), &sources("HEAD"));
@@ -73,10 +76,15 @@ pub fn builds(checkout: &Git, base: &str) -> Result<()> {
     }
     let said = String::from_utf8_lossy(&output.stderr);
     let failed = Vec::from_iter(failed_packages(&said)).join(", ");
+    let why = if failed.is_empty() {
+        "the build below did not get as far as what the branch changed".to_owned()
+    } else {
+        format!("these do not build, and would not in CI: {failed}")
+    };
     Err(format!(
-        "nothing was handed in, as this does not build in {}, and would not in CI: {failed}\n\n{}\nTo see all of it: ./scripts/buck {}",
-        checkout.root.display(),
+        "nothing was handed in: {why}\n\n{}\nTo see all of it, in {}: ./scripts/buck {}",
         excerpt(&said),
+        checkout.root.display(),
         arguments.join(" ")
     ))
 }
@@ -89,17 +97,18 @@ fn crate_of(file: &str) -> Option<&str> {
     (parts.next() == Some("projects") && parts.nth(1) == Some("crates")).then_some(krate)
 }
 
-/// What others can name of Rust files, and how each name is declared, without functions' bodies
-/// and documentation, which break nobody.
+/// What others can name of Rust files, and where and how each name is declared, without functions'
+/// bodies and documentation. Those break nobody, but for what a macro expands to, which is left
+/// to CI.
 pub type Interface = BTreeMap<String, BTreeSet<String>>;
 
-pub fn interface(files: impl Iterator<Item = String>) -> Interface {
+pub fn interface<'a>(files: impl Iterator<Item = (&'a str, String)>) -> Interface {
     let mut interface = Interface::new();
-    for file in files {
+    for (path, text) in files {
         // What does not parse fails as its own crate is built.
-        if let Ok(mut file) = syn::parse_file(&file) {
+        if let Ok(mut file) = syn::parse_file(&text) {
             Bare.visit_file_mut(&mut file);
-            declare(&file.items, &mut interface);
+            declare(path, &file.items, &mut interface);
         }
     }
     interface
@@ -125,9 +134,10 @@ impl VisitMut for Bare {
     }
 }
 
-fn declare(items: &[Item], interface: &mut Interface) {
+/// Adds what `items` declare in the module `place`, a file or one inside it.
+fn declare(place: &str, items: &[Item], interface: &mut Interface) {
     let mut add = |name: &dyn ToString, said: TokenStream| {
-        let said = said.to_string();
+        let said = format!("{place}: {said}");
         interface.entry(name.to_string()).or_default().insert(said);
     };
     let public = |visibility: &Visibility| matches!(visibility, Visibility::Public(_));
@@ -143,7 +153,8 @@ fn declare(items: &[Item], interface: &mut Interface) {
             Item::Type(item) => (&item.vis, &item.ident),
             Item::Union(item) => (&item.vis, &item.ident),
             Item::Mod(item) => {
-                inner.extend(item.content.iter().map(|(_, items)| items));
+                let inside = item.content.iter();
+                inner.extend(inside.map(|(_, items)| (format!("{place}::{}", item.ident), items)));
                 (&item.vis, &item.ident)
             }
             Item::Use(item) if public(&item.vis) => {
@@ -160,7 +171,7 @@ fn declare(items: &[Item], interface: &mut Interface) {
             }
             Item::Impl(item) => {
                 let mut head = item.clone();
-                head.items.clear();
+                head.items.retain(|item| !matches!(item, ImplItem::Fn(_)));
                 if let Some((_, implemented, _)) = &item.trait_ {
                     for name in idents(implemented.to_token_stream()) {
                         add(&name, head.to_token_stream());
@@ -218,8 +229,8 @@ fn declare(items: &[Item], interface: &mut Interface) {
             _ => add(name, item.to_token_stream()),
         }
     }
-    for items in inner {
-        declare(items, interface);
+    for (place, items) in inner {
+        declare(&place, items, interface);
     }
 }
 
