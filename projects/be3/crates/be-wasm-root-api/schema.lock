@@ -574,6 +574,7 @@ struct SafeArea
   2 top
   3 right
   4 bottom
+  5 keyboard
 
 struct SavedReports
   1 kept
