@@ -119,16 +119,16 @@
       "builder": "picker",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798809368,
+      "stage": "returned",
+      "since": 1798810099,
       "review": {
         "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
         "passed": true,
         "notes": "Reviewed at 77cf487c47, by reading only: nothing was built and the paintings were not looked at. The branch was rebased onto c801afa8d3; compared commit by commit with e59b6535a6, which passed, its code is the same but for the lines around it. What main gained in between adds no other use of toasts or keep_clear that the change would have to take along. The new commit only accepts paintings again on main's look and wraps the line of login_session.md.\n\nSuggestion, not blocking, as before: EscapedLayer::kept_clear (beui-core/src/escape.rs, be-sdk-beui-platform/src/escaped.rs) still has no test."
       },
-      "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
+      "commit": null,
       "report": "/tmp/claude-0/s/460153648780/scratchpad/report37.md",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-app-chat/src/root/ui.rs. Rebase it onto main. It was put on main after tasks 34 (`b/34-steps-4-and-5-of`), so it may conflict with one of those, which land first."
     },
     {
       "id": 42,
