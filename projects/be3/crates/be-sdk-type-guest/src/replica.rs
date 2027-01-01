@@ -1857,6 +1857,9 @@ where
                 self.take_heard_seal();
                 self.keep_dropped();
             }
+            if self.rejoins() {
+                self.answer_seals();
+            }
             if self.closing.is_some() && self.waiting.is_none() && self.settled_to_close() {
                 self.closing = None;
                 self.jobs.push_front(Job::Release);
@@ -1906,6 +1909,26 @@ where
         self.tell_carried();
         self.report();
         out.append(&mut self.out);
+    }
+
+    /// Answers the seals asked of a replica that waits to be opened again, which seals nothing:
+    /// the host opens it once they are answered, and what the order brings before them may wait
+    /// for a seal this replica takes no more (`awaits_heard_seal`).
+    fn answer_seals(&mut self) {
+        let mut asked = Vec::new();
+        self.jobs.retain(|job| match job {
+            Job::Input(Input::Seal { id, .. })
+            | Job::Seal {
+                reply: Some(id), ..
+            } => {
+                asked.push(*id);
+                false
+            }
+            _ => true,
+        });
+        for id in asked {
+            self.reply(id, Answer::Sealed);
+        }
     }
 
     /// Whether a replica asked to close may seal and go: the order brought back what it
