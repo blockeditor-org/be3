@@ -142,8 +142,8 @@ environment's proxy refuses, so the command says that it needs it in its manifes
 
 `row ID page ARGS` runs `ARGS` on the page through `run`, with the `--json` it was given, so `cat`, `write`, `append`,
 `edit`, `info`, `download` and whatever the text app gets later work with no list of them in the database. A row with no
-page gets one first only when `edits` answers that the command changes its block; otherwise `page` alone prints nothing
-and the rest, `delete` and `move` too, fail saying how to make one. `new --body TEXT` makes the page with its text in one
+page gets one first when `edits` answers that the command changes its block. When it answers that it does not, or `page`
+stands alone, nothing is printed, as `cat` does now. `be`'s own verbs, `delete` and `move` too, fail saying how to make one. `new --body TEXT` makes the page with its text in one
 call of `create`.
 
 `row ID` prints the page's text, which it gets by running the page's bare command without JSON. With `--json` that text is
@@ -167,7 +167,8 @@ For them to know no type:
 - **`ls`** lists a database's pages like any children, where it now counts them apart and leaves them out of `--json`.
   That is long for a database of thousands, which is accepted: `be Issues` prints its rows, and only `be Issues ls` its
   children. To stay one request a level, `ls` counts what is inside only the blocks whose type takes children people add
-  (`adds_children`), so a page's pictures are no longer counted. It prints the prefix of any block that has one.
+  (`adds_children`), so what is inside a page or a database is no longer
+  counted. It prints the prefix of any block that has one.
 - **`be new TYPE NAME [--in TARGET] [ARGUMENTS]`** takes the place of `new-database`. TYPE is the name `ls` prints, or the
   type's id where two apps use one name. It makes
   the block with its type's blank content, and where the type has a command that `makes` runs it with the rest of the
