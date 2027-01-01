@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -252,40 +252,9 @@
       "commit": null,
       "report": "",
       "returned": null
-    },
-    {
-      "id": 30,
-      "title": "CI names the changed snapshots in a file, not in an argument",
-      "body": "./scripts/ci passes the snapshots a pull request changed to buck2 as `-c monorepo.again=...`. At 1,426 of them (batch 23) that argument was over Linux's 128 KiB and the main round never started. It goes into a config file now.",
-      "branch": "b/again-file",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798776463,
-      "review": {
-        "commit": "944a728317e23db059d2cb4f502dd7c72199711e",
-        "passed": true,
-        "notes": "written and checked by the orchestrator: the test passes, and buck2 reads the whole list of batch 23 from such a file"
-      },
-      "commit": "944a728317e23db059d2cb4f502dd7c72199711e",
-      "report": "",
-      "returned": null
     }
   ],
-  "batch": {
-    "number": 25,
-    "pull": 1074,
-    "branch": "factory/batch/25",
-    "base": "fa0fff1bbfa15f702de002457c7d08462c95e6e6",
-    "built": "d94ee651d664f044319028193fd9197f69c79aff",
-    "tasks": [
-      30
-    ],
-    "approved": null,
-    "since": 1798776800,
-    "looked": 1798776800
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -385,6 +354,13 @@
       "batch": 24,
       "commit": "fa0fff1bbfa15f702de002457c7d08462c95e6e6",
       "at": 1798776800
+    },
+    {
+      "id": 30,
+      "title": "CI names the changed snapshots in a file, not in an argument",
+      "batch": 25,
+      "commit": "62e43898f8935c5ca31e9bbec62f867043f93951",
+      "at": 1798777326
     }
   ]
 }
