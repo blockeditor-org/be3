@@ -36,7 +36,7 @@ set different numbers or rules for a run; where it does, it wins over this guide
   orchestrator.
 - **To watch it**, people open https://nl.be3.pfg.pw/factory with the dashboard's token
   (projects/monorepo/guides/build_server.md, The dashboard). `projects/monorepo/servers/build/factory` is its code; it reads the state's
-  history, so a change to what `state.json` holds may need one there.
+  history, so a change to what `state.json` holds may need one there. It draws which tasks wait for which, by plan.
 - `factory` is built from the checkout it runs in. A checkout whose `factory` is of another version than the
   state is refused: run it from main's tip.
 
@@ -58,8 +58,14 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   and projects/citygame. Where one of theirs also changes what other projects build with, leave it out, and say
   in the task that only that part is reviewed. A task under way whose text changed prints the message to send
   its builder.
-- Every task stands alone: the work, the files, what is known or ruled out and the decisions already made. A
-  builder has nothing else. Settle open design questions first, or make the question the task.
+- Every task stands alone, with what its plan's tasks share: the work, the files, what is known or ruled out and
+  the decisions already made. A builder has nothing else. Settle open design questions first, or make the question the task.
+- **A plan goes on the board whole.** When one lands, every step of it becomes a task at once, with `after:` for
+  what it depends on, in its plan or another. A last one, after them all, compares the whole with the design if the plan
+  has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it into the sheet,
+  before whatever is after it. They all say `plan: NAME`, and the sheet's `=== plan: NAME` holds what they share:
+  the plan's file, a link to its design, decisions that hold for all. `next` and `show` print that with each task,
+  so its builder and its reviewer read it. A plan goes with its last task.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.
 - **`./scripts/factory run`** whenever it says to, a comment wakes you, or you marked something ready. It lands
   the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the

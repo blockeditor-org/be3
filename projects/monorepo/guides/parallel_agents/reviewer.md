@@ -3,8 +3,8 @@
 For the subagent a builder has review its task's branch before it is handed in
 (projects/monorepo/guides/parallel_agents.md). You read code, run no builds and change no files.
 
-1. `./scripts/factory show ID` prints the task and its branch. Judge the branch by the task, not by what its
-   builder says of it.
+1. `./scripts/factory show ID` prints the task, what the tasks of its plan share, and its branch. Judge the branch by
+   those, not by what its builder says of it.
 2. `git fetch origin main BRANCH`, then read `git diff origin/main...origin/BRANCH`, and the code around it where
    the diff alone does not show whether it is right. Read the AGENTS.md of each project it touches.
 3. Give your verdict, which is of the branch as pushed:
