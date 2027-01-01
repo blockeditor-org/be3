@@ -71,7 +71,16 @@ fn LookedUp(look_up: LookUp) -> NodeId {
 #[component]
 fn Said(text: ReadSignal<String>, definitions: AsyncMemo<Definitions>) -> NodeId {
     let said = create_memo(move || definitions.with(|said| said.clone().unwrap_or_default()));
-    let entries = create_memo(move || said.with(|said| said.entries.clone()));
+    let entries = create_memo(move || {
+        said.with(|said| {
+            let words = said.entries.iter().map(|entry| &entry.word);
+            let before = std::iter::once(None).chain(words.map(Some));
+            let entries = said.entries.iter().zip(before);
+            entries
+                .map(|(entry, before)| (before != Some(&entry.word), entry.clone()))
+                .collect::<Vec<_>>()
+        })
+    });
     let credit = create_memo(move || said.with(|said| said.credit.clone()));
     let lacking = create_memo(move || {
         let text = text.get();
@@ -82,23 +91,27 @@ fn Said(text: ReadSignal<String>, definitions: AsyncMemo<Definitions>) -> NodeId
             <Show value={move || entries.with(Vec::is_empty)}>
                 <Text>{lacking}</Text>
             </Show>
-            <ForEach value={entries}>|entry: Definition|
-                <Entry entry />
+            <ForEach value={entries}>|(names, entry): (bool, Definition)|
+                <Entry names entry />
             </ForEach>
             <Text size=TextSize::Small color=TextColor::Muted>{credit}</Text>
         </List>
     }
 }
 
+/// What a word means as one part of speech, under the word where it `names` it: the one before may
+/// be of the same.
 #[component]
-fn Entry(entry: Definition) -> NodeId {
+fn Entry(names: bool, entry: Definition) -> NodeId {
     let Definition { word, part, meanings } = entry;
     let several = meanings.len() > 1;
     let numbered: Vec<(usize, Meaning)> = meanings.into_iter().enumerate().collect();
     view! {
         <List spacing=Space::Sm>
             <List spacing=Space::None>
-                <Text style=TextStyle::HEADING>{word}</Text>
+                {names.then(|| view! {
+                    <Text style=TextStyle::HEADING>{word}</Text>
+                })}
                 <Text size=TextSize::Detail color=TextColor::Muted>{part.name()}</Text>
             </List>
             <ForEach value={numbered}>|(index, meaning): (usize, Meaning)|

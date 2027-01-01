@@ -14,12 +14,12 @@ fn a_word_selected_in_a_text_and_a_chat_is_looked_up_in_be3s_dictionary() {
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("mice");
-    host.run(&["click", "\"mice\"", "double"]);
-    host.run(&["click", "\"mice\"", "right"]);
-    looks_up(&mut host, "gnawing");
+    host.run(&["click", "360,50", "double"]);
+    host.run(&["click", "360,50", "right"]);
+    looks_up(&mut host, "rodents");
     host.snapshot("a_word_looked_up_in_a_text");
     host.key("Escape");
-    host.gone("gnawing");
+    host.gone("rodents");
 
     add_to_my_files(&mut host, "Chat");
     host.click("#chat.draft");
