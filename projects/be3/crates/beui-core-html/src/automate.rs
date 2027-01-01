@@ -220,9 +220,6 @@ mod web {
             });
             let shown = line.is_some();
             self.lines.extend(line);
-            if about.kinds.contains(&"Text") {
-                return;
-            }
             let clip = self.within(element, clip);
             self.children(dom, depth + usize::from(shown), clip);
         }

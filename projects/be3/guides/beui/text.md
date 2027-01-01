@@ -65,6 +65,10 @@ view! {
 
 `TextStyleProvider` is context, so it reaches what is *created* inside it, which is not always what is laid out there: text a render callback builds for an overlay takes the provider around where the callback was written. A `Span` or `Icon` inside a `Text` takes what it does not set from that `Text`. Raw pixel sizes and `Color32`s are for base `Text` drawn rather than designed (canvas labels, a terminal, a game board).
 
+A `Span` with `on_press` is a link in its text, as a `Link` is one by itself: the pointing hand, a press by mouse or finger, a Tab stop that Enter follows and Space does not, and a `Link` to a screen reader, named by the span's words. It is in the accent and underlined, and filled while the keyboard is on it. A drag over it in a `SelectableText` selects it with the words around it and does not follow it, and a finger held on it selects its word. Each such `Span` is a link of its own, so a link whose words differ in weight is several.
+
+`unstyled::SpanLink` is that without the look, over `primitives::Span::controlled_by`, which puts a node over a span's characters: natively an `Interactive` the `Text` lays over the lines the span is on, whose `hit_area` and `touch_target` are `Area::Span`, so what is beside a link that wraps belongs to the text; on the HTML core the span's own element. The span stays a run of the text either way, so wrapping, selection and copy take it as any other.
+
 ## Fonts and icons
 
 `projects/be3/crates/beui-fonts` holds the faces (Inter, Hack for monospace, Noto Emoji as fallback, Lucide for icons): their bytes, which beui-font-skrifa loads, and `FACES`, from which the HTML core writes `@font-face` rules. Its BUCK exports each file for web bundles.

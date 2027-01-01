@@ -154,7 +154,7 @@ pub use layer_stack::{
     Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, layer_blocks, on_back,
     steps_back, use_layer,
 };
-pub use link::{Link, LinkHandle};
+pub use link::{Link, LinkHandle, SpanLink, SpanLinkHandle};
 pub use menu::pages::MenuPages;
 pub use menu::{
     GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,

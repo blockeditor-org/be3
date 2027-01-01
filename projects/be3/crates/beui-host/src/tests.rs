@@ -236,9 +236,11 @@ mod a_documents_colours_are_its_own_whichever_document_was_built_or_closed_last;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
 mod a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it;
 mod a_drag_begun_beside_a_control_scrolls_and_presses_nothing;
+mod a_drag_from_beside_a_link_that_wraps_selects_the_text_there;
 mod a_drag_goes_through_a_sheet_and_the_list_in_it_as_through_one_scroll;
 mod a_drag_in_a_collection_that_picks_one_leaves_it_picked;
 mod a_drag_in_a_text_area_selects_and_reaches_nothing_around_it;
+mod a_drag_over_a_link_in_a_text_selects_it_and_does_not_follow_it;
 mod a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends;
 mod a_dragged_splitter_tells_the_layout_its_size_once_it_is_let_go;
 mod a_drawing_given_less_room_than_its_size_keeps_to_that_room;
@@ -297,6 +299,7 @@ mod a_finger_dragged_across_a_list_lifts_its_row;
 mod a_finger_dragging_a_scroll_moves_it_no_further_than_itself_over_another_window;
 mod a_finger_dragging_a_tab_out_of_its_bar_moves_it_where_it_is_dropped;
 mod a_finger_dragging_on_after_a_double_tap_selects_by_words;
+mod a_finger_held_on_a_link_in_a_text_selects_its_word_and_does_not_follow_it;
 mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
 mod a_finger_held_on_a_text_closes_a_popup_elsewhere;
 mod a_finger_held_on_a_text_opens_the_keyboard_dragged_on_or_not;
@@ -475,8 +478,10 @@ mod a_letter_wakes_only_what_its_own_line_shows;
 mod a_lifted_document_goes_to_a_stacked_docks_halves_by_their_edges_alone;
 mod a_lifted_item_floats_as_itself_or_as_its_preview;
 mod a_line_just_wide_enough_for_its_words_hangs_its_trailing_space_and_newline;
+mod a_link_in_a_text_is_a_tab_stop_that_enter_follows_and_space_does_not;
 mod a_link_opens_its_page_in_the_persons_browser;
 mod a_link_reads_as_a_link_with_its_url;
+mod a_link_that_wraps_is_pressed_on_its_words_and_not_beside_them;
 mod a_link_to_what_a_page_came_from_goes_there_while_the_page_still_slides_in;
 mod a_list_in_a_plain_page_scrolls_before_the_page_both_ways;
 mod a_list_in_a_scroll_lays_out_only_the_rows_near_the_view;
@@ -871,6 +876,7 @@ mod a_small_dialog_points_at_the_tab_it_is_handed_or_when_its_control_is_gone;
 mod a_source_given_drag_lays_out_as_it_would_without;
 mod a_source_that_activates_keeps_its_keys_and_moves_with_ctrl_shift_or_the_palette;
 mod a_source_that_cannot_lift_now_offers_no_move_until_it_can;
+mod a_span_with_on_press_is_a_link_in_its_text;
 mod a_split_button_runs_its_action_or_opens_its_menu;
 mod a_split_divider_takes_presses_only_in_its_gap;
 mod a_split_with_its_stage_second_gives_the_first_side_the_side_panel_width;
@@ -3829,6 +3835,7 @@ use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
+use accesskit::Role;
 use be_lib_glass_look::GlassStain;
 use be_lib_glass_look::{GlassLook, GlassSide, NAME, ONLY};
 use be_lib_window_system::app::SafeArea;
@@ -5955,3 +5962,43 @@ impl Beside {
         self.pages().into_iter().map(|(id, _)| id).collect()
     }
 }
+
+/// A text whose middle is a link that counts what follows it. At 200 wide the link wraps.
+fn text_with_link(width: f32, selectable: bool) -> (Harness, NodeRef, Signal<usize>) {
+    let followed = create_signal(0);
+    let text = NodeRef::new();
+    let held = text.clone();
+    let document = build_node(move || {
+        let text = view! {
+            <styled::Text @node_ref=&held>
+                "First some words, then "
+                <styled::Span on_press={move || followed.update(|followed| *followed += 1)}>
+                    "a link of several words"
+                </styled::Span>
+                " and the rest of the words."
+            </styled::Text>
+        };
+        let text = match selectable {
+            true => view! {
+                <styled::SelectableText>{text}</styled::SelectableText>
+            },
+            false => text,
+        };
+        view! {
+            <styled::Frame width=styled::Size::Custom(width)>{text}</styled::Frame>
+        }
+    });
+    let mut harness = Harness::new(document);
+    harness.frame(Vec::new());
+    (harness, text, followed)
+}
+/// Where byte `index` of the text is, halfway down its line and `along` to its right.
+fn spot_in(harness: &Harness, text: &NodeRef, index: usize, along: f32) -> Pos2 {
+    let node = harness.document().arena.kind_of::<TextNode>(text.get());
+    let geometry = harness.document().text_geometry(node.expect("a text"));
+    let caret = geometry.expect("it is laid out").caret_rect(index, 0.0);
+    let caret = caret.expect("it is on a line");
+    pos2(caret.left() + along, caret.center().y)
+}
+/// Where the link of `text_with_link` starts.
+const LINK_AT: usize = "First some words, then ".len();

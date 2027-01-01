@@ -45,6 +45,9 @@ pub(crate) fn covers(doc: &Document, rects: &Rects, id: NodeId, area: &Area, pos
             .is_some_and(|(rect, scale)| region.contains(local_in(rect, scale, pos))),
         Area::CaretHandles => crate::base::text::handle_under(doc, rects, id, pos),
         Area::Text => text_under(doc, rects, id, pos),
+        Area::Span => crate::base::text::span_rects(doc, rects, id)
+            .iter()
+            .any(|rect| rect.contains_half_open(pos)),
     }
 }
 
@@ -425,7 +428,11 @@ fn walk(doc: &mut Document, rects: &Rects, id: NodeId, pos: Pos2) -> Walk {
         && rects.scaled(&id).is_some()
     {
         if !hits(doc, rects, id, pos) {
-            return Walk::Declined;
+            // Beside a span is the text it is in, as if nothing were over that.
+            return match node.hit_area == Area::Span {
+                true => Walk::Nothing,
+                false => Walk::Declined,
+            };
         }
         if declined && !node.forwards() && !captures(doc, rects, id, pos) {
             return Walk::Declined;
@@ -484,14 +491,24 @@ fn nearest_press(
     if !rect.is_positive() || !rect.expand(TOUCH_REACH).contains(pos) {
         return;
     }
-    if interactive(doc, id).is_some_and(InteractiveNode::is_touch_target) {
-        let at = Pos2::new(
-            pos.x.clamp(rect.left(), rect.right().next_down()),
-            pos.y.clamp(rect.top(), rect.bottom().next_down()),
-        );
-        let away = at.distance(pos);
-        if away <= TOUCH_REACH && nearest.is_none_or(|(held, _)| away < held) {
-            *nearest = Some((away, at));
+    if let Some(node) = interactive(doc, id).filter(|node| node.is_touch_target()) {
+        let areas = match node.touch_target {
+            Area::Span => crate::base::text::span_rects(doc, rects, id)
+                .into_iter()
+                .map(|area| area.intersect(rect))
+                .filter(Rect::is_positive)
+                .collect(),
+            _ => vec![rect],
+        };
+        for area in areas {
+            let at = Pos2::new(
+                pos.x.clamp(area.left(), area.right().next_down()),
+                pos.y.clamp(area.top(), area.bottom().next_down()),
+            );
+            let away = at.distance(pos);
+            if away <= TOUCH_REACH && nearest.is_none_or(|(held, _)| away < held) {
+                *nearest = Some((away, at));
+            }
         }
     }
     for child in doc.arena.get(id).pointer_children(doc) {

@@ -778,6 +778,21 @@ fn Links() -> NodeId {
                 />
                 <Link label="Unavailable" disabled=true />
             </List>
+            <SelectableText @test_id="links.text">
+                <Text>
+                    "A link can also be part of a text: see "
+                    <Span
+                        on_press={move || followed.set("Followed: the chapter on tides".to_owned())}
+                    >
+                        "the chapter on tides"
+                    </Span>
+                    ", or "
+                    <Span on_press={move || followed.set("Followed: the notes".to_owned())}>
+                        "the notes"
+                    </Span>
+                    " at the end. Drag over them to select them with the words around them."
+                </Text>
+            </SelectableText>
             <Text style=TextStyle::CAPTION>{followed}</Text>
         </List>
     }
