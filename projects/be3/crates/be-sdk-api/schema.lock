@@ -1304,6 +1304,9 @@ struct HostServicesListRevisionsArgs
 struct HostServicesListShareLinksArgs
   1 block
 
+struct HostServicesLookUpArgs
+  1 text
+
 struct HostServicesMakeContactLinkArgs
   1 block
   2 access
@@ -3018,6 +3021,7 @@ interface host_services
   33 keep_storage
   34 changes_made
   35 count_gaining
+  36 look_up
 
 interface input
   1 retired input_devices_watch.new

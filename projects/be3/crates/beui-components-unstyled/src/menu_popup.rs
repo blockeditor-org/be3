@@ -55,7 +55,7 @@ pub(crate) struct MenuRoot {
     pub(crate) open: Binding<bool>,
     /// Whether it is open as a sheet, rather than beside what opened it.
     raised: Signal<bool>,
-    origin: Origin,
+    pub(crate) origin: Origin,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.

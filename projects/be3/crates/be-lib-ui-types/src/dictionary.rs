@@ -12,7 +12,7 @@ pub struct Definitions {
 }
 
 /// What a word means as one part of speech.
-#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Definition {
     pub word: String,
@@ -20,7 +20,7 @@ pub struct Definition {
     pub meanings: Vec<Meaning>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum PartOfSpeech {
     Noun,
@@ -40,7 +40,7 @@ impl PartOfSpeech {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Meaning {
     pub text: String,

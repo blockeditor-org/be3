@@ -71,11 +71,9 @@ impl LookUp {
 
     /// Looks `selected` up, which lies at `rect` of the window, where that is known.
     pub fn ask(self, selected: &str, rect: Option<Rect>) {
-        batch(|| {
-            self.text.set(selected.trim().to_owned());
-            self.rect.set(rect);
-            self.open.set(true);
-        });
+        self.text.set(selected.trim().to_owned());
+        self.rect.set(rect);
+        self.open.set(true);
     }
 
     pub fn open(self) -> Signal<bool> {

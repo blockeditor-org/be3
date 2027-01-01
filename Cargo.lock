@@ -2213,6 +2213,7 @@ dependencies = [
 name = "be-lib-dictionary"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ui-types",
  "be-wasm-schema",
  "zstd",
 ]
@@ -2880,6 +2881,7 @@ name = "be-sdk-root"
 version = "0.1.0"
 dependencies = [
  "be-lib-build-id",
+ "be-lib-dictionary",
  "be-lib-failure-budget",
  "be-lib-geometry",
  "be-lib-glass-look",
@@ -3409,6 +3411,7 @@ name = "be-tool-dictionary"
 version = "0.1.0"
 dependencies = [
  "be-lib-dictionary",
+ "be-lib-ui-types",
  "serde",
  "serde_json",
 ]
@@ -4553,6 +4556,7 @@ dependencies = [
  "be-lib-motion",
  "be-lib-rank",
  "be-lib-stable-hash",
+ "be-lib-ui-types",
  "be-lib-window-system",
  "beui-reactive",
  "beui-text-editor-core",
