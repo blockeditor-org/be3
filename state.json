@@ -892,7 +892,19 @@
       "returned": null
     }
   ],
-  "batch": null,
+  "batch": {
+    "number": 69,
+    "pull": 1119,
+    "branch": "factory/batch/69",
+    "base": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
+    "built": "f2fc572efaaa733008be0ae3205407da2d543c8e",
+    "tasks": [
+      65
+    ],
+    "approved": null,
+    "since": 1798831643,
+    "looked": 1798831643
+  },
   "search": {
     "batch": {
       "8": "7d19fc66cdc7738ca22ef5f686bc6e973adff534",
@@ -902,13 +914,12 @@
       "86": "936346756ef29380a21a987a13a358f403fd867f"
     },
     "suspects": [
-      84,
-      8,
       65,
-      69,
       86
     ],
-    "next": []
+    "next": [
+      65
+    ]
   },
   "landed": [
     {
