@@ -151,7 +151,6 @@ fn counter_answers(seed: [u8; 32]) -> Vec<Vec<u8>> {
                         &mut host,
                         info.content_type,
                         info.blank.clone(),
-                        uuid::Uuid::nil(),
                     ));
                     assert_eq!(worker.queue(host.take_outbound()), None);
                 }
