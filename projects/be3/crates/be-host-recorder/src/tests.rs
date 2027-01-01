@@ -225,6 +225,28 @@ fn steps(replay: &mut Replay) -> Vec<Step> {
     steps
 }
 
+/// Steps `app` until every file of `run` goes on from a copy of a guest's memory, with so long
+/// between two steps, and answers how many it took.
+fn steps_until_copied(run: &Run, app: &mut App, apart: Duration) -> usize {
+    let logs = run.data.0.join("reports/logs");
+    let copied = || {
+        let files = found(&logs);
+        !files.is_empty() && files.iter().all(|file| file.name.part > 0)
+    };
+    let patience = Instant::now() + Duration::from_secs(60);
+    let (mut ran, mut stepped) = (0, Instant::now());
+    while !copied() {
+        assert!(Instant::now() < patience, "it was never copied");
+        if stepped.elapsed() < apart {
+            std::thread::yield_now();
+            continue;
+        }
+        app.step().unwrap();
+        (stepped, ran) = (Instant::now(), ran + 1);
+    }
+    ran
+}
+
 /// An empty directory of its own, which goes with it.
 struct Directory(std::path::PathBuf);
 

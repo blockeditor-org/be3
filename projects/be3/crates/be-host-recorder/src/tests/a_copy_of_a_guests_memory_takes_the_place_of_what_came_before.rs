@@ -30,24 +30,12 @@ fn a_copy_of_a_guests_memory_takes_the_place_of_what_came_before() {
         let module = guest(COUNTS);
         let mut app = recorded(&module, &run);
         app.start().unwrap();
-        let logs = run.data.0.join("reports/logs");
-        let copied = || {
-            let files = found(&logs);
-            !files.is_empty() && files.iter().all(|file| file.name.part > 0)
+        // What came before the first copy goes with the second. What is to rest does between steps.
+        let apart = match limits.rests.is_zero() {
+            true => Duration::from_millis(5),
+            false => Duration::ZERO,
         };
-        let patience = Instant::now() + Duration::from_secs(60);
-        // What came before the first copy goes with the second.
-        let mut ran = 0;
-        let mut stepped = Instant::now();
-        while !copied() {
-            assert!(Instant::now() < patience, "{name}: it was never copied");
-            if limits.rests.is_zero() && stepped.elapsed() < Duration::from_millis(5) {
-                std::thread::yield_now();
-                continue;
-            }
-            app.step().unwrap();
-            (stepped, ran) = (Instant::now(), ran + 1);
-        }
+        let ran = steps_until_copied(&run, &mut app, apart);
         app.step().unwrap();
 
         let recording = run.recording();

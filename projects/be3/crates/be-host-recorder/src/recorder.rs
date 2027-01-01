@@ -506,9 +506,9 @@ impl Guests {
         gone
     }
 
-    /// The root that runs, if it is recorded, between two of its steps, where `writes` may be
-    /// written and is settled with what came before.
-    fn beside_root(&self, writes: &dyn Writes, write: impl FnOnce(&Guest, &mut Log)) {
+    /// The root that runs, if it is recorded, between two of its steps, where `write` writes so
+    /// many frames, settled with what came before.
+    fn beside_root(&self, writes: &dyn Writes, write: impl FnOnce(&Guest, &mut Log) -> usize) {
         let guests = self.all();
         let root = guests.iter().rfind(|guest| guest.header.path.is_empty());
         let Some(root) = root.filter(|root| root.name == ROOT) else {
@@ -519,12 +519,12 @@ impl Guests {
             return;
         }
         if self.waiting.load(Ordering::Relaxed) >= BEHIND {
-            // The next frame of each window is written whole.
-            return log.windows.clear();
+            // The next frame says what changed since the last that was written.
+            return;
         }
         let (settled, rested) = (log.is_settled(), log.rests.is_some());
         let before = log.written.len();
-        write(root, &mut log);
+        let frames = write(root, &mut log);
         let added = log.written.len() - before;
         if added == 0 {
             return;
@@ -535,7 +535,7 @@ impl Guests {
             self.settle(&mut log);
         }
         drop(log);
-        self.frames.fetch_add(1, Ordering::Relaxed);
+        self.frames.fetch_add(frames, Ordering::Relaxed);
         self.framed.fetch_add(added, Ordering::Relaxed);
         self.wait(writes);
     }
@@ -552,6 +552,7 @@ impl Guests {
             let since = |at: Instant| at.saturating_duration_since(root.began);
             let times = (since(at), due.map(since));
             let mut before = std::mem::take(&mut log.windows);
+            let mut wrote = 0;
             for frame in windows {
                 let held = before.remove(&frame.window);
                 let written = frames::written(times, &frame, held.as_ref().map(|(_, frame)| frame));
@@ -561,9 +562,14 @@ impl Guests {
                 };
                 if let Some(written) = written {
                     log.write(&Entry::Framed(written.into()));
+                    wrote += 1;
                 }
                 log.windows.insert(frame.window, (times, frame));
             }
+            for window in before.into_keys() {
+                log.write(&Entry::Framed(frames::closed(window, times.0).into()));
+            }
+            wrote
         });
     }
 
@@ -577,6 +583,7 @@ impl Guests {
             if own.is_some_and(|((made, _), _)| *made >= of) {
                 log.write(&Entry::Shown { of, at });
             }
+            0
         });
     }
 

@@ -10,7 +10,7 @@ use be_lib_layers::{Affine, LayerId, Surface};
 
 use crate::log::{Entry, Reader, Unread, bytes, number, time};
 
-/// What a window showed from `at` on, until its next.
+/// What a window showed from `at` on, until its next or until it closed.
 #[derive(Clone, Debug)]
 pub struct Frame {
     /// The root's id for the window, none for the host's own.
@@ -20,6 +20,8 @@ pub struct Frame {
     pub at: Duration,
     pub due: Option<Duration>,
     pub shown: Option<Duration>,
+    /// When the window closed, if it still showed this then.
+    pub closed: Option<Duration>,
     /// How many steps the root had done in its recording.
     pub steps: u64,
     /// The window's width and height in points, and the pixels a point of it was drawn at.
@@ -39,6 +41,8 @@ pub(crate) type Windows = BTreeMap<Option<u64>, (Times, WindowFrame)>;
 
 const WINDOW: u8 = 1;
 const LAYERS: u8 = 2;
+/// It closed: nothing follows.
+const CLOSED: u8 = 4;
 
 /// What of a layer changed. The first seven fit in a byte: what moves, or draws, is among them.
 const ORIGIN: u64 = 1;
@@ -80,6 +84,20 @@ fn encoded<T: be_wasm_schema::Encode>(into: &mut Vec<u8>, value: &T) {
     bytes(into, &be_wasm_ops::encode(value));
 }
 
+fn head(window: Option<u64>, at: Duration) -> Vec<u8> {
+    let mut into = Vec::new();
+    number(&mut into, window.map_or(0, |id| id.wrapping_add(1)));
+    time(&mut into, at);
+    into
+}
+
+/// That `window` closed `at`.
+pub(crate) fn closed(window: Option<u64>, at: Duration) -> Vec<u8> {
+    let mut into = head(window, at);
+    into.push(CLOSED);
+    into
+}
+
 /// What `frame` differs in from `before`, the same window's last, or None if in nothing.
 pub(crate) fn written(
     (at, due): Times,
@@ -93,18 +111,16 @@ pub(crate) fn written(
     let resized = before.map(window) != Some(window(frame));
     let held = before.map_or(&[][..], |before| &before.layers);
     let same = held.iter().map(|layer| layer.id);
-    let same = same.eq(frame.layers.iter().map(|layer| layer.id));
+    let same = before.is_some() && same.eq(frame.layers.iter().map(|layer| layer.id));
 
-    let mut into = Vec::new();
-    number(&mut into, frame.window.map_or(0, |id| id.wrapping_add(1)));
-    time(&mut into, at);
+    let mut into = head(frame.window, at);
+    into.push((WINDOW * u8::from(resized)) | (LAYERS * u8::from(!same)));
     // How far it is from `at`, whichever comes first.
     let due = due.map(|due| due.as_micros() as i64 - at.as_micros() as i64);
     number(
         &mut into,
         due.map_or(0, |off| ((off << 1) ^ (off >> 63)) as u64 + 1),
     );
-    into.push((WINDOW * u8::from(resized)) | (LAYERS * u8::from(!same)));
     if resized {
         floats(&mut into, &frame.size);
         floats(&mut into, &[frame.pixels_per_point]);
@@ -201,17 +217,11 @@ pub fn frames(recording: &[u8]) -> Result<Vec<Frame>, String> {
         match entry {
             Entry::Began { .. } => steps += 1,
             Entry::Framed(written) => {
-                let frame = read(&mut Reader::within(&written), steps, &frames);
-                let frame = frame.map_err(|why| match why {
+                let read = read(&mut Reader::within(&written), steps, &mut frames);
+                read.map_err(|why| match why {
                     Unread::Cut => "a frame of a window ends within it".to_owned(),
                     Unread::Broken(why) => why,
                 })?;
-                // Each copy of the root's memory has every window's last frame after it again.
-                let mut before = frames.iter().rev();
-                let before = before.find(|before| before.window == frame.window);
-                if before.is_none_or(|before| before.at != frame.at) {
-                    frames.push(frame);
-                }
             }
             Entry::Shown { of, at } => {
                 let mut before = frames.iter_mut().rev();
@@ -246,18 +256,27 @@ fn decoded<T: for<'any> be_wasm_schema::Decode<'any>>(
     read.ok_or_else(|| "a layer's surface or look cannot be read".into())
 }
 
-fn read(reader: &mut Reader<'_>, steps: u64, frames: &[Frame]) -> Result<Frame, Unread> {
+/// Reads the next of `frames`, or that the last of its window ended.
+fn read(reader: &mut Reader<'_>, steps: u64, frames: &mut Vec<Frame>) -> Result<(), Unread> {
     let window = match reader.number()? {
         0 => None,
         id => Some(id.wrapping_sub(1)),
     };
     let at = reader.time()?;
+    let mut before = frames.iter_mut().rev();
+    let before = before.find(|frame| frame.window == window && frame.closed.is_none());
+    let [flags] = reader.array()?;
+    if flags & CLOSED != 0 {
+        if let Some(before) = before {
+            before.closed = Some(at);
+        }
+        return Ok(());
+    }
+    let before = before.map(|before| &*before);
     let due = reader.number()?.checked_sub(1).map(|off| {
         let off = (off >> 1) as i64 ^ -((off & 1) as i64);
         Duration::from_micros((at.as_micros() as i64 + off).max(0) as u64)
     });
-    let before = frames.iter().rev().find(|frame| frame.window == window);
-    let [flags] = reader.array()?;
     let (size, pixels_per_point, background) = match (flags & WINDOW != 0, before) {
         (true, _) => (
             [float(reader)?, float(reader)?],
@@ -267,6 +286,7 @@ fn read(reader: &mut Reader<'_>, steps: u64, frames: &[Frame]) -> Result<Frame, 
         (false, Some(before)) => (before.size, before.pixels_per_point, before.background),
         (false, None) => return Err("a window's first frame lacks its size".into()),
     };
+    let again = before.is_some_and(|before| before.at == at);
     let mut layers = before.map_or_else(Vec::new, |before| before.layers.clone());
     if flags & LAYERS != 0 {
         let held = std::mem::take(&mut layers);
@@ -284,17 +304,23 @@ fn read(reader: &mut Reader<'_>, steps: u64, frames: &[Frame]) -> Result<Frame, 
         layer_read(reader, &mut changed)?;
         *layer = Rc::new(changed);
     }
-    Ok(Frame {
+    // Each copy of the root's memory has every window's last frame after it again.
+    if again {
+        return Ok(());
+    }
+    frames.push(Frame {
         window,
         at,
         due,
         shown: None,
+        closed: None,
         steps,
         size,
         pixels_per_point,
         background,
         layers,
-    })
+    });
+    Ok(())
 }
 
 const UNKNOWN: &str = "a frame of a window names a layer it has not";

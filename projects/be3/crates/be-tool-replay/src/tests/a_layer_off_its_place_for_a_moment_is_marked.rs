@@ -35,6 +35,7 @@ fn marked(frames: &[(u64, Option<Rc<Placed>>)]) -> Vec<String> {
         at: Duration::from_millis(16 * number),
         due: None,
         shown: None,
+        closed: None,
         steps: *steps,
         size: [200.0, 100.0],
         pixels_per_point: 1.0,
