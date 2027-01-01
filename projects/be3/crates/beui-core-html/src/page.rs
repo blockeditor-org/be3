@@ -308,6 +308,8 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
     report();
     follow_time_zone();
     beui_web_input::opened::watch();
+    // Dropped first: as an inbox stops listening, it lets go of whatever waker there is.
+    OPENINGS.take();
     OPENINGS.set(Some(Openings::listen(Waker::new(
         crate::frame::request_frame,
     ))));
