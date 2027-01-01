@@ -9,8 +9,9 @@ set different numbers or rules for a run; where it does, it wins over this guide
 
 - **Orchestrator**: one session. It turns what the user asks for into tasks, orders them, decides what
   `factory` asks it, and starts and replaces builders. It writes no code itself.
-- **Builders**: cloud sessions, each on its own VM. A builder does one task at a time, has it reviewed, hands
-  it in and takes the next (projects/monorepo/guides/parallel_agents/protocol.md).
+- **Builders**: cloud sessions, each on its own VM, or where that won't do, subagents of the orchestrator's
+  (below). A builder does one task at a time, has it reviewed, hands it in and takes the next
+  (projects/monorepo/guides/parallel_agents/protocol.md).
 - **Reviewers**: a new subagent of the builder's for each task, prompted with nothing but
   projects/monorepo/guides/parallel_agents/reviewer.md and the task's number.
 
@@ -21,8 +22,9 @@ set different numbers or rules for a run; where it does, it wins over this guide
   on its tip is refused and the change made again. The repository is public, and so are the tasks, reviews and
   reports in it: what the user wants kept private stays out of them.
 - **Waking an agent** that ended its turn, however long ago, takes a message from another agent: a command
-  prints the `send_message` call for whoever waits and now has something to do, and its caller makes it. So is
-  a builder woken whose task came back while it works on another: it takes up that one first.
+  prints the call, of `send_message` or `SendMessage`, for whoever waits and now has something to do, and its
+  caller makes it. So is a builder woken whose task came back while it works on another: it takes up that one
+  first.
 - **The inbox** is a draft pull request (`factory/inbox/orchestrator`) the orchestrator subscribes to, where CI
   says that it is done with a batch. Only a bot's comment, as CI's is, wakes a session: one an agent writes is
   posted as the user, whose own comments are not delivered. Anyone can comment on a public repository, so
@@ -48,11 +50,14 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 
 - **Tasks** are edited as one sheet, any number at once: `./scripts/factory tasks > FILE`, edit it, then
   `./scripts/factory tasks apply FILE`. Moving a task reorders it, deleting it drops it, and fields hold it
-  (`hold:`), order it (`after:`) or give it to a builder (`builder:`), who takes it before those anyone may;
-  the sheet's head explains them. Only what the edit changed is applied, so what happened meanwhile stays.
+  (`hold:`), order it (`after:`) or give it to a builder (`builder:`), who takes it before those anyone may; the
+  sheet's head explains them. Only what the edit changed is applied, so what happened meanwhile stays.
   `./scripts/factory tasks add FILE` adds a sheet of new tasks alone. A new one with `ready: WHY` lands its
-  `branch:` as it is, and no builder is woken for it. A task under way whose text changed prints the message
-  to send its builder.
+  `branch:` as it is, and no builder is woken for it. One with `review: no` is handed in without a review, and
+  CI verifies it as any other: give it to what the user says isn't important, and to every task of projects/cvl
+  and projects/citygame. Where one of theirs also changes what other projects build with, leave it out, and say
+  in the task that only that part is reviewed. A task under way whose text changed prints the message to send
+  its builder.
 - Every task stands alone: the work, the files, what is known or ruled out and the decisions already made. A
   builder has nothing else. Settle open design questions first, or make the question the task.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.
@@ -65,8 +70,9 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 - `return ID WHY` also takes back a task whose review you disagree with, and `ready ID` lands one whatever its
   review said. Your word is over the reviewer's.
 - **A failed batch** is never run again as it was. One of several tasks is split until the task that broke it
-  fails alone, and a task that fails alone goes back to its builder with the log. When the log already shows whose
-  fault it is, `return` that task instead of waiting for the search.
+  fails alone, and a task that fails alone goes back to its builder with the log. The search ends, and the
+  others go on with everything that is ready, once one of them that was sent back is handed in with its change
+  mended. When the log already shows whose fault it is, `return` that task instead of waiting for the search.
 - `./scripts/factory status` is everything there is to know after a restart or a compaction. It marks a task
   `STUCK` whose branch got no push for 3 hours: read the builder's latest `result` (`list_events` with
   `kinds: ["result"]`), then message or replace it. It marks a builder `NO TASK` who is awake with nothing
@@ -79,6 +85,12 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   that gives its name and points it at projects/monorepo/guides/parallel_agents/protocol.md. Omit
   `permission_mode`: the child inherits yours, and a more permissive one is refused.
 - Keep what the protocol says in that file, not in prompts or tasks.
+- A subagent of yours is a builder like any other where the work needs this machine, as with a private
+  recording, or every other builder has urgent work. Make it a worktree, and start it there with a prompt that
+  gives its name, the worktree and the protocol, and has it end its turn. Then run, in that worktree,
+  `./scripts/factory join NAME AGENT`, where AGENT is the id it was started with, and send it
+  `Run: ./scripts/factory next` with `SendMessage`. Only your session reaches it, so a builder who wakes it sends
+  you the call to make.
 - A builder that idles over an hour has lost its prompt cache, and waking it reads its whole context uncached.
   Replace one that has compacted more than once, or whose next tasks are in an unrelated part of the code: archive
   its session, `./scripts/factory leave NAME`, and start another. Only what it pushed survives.

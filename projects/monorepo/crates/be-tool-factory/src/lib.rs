@@ -13,7 +13,7 @@ mod tests;
 
 use std::{
     fmt::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -29,7 +29,8 @@ const HELP: &str = "\
 Anyone:
   status                    who does what, what is in the batch, and what landed
   show ID                   one task, whole
-  join NAME SESSION         join as the builder NAME, or as `orchestrator`, from this machine
+  join NAME SESSION         join as the builder NAME, or as `orchestrator`, from this machine; a subagent
+                            joins from its own worktree, with its agent's id
 
 The orchestrator:
   tasks                     the open tasks as a sheet to edit
@@ -129,31 +130,35 @@ impl Factory<'_> {
         message: &str,
         mut change: impl FnMut(&mut State) -> Result<T>,
     ) -> Result<Update<T>> {
-        let (answer, woken) = self.git.update(message, |state| {
-            let answer = change(state)?;
-            let woken: Vec<(String, Member)> = state
-                .wake(self.now)
-                .into_iter()
-                .filter_map(|name| Some((name.clone(), state.members.get(&name)?.clone())))
-                .collect();
-            Ok((answer, woken))
-        })?;
-        let mut said = String::new();
         let me = self.name().ok();
-        for (name, member) in woken {
-            // Whoever runs this is awake.
-            if me.as_ref() == Some(&name) {
-                continue;
-            }
-            let command = if name == ORCHESTRATOR { "run" } else { "next" };
-            let text = format!("Run: ./scripts/factory {command}");
-            tell(&mut said, &member.session, &text);
-        }
+        let (answer, said) = self.git.update(message, |state| {
+            let answer = change(state)?;
+            let said = state
+                .wake(self.now)
+                .iter()
+                // Whoever runs this is awake.
+                .filter(|name| me.as_ref() != Some(name))
+                .filter_map(|name| {
+                    let command = if name == ORCHESTRATOR { "run" } else { "next" };
+                    let text = format!("Run: ./scripts/factory {command}");
+                    state.message(me.as_deref(), name, &text)
+                })
+                .collect();
+            Ok((answer, said))
+        })?;
         Ok(Update { answer, said })
     }
 
+    /// The file that says who the agent of this worktree is, where it is a subagent, which shares its
+    /// machine.
+    fn subagent(&self) -> Result<PathBuf> {
+        let path = self.git.run(&["rev-parse", "--git-path", "factory-name"])?;
+        Ok(self.git.root.join(path))
+    }
+
     fn name(&self) -> Result<String> {
-        std::fs::read_to_string(&self.me)
+        std::fs::read_to_string(self.subagent()?)
+            .or_else(|_| std::fs::read_to_string(&self.me))
             .map(|name| name.trim().to_owned())
             .map_err(|_| {
                 "this machine's agent has not joined; run: ./scripts/factory join NAME SESSION"
@@ -172,22 +177,24 @@ impl Factory<'_> {
             None if name == ORCHESTRATOR => Some(self.open_inbox()?),
             inbox => inbox,
         };
+        let member = Member {
+            session: session.to_owned(),
+            waiting: false,
+        };
+        let file = match member.is_subagent() {
+            true => self.subagent()?,
+            false => self.me.clone(),
+        };
         let update = self.update(&format!("join {name}"), |state| {
             state.inbox = state.inbox.or(inbox);
-            state.members.insert(
-                name.to_owned(),
-                Member {
-                    session: session.to_owned(),
-                    waiting: false,
-                },
-            );
+            state.members.insert(name.to_owned(), member.clone());
             Ok(())
         })?;
         let write = || {
-            std::fs::create_dir_all(self.me.parent()?).ok()?;
-            std::fs::write(&self.me, name).ok()
+            std::fs::create_dir_all(file.parent()?).ok()?;
+            std::fs::write(&file, name).ok()
         };
-        write().ok_or_else(|| format!("could not write {}", self.me.display()))?;
+        write().ok_or_else(|| format!("could not write {}", file.display()))?;
         Ok(match inbox.filter(|_| name == ORCHESTRATOR) {
             Some(inbox) => format!(
                 "You are {name}. Subscribe to pull request #{inbox} with subscribe_pr_activity: a comment of CI's there says that it is done with a batch.\n{}Then run: ./scripts/factory run\n",
@@ -294,6 +301,9 @@ impl Factory<'_> {
             if let Some(hold) = &task.hold {
                 let _ = write!(said, ", held: {hold}");
             }
+            if task.no_review {
+                said.push_str(", no review");
+            }
             said.push(']');
             if task.stage == Stage::Working && self.quiet_for(task)? > STUCK {
                 said.push_str(" STUCK: nothing pushed for hours; ask its builder, or `leave` it");
@@ -342,28 +352,25 @@ impl Factory<'_> {
                 return Err("the sheet has lost its `# revision:` line; write it again with: ./scripts/factory tasks".to_owned());
             }
         };
+        let me = self.name().ok();
         let update = self.update("tasks", |state| {
             let applied = sheet::apply(text, base.as_ref(), state, self.now)?;
             for (id, why) in &applied.ready {
                 let commit = self.git.needed_tip(&state.task(*id)?.branch)?;
                 state.land_as_is(*id, &commit, why, self.now)?;
             }
-            let tell: Vec<(String, String)> = applied
+            let tell: String = applied
                 .tell
                 .iter()
-                .filter_map(|(name, text)| {
-                    Some((state.members.get(name)?.session.clone(), text.clone()))
-                })
+                .filter_map(|(name, text)| state.message(me.as_deref(), name, text))
                 .collect();
             Ok((applied, tell))
         })?;
-        let (applied, sessions) = update.answer;
+        let (applied, tell) = update.answer;
         let mut said = applied.said.join("\n");
         said.push('\n');
         said.push_str(&update.said);
-        for (session, text) in sessions {
-            tell(&mut said, &session, &text);
-        }
+        said.push_str(&tell);
         if !applied.ready.is_empty() {
             said.push_str("Now run: ./scripts/factory run\n");
         }
@@ -405,28 +412,21 @@ impl Factory<'_> {
     }
 
     fn send_back(&self, id: u64, why: &str) -> Result<String> {
+        let me = self.name().ok();
         let update = self.update(&format!("return {id}"), |state| {
             let working = state.task(id)?.stage == Stage::Working;
-            let builder = state.task(id)?.builder.clone();
-            let session = builder
-                .filter(|_| working)
-                .and_then(|name| Some(state.members.get(&name)?.session.clone()));
+            let builder = state.task(id)?.builder.clone().filter(|_| working);
+            let text = format!(
+                "Task {id} came back with a comment. Finish the step you are on, then run: ./scripts/factory next"
+            );
+            let tell = builder.and_then(|name| state.message(me.as_deref(), &name, &text));
             let batch = state.send_back(id, why, self.now)?;
             // The orchestrator judged the change itself, over its review.
             state.task_mut(id)?.review = None;
-            Ok((batch, session))
+            Ok((batch, tell.unwrap_or_default()))
         })?;
-        let (batch, session) = update.answer;
-        let mut said = format!("Sent task {id} back.\n{}", update.said);
-        if let Some(session) = session {
-            tell(
-                &mut said,
-                &session,
-                &format!(
-                    "Task {id} came back with a comment. Finish the step you are on, then run: ./scripts/factory next"
-                ),
-            );
-        }
+        let (batch, tell) = update.answer;
+        let mut said = format!("Sent task {id} back.\n{}{tell}", update.said);
         self.over(batch.as_ref(), &mut said);
         Ok(said)
     }
@@ -442,12 +442,29 @@ impl Factory<'_> {
             {
                 return Err(format!("task {id} is in the batch already"));
             }
+            self.end_search(state, id, &commit)?;
             state.land_as_is(id, &commit, "The orchestrator's word.", self.now)
         })?;
         Ok(format!(
             "Task {id} lands as it is at {commit}. Now run: ./scripts/factory run\n{}",
             update.said
         ))
+    }
+
+    /// Ends the search for what broke a batch where `commit` mends one of its tasks: that one was it,
+    /// as far as anybody knows, so the others are suspects no longer. A rebase alone mends nothing.
+    fn end_search(&self, state: &mut State, id: u64, commit: &str) -> Result<()> {
+        let failed = state
+            .search
+            .as_ref()
+            .and_then(|search| search.batch.get(&id));
+        if let Some(failed) = failed
+            && failed != commit
+            && !self.git.same_change(failed, commit)?
+        {
+            state.search = None;
+        }
+        Ok(())
     }
 
     fn next(&self) -> Result<String> {
@@ -485,10 +502,16 @@ impl Factory<'_> {
             Some(review) if review.passed => " (not if you only rebase it)",
             _ => "",
         };
+        let review = match task.no_review {
+            true => "It takes no review. When it is done and pushed:".to_owned(),
+            false => format!(
+                "When it is done and pushed, have it reviewed by a new subagent{unless}, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen:",
+                task.id
+            ),
+        };
         Ok(format!(
-            "{}\n{aside}{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent{unless}, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
+            "{}\n{aside}{start}\n\n{review} ./scripts/factory submit REPORT\n{}",
             describe(&task),
-            task.id,
             update.said
         ))
     }
@@ -574,6 +597,7 @@ impl Factory<'_> {
             {
                 review.commit.clone_from(&tip);
             }
+            self.end_search(state, id, &tip)?;
             state.submit(id, &tip, report, self.now)
         })?;
         Ok(format!(
@@ -581,14 +605,6 @@ impl Factory<'_> {
             update.said
         ))
     }
-}
-
-/// What to send when only a message will do.
-fn tell(said: &mut String, session: &str, text: &str) {
-    let _ = writeln!(
-        said,
-        "Now call send_message with priority \"now\", session_id {session} and message: {text}"
-    );
 }
 
 fn describe(task: &Task) -> String {
@@ -604,6 +620,9 @@ fn describe(task: &Task) -> String {
     }
     if let Some(hold) = &task.hold {
         let _ = write!(said, ", held: {hold}");
+    }
+    if task.no_review {
+        said.push_str(", no review");
     }
     said.push_str("]\n");
     if !task.body.is_empty() {
@@ -627,15 +646,36 @@ fn describe(task: &Task) -> String {
 }
 
 /// The words a command keeps as they are. Ones that begin as an option does were not meant as text:
-/// `submit --help` would hand the task in.
+/// `submit --help` would hand the task in. Nor was a file's name: others can't read the file.
 fn text(words: &[&str]) -> Result<String> {
     let text = words.join(" ");
-    match text.trim_start().starts_with("--") {
-        true => Err(format!(
+    if text.trim_start().starts_with("--") {
+        return Err(format!(
             "{text:?} begins with --, so it is no text\n\n{HELP}"
-        )),
-        false => Ok(text),
+        ));
     }
+    if is_file_name(text.trim()) {
+        return Err(format!(
+            "{text:?} is a file's name, and nobody else can read the file. Give what it says instead, as \"$(cat {})\"",
+            text.trim()
+        ));
+    }
+    Ok(text)
+}
+
+fn is_file_name(text: &str) -> bool {
+    let path = Path::new(text);
+    let ends_as_one = path.extension().is_some_and(|end| {
+        end.len() <= 4
+            && end
+                .to_string_lossy()
+                .chars()
+                .all(|letter| letter.is_ascii_alphabetic())
+    });
+    let begins_as_one = ["/", "./", "../", "~/"]
+        .iter()
+        .any(|start| text.starts_with(start));
+    path.is_file() || (!text.contains(char::is_whitespace) && (begins_as_one || ends_as_one))
 }
 
 fn number(id: &str) -> Result<u64> {
