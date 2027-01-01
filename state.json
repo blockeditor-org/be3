@@ -259,7 +259,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798769288,
-      "review": null,
+      "review": {
+        "commit": "8aa47aa1f4f843d78c0699667702fff0f6342778",
+        "passed": false,
+        "notes": "Reviewed 8aa47aa1f4 by reading; no builds run.\n\nMust fix:\n1. projects/be3/crates/be-block-client/src/peer.rs, `create_block` (the `self.refs.creating(above) || creation.unchecked` check, about line 3129): only half of the makers of a child got the fix. `keep_creation` now keeps a child of a set-aside block, but `create_block` asks only whether the parent's creation waits in the outbox. For a parent set aside it now gets through `creation()`, by the new `creation_placement`, then sends the child to the server, which does not have the parent and refuses it: the child is lost, as in the task. Versions (be-host-stack/src/version.rs `create`), thumbnails, search indexes, `account_block.rs` and `prefixes.rs` make blocks this way. Use `self.refs.creating(above) || self.refs.creation_set_aside(above)` (`self.uncreated(above)`), so it goes to the outbox and the drain sets it aside with its parent; bring the comment above it up to date; and have the new test make a child through `create_block` too. As it is, the guide's new \"What is made in it, before or after, is set aside with its refusal\" (guides/blocks/client.md) is not true of these.\n\nSuggestions, not blocking:\n- `pending_placement`'s doc comment (peer.rs, about line 3397) still says \"waiting in the outbox\" and \"none when no creation of it waits\"; it now answers for one set aside too.\n- backlog.md item 60: \"the settings' creation\" reads as the display settings', named just before. Say it is the settings block the profile is made in, if that is what was tried. \"So the server refused that creation\" is an inference from the same output, not seen: say so.\n- client.md: the new sentences leave one line much longer than the paragraph's others.\n\nFine as it is: a create, move or definition refused with Storage or SlowDown is kept and sent again at OUTBOX_RETRY, as a publish is; its test covers all three. `stack_state` says what is set aside and why. Why the server first refused is not found, and the backlog says so. Merges with main c6c47ec7a7 without conflicts."
+      },
       "commit": null,
       "report": "",
       "returned": null
