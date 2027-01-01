@@ -308,6 +308,11 @@ to opens in its personal organization, and until the person answers, its stack r
 none yet. Neither the local account nor its files can be opened meanwhile. Cancel opens the local
 account again.
 
+Files that the server has under another account (client.md says how they are moved) stop it. For each other
+account of this device on that server the page offers to move them from it, and says that they leave it on its other
+devices too (`CoreCommand::MoveFromAccount`). What was offered is kept on the device until it is taken over
+(`AccountStore::taking`), so a stop between is gone on from, and then the two are compared anew.
+
 "Add files" puts what was shown in the outbox, or shows the comparison again where the two accounts
 changed since. The stack then starts again, as it reads the outbox and the refs then. The local account
 is kept, with the one it was attached to (`Attached`), until everything is sent from that one's
@@ -326,7 +331,9 @@ a browser what is left of the origin's quota) and what stays with the account. "
 identity and keeps them on the device (`AccountStore::detaching`), which a restart goes on from; the files are
 then fetched, over as many connections as it takes, and given to it. Cancel opens the account as it was until
 they are being given (`Going::cancel`), and again where that failed (a full disk), which the page says with
-another try offered; what the local account had been given by then goes with it (`StackEvent::GivenUp`).
+another try offered; what the local account had been given by then goes with it (`StackEvent::GivenUp`). Files that
+can't be had whole are named, with another try offered too, or, where it is all gone from the server, to go on without
+that.
 
 The local account joins the list of accounts (`Book::keep_local`) only when it has everything, which is when the account
 counts as detached. The account on the server is forgotten on the device after that, as by logging out, and a stop

@@ -50,6 +50,8 @@ enum Arrives
   15 retired AddedShared
   16 retired Locked
   17 Stays
+  18 Moved
+  19 Back
 
 struct AttachedRow
   1 name
@@ -93,6 +95,7 @@ enum Comparing
   2 Offline
   3 Failed
   4 Done
+  5 Moving
 
 struct ContactCard
   1 name
@@ -181,6 +184,7 @@ enum CoreCommand
   62 Detach
   63 DetachAgain
   64 CancelDetach
+  65 MoveFromAccount
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -430,6 +434,7 @@ enum NotCarried
   5 SetAside
   6 BothWrote
   7 Locked
+  8 Lost
 
 enum NotOpened
   1 Unreadable

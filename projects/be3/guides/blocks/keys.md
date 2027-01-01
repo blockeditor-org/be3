@@ -340,7 +340,11 @@ new owner a Manage row, since authorship alone gives Manage only while they can
 view the parent) and refuses it for blocks that belong to what holds them
 (owner-only blocks, settings, edit kinds, search indexes, thumbnails, an Unfiled). The
 new owner can leave the block only by giving ownership on, since no grant names
-or lowers an owner; holding Manage, they may also trash it. The server takes an
+or lowers an owner; holding Manage, they may also trash it. Only the block itself changes hands: the logs of
+what lies in it go on naming the former owner as who made that, with Manage. So where a file moves from one account of
+a person to another with all in it (`Peer::take_over`), the new owner moves the top away from what the former still
+reads and takes the grant on it away, after which an honest server gives the former none of what is inside. The logs
+inside do not say so, and a server that is not could still serve it to them. The server takes an
 offer only to a member who is a contact of the giver and may read the block, keeps the one standing
 per block (`owner_offers`, standing only while the log still offers it), lets
 the account offered it read the block's log to accept only while it may read

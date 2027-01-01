@@ -53,6 +53,23 @@ pub fn DetachPage(
             _ => false,
         })
     });
+    let says = create_memo(move || {
+        let says = match lost.get() {
+            true => {
+                "The server has lost some of what is in these files, and nobody can have it any \
+                 more. Everything else can still be kept here."
+            }
+            false => "Some files can’t be had whole, so nothing was detached.",
+        };
+        says.to_owned()
+    });
+    let again = create_memo(move || {
+        let again = match lost.get() {
+            true => "Go on without it",
+            false => "Try again",
+        };
+        again.to_owned()
+    });
     let is = move |stands: Detaching| {
         create_memo(move || detaching.with(|detaching| *detaching == stands))
     };
@@ -79,10 +96,7 @@ pub fn DetachPage(
                 </Show>
                 <Show value={stopped}>
                     <Button
-                        label={move || match lost.get() {
-                            true => "Go on without it",
-                            false => "Try again",
-                        }}
+                        label={again}
                         role=ButtonRole::Primary
                         wide=true
                         @test_id="detach.again"
@@ -120,15 +134,7 @@ pub fn DetachPage(
             </Show>
             <Show value={lacking}>|lacking: ReadSignal<Group>|
                 <List spacing=Space::Lg @test_id="detach.lacking">
-                    <Text color=TextColor::Danger>
-                        {move || match lost.get() {
-                            true => {
-                                "The server has lost some of what is in these files, and nobody \
-                                 can have it any more. What is left of them can still be kept here."
-                            }
-                            false => "Some files can’t be had whole, so nothing was detached.",
-                        }}
-                    </Text>
+                    <Text color=TextColor::Danger>{says}</Text>
                     <GroupOfFiles group={lacking} />
                 </List>
             </Show>
