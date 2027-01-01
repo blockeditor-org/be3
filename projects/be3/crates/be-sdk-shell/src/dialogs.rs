@@ -620,7 +620,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                     <Question
                         title={question}
                         about="Once they accept, they will manage this block and decide who has access. You will keep edit access, but you can't give anyone access or take ownership back. Only your contacts can be offered ownership."
-                        id="share.transfer.help"
+                        id="share.transfer.question"
                     >||
                         <Button
                             label="Cancel"
@@ -737,8 +737,8 @@ fn Question(
         <Card>
             <List spacing=Space::Md>
                 <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>{title}</Text>
-                    <Text style=TextStyle::CAPTION @test_id={id}>{about}</Text>
+                    <Text style=TextStyle::HEADING @test_id={id}>{title}</Text>
+                    <Text style=TextStyle::CAPTION>{about}</Text>
                 </List>
                 <List
                     direction=Direction::Horizontal
@@ -832,7 +832,7 @@ fn LinksSection(
                 <Question
                     title="Revoke this link?"
                     about="Everyone who opened it loses the access it gave them, even a lower access someone gave them here before. The link stops working. This can't be undone."
-                    id="share.links.revoke.help"
+                    id="share.links.revoke.question"
                 >||
                     <Button
                         label="Cancel"

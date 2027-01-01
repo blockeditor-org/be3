@@ -959,7 +959,12 @@ impl RichLayout {
             .iter()
             .map(|line| line.width.min(options.wrap_width))
             .fold(0.0, f32::max);
-        let reach = lines.iter().map(|line| line.reach).fold(0.0, f32::max);
+        // Nor does it hold narrower than it is: spaces at a line's end that would hang past the edge
+        // there are counted here.
+        let reach = lines
+            .iter()
+            .map(|line| line.reach)
+            .fold(width - WRAP_SLACK, f32::max);
         let limit = lines
             .iter()
             .map(|line| line.limit)
@@ -982,15 +987,9 @@ impl RichLayout {
         }
     }
 
+    /// The widths a layout at which would be this one.
     pub fn wraps(&self) -> Wraps {
         Wraps::between(self.reach, self.limit)
-    }
-
-    /// Whether a layout at `wrap_width` would be this one: its lines break there as they do here, and
-    /// none counts spaces at its end that would hang past the edge there.
-    pub fn fits(&self, wrap_width: f32) -> bool {
-        let least = self.reach.max(self.size.x - WRAP_SLACK);
-        wrap_width >= least && wrap_width < self.limit
     }
 
     /// Whether a line is wider than `width`: by more than a box measured from the text itself loses

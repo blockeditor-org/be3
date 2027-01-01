@@ -78,7 +78,7 @@ fn a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would() {
         let laid = RichLayout::new(&pieces, options(wrap, anywhere), &mut shaper);
         for _ in 0..20 {
             let other = 20.0 + next(500) as f32;
-            if laid.fits(other) {
+            if laid.wraps().contains(other) {
                 let fresh = RichLayout::new(&pieces, options(other, anywhere), &mut shaper);
                 assert_eq!(
                     breaks(&laid),
