@@ -62,8 +62,9 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   the decisions already made. A builder has nothing else. Settle open design questions first, or make the question the task.
 - **A plan goes on the board whole.** When one lands, every step of it becomes a task at once, with `after:` for
   what it depends on, in its plan or another. A last one, after them all, compares the whole with the design if the plan
-  has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it into the sheet,
-  before whatever is after it. They all say `plan: NAME`, and the sheet's `=== plan: NAME` holds what they share:
+  has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it. Its builder
+  puts them on the board before handing it in, with `tasks apply`, and into the `after:` of whatever waited for it,
+  which is handed out too early otherwise. They all say `plan: NAME`, and the sheet's `=== plan: NAME` holds what they share:
   the plan's file, a link to its design, decisions that hold for all. `next` and `show` print that with each task,
   so its builder and its reviewer read it. A plan goes with its last task.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.

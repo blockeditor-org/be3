@@ -48,7 +48,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:
 .plans{background:var(--panel);padding:16px;position:relative}
 .plans h3{font-size:16px;margin:22px 0 4px calc(var(--gutter) + 26px)}.plans h3:first-child{margin-top:0}
 .plans svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--soft);stroke-width:1.5}.plans marker{fill:var(--soft);stroke:none}
-.step{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:0 12px;align-items:center;min-height:34px;width:100%;padding:4px 0 4px var(--gutter)}
+.step{display:grid;grid-template-columns:14px minmax(0,1fr) fit-content(40%);gap:0 12px;align-items:center;min-height:34px;width:100%;padding:4px 0 4px var(--gutter)}
 .step:hover b{text-decoration:underline}.step b{font-weight:500;line-height:1.3}.step.free .small{color:var(--ink);font-weight:600}
 .mark{width:14px;height:14px;border:1px solid var(--soft)}.mark.working,.mark.submitted{border-color:var(--ink)}.mark.free{border:4px solid var(--ink)}.mark.ci,.mark.returned{border:0}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
@@ -145,16 +145,22 @@ function plans(now){
    html+=`<button class="step ${free?'free':''}" data-t="${+last.id}"><i class="mark ${free?'free':last.stage==='queued'?'':esc(last.stage)}"></i><b>${+last.id} ${esc(last.title)}</b><span class="small soft">${says}</span></button>`;
   }
  }
- // Short lines run nearest to the tasks, and no two share a lane where both pass.
+ // Lines from one task, or to one, share a lane: whichever takes the most of them at a time. Short ones run nearest to
+ // the tasks, and no others share a lane where both pass.
  const at=new Map(rows.map((t,i)=>[t.id,i])),lanes=[];
- const lines=rows.map((t,i)=>{const to=rows.flatMap((x,j)=>x.after.includes(t.id)?[j]:[]);return{i,to,from:Math.min(i,...to),end:Math.max(i,...to)}}).filter(l=>l.to.length).sort((a,b)=>a.end-a.from-b.end+b.from);
+ const lines=[];
+ for(let left=rows.flatMap((t,j)=>waits(t).map(i=>[at.get(i),j]));left.length;){
+  const all=left.flatMap(([i,j])=>[left.filter(l=>l[0]===i),left.filter(l=>l[1]===j)]).reduce((a,b)=>b.length>a.length?b:a);
+  lines.push({all,from:Math.min(...all.flat()),end:Math.max(...all.flat())});left=left.filter(l=>!all.includes(l));
+ }
+ lines.sort((a,b)=>a.end-a.from-b.end+b.from);
  for(const l of lines){l.lane=lanes.findIndex(o=>o.every(x=>x.end<l.from||x.from>l.end));if(l.lane<0)l.lane=lanes.push([])-1;lanes[l.lane].push(l)}
  const e=$('plans');
  if(e.last!==html){e.last=html;e.innerHTML=html+'<svg aria-hidden="true"></svg>'}
  e.style.setProperty('--gutter',(lanes.length?lanes.length*10+12:0)+'px');
  const box=e.getBoundingClientRect(),marks=[...e.querySelectorAll('.mark')].map(m=>{const r=m.getBoundingClientRect();return{x:r.left-box.left,y:r.top-box.top+7}});
  // It leaves a task's mark at its lower half and comes to one's upper half, so that the two are told apart.
- e.lastChild.innerHTML='<marker id="tip" viewBox="0 0 6 8" refX="6" refY="4" markerWidth="6" markerHeight="8" markerUnits="userSpaceOnUse"><path d="M0 0 6 4 0 8z"/></marker>'+lines.flatMap(l=>l.to.map(j=>{const a=marks[l.i],b=marks[j],x=a.x-14-l.lane*10,r=j>l.i?5:-5;return `<path marker-end="url(#tip)" d="M${a.x} ${a.y+4}H${x+5}Q${x} ${a.y+4} ${x} ${a.y+4+r}V${b.y-4-r}Q${x} ${b.y-4} ${x+5} ${b.y-4}H${b.x-1}"/>`})).join('');
+ e.lastChild.innerHTML='<marker id="tip" viewBox="0 0 6 8" refX="6" refY="4" markerWidth="6" markerHeight="8" markerUnits="userSpaceOnUse"><path d="M0 0 6 4 0 8z"/></marker>'+lines.flatMap(l=>l.all.map(([i,j])=>{const a=marks[i],b=marks[j],x=a.x-14-l.lane*10,r=j>i?5:-5;return `<path marker-end="url(#tip)" d="M${a.x} ${a.y+4}H${x+5}Q${x} ${a.y+4} ${x} ${a.y+4+r}V${b.y-4-r}Q${x} ${b.y-4} ${x+5} ${b.y-4}H${b.x-1}"/>`})).join('');
 }
 function time(now){
  const span=d.spans.map(s=>({...s,steps:s.steps.slice(s.steps[0].stage==='queued'?1:0)})).filter(s=>s.steps.length&&s.steps.at(-1).stage!=='dropped');
