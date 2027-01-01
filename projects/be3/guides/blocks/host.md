@@ -502,12 +502,12 @@ the connection a stopping stack closed.
   flush and stop). Online, `Resume` reconciles with `Peer::newest_head`: the
   local head while the block has outbox commits (a definition the worker wrote
   beside an open replica), so the replica seals on top of them, not beside them
-  where the server would refuse one side. An operation that went to the server
-  (`Open::went`) is never numbered offline, though the server may have refused it: it is
-  answered `Submitted::Unanswered` and waits, and is given again once the replica joins, on what the
-  order holds then (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`). One
-  carried over a restart (`host.keep-carried`) that never went is numbered as any other, as is one
-  that failed before it was sent. `Replicas::submit` says for each answer who sends the edits next.
+  where the server would refuse one side. An operation the
+  server never answered is numbered here as any other, marked as one its order may hold too
+  (`Submitted::unanswered`, "Opening again" above), and lands once either way
+  (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`). One that never went,
+  carried over a restart (`host.keep-carried`) or failed before it was sent, is not marked.
+  `Replicas::submit` says for each answer who sends the edits next.
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the
@@ -824,6 +824,9 @@ of, which wait until the stack read their listing).
   loop's other background requests are `worker::Tasks` too.
 - **Dropping.** A listing nobody wants is dropped with every block only it
   held; the server keeps nothing for it.
+- **Heads.** An open block is listed at the head its replica reports, whatever a listing says,
+  unless the replica is `behind` (`Host::status`): one that joined on the head its session's
+  journal starts from, which the server's went on past. Version control reads what is listed.
 - **Readiness.** A query answers only once its listings loaded
   (`be_host_stack::ready`), so an editor never sees a loading folder as empty.
   A refusal is an empty answer only where it says the block the listing is of
