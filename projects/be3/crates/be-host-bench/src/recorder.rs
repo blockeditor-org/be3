@@ -70,13 +70,12 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         let said = report.lines().filter(|line| line.contains("recorder: "));
         said.for_each(|line| eprintln!("{pass}: {line}"));
     }
-    host.close()?;
-    drawn(settings, server)
+    host.close()
 }
 
 /// A shape dragged in its canvas, and the canvas' window over the rest, by a host that draws and
 /// is filmed: only a window that is seen has frames to record. Its times are of drawing without a GPU.
-fn drawn(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
+pub fn drawn(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let start = be_tool_drive::Start {
         size: SIZE.to_owned(),
         render: true,
