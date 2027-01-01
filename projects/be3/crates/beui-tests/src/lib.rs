@@ -178,6 +178,9 @@ pub fn Fixture(name: String) -> Root {
         "text_item" => view! {
             <TextItemFixture />
         },
+        "text_link" => view! {
+            <controls::TextLinkFixture />
+        },
         "text_gap" => view! {
             <TextGapFixture />
         },

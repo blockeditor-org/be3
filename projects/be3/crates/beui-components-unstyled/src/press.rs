@@ -4,8 +4,8 @@
 
 use beui_view::reactive::*;
 use beui_view::types::{
-    PointerButton, PointerId, PointerInput, PointerPress, PointerStage, Pos2, Presses,
-    TOUCH_DRAG_THRESHOLD,
+    DRAG_THRESHOLD, PointerButton, PointerId, PointerInput, PointerPress, PointerStage, Pos2,
+    Presses, TOUCH_DRAG_THRESHOLD,
 };
 
 /// What a node does when it is pressed, handed to its `Interactive` as `presses` and
@@ -33,13 +33,14 @@ pub struct Press {
     on_pressed_change: Callback<bool>,
     on_cancel: Callback<()>,
     listener: Callback<PointerInput, bool>,
+    unless_dragged: bool,
 }
 
 /// A primary press the node owns, while it is held.
 struct Held {
     pointer: PointerId,
     origin: Pos2,
-    /// Whether a finger has moved past the slop, after which its release is no tap.
+    /// Whether it has moved past the slop, after which a finger's release is no tap.
     moved: bool,
     /// Whether the finger was held still past the long-press delay: its release is no tap.
     held: bool,
@@ -108,6 +109,15 @@ impl Press {
     pub fn on_cancel<M>(self, on_cancel: impl IntoPropValue<Callback<()>, M>) -> Self {
         Self {
             on_cancel: on_cancel.into_prop_value(),
+            ..self
+        }
+    }
+
+    /// Makes a mouse or a pen that has moved `DRAG_THRESHOLD` no click, as a finger that moved is
+    /// no tap: for what lies in a text that a drag over it selects.
+    pub fn unless_dragged(self) -> Self {
+        Self {
+            unless_dragged: true,
             ..self
         }
     }
@@ -195,7 +205,7 @@ impl Press {
                     // A finger the touch reach brought here taps wherever it lands.
                     let clicked = match input.pointer.is_touch() {
                         true => !moved,
-                        false => input.inside,
+                        false => input.inside && !(self.unless_dragged && moved),
                     };
                     // Clicked before it is let go of, as the core armed it before its press.
                     if clicked {
@@ -223,11 +233,15 @@ impl Press {
     }
 }
 
-/// Whether a finger has moved far enough from where it went down that its release is no tap;
-/// the mouse and a pen click wherever they are released over the node.
+/// Whether a pointer has moved far enough from where it went down that a finger's release is no
+/// tap; the mouse and a pen click wherever they are released over the node, but where a drag over
+/// it does something else (`Press::unless_dragged`).
 fn moved_far(held: &Held, input: PointerInput) -> bool {
-    input.pointer.is_touch()
-        && (input.strayed || (input.pos - held.origin).length() >= TOUCH_DRAG_THRESHOLD)
+    let moved = (input.pos - held.origin).length();
+    match input.pointer.is_touch() {
+        true => input.strayed || moved >= TOUCH_DRAG_THRESHOLD,
+        false => moved >= DRAG_THRESHOLD,
+    }
 }
 
 /// The pressed state of a control a pointer and the keyboard both press: `active` while either

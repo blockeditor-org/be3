@@ -332,6 +332,7 @@ impl Span {
         let Some(element) = element(span) else {
             return (span, Piece::Skip { newline: false });
         };
+        let words = self.text.clone();
         let piece = match self.icon {
             Some(_) => {
                 let run = Node::text("");
@@ -452,7 +453,12 @@ impl Span {
                 });
             }
         }
-        (span, piece)
+        // Around the span's own element, so this is that element still.
+        let node = match self.control {
+            Some(control) => control(words, Some(span)),
+            None => span,
+        };
+        (node, piece)
     }
 }
 

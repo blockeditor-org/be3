@@ -81,6 +81,8 @@ pub enum Area {
     CaretHandles,
     /// The lines of the texts in it, not what is beside or between them.
     Text,
+    /// The characters of the `Span` it is over (`Span::controlled_by`), on each line they are on.
+    Span,
 }
 
 impl Area {

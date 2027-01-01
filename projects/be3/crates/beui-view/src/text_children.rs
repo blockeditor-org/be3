@@ -37,6 +37,8 @@ pub struct SpanText(pub(crate) Prop<String>);
 
 crate::value_child_type!(SpanText);
 
+type BuildControl = Box<dyn FnOnce(Prop<String>, Option<NodeId>) -> NodeId>;
+
 pub struct Span {
     pub(crate) text: Prop<String>,
     pub(crate) font: Prop<FontPatch>,
@@ -47,6 +49,7 @@ pub struct Span {
     pub(crate) break_after: Prop<bool>,
     pub(crate) isolate: Prop<bool>,
     pub(crate) icon: Option<IconSpan>,
+    pub(crate) control: Option<BuildControl>,
 }
 
 impl ChildValue for Span {}
@@ -79,6 +82,7 @@ impl Span {
             break_after: Prop::Static(false),
             isolate: Prop::Static(false),
             icon: None,
+            control: None,
         }
     }
 
@@ -91,6 +95,21 @@ impl Span {
             && matches!(self.break_after, Prop::Static(false))
             && matches!(self.isolate, Prop::Static(false))
             && self.icon.is_none()
+            && self.control.is_none()
+    }
+
+    /// Puts the node `build` makes over the span's characters, to take their input: an
+    /// `Interactive` whose `hit_area` is `Area::Span`. `build` is handed the span's text and what
+    /// the node goes around: the span's own element on the HTML core, and nothing on the native
+    /// one, where the `Text` lays it over the characters.
+    pub fn controlled_by(
+        self,
+        build: impl FnOnce(Prop<String>, Option<NodeId>) -> NodeId + 'static,
+    ) -> Self {
+        Self {
+            control: Some(Box::new(build)),
+            ..self
+        }
     }
 }
 
@@ -144,6 +163,7 @@ pub(crate) fn span(
         break_after,
         isolate,
         icon: None,
+        control: None,
     }
 }
 
@@ -270,6 +290,12 @@ impl IntoSegment<TextChild> for Prop<Phrase> {
 impl IntoChild<TextChild> for Span {
     fn into_child(self) -> TextChild {
         TextChild::Span(self)
+    }
+}
+
+impl IntoChild<Span> for Span {
+    fn into_child(self) -> Span {
+        self
     }
 }
 

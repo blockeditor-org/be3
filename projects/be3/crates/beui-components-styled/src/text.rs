@@ -1,4 +1,5 @@
 use crate::state_shade::StateShade;
+use beui_components_unstyled as unstyled;
 use beui_view::primitives;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -9,6 +10,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
+use crate::link::text_color;
 use crate::material::{READABLE, SEEN, has_glass, held, within_panel};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
@@ -528,6 +530,9 @@ pub fn Mark(children: Children<SpanText>) -> primitives::Span {
     }
 }
 
+/// A run of a [`Text`] in a look of its own. With `on_press` it is a link: in the accent and
+/// underlined, as its colour alone would not tell it from the words around it, and filled while the
+/// keyboard is on it. A press or Enter calls `on_press`; a drag over it selects the text it is in.
 #[component]
 pub fn Span(
     size: Option<Prop<TextSize>>,
@@ -542,40 +547,68 @@ pub fn Span(
     #[prop(default = false)]
     isolate: Prop<bool>,
     background: Option<Prop<ColorRole>>,
+    on_press: Callback<()>,
     children: Children<SpanText>,
 ) -> primitives::Span {
-    let theme = use_theme();
-    let on_panel = within_panel();
-    let size = scaled_part(size, TextSize::at);
-    let weight = part(weight, |weight| weight);
-    let family = part(family, Family::font);
-    let italic = part(italic, |italic| italic);
-    let color = color_part(color, READABLE);
-    let background = match background {
-        None => Prop::Static(None),
-        Some(fill) => Prop::dynamic(move || {
-            Some(SpanBackground {
-                color: fill.get().resolve_fill(on_panel, &theme),
-                radius: 0.0,
-                outset: Vec2::ZERO,
-            })
-        }),
+    let run = move |link: Option<unstyled::SpanLinkHandle>| {
+        let (color, background, underline) = match link {
+            None => (color, background, underline),
+            Some(link) => {
+                let ring = focus_ring(link.focused);
+                let ink = move || match ring.get() {
+                    true => TextColor::OnAccent,
+                    false => text_color(false, link.hovered.get(), link.active.get()),
+                };
+                let fill = move || match ring.get() {
+                    true => ColorRole::AccentFill,
+                    false => ColorRole::None,
+                };
+                (
+                    Some(color.unwrap_or_else(|| Prop::dynamic(ink))),
+                    Some(background.unwrap_or_else(|| Prop::dynamic(fill))),
+                    underline.map(|underline| underline.or(Some(true))),
+                )
+            }
+        };
+        let theme = use_theme();
+        let on_panel = within_panel();
+        let size = scaled_part(size, TextSize::at);
+        let weight = part(weight, |weight| weight);
+        let family = part(family, Family::font);
+        let italic = part(italic, |italic| italic);
+        let color = color_part(color, READABLE);
+        let background = match background {
+            None => Prop::Static(None),
+            Some(fill) => Prop::dynamic(move || {
+                Some(SpanBackground {
+                    color: fill.get().resolve_fill(on_panel, &theme),
+                    radius: 0.0,
+                    outset: Vec2::ZERO,
+                })
+            }),
+        };
+        view! {
+            <primitives::Span
+                size
+                family
+                weight
+                italic
+                color
+                underline
+                strikethrough
+                background
+                break_after
+                isolate
+            >
+                {children}
+            </primitives::Span>
+        }
     };
+    if on_press.is_empty() {
+        return run(None);
+    }
     view! {
-        <primitives::Span
-            size
-            family
-            weight
-            italic
-            color
-            underline
-            strikethrough
-            background
-            break_after
-            isolate
-        >
-            {children}
-        </primitives::Span>
+        <unstyled::SpanLink on_press={on_press}>|link| { run(Some(link)) }</unstyled::SpanLink>
     }
 }
 
