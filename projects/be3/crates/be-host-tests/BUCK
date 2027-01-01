@@ -335,6 +335,7 @@ APPS = {
     "no_file_of_a_recording_holds_a_key_an_app_keeps_in_a_block": ["boat"],
     "no_file_of_a_recording_holds_a_secret": ["example-beui-gallery"],
     "no_frame_of_an_ordinary_session_says_it_carries_a_secret": ["text"],
+    "notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field": ["chat", "infinite-canvas"],
     "notices_lie_at_the_foot_clear_of_what_is_pressed_there": ["infinite-canvas", "text"],
     "on_a_narrow_window_the_add_menu_from_the_files_rises_as_a_sheet": None,
     "on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too": ["text"],

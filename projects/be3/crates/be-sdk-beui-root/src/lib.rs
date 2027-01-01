@@ -488,6 +488,8 @@ struct Showing {
 struct Areas {
     /// Its overlays (`BeuiSurface::overlay_area`).
     overlays: Vec<Rect>,
+    /// Whether it paints any (`BeuiSurface::shows_overlays`).
+    shows: bool,
     /// Where it takes a press ahead of what is placed over it (`PressAreas::claims`).
     claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard where it is (`PressAreas::keeps_focus`).
@@ -499,6 +501,9 @@ impl Program for Showing {
         self.document.show(context, rect);
         *self.areas.borrow_mut() = Areas {
             overlays: self.document.overlay_rects(WindowId::MAIN),
+            shows: !(self.document)
+                .overlay_painted_rects(WindowId::MAIN)
+                .is_empty(),
             claims: self.document.press_claims(WindowId::MAIN),
             keeps_focus: self.document.press_keeps_focus(WindowId::MAIN),
         };
@@ -899,6 +904,12 @@ impl BeuiSurface {
             true => Area::Nowhere,
             false => Area::Region(rects),
         }
+    }
+
+    /// Whether the document paints any overlay: one on its way out too, which takes no press any
+    /// more, so that `overlay_area` leaves it out.
+    pub fn shows_overlays(&self) -> bool {
+        self.areas.borrow().shows
     }
 
     /// `rect` of the document in the surface's pixels.

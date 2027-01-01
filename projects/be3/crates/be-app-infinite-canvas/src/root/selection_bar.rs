@@ -120,7 +120,7 @@ pub(crate) fn SelectionTools(
             </Toolbar>
         </Frame>
     };
-    keep_clear(bar, KeptClear::Whole);
+    keep_clear(bar, KeptClear::Control);
     bar
 }
 

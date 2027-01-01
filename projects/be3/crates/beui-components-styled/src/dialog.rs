@@ -293,7 +293,7 @@ fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
             </Show>
         </List>
     };
-    keep_clear(buttons, KeptClear::Whole);
+    keep_clear(buttons, KeptClear::Control);
     buttons
 }
 

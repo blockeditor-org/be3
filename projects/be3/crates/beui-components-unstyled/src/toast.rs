@@ -301,7 +301,7 @@ pub fn ToastPiece(#[prop(default = true)] there: Prop<bool>, children: Child) ->
         <Frame @node_ref=&piece>{children}</Frame>
     };
     // The root's own notices stand above those a page shows.
-    keep_clear(card, KeptClear::Whole);
+    keep_clear(card, KeptClear::Control);
     card
 }
 
