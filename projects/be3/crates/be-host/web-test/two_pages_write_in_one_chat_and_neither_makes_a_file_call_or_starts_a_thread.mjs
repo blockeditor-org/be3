@@ -69,7 +69,7 @@ export default async function (test) {
     await test.drive("wait", "not", 'Dialog "Contacts"');
 
     // Dev makes a chat, Plans, and shares it with Ada, who opens it.
-    await press(test, "#file-tree.tools.pin.file-tree.new");
+    await press(test, 'TreeItem "My files" > Button "New here"');
     // The root's picker lists the types as rows that each make one.
     const chat = "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main";
     await test.drive("wait", chat);
@@ -90,7 +90,7 @@ export default async function (test) {
     await press(test, 'Button "Ada (ada@localhost)"');
     await test.drive("wait", "#share.add");
     await press(test, "#share.add");
-    await test.drive("wait", 'Label value="ada@localhost"');
+    await test.drive("wait", 'Label value="ada@localhost');
     await press(test, "#share.close");
     await ada.drive("wait", 'TreeItem "Plans"');
     await press(ada, '#file-tree.files > TreeItem "Plans"');

@@ -55,6 +55,9 @@ pub mod types {
         pub why: String,
         /// Whether it is ticked, for one that is switched on and off.
         pub checked: Option<bool>,
+        /// Whether something behind it waits to be looked at, which a dot on its
+        /// button shows.
+        pub marked: bool,
         /// Whether it answers where the focus is now; the host's palette
         /// lists only these, a driver all of them.
         pub live: bool,
@@ -1912,7 +1915,8 @@ pub mod types {
     /// give a tab the keyboard once it shows, to arrange it as it was, to show a tab full screen,
     /// covering the display it is on (`none` leaves full screen), or to place, move, hide or show
     /// one of its bars. `place-window` puts the floating window holding a tab somewhere, showing
-    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave.
+    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave. `switch`
+    /// opens the list of its tabs, where it shows one at a time.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
@@ -1925,6 +1929,7 @@ pub mod types {
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
         PlaceWindow(DockPlacedWindow),
+        Switch,
     }
 
     /// Opens `tab` from the tab `from`, which holds the link followed, else
@@ -4531,8 +4536,8 @@ pub mod account {
     pub use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
 
-    /// What the organization open says of the account: what it is there, and the
-    /// base of its links.
+    /// What the organization open says of the account: what it is there, the
+    /// base of its links, and how what it changes there reaches the server.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AccountStanding {
@@ -4541,6 +4546,11 @@ pub mod account {
         pub role: Option<AccountRole>,
         /// What links to blocks are made from, empty on a local server.
         pub link_base: String,
+        /// The organization's name, where the account is in several.
+        pub among: Option<String>,
+        /// Whether changes wait that can't be sent now: the device is offline, its
+        /// server takes none, or some were refused.
+        pub held_up: bool,
     }
 
     /// What the account is in the organization open: an administrator of a
@@ -5582,10 +5592,10 @@ pub use types::{
     DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold,
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
     DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
-    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
-    DockTab, DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
-    DockWindowOpening, DockWindowPlace,
+    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent,
+    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

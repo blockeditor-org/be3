@@ -42,8 +42,9 @@ fn a_section_of_the_files_is_a_page_that_a_restart_keeps() {
     let tree = host.tree();
     let recent = tree
         .split_whitespace()
-        .find(|word| word.starts_with("#file-tree.recent.") && word.ends_with(".more"));
-    host.click(recent.expect("Recent lists the page of Shared with me"));
+        .find(|word| word.starts_with("#file-tree.recent.0"));
+    let card = recent.expect("Recent lists the page of Shared with me");
+    host.run(&["click", card, "right"]);
     host.wait("MenuItem \"Open in new tab\"");
     assert!(!host.shown("MenuItem \"Share\"") && !host.shown("MenuItem \"Delete\""));
     host.pause(600);

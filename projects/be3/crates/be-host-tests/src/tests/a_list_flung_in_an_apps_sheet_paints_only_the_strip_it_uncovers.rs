@@ -15,7 +15,7 @@ fn a_list_flung_in_an_apps_sheet_paints_only_the_strip_it_uncovers() {
         ..Options::default()
     });
     host.become_a_phone("390x320");
-    host.run(&["tap", "#dock.pin.child.file-tree.new"]);
+    host.run(&["tap", "#file-tree.new"]);
     host.run(&["wait", "#sheet.handle"]);
     // It slides up on the clock, which `settle` does not wait for.
     host.pause(1000);

@@ -13,7 +13,7 @@ fn a_folder_open_in_a_tab_of_its_own_follows_its_folder() {
     host.click("#file-tree.open-in-new-tab");
     host.wait("Tab \"Plans\"");
     host.wait(&title_of("Plans"));
-    assert!(host.shown("SearchInput \"Search files\""));
+    assert!(host.shown("#file-tree.search"));
     assert!(!host.shown("Button \"Open Archive\""));
 
     drag_row(&mut host, "TreeItem \"Plans\"", "TreeItem \"Archive\"");

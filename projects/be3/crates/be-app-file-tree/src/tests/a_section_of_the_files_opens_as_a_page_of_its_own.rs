@@ -4,8 +4,8 @@ use be_sdk_beui::{OpenRequest, PagePlace};
 
 use super::*;
 
-/// As a folder's does, from its row: two clicks, Enter, the middle button and its menu open it. One
-/// click folds it, and what opens it leaves it folded as it was.
+/// As a folder's does, from its row: a click, Enter, the middle button and its menu open it, and leave
+/// it folded as it was.
 #[test]
 fn a_section_of_the_files_opens_as_a_page_of_its_own() {
     for (section, row) in [
@@ -27,10 +27,6 @@ fn a_section_of_the_files_opens_as_a_page_of_its_own() {
         let chevron = row.replace(".row", ".chevron");
         let fold = |fixture: &Fixture| fixture.test.accessible_label(&chevron);
         let before = fold(&fixture);
-        fixture.test.click(row);
-        fixture.settle();
-        assert_eq!(fixture.test.take_opens(), []);
-        assert_ne!(fold(&fixture), before);
         fixture.test.click(row);
         fixture.settle();
         assert_eq!(fixture.test.take_opens(), over);

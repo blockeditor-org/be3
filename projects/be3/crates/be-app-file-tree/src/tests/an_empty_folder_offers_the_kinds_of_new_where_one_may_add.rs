@@ -1,7 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{ChildContent, PickPurpose};
 
-use super::a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon::kinds;
 use super::*;
 
 #[test]
@@ -13,7 +12,9 @@ fn an_empty_folder_offers_the_kinds_of_new_where_one_may_add() {
             false => test,
         });
         fixture.test.catalog(kinds());
-        fixture.test.hold(Some(PAGE_VIEW), EditorViewContent::default());
+        fixture
+            .test
+            .hold(Some(PAGE_VIEW), EditorViewContent::default());
         fixture.settle();
         assert!(fixture.says("Empty folder"));
         fixture.test.snapshot(&format!("an_empty_folder_{named}"));

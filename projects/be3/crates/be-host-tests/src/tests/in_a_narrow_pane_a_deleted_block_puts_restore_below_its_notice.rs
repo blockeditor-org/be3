@@ -15,7 +15,8 @@ fn in_a_narrow_pane_a_deleted_block_puts_restore_below_its_notice() {
     host.run(&["settle"]);
     // The press in the Files focused them, so the narrow window, which stacks the focused
     // pane, shows them: the deleted block's tab is brought up again from Recently Deleted.
-    host.click("#file-tree.deleted.chevron");
+    host.click("#file-tree.deleted.row");
+    host.pause(600);
     host.click("TreeItem \"beui demo\"");
     // It comes up on its panel, which says it while its page is not shown.
     host.wait_still("#workspace.deleted.restore");

@@ -29,6 +29,7 @@ fn on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files() {
         host.run(&["back"]);
         host.pause(600);
     }
+    goes_into(&mut host, "My files");
     let mut from_the_files = Vec::new();
     for name in ["Text", "Canvas"] {
         let row = file_row(&mut host, name);
@@ -38,7 +39,7 @@ fn on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files() {
         from_the_files.push(typing(&mut host));
         host.run(&["tap", "#dock.switch"]);
         host.pause(600);
-        host.run(&["tap", "#dock.switcher.tab.1"]);
+        host.run(&["tap", "Button \"My files\" #dock.switcher.tab."]);
         host.pause(600);
         host.wait("Pane \"Files\"");
     }

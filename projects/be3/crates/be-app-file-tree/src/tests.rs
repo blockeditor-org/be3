@@ -11,11 +11,16 @@ use uuid::Uuid;
 
 use crate::root::FileTreeRoot;
 use crate::root::rows::section_query;
+use be_sdk_beui::Preferences;
 use be_sdk_beui::Stepped;
 use be_sdk_beui::be_block::FilesSection;
+use be_sdk_beui::be_block_content::{BlockContent, THUMBHASH, Thumbhash};
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
+use be_sdk_beui::beui::icons::Glyph;
+use be_sdk_beui::beui::styled::{LOADING_GRACE, ThemeKind};
 use be_sdk_beui::{AccessLevel, BlockCommand, BlockInfo, BlockParent, BlockQuery, DropAction};
+use be_sdk_beui::{BlockTypeDescriptor, Catalog, Press};
 use be_sdk_test::HostCall;
 
 mod a_block_carried_in_from_elsewhere_drops_among_the_rows_in_that_place;
@@ -37,6 +42,8 @@ mod a_folder_shown_as_icons_takes_a_paste_on_its_tiles;
 mod a_folder_sorted_by_size_reorders_as_a_child_grows;
 mod a_folder_still_loading_says_so_only_after_a_moment;
 mod a_folder_that_could_not_be_listed_says_why;
+mod a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon;
+mod a_guest_s_home_is_what_is_shared_with_it;
 mod a_link_carried_in_from_another_page_moves_out_of_the_folder_that_links_to_it;
 mod a_link_to_a_deleted_block_is_marked_and_can_restore_it;
 mod a_linked_block_it_cannot_see_shows_no_access_rather_than_locked;
@@ -50,10 +57,9 @@ mod a_new_block_undone_is_deleted_and_made_again;
 mod a_new_block_whose_row_shows_before_the_picker_gives_the_keyboard_back_is_named;
 mod a_new_workspace_is_made_at_the_top_and_named_in_place;
 mod a_page_shown_sorted_takes_what_is_carried_in_as_one_place;
+mod a_page_that_shows_nothing_says_why;
 mod a_pages_menu_does_to_its_block_what_its_rows_does;
 mod a_phone_lists_what_is_shared_with_it;
-mod a_phone_reaches_the_account_s_system_blocks;
-mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
 mod a_pinned_block_is_listed_first_in_its_workspace;
 mod a_press_before_the_view_is_read_replaces_nothing_it_kept;
 mod a_rename_ends_as_left_once_the_keyboard_goes_to_another_block;
@@ -71,28 +77,29 @@ mod a_tab_closed_or_opened_moves_no_file_from_under_the_pointer;
 mod a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row;
 mod a_text_block_s_children_list_and_sort_like_a_folder_s;
 mod a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it;
-mod a_troubled_row_says_why_on_rows_and_cards;
 mod a_tree_whose_view_block_cannot_be_read_still_shows;
 mod a_tree_whose_view_block_never_loads_still_shows;
+mod a_troubled_row_says_why_on_rows_and_cards;
 mod a_workspace_header_adds_into_that_workspace;
 mod a_workspace_is_shown_with_what_it_holds_already_listed;
 mod a_workspace_opened_or_closed_is_kept_as_it_is;
 mod a_workspace_s_rows_follow_the_order_it_lists_its_children_in;
+mod an_empty_folder_offers_the_kinds_of_new_where_one_may_add;
 mod an_imported_file_opens_without_renaming_its_row;
 mod an_opened_folder_is_kept_open_in_the_view_and_reopens_open;
 mod an_undo_refused_for_good_is_let_go_of;
-mod arrows_from_the_filter_open_what_it_finds_in_content;
 mod cancelling_the_add_picker_adds_nothing;
 mod clicking_the_chevron_opens_and_closes_its_own_row;
 mod copy_and_cut_put_a_block_reference_on_the_clipboard;
 mod dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside;
-mod enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content;
 mod enter_right_after_choosing_a_new_block_confirms_its_name;
 mod every_row_opens_its_page_even_one_with_nothing_inside;
 mod expanding_a_folder_shows_its_children_without_more_input;
 mod export_as_offers_what_a_closed_editor_exports;
 mod exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it;
 mod exporting_any_block_as_a_block_file_asks_the_host_for_it;
+mod home_makes_something_in_each_place_and_a_workspace_at_their_end;
+mod home_on_a_phone_shows_what_was_open_the_pins_and_the_places;
 mod icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen;
 mod in_a_folders_page_new_adds_straight_into_it;
 mod inspecting_a_row_shows_what_is_known_about_its_block;
@@ -105,7 +112,6 @@ mod open_with_opens_a_block_in_the_editor_chosen_for_it;
 mod opens_in_keeps_an_editor_for_one_block;
 mod paste_on_a_folder_moves_a_cut_link_out_of_where_it_was;
 mod paste_on_a_folder_places_the_copied_blocks_there;
-mod recent_unfolds_the_rest_of_the_tabs_kept_in_place;
 mod renaming_a_folder_renames_it_where_its_childrens_inspection_names_it;
 mod renaming_a_row_edits_its_name_in_place;
 mod renaming_a_row_on_a_phone_edits_it_in_place;
@@ -118,36 +124,25 @@ mod several_links_are_unlinked_and_several_deleted_blocks_restored_together;
 mod several_rows_are_carried_among_their_siblings_in_their_order;
 mod several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there;
 mod sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone;
-mod the_account_is_one_press_away_beside_the_files_filter;
-mod the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files;
+mod the_account_is_one_press_away_from_home;
 mod the_add_card_points_at_the_pages_tab_and_a_press_beside_it_cancels;
 mod the_files_are_shown_by_workspace_then_what_is_shared;
-mod the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered;
-mod the_filter_lists_what_the_search_index_finds_in_content;
-mod the_filter_looks_in_no_content_while_nobody_sees_the_files;
-mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
-mod the_first_page_offers_new_and_a_new_workspace;
 mod the_folder_a_file_lies_in_takes_a_copy_of_it_beside_itself;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
 mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty;
 mod the_page_of_a_section_says_what_would_be_listed_in_it;
+mod the_search_asks_where_to_go_and_opens_what_is_picked;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_shells_tabs_shown_last_come_first_and_open_from_there;
+mod the_sidebar_shows_one_folder_alone_until_all_files_is_pressed;
 mod tiles_in_large_icons_take_drops_as_rows_do;
-mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
 mod unfileds_page_takes_what_is_new_and_what_is_moved_there;
 mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
-mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
 mod what_was_done_to_the_files_is_told_with_undo_beside_it;
-
-mod a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon;
-
-mod a_page_that_shows_nothing_says_why;
-mod an_empty_folder_offers_the_kinds_of_new_where_one_may_add;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -246,28 +241,25 @@ impl Fixture {
         self.settle();
     }
 
-    fn on_page(&self) -> bool {
-        self.test.document().find_test_id("file-tree.page").is_some()
+    fn new(&mut self) {
+        self.test.click("file-tree.new");
+        self.settle();
     }
 
-    fn new(&mut self) {
-        match self.on_page() {
-            true => self.test.click("file-tree.new"),
-            false => self.test.pick_menu("file-tree.new"),
-        }
+    /// Presses the plus of Unfiled's row in Home.
+    fn add(&mut self) {
+        self.test.click("file-tree.unfiled.add");
         self.settle();
     }
 
     /// Shows a page as a list, `compact` or `comfortable`, or as a grid, `small` or `large`.
     fn show_as(&mut self, size: &str) {
-        if self.on_page() {
-            let display = match size {
-                "small" | "large" => "grid",
-                _ => "list",
-            };
-            self.test.click(format!("file-tree.display.{display}"));
-            self.settle();
-        }
+        let display = match size {
+            "small" | "large" => "grid",
+            _ => "list",
+        };
+        self.test.click(format!("file-tree.display.{display}"));
+        self.settle();
         self.arrange(&format!("file-tree.size.{size}"));
     }
 
@@ -276,14 +268,9 @@ impl Fixture {
     }
 
     fn arrange(&mut self, choice: &str) {
-        match self.on_page() {
-            true => {
-                self.test.click("file-tree.order");
-                self.settle();
-                self.test.click(format!("view.{choice}"));
-            }
-            false => self.test.pick_menu(choice),
-        }
+        self.test.click("file-tree.order");
+        self.settle();
+        self.test.click(format!("view.{choice}"));
         self.settle();
     }
 
@@ -495,6 +482,8 @@ fn paste_into_folder(
 
 const MY_FILES: Uuid = be_sdk_beui::be_block::my_files(Uuid::nil(), Uuid::nil());
 
+/// The block the page of Shared with me opens by.
+
 fn files_workspace(host: &Host, inside: &[be_sdk_beui::BlockInfo]) -> be_sdk_beui::BlockInfo {
     use be_sdk_beui::be_block_content::BlockContent;
     use be_sdk_beui::{BlockInfo, BlockParent};
@@ -698,6 +687,19 @@ fn page_shaped(
     fixture
 }
 
+/// `page` on a phone.
+fn phone_page(info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
+    let mut fixture = page(info, inside);
+    let size = Vec2::new(390.0, 800.0);
+    fixture.test = fixture.test.with_size(size).on_phone();
+    fixture.settle();
+    fixture
+}
+
+fn my_files_info(inside: &[BlockInfo]) -> BlockInfo {
+    files_workspace(&Host::default(), inside)
+}
+
 const PAGE_VIEW: Uuid = Uuid::from_u128(0x9a9e);
 
 fn phone() -> Fixture {
@@ -870,4 +872,124 @@ fn acts(fixture: &mut Fixture) -> [Vec<Uuid>; 2] {
     let acts = [dragged, deleted];
     assert_eq!([2, 1], acts.each_ref().map(Vec::len));
     acts
+}
+
+const CHECKLIST: Uuid = Uuid::from_u128(0x71);
+const CANVAS: Uuid = Uuid::from_u128(0x72);
+const TEXT: Uuid = Uuid::from_u128(0x73);
+/// The types, each with an icon and a colour of its own, and a template of each but the folder's.
+pub(super) fn kinds() -> Catalog {
+    use be_sdk_beui::beui::icons::{ICON_FILE_TEXT, ICON_FOLDER, ICON_LIST, ICON_PEN_TOOL};
+    let kind = |block_type, name: &str, icon: Glyph, color, press| BlockTypeDescriptor {
+        block_type,
+        display_name: name.to_owned(),
+        color: Some(color),
+        icon_codepoint: icon.as_str().to_owned(),
+        children: match press {
+            Press::Zoom => HOLDS_BLOCKS,
+            _ => Default::default(),
+        },
+        press,
+        plain_file: false,
+        early: false,
+    };
+    let made = |block_type, name: &str, icon: Glyph, common| be_sdk_beui::TemplateDescriptor {
+        editor: block_type,
+        template: "main".to_owned(),
+        block_type,
+        name: name.to_owned(),
+        icon_codepoint: icon.as_str().to_owned(),
+        category: be_sdk_beui::TemplateCategory::Regular,
+        common: Some(common),
+        file: None,
+    };
+    Catalog {
+        types: vec![
+            kind(
+                WorkspaceContent::CONTENT_TYPE,
+                "Workspace",
+                ICON_FOLDER,
+                [150, 160, 180],
+                Press::Zoom,
+            ),
+            kind(
+                FolderContent::CONTENT_TYPE,
+                "Folder",
+                ICON_FOLDER,
+                [176, 120, 220],
+                Press::Zoom,
+            ),
+            kind(
+                CHECKLIST,
+                "Checklist",
+                ICON_LIST,
+                [226, 92, 138],
+                Press::Open,
+            ),
+            kind(CANVAS, "Canvas", ICON_PEN_TOOL, [196, 160, 52], Press::Open),
+            kind(TEXT, "Text", ICON_FILE_TEXT, [226, 92, 138], Press::Open),
+        ],
+        templates: vec![
+            made(TEXT, "Text", ICON_FILE_TEXT, 1),
+            made(CANVAS, "Canvas", ICON_PEN_TOOL, 2),
+            made(CHECKLIST, "Checklist", ICON_LIST, 3),
+        ],
+        editors: Vec::new(),
+    }
+}
+/// A folder in My files, and what it holds.
+fn house_move() -> (BlockInfo, Vec<BlockInfo>) {
+    let mut folder = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "House move");
+    let mut flat = named_block(15, FolderContent::CONTENT_TYPE, folder.id, "Old flat");
+    flat.references = vec![Uuid::from_u128(20), Uuid::from_u128(21)];
+    let mut plan = named_block(11, CANVAS, folder.id, "Floor plan");
+    let hash = vec![
+        213, 7, 18, 29, 4, 103, 136, 119, 136, 136, 119, 136, 119, 136, 119, 120, 136, 4, 135, 112,
+        247,
+    ];
+    let (width, height) = (320, 180);
+    plan.metadata.insert(
+        &THUMBHASH,
+        &Thumbhash {
+            hash,
+            width,
+            height,
+        },
+    );
+    let mut movers = named_block(13, TEXT, Uuid::from_u128(40), "Things to tell the movers");
+    movers.access = AccessLevel::View;
+    let inside = vec![
+        named_block(10, CHECKLIST, folder.id, "Packing list"),
+        plan,
+        movers,
+        flat,
+    ];
+    folder.references = inside.iter().map(|block| block.id).collect();
+    (folder, inside)
+}
+fn shown_at(size: Vec2) -> Fixture {
+    let (folder, inside) = house_move();
+    let flat = inside[3].clone();
+    let above = files_workspace(&Host::default(), std::slice::from_ref(&folder));
+    let mut fixture = page_shaped(folder.clone(), inside, |test| {
+        for block in [
+            above,
+            folder,
+            flat.clone(),
+            named_block(20, TEXT, flat.id, "Meter readings"),
+            named_block(21, CANVAS, flat.id, "Plan"),
+        ] {
+            test.store().add_block(block);
+        }
+        match size.x < 400.0 {
+            true => test.with_size(size).on_phone(),
+            false => test.with_size(size),
+        }
+    });
+    fixture.test.catalog(kinds());
+    fixture
+        .test
+        .hold(Some(PAGE_VIEW), EditorViewContent::default());
+    fixture.settle();
+    fixture
 }

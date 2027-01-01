@@ -36,8 +36,9 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
 
     files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
+    host.type_text("Plans");
     host.key("Enter");
-    host.run(&["click", "TreeItem \"New workspace\"", "right"]);
+    host.run(&["click", "TreeItem \"Plans\"", "right"]);
     host.click("#file-tree.share");
     host.click("#share.links.make");
     host.wait("#share.links.url");

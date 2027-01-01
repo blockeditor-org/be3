@@ -26,6 +26,6 @@ fn on_a_phone_no_app_steps_as_a_page_slides_back() {
     }
     host.run(&["step", "off"]);
     host.pause(600);
-    host.wait("TreeItem \"A line of the text.\"");
+    host.wait("TreeItem \"My files\"");
     host.close();
 }

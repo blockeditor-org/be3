@@ -7,7 +7,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target);
     };
-    await press("#file-tree.tools.pin.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     // The picker's row that makes one.
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text"');

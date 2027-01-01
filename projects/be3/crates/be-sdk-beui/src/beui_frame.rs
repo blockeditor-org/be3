@@ -215,6 +215,7 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                         enabled: action.enabled().get(),
                         why: action.why().get(),
                         checked: action.checked().map(|checked| checked.get()),
+                        marked: action.marked().get(),
                         live: false,
                     });
                 }

@@ -68,14 +68,15 @@ fn what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor
     host.run(&["hold", "be3.infinite-canvas"]);
     host.run(&["--no-settle", "click", "Tab \"Beside. +1\""]);
     host.run(&["--no-settle", "pause", "50"]);
-    host.run(&["--no-settle", "click", "SearchInput \"Search files\""]);
+    host.run(&["--no-settle", "click", "#file-tree.search"]);
+    host.run(&["--no-settle", "pause", "600"]);
     host.run(&["--no-settle", "type", "Can"]);
     host.run(&["hold", "off"]);
     host.run(&["step", "off"]);
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
     host.type_text("vas");
-    host.wait("SearchInput \"Search files\" value=\"Canvas\" focused");
+    host.wait("value=\"Canvas\" focused");
     host.wait("MultilineTextInput value=\"Beside.\"");
     host.close();
 }

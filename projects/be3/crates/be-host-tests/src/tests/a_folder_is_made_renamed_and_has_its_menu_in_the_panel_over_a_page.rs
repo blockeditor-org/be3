@@ -12,7 +12,7 @@ fn a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page() {
     host.wait("#dock.over");
     glide(&mut host);
 
-    host.click("#file-tree.tools.pin.file-tree.new");
+    host.click("TreeItem \"My files\" > Button \"New here\"");
     choose_type(&mut host, "Folder");
     host.wait("TextInput \"Name\" value=\"Folder\" focused");
     host.type_text("Plans");

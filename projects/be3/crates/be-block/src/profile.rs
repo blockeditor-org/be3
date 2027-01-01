@@ -64,7 +64,7 @@ impl FilesSection {
         match self {
             Self::Unfiled => "inbox",
             Self::Shared => "users",
-            Self::Deleted => "rotate-ccw-clock",
+            Self::Deleted => "trash",
         }
     }
 

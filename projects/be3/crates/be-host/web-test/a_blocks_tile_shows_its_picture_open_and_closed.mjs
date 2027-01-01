@@ -32,7 +32,7 @@ export default async function (test) {
         }, png.toString("base64"));
     };
 
-    await press("#file-tree.tools.pin.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     // The picker's row that makes one.
     await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'TextInput "Name" value="Canvas"');

@@ -34,7 +34,11 @@ fn enter_right_after_choosing_a_new_block_confirms_its_name() {
         "Enter before the new block's row shows does not reach New and open the picker again"
     );
 
-    let mut untitled = BlockInfo::new(made, FolderContent::CONTENT_TYPE, BlockParent::Block(folder));
+    let mut untitled = BlockInfo::new(
+        made,
+        FolderContent::CONTENT_TYPE,
+        BlockParent::Block(folder),
+    );
     untitled.set_intrinsic_name("Untitled".to_owned());
     fixture
         .host
