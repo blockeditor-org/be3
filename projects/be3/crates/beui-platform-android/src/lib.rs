@@ -639,8 +639,8 @@ impl Runner {
             }
             Happened::Closed => {
                 self.let_go(window);
-                let index = self.platform.windows.iter();
-                let index = index.position(|shown| shown.window == window);
+                let mut shown = self.platform.windows.iter();
+                let index = shown.position(|shown| shown.window == window);
                 if let Some(index) = index.filter(|_| !window.is_main()) {
                     let shown = self.platform.windows.remove(index);
                     self.platform.forget(shown);

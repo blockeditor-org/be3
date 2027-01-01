@@ -55,9 +55,13 @@ fn ask_front(
     }
 }
 
+fn in_java(call: impl FnOnce(&mut Env) -> Result<(), JniError>) -> Result<(), JniError> {
+    JavaVM::singleton()?.attach_current_thread(call)
+}
+
 /// Calls into Java where nothing waits on what comes of it, and says whether that went.
 fn tell_java(call: impl FnOnce(&mut Env) -> Result<(), JniError>) -> bool {
-    let told = JavaVM::singleton().and_then(|vm| vm.attach_current_thread(call));
+    let told = in_java(call);
     if let Err(error) = &told {
         java_failed(error);
     }
@@ -368,8 +372,20 @@ impl Shown {
         });
     }
 
-    pub(crate) fn share(&mut self, clip: Clip) {
-        AndroidPlatform::share(self, &clip);
+    pub(crate) fn share(&self, clip: &Clip) {
+        let (Some(view), Some(text)) = (&self.view, clip.plain_text()) else {
+            return;
+        };
+        tell_java(|env| {
+            let text = env.new_string(&text)?;
+            env.call_method(
+                view.as_obj(),
+                jni_str!("share"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&text)],
+            )?;
+            Ok(())
+        });
     }
 
     pub(crate) fn finish_activity(&self) {
@@ -387,12 +403,73 @@ impl Shown {
         });
     }
 
-    pub(crate) fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
-        AndroidPlatform::pick_file(self, request, answer);
+    pub(crate) fn pick_file(&self, request: FilePickRequest, answer: FilePickAnswer) {
+        let Some(view) = &self.view else {
+            answer.send(Err("Choosing a file is unavailable right now".into()));
+            return;
+        };
+        let id = request.id;
+        PICKS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(answer);
+        let started = in_java(|env| {
+                let mime_types = env.new_string(request.filter.mime_types.join(","))?;
+                env.call_method(
+                    view.as_obj(),
+                    jni_str!("pickFile"),
+                    jni_sig!("(JLjava/lang/String;)V"),
+                    &[
+                        JValue::Long(id.0.cast_signed()),
+                        JValue::Object(&mime_types),
+                    ],
+                )?;
+                Ok(())
+            });
+        if let Err(error) = started
+            && let Some(answer) = take_pick(id)
+        {
+            answer.send(Err(format!("Could not open a file picker: {error}")));
+        }
     }
 
-    pub(crate) fn save_file(&mut self, request: FileSaveRequest, answer: FileSaveAnswer) {
-        AndroidPlatform::save_file(self, request, answer);
+    pub(crate) fn save_file(&self, request: FileSaveRequest, answer: FileSaveAnswer) {
+        let Some(view) = &self.view else {
+            answer.send(FileSave::Failed(
+                "Saving a file is unavailable right now".into(),
+            ));
+            return;
+        };
+        let id = request.id;
+        SAVES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(answer);
+        let file = request.file;
+        let started = in_java(|env| {
+                let name = env.new_string(&file.name)?;
+                let mime_type = env.new_string(&file.mime_type)?;
+                let data = env.byte_array_from_slice(&file.data)?;
+                env.call_method(
+                    view.as_obj(),
+                    jni_str!("saveFile"),
+                    jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
+                    &[
+                        JValue::Long(id.0.cast_signed()),
+                        JValue::Object(&name),
+                        JValue::Object(&mime_type),
+                        JValue::Object(&data),
+                    ],
+                )?;
+                Ok(())
+            });
+        if let Err(error) = started
+            && let Some(answer) = take_save(id)
+        {
+            answer.send(FileSave::Failed(format!(
+                "Could not open a save dialog: {error}"
+            )));
+        }
     }
 
     // unsafe(ffi)

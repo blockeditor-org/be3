@@ -4,7 +4,7 @@
 use super::*;
 use beui::icons::{Glyph, ICON_BOOK_OPEN, ICON_FOLDER, ICON_IMAGE, ICON_STAR, ICON_TABLE};
 use beui::reactive::current_scope;
-use beui::{Align, WindowId, WindowReport, top_level_placement};
+use beui::{Align, WindowId, WindowPlacement, WindowReport, top_level_placement};
 
 const OPENED_WINDOW: beui::Vec2 = beui::Vec2::new(360.0, 240.0);
 /// What the windows are opened as, one after another.
@@ -61,21 +61,24 @@ fn OpenedWindows() -> NodeId {
     let close = Callback::new(move |id: WindowId| {
         opened.update(|opened| opened.retain(|window| window.id != id));
     });
-    let kept = move || match top_level.get() {
+    let kept = create_memo(move || {
+        match top_level.get() {
         Some(_) => "Each has a card of its own among the recent apps.",
         None => "Nothing here opens windows, so they float in this one.",
-    };
+        }
+        .to_owned()
+    });
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal spacing=ROW_SPACING>
                 <Button @test_id="demo.windows.open" label="Open a window" on_click={open} />
             </List>
             <Text style=TextStyle::CAPTION>{kept}</Text>
-            <ForEach value={opened}>|window: Opened|
-                <OpenedRow window close />
+            <ForEach value={opened} key={|window: &Opened| window.id}>|window: ReadSignal<Opened>|
+                <OpenedRow window={window.get_untracked()} close />
             </ForEach>
-            <ForEach value={opened}>|window: Opened|
-                <OpenedWindow window close />
+            <ForEach value={opened} key={|window: &Opened| window.id}>|window: ReadSignal<Opened>|
+                <OpenedWindow window={window.get_untracked()} close />
             </ForEach>
         </List>
     }
@@ -91,7 +94,9 @@ fn OpenedRow(window: Opened, close: Callback<WindowId>) -> NodeId {
     };
     view! {
         <List direction=Direction::Horizontal spacing=ROW_SPACING align=Align::Center>
-            <Icon glyph={window.glyph} />
+            <Text>
+                <Icon glyph={window.glyph} />
+            </Text>
             <ListItem grow=1.0>
                 <TextInput value={window.name} label="Name" />
             </ListItem>
