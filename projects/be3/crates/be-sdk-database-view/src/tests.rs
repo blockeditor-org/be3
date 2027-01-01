@@ -112,7 +112,7 @@ fn fill(harness: &mut BeuiTest<TableRoot>, fields: &[Uuid], rows: &[&[&str]]) {
             cells.push((line, *id, value));
         }
     }
-    let edit = Database::set_cells(&content, Made::default(), cells);
+    let edit = Database::set_cells(&content, Made::default(), cells, false);
     harness.edit::<DatabaseContent>(None, &edit);
     harness.run();
 }
@@ -162,6 +162,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_type: None,
         relation_options: Default::default(),
         default: None,
+        formula: None,
         style: Default::default(),
         misread: None,
     }

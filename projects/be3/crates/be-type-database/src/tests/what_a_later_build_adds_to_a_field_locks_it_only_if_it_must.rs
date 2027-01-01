@@ -4,6 +4,7 @@ use super::*;
 use crate::database::DatabaseRow;
 use crate::database_schema::ChoiceColor;
 use crate::database_schema::FieldDefault;
+use crate::formula::Formula;
 use crate::style::{CellAlign, NumberFormat};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -37,38 +38,40 @@ struct NotedField {
     color: Option<ChoiceColor>,
     highlight: Option<ChoiceColor>,
     number: NumberFormat,
+    #[schema(critical)]
+    formula: Option<Formula>,
     note: Option<String>,
     #[schema(critical)]
-    formula: Option<String>,
+    query: Option<String>,
 }
 
-/// A field with a note is changed as any other, and has its note still. One with a formula is
+/// A field with a note is changed as any other, and has its note still. One with a query is
 /// locked with its cells, and the field beside it is not.
 #[test]
 fn what_a_later_build_adds_to_a_field_locks_it_only_if_it_must() {
-    let field = |name: &str, note: Option<&str>, formula: Option<&str>| NotedField {
+    let field = |name: &str, note: Option<&str>, query: Option<&str>| NotedField {
         name: name.to_owned(),
         note: note.map(str::to_owned),
-        formula: formula.map(str::to_owned),
+        query: query.map(str::to_owned),
         ..NotedField::default()
     };
     let later = Document::new(&NotedDatabase {
         fields: [
             field("Noted", Some("net"), None),
-            field("Worked out", None, Some("1 + 1")),
+            field("Looked up", None, Some("all")),
         ]
         .into_iter()
         .collect(),
         ..NotedDatabase::default()
     });
     let mut held = DatabaseContent::from_bytes(&later.to_bytes()).expect("it reads");
-    let [noted, formula] = &held.root().fields()[..] else {
+    let [noted, looked_up] = &held.root().fields()[..] else {
         panic!("two fields were made")
     };
     let row = DatabaseRow::default();
     assert_eq!((noted.misread, noted.locks(&row)), (None, false));
     assert_eq!(
-        (formula.misread, formula.locks(&row)),
+        (looked_up.misread, looked_up.locks(&row)),
         (Some(Misread::Newer), true)
     );
 
@@ -80,7 +83,7 @@ fn what_a_later_build_adds_to_a_field_locks_it_only_if_it_must() {
         fields,
         [
             field("Price", Some("net"), None),
-            field("Worked out", None, Some("1 + 1"))
+            field("Looked up", None, Some("all"))
         ]
     );
 }

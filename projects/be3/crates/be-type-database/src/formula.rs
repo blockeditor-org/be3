@@ -143,6 +143,16 @@ impl FormulaPiece {
 }
 
 impl Formula {
+    /// The rows of the formula's own table that it names.
+    pub fn own_rows(&self) -> impl Iterator<Item = Uuid> {
+        let pieces = self.pieces.iter().filter(|piece| piece.table().is_none());
+        pieces.flat_map(|piece| match piece {
+            FormulaPiece::Cell(cell) => vec![cell.at.row],
+            FormulaPiece::Range(range) => vec![range.from.row, range.to.row],
+            _ => Vec::new(),
+        })
+    }
+
     /// The formula with the table `new` in the place of `old`, if it names that.
     pub fn relinked(&self, old: Uuid, new: Uuid) -> Option<Self> {
         let mut formula = self.clone();
