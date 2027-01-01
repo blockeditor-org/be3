@@ -37,6 +37,7 @@ TESTS = {
     "examples": ("examples", []),
     "format": ("format", []),
     "mistakes": ("mistakes", []),
+    "unfinished": ("unfinished", []),
 }
 
 # Longer runs of the random edits, which ./scripts/verify leaves to ./scripts/verify --thorough:

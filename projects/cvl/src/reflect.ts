@@ -1,5 +1,5 @@
 // Gives a target the tree of one definition. Instructions and functions that take blocks are expanded; other calls stay.
-import { env0, ev, fits, RunProblem, short, unit, vBool, vInt, vList, vStr, whnf, inMode, type Env, type Term, type Value } from './core.ts'
+import { env0, ev, fits, ForTarget, freeze, settle, RunProblem, short, unit, vBool, vInt, vList, vStr, whnf, inMode, type Env, type Term, type Value } from './core.ts'
 import type { Facts } from './elab.ts'
 import type { Compiler } from './facts.ts'
 import { prims } from './prims.ts'
@@ -10,7 +10,14 @@ type At = { g: string; id: number }
 type X = { k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: Term; env: X[]; at: At } | { k: 'leave'; label: Value } | { k: 'parts'; xs: X[]; make: (xs: Value[]) => Value }
 
 export const reference = (f: Facts, g: string): Value => con('Reference', '', vStr(short(g)), vStr(f.title(g) ?? ''), vStr(g))
-export function chunk(v: Value): any[] { return v.as[0].xs.map((p: Value) => p.c === 'text' ? p.as[0].s : { r: p.as[0].as[2].s }).reduce((o: any[], p: any) => { if (typeof p === 'string' && typeof o.at(-1) === 'string') o[o.length - 1] += p; else o.push(p); return o }, []) }
+/** What a piece of output is made of: text, a reference to a definition by its name, or the fact that the text comes from. */
+export type Item = string | { r: string } | { t: string }
+/** Text that was written down, as items. */
+export const items = (t: Term): Item[] => t.t === 'Str' ? t.v ? [t.v] : [] : t.t === 'Later' ? [{ t: t.k }] : t.xs.flatMap(items)
+export function chunk(v: Value): Item[] {
+  const all = settle(settle(v).as[0]).xs.map(settle).flatMap((p: Value): Item[] => p.c === 'text' ? items(freeze(p.as[0])) : [{ r: settle(settle(p.as[0]).as[2]).s }])
+  return all.reduce((o: Item[], p: Item) => { const l = o.at(-1); if (typeof p === 'string' && typeof l === 'string') o[o.length - 1] = l + p; else o.push(p); return o }, [])
+}
 
 const from = (d: string) => `${short(d)} in ${d.slice(0, d.indexOf('#'))}`
 
@@ -21,20 +28,21 @@ export function reflect(c: Compiler, g: string, op: string): Value {
   const known = (v: Value): X => ({ k: 'known', v })
   const usesTarget = (g: string) => 'target' in c.store.get('needs', g).need
 
-  /** Can this be worked out now, without the target? */
-  const fixed = (t: any, env: X[], d = 0): boolean => {
-    if (Array.isArray(t)) return t.every(x => fixed(x, env, d))
+  /** Can this be worked out now, without the target? With `named`, a function may be mentioned that can't, as long as it isn't called here. */
+  const fixed = (t: any, env: X[], d = 0, named = false): boolean => {
+    if (Array.isArray(t)) return t.every(x => fixed(x, env, d, named))
     if (!t || typeof t !== 'object') return true
     switch (t.t) {
       case 'Var': return t.i < d || env[env.length - 1 - (t.i - d)]?.k === 'known'
-      case 'Glob': return !usesTarget(t.g)
+      case 'Glob': return !usesTarget(t.g) || named && (c.sig(t.g).ty.t === 'Pi' || fixed(c.want('body', t.g).tm, [], 0, true))
+      case 'App': if (t.f.t === 'Glob' && usesTarget(t.f.g)) return false; break
       case 'Emit': case 'ReadKey': return false
-      case 'Lam': return fixed(t.b, env, d + t.ns.length)
-      case 'Let': return fixed(t.v, env, d) && fixed(t.b, env, d + 1)
-      case 'Match': return fixed(t.s, env, d) && t.arms.every((a: any) => fixed(a.b, env, d + a.n))
+      case 'Lam': return fixed(t.b, env, d + t.ns.length, named)
+      case 'Let': return fixed(t.v, env, d, named) && fixed(t.b, env, d + 1, named)
+      case 'Match': return fixed(t.s, env, d, named) && t.arms.every((a: any) => fixed(a.b, env, d + a.n, named))
       case 'Pi': case 'TupT': return true
     }
-    return Object.keys(t).every(k => typeof t[k] !== 'object' || fixed(t[k], env, d))
+    return Object.keys(t).every(k => typeof t[k] !== 'object' || fixed(t[k], env, d, named))
   }
   const run = (t: Term, env: X[]): Value => ev(t, { vs: env.map(x => x.k === 'known' ? x.v : unit), cx: null } as Env)
 
@@ -42,7 +50,8 @@ export function reflect(c: Compiler, g: string, op: string): Value {
     switch (x.k) {
       case 'node': return x.v
       case 'known': {
-        const v = x.v
+        if (x.v.text || x.v.v === 'Rope') return node(at, 'text', x.v)
+        const v = settle(x.v)
         if (v.v === 'Int') return node(at, 'integer', v)
         if (v.v === 'Str') return node(at, 'text', v)
         if (v.v === 'Tup' && !v.xs.length) return node(at, 'unit')
@@ -81,6 +90,8 @@ export function reflect(c: Compiler, g: string, op: string): Value {
     if (t.at !== undefined && at.id < 0) at = { g: at.g, id: t.at }
     const here = t.at !== undefined && at.g === g && at.id >= 0 && depth === 0 ? { g, id: t.at } : at
     if (t.t !== 'Lam' && t.t !== 'Var' && fixed(t, env)) return known(run(t, env))
+    // A function that is only handed on, as to another compiler, doesn't stop this. Whoever gets it may still call it.
+    if (t.t === 'App' && fixed(t, env, 0, true)) try { return known(run(t, env)) } catch (e) { if (!(e instanceof ForTarget)) throw e }
     switch (t.t) {
       case 'Var': return env[env.length - 1 - t.i]
       case 'Lam': return { k: 'block', t, env, at }
@@ -89,9 +100,10 @@ export function reflect(c: Compiler, g: string, op: string): Value {
       case 'Glob': return { k: 'node', v: node(here, 'use', reference(c.facts, t.g)) }
       case 'Tup': { const xs = t.xs.map((x: Term) => go(x, env, at)); return { k: 'parts', xs, make: xs => ({ v: 'Tup', xs }) } }
       case 'Con': { const xs = t.as.map((x: Term) => go(x, env, at)); return { k: 'parts', xs, make: as => ({ v: 'Con', d: t.d, c: t.c, as }) } }
-      case 'Proj': { const x = go(t.e, env, at); if (x.k === 'parts') return x.xs[t.i]; if (x.k === 'known') return known((x.v.xs ?? x.v.as)[t.i]); throw new RunProblem('a target can\'t take a value apart yet', here) }
+      case 'Proj': { const x = go(t.e, env, at); if (x.k === 'parts') return x.xs[t.i]; if (x.k === 'known') { const v = settle(x.v); return known((v.xs ?? v.as)[t.i]) }; throw new RunProblem('a target can\'t take a value apart yet', here) }
       case 'Emit': {
         const o = go(t.op, env, at); if (o.k !== 'known') throw new RunProblem('an instruction has to be known while compiling', here)
+        o.v = settle(o.v)
         if (o.v.d !== op) throw new RunProblem(`this uses an instruction from ${from(o.v.d)}, but the target only knows ${from(op)}`, here)
         return { k: 'node', v: node(here, 'emit', o.v, vList(t.xs.map((x: Term) => toNode(go(x, env, here), here)))) }
       }
@@ -110,7 +122,7 @@ export function reflect(c: Compiler, g: string, op: string): Value {
         }
         if (f.t === 'Lam') return enter(f.b, env, as, at)
         if (f.t === 'Prim' && f.p === '#exit' && as[1].k === 'block') { const b = as[1], l = local(b.t.ns[0].n, b.t.ns[0].title); return { k: 'node', v: node(here, 'exit', l, body(b.t.b, [...b.env, { k: 'leave', label: l }], b.at)) } }
-        if (f.t === 'Prim' && f.p === '#listEach' && as[1].k === 'known') { const l = as[1].v, b = as[2]; if (b.k === 'block') return { k: 'node', v: node(here, 'steps', vList(l.xs.map((x: Value) => body(b.t.b, [...b.env, known(x)], b.at)))) } }
+        if (f.t === 'Prim' && f.p === '#listEach' && as[1].k === 'known') { const l = settle(as[1].v), b = as[2]; if (b.k === 'block') return { k: 'node', v: node(here, 'steps', vList(l.xs.map((x: Value) => body(b.t.b, [...b.env, known(x)], b.at)))) } }
         if (f.t === 'Glob') {
           depth++; let r: X | null; try { r = callee(c.want('body', f.g).tm, as, here) } finally { depth-- }
           if (r) return r

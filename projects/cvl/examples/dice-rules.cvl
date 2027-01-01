@@ -1,7 +1,7 @@
 // Compiles the same dice game to a rulebook in English.
 
 (Bool, Text, List, Integer, if, match) := #import("std")
-(Chunk, Content, Function, Local, Node, Reference, compiled, error, ref) := #import("std/target")
+(Chunk, Function, Layout, Local, Node, Reference, compiled, error, ref) := #import("std/target")
 (CardGame, Op) := #import("./dice")
 
 named := (name: Text, title: Text) Text :: if(title == "") { name.words() } else { title }
@@ -95,10 +95,11 @@ starting := (node: Node(Op)) Chunk :: match(node
   (_) error(node, "I don't know how to explain this")
 )
 
-compile := (game: CardGame) Content :: compiled(
+compile := (game: CardGame, layout: Layout = .patched) Text :: compiled(
   game.play
   unit: unit
   padding: "\n"
   order: .fixed
+  layout: layout
   first: "# \(game.title)\n\n"
 )

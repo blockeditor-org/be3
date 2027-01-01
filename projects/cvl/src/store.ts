@@ -24,16 +24,26 @@ export class Store {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)')
     const old = this.db.prepare('SELECT v FROM meta WHERE k=?').get('version') as any
-    if (old?.v !== version) this.db.exec('DROP TABLE IF EXISTS fact; DROP TABLE IF EXISTS dep; DROP TABLE IF EXISTS input')
+    if (old?.v !== version) this.db.exec('DROP TABLE IF EXISTS fact; DROP TABLE IF EXISTS dep; DROP TABLE IF EXISTS input; DROP TABLE IF EXISTS term')
     this.db.exec(`CREATE TABLE IF NOT EXISTS fact(key TEXT PRIMARY KEY, value TEXT, hash TEXT, maybe INT) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS dep(reader TEXT, ord INT, read TEXT, hash TEXT, PRIMARY KEY(reader, ord)) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS readers ON dep(read);
-      CREATE TABLE IF NOT EXISTS input(path TEXT PRIMARY KEY, size INT, mtime REAL) WITHOUT ROWID`)
+      CREATE TABLE IF NOT EXISTS input(path TEXT PRIMARY KEY, size INT, mtime REAL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS term(hash TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID`)
     this.set('version', version)
     this.refresh()
   }
   meta(k: string): any { const r = this.db.prepare('SELECT v FROM meta WHERE k=?').get(k) as any; return r ? JSON.parse(r.v.startsWith('{') || r.v.startsWith('[') ? r.v : JSON.stringify(r.v)) : null }
   set(k: string, v: any) { this.db.prepare('INSERT OR REPLACE INTO meta VALUES(?,?)').run(k, typeof v === 'string' ? v : JSON.stringify(v)) }
+
+  /** Terms that are too long for a key. A key has the hash, so what it stands for can't change. */
+  private terms = new Map<string, any>()
+  private fresh = new Map<string, string>()
+  put(t: any): string { const s = JSON.stringify(t), h = hash(s); if (!this.terms.has(h)) { this.terms.set(h, t); this.fresh.set(h, s) } return h }
+  term(h: string): any {
+    if (!this.terms.has(h)) { const r = this.db.prepare('SELECT value FROM term WHERE hash=?').get(h) as any; if (!r) throw new Error('no term ' + h); this.terms.set(h, JSON.parse(r.value)) }
+    return this.terms.get(h)
+  }
 
   /** Looks at the size and time of every file read before. A changed file marks everything that might depend on it. */
   refresh() {
@@ -100,6 +110,10 @@ export class Store {
     const frame = { key: '', deps: new Map<string, string>() }; this.frames.push(frame)
     try { return [f(), frame.deps] } finally { this.frames.pop(); for (const [k, h] of frame.deps) this.frames.at(-1)?.deps.set(k, h) }
   }
+  /** What a fact said before, even while it is redone. It doesn't count as read, so the new answer may not depend on it. */
+  old(key: string): any { return this.load(key)?.value ?? null }
+  /** Runs something without counting what it reads, for when something already read stands for all of it. */
+  quiet<T>(f: () => T): T { this.frames.push({ key: '', deps: new Map() }); try { return f() } finally { this.frames.pop() } }
   reread(deps: Map<string, string>) { const f = this.frames.at(-1); if (f) for (const [k, h] of deps) f.deps.set(k, h) }
 
   save(extra?: () => void) {
@@ -111,8 +125,9 @@ export class Store {
       if (k.startsWith('file ')) { const st = f.value; inp.run(k.slice(5), st?.size ?? -1, st?.mtime ?? 0) }
     }
     const same = db.prepare('UPDATE fact SET maybe=0 WHERE key=?'); for (const k of this.sure) same.run(k)
+    const term = db.prepare('INSERT OR IGNORE INTO term VALUES(?,?)'); for (const [h, s] of this.fresh) term.run(h, s)
     extra?.()
-    db.exec('COMMIT'); this.dirty.clear(); this.sure.clear()
+    db.exec('COMMIT'); this.dirty.clear(); this.sure.clear(); this.fresh.clear()
   }
   close() { this.db.close() }
 }

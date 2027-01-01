@@ -2,7 +2,7 @@
 
 projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game and a web
 page in one file. The game's words are in `dice.cvl` and its compilers in `dice-js.cvl` and `dice-rules.cvl`; the
-page's words and compiler are in `page.cvl`.
+page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller.
 
 ## Syntax
 
@@ -68,13 +68,14 @@ A proof may not need `program`. Matching on a proof can't decide what a program 
 `emit(op, (a, b))` leaves an instruction, a value of a library's own enum, whose type is whatever the function around it
 says. Nothing checks the operands against the instruction: the library that calls `emit` answers for them.
 
-A compiler is a function that returns the `Content` of a file, made with `compiled` (projects/cvl/lib/std/target.cvl).
+A compiler is a function that returns the text of a file, made with `compiled` (projects/cvl/lib/std/target.cvl).
 What it takes is its own affair: no interface is shared. `compiled` needs:
 
 - the function to start from, which has to be defined at the top of a file. Everything it uses is compiled too;
 - `unit`, which turns the tree of one definition into a `Chunk`, text with references to other definitions in it;
 - the `padding` byte, and whether pieces may be in `.any` `order` or stay in a `.fixed` one;
-- the text at both ends, `first` and `last`, if there is any.
+- the text at both ends, `first` and `last`, if there is any;
+- the `layout`: `.patched`, or `.clean` for text that only depends on the program (Unfinished text, below).
 
 Functions that take blocks, and those that are only an instruction, are expanded
 before `unit` sees them; other calls stay calls. `error(node, "...")` reports a mistake at the code the node came
@@ -96,10 +97,34 @@ build := (arguments: List(Text)) Folder :: Folder((
 ))
 ```
 
-- The content of a file is what a compiler returns, or text. `compile` is an ordinary function of the imported file, and
+- The text of a file is what a compiler returns, or any other text. `compile` is an ordinary function of the imported file, and
   `CardGame` a struct of the game's language, so each output can use what the game says about itself.
 - A path may name folders, folders add up with `+`, and `folder.inside("web")` puts one in another.
 - One file can use several languages, as projects/cvl/examples/pig.cvl does: each definition is in the language of the
   words it uses, and only the compilers of that language can compile it. When two have the same word, import one whole:
   `std := #import("std")`, then `std.if(...)`.
 - `arguments` are the texts after the file in `cvl build FILE TEXT...`.
+
+## Unfinished text
+
+The text a compiler returns is like any other: it can be joined, measured, changed and put in another file or program. It
+isn't worked out until something looks inside it.
+
+```text
+a := javascript.compile(pig)
+b := squeeze(a)                    waits for a, if anything looks at b
+c := rulebook.compile(pig)         waits for nothing
+Folder((File("a.js", a), File("c.md", c)))
+```
+
+- A call to a function at the top of a file waits only for the values it looks at, and only what looks at its answer waits
+  for the call. Here `b` never runs. Passing a value on, storing it and joining text don't look at it.
+- Such a call is kept, and runs again only when what it looked at changes. All of it runs again, so a loop over each
+  character of a text costs the whole text.
+- What `build` looks at itself, it waits for: `if(a.length() > 1000) { ... }`, or a path with a length in it. Put the
+  work in a function, so that only that runs again.
+- A mistake in a call that nobody looks at isn't found.
+- A call that prints, or is given a reference, isn't put off. What called it waits instead. A call that looks at
+  unfinished text can't use a reference that is kept at the top level.
+- Reading a `.patched` text gives what is in the file, padding too, and that depends on what was built before. Ask for
+  `layout: .clean` where that matters, such as for a hash of it. `cvl build --release` makes every text clean.
