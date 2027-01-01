@@ -2,13 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::previews::{PAINTINGS, stage};
 use be_lib_git::git;
 
 const USAGE: &str = "usage: be-tool-local ci MANIFEST [--reports BASE OUT] [--unchecked PACKAGE]... [--unchecked-all]";
 
 struct Options {
-    previews: Option<(String, PathBuf)>,
+    summary: Option<(String, PathBuf)>,
     /// The packages whose reports of a second run may be an earlier build's,
     /// since something failed (be-tool-verify's failures.rs), and whether that
     /// is every package.
@@ -59,10 +58,10 @@ pub fn main(arguments: Vec<String>) -> ExitCode {
         options,
         built,
     };
-    if let Some((base, out)) = run.options.previews.clone()
-        && let Err(message) = run.previews(&base, &out)
+    if let Some((base, out)) = run.options.summary.clone()
+        && let Err(message) = run.summary(&base, &out)
     {
-        println!("Could not render the paint previews: {message}");
+        println!("Could not make the summary: {message}");
         run.failed = true;
     }
     if run.failed {
@@ -74,7 +73,7 @@ pub fn main(arguments: Vec<String>) -> ExitCode {
 
 fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut options = Options {
-        previews: None,
+        summary: None,
         unchecked: Vec::new(),
         unchecked_all: false,
     };
@@ -85,7 +84,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
             "--unchecked-all" => options.unchecked_all = true,
             "--reports" => {
                 let base = value()?;
-                options.previews = Some((base, value()?.into()));
+                options.summary = Some((base, value()?.into()));
             }
             _ => return Err(format!("unknown argument {argument}")),
         }
@@ -94,13 +93,6 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
 }
 
 impl Run {
-    fn built(&self, kind: &str) -> Vec<PathBuf> {
-        self.built_in(kind)
-            .into_iter()
-            .map(|(_, path)| path)
-            .collect()
-    }
-
     fn built_in(&self, kind: &str) -> Vec<(String, PathBuf)> {
         self.built
             .iter()
@@ -145,20 +137,9 @@ impl Run {
         )
     }
 
-    fn previews(&self, base: &str, out: &Path) -> Result<(), String> {
+    fn summary(&self, base: &str, out: &Path) -> Result<(), String> {
         let from = git(&["merge-base", base, "HEAD"]).ok_or("no merge base")?;
         let from = from.trim();
-        let changed = git(&[
-            "diff",
-            "--name-only",
-            "--no-renames",
-            from,
-            "HEAD",
-            "--",
-            PAINTINGS,
-        ])
-        .ok_or("could not list the paintings that changed")?;
-        let (before, after) = stage(changed.lines(), from, Some("HEAD"))?;
         let mut diff = lines::DIFF.to_vec();
         diff.extend([from, "HEAD"]);
         let diff = git(&diff).ok_or("could not count the lines that changed")?;
@@ -169,18 +150,8 @@ impl Run {
             &unsafe_at(from)?,
             &unsafe_at("HEAD")?,
         ));
-        let renderers = self.built("browser-rasterizer");
-        let site = self.built("paint-review-site");
-        comment.push_str(&crate::previews::generate(
-            &before,
-            &after,
-            out,
-            renderers.first().map(PathBuf::as_path),
-            site.first().map(PathBuf::as_path),
-        )?);
-        let path = out.join("comment.md");
-        fs::write(path, comment).map_err(|error| error.to_string())?;
-        Ok(())
+        fs::create_dir_all(out).map_err(|error| error.to_string())?;
+        fs::write(out.join("comment.md"), comment).map_err(|error| error.to_string())
     }
 }
 

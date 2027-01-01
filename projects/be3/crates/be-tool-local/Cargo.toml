@@ -1,6 +1,6 @@
 [package]
 name = "be-tool-local"
-description = "The developer and CI commands that run on this machine after a buck2 command: paint previews, deploy, fuzz, stress, rasterize, icons, web pages, their icons and APK signing"
+description = "The developer and CI commands that run on this machine after a buck2 command: what the summary of a pull request says, the paintings that changed, deploy, fuzz, stress, rasterize, icons, web pages, their icons and APK signing"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -19,7 +19,6 @@ be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-lib-sha256 = { path = "../../../monorepo/crates/be-lib-sha256" }
 be-tool-fix-rust = { path = "../../../monorepo/crates/be-tool-fix-rust" }
 be-tool-paint-compare = { path = "../be-tool-paint-compare" }
-be-tool-paint-review-manifest = { path = "../be-tool-paint-review-manifest" }
 be-tool-run-test = { path = "../../../monorepo/crates/be-tool-run-test" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 serde_json.workspace = true

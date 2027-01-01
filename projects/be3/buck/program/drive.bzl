@@ -121,8 +121,7 @@ def web_host_test(name, bundle, server, caddyfile, test):
     be_test(name = name, env = BROWSER_ENV, harness = ":" + name + "-harness", labels = [THOROUGH])
 
 # A program that drives Chromium itself, here rather than on a worker, over the DevTools protocol:
-# be-tool-browser-rasterizer, which CI downloads to draw the browser paintings in the paint
-# previews. Everything it runs is laid out in one directory, which is the default output, so it
+# be-tool-browser-rasterizer, which draws the browser paintings. Everything it runs is laid out in one directory, which is the default output, so it
 # runs wherever that was downloaded with nothing installed:
 #
 #   DIR/<name>            program, which finds the rest beside its own path
