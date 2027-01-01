@@ -447,6 +447,15 @@ impl<K: Ord, V> Map<K, V> {
             .iter()
             .map(|(key, (misread, _))| (key, *misread))
     }
+
+    /// Puts an entry in this copy, or takes it out with none. A document takes `FieldRef::put`.
+    pub fn set(&mut self, key: K, value: Option<V>) {
+        self.unread.remove(&key);
+        match value {
+            Some(value) => self.entries.insert(key, value),
+            None => self.entries.remove(&key),
+        };
+    }
 }
 
 impl<K, V> Default for Map<K, V> {

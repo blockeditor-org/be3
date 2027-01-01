@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List, Model, ReadWhole};
-use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, Touched};
+use be_sdk_beui::be_block_content::{BlockContent as _, Edit, Misread, ObjectId, Touched};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{GridPick, GridSelection};
@@ -15,6 +15,7 @@ use be_sdk_database::{
     DatabaseBlockPickRequest, relation_targets, watch_fields, watch_inverses, watch_row_labels,
     watch_title,
 };
+use be_sdk_formula::Function;
 use be_type_database::database::{
     CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue, Inverse, Made, RowRef,
     cells_of, stored,
@@ -26,12 +27,17 @@ use be_type_database::database_view::{
 use uuid::Uuid;
 
 mod cells;
+mod formulas;
+mod totals;
 
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
+use crate::sheets::{Around, Sheets, WorkedRow, Working};
 use crate::sort::{BlockLabels, column_width};
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::style::StylePart;
 use cells::SetCell;
+use formulas::Waiting;
+pub use totals::{TOTALS, Total};
 
 /// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
 /// typing makes a row.
@@ -147,8 +153,11 @@ pub struct TableView {
     database: RelatedContent<DatabaseContent>,
     pub database_id: Memo<Option<Uuid>>,
     pub inverses: Memo<Vec<Inverse>>,
-    /// Each row as the database's content holds it, under a signal of its own.
-    pub rows: KeyedStore<ObjectId, Rc<DatabaseRow>>,
+    /// Each row with what its formulas come to, under a signal of its own.
+    pub rows: KeyedStore<ObjectId, WorkedRow>,
+    sheets: Sheets,
+    /// Where each row is among the table's own, whatever the view's order.
+    places: Memo<HashMap<ObjectId, usize>>,
     placing: Placing,
     order: Memo<Vec<SortedItem<ObjectId, Place>>>,
     pub prefix: Memo<String>,
@@ -165,6 +174,8 @@ pub struct TableView {
     pub columns: Memo<Vec<DatabaseField>>,
     /// The columns that were drawn wider or narrower than their type says (`column_width`).
     pub widths: Memo<BTreeMap<Uuid, f32>>,
+    /// What stands below each column that has something there.
+    pub totals: Memo<BTreeMap<Uuid, Function>>,
     pub show_empty_groups: Memo<bool>,
     pub defaults: Memo<Vec<(Uuid, DatabaseValue)>>,
     pub search: Signal<String>,
@@ -174,6 +185,9 @@ pub struct TableView {
     pub cells: GridSelection<Line, Uuid>,
     /// The row whose clearing selected the blank line it left, selected again if it comes back.
     cleared: Signal<Option<(ObjectId, Line)>>,
+    waiting: Signal<Vec<Waiting>>,
+    /// Whether another table names this one, and its formulas may name rows of it.
+    named_by_others: Memo<bool>,
     /// Whether what the view keeps (its kind, filters, order and columns) takes no change here.
     pub view_read_only: Memo<bool>,
     /// Whether that is as a newer version changed it into what this one does not read.
@@ -203,9 +217,7 @@ impl TableView {
     fn new(editor: Editor, view: Kept, database_id: Memo<Option<Uuid>>) -> Self {
         let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
 
-        let rows = database.keyed(ObjectId::ROOT, Database::ROWS);
-        let found_inverses = watch_inverses(editor, database_id);
-        let inverses = create_memo(move || found_inverses.get().unwrap_or_default());
+        let inverses = known_inverses(editor, database_id);
         let prefix = database.field(ObjectId::ROOT, Database::PREFIX);
         let prefix = create_memo(move || prefix.get());
         let read_only = create_memo(move || !editor.editable().get());
@@ -263,6 +275,7 @@ impl TableView {
                 widths.collect::<BTreeMap<Uuid, f32>>()
             })
         });
+        let totals = totals::watch_totals(view);
         let show_empty_groups = view.field(DatabaseView::LIST_SHOWS_EMPTY_GROUPS);
         let defaults = create_memo(move || own_fields.with(|fields| defaults(fields)));
         let filter_items = view.objects(DatabaseView::FILTERS);
@@ -282,26 +295,26 @@ impl TableView {
                     .collect::<Vec<ViewFilter>>()
             })
         });
-        let targets = create_memo(move || fields.with(|fields| relation_targets(fields)));
-        let labels = create_signal(BlockLabels::default());
-        watch_row_labels(editor, targets, labels);
-        let linked = watch_database_blocks(
-            editor,
-            database_id,
-            BlockQuery::References,
-            move |references| {
-                let types = editor.block_types().get();
-                references
-                    .into_iter()
-                    .map(|reference| (reference.id, reference.label(types.as_ref())))
-                    .collect::<HashMap<Uuid, BlockLabel>>()
-            },
-        );
-        create_binding(move || {
-            let linked = linked.get();
-            labels.update(|labels| labels.blocks = linked);
+        let labels = watch_labels(editor, database_id, fields);
+        let around = Around { inverses, labels };
+        let sheets = Sheets::new(editor, database_id, around, move |table| {
+            let table = create_memo(move || Some(table));
+            let content = RelatedContent::<DatabaseContent>::following(editor, table);
+            let fields = watch_fields(content.objects(ObjectId::ROOT, Database::FIELDS));
+            Around {
+                inverses: known_inverses(editor, table),
+                labels: watch_labels(editor, table, fields),
+            }
         });
-        let labels = Reader::from(labels);
+        let rows = sheets.rows();
+        let places = create_memo(move || {
+            rows.keys().with(|rows| {
+                let places = rows.iter().enumerate();
+                places
+                    .map(|(at, row)| (*row, at))
+                    .collect::<HashMap<_, _>>()
+            })
+        });
 
         let selected = create_signal(None::<GridPick<Line, Uuid>>);
         let search = create_signal(String::new());
@@ -343,7 +356,7 @@ impl TableView {
             inverses,
             labels,
         };
-        let order = rows.sorted_by_key(move |id, row| placing.place(*id, row));
+        let order = rows.sorted_by_key(move |id, row| placing.place(*id, &row.row));
         let groups = create_memo(move || {
             let show_empty = show_empty_groups.get() || kind.get() == DatabaseViewKind::Kanban;
             arrangement.with(|arrangement| {
@@ -397,13 +410,24 @@ impl TableView {
 
         let reorderable = create_memo(move || !table_read_only.get() && sort.get().is_none());
 
-        Self {
+        let named_by_others =
+            watch_database_blocks(editor, database_id, BlockQuery::Backrefs, move |blocks| {
+                let mut blocks = blocks.iter();
+                blocks.any(|block| {
+                    block.block_type == DatabaseContent::CONTENT_TYPE
+                        && Some(block.id) != database_id.get_untracked()
+                })
+            });
+
+        let table = Self {
             editor,
             view,
             database,
             database_id,
             inverses,
             rows,
+            sheets,
+            places,
             placing,
             order,
             prefix,
@@ -417,6 +441,7 @@ impl TableView {
             hidden_fields,
             columns,
             widths,
+            totals,
             show_empty_groups,
             defaults,
             search,
@@ -424,11 +449,15 @@ impl TableView {
             lines,
             cells,
             cleared,
+            waiting: create_signal(Vec::new()),
+            named_by_others,
             view_read_only,
             view_locked,
             table_read_only,
             reorderable,
-        }
+        };
+        table.settle_waiting();
+        table
     }
 
     pub fn editor(&self) -> Editor {
@@ -442,7 +471,7 @@ impl TableView {
             self.rows.keys().track();
             return None;
         };
-        Some(shown_row(row.get(), id, self.inverses))
+        Some(shown_row(row.get().row, id, self.inverses))
     }
 
     /// Every row the view shows, in order.
@@ -455,9 +484,9 @@ impl TableView {
 
     /// Where a line is among the database's rows and the lines past them.
     pub fn index(&self, line: Line) -> usize {
-        self.rows.keys().with(|ids| match line {
-            Line::Row(row) => ids.iter().position(|id| *id == row).unwrap_or(ids.len()),
-            Line::New(at) => ids.len() + at,
+        self.places.with(|places| match line {
+            Line::Row(row) => places.get(&row).copied().unwrap_or(places.len()),
+            Line::New(at) => places.len() + at,
         })
     }
 
@@ -551,7 +580,7 @@ impl TableView {
             let current = untrack(|| self.row(row))
                 .and_then(|row| self.with_field(field, |known| row.cell(known))?);
             if current != value {
-                if untrack(|| self.is_locked(row, field)) {
+                if untrack(|| self.is_held(row, field)) {
                     return;
                 }
                 match self.is_inverse(field) {
@@ -658,8 +687,23 @@ impl TableView {
             .or_else(|| self.row(row)?.misread(field))
     }
 
+    /// What `row`'s cell of `field` is worked out from, if it is.
+    pub fn working(&self, row: ObjectId, field: Uuid) -> Option<Working> {
+        let Some(row) = self.rows.try_get(&row) else {
+            self.rows.keys().track();
+            return None;
+        };
+        row.with(|row| row.working(field).cloned())
+    }
+
+    /// Whether `row`'s cell of `field` can't be set to a value here: it is locked, or worked out from
+    /// a formula.
+    pub fn is_held(&self, row: ObjectId, field: Uuid) -> bool {
+        self.is_locked(row, field) || self.working(row, field).is_some()
+    }
+
     /// Whether `row`'s cell of `field` takes no change here (`DatabaseField::locks`).
-    pub fn is_locked(&self, row: ObjectId, field: Uuid) -> bool {
+    pub(crate) fn is_locked(&self, row: ObjectId, field: Uuid) -> bool {
         self.row(row).is_some_and(|row| {
             self.with_field(field, |known| known.locks(&row))
                 .unwrap_or(row.misread(field) == Some(Misread::Newer))
@@ -676,7 +720,7 @@ impl TableView {
     }
 
     pub fn set_value(&self, row: ObjectId, field: Uuid, value: Option<CellValue>) {
-        if untrack(|| self.is_locked(row, field)) {
+        if untrack(|| self.is_held(row, field)) {
             return;
         }
         let inverse = self.inverses.with_untracked(|inverses| {
@@ -698,7 +742,7 @@ impl TableView {
             return;
         };
         // Only the number of a field of the table's own comes with a format.
-        if untrack(|| self.is_locked(row, change.field_id)) {
+        if untrack(|| self.is_held(row, change.field_id)) {
             return;
         }
         if let Some(mut edit) = self.value_edit(row, change.field_id, change.value) {
@@ -802,6 +846,39 @@ pub fn value_block_filter(request: DatabaseBlockPickRequest) -> BlockFilter {
         block_types: request.block_type.into_iter().collect(),
         ..BlockFilter::default()
     }
+}
+
+fn known_inverses(editor: Editor, database: Memo<Option<Uuid>>) -> Memo<Vec<Inverse>> {
+    let inverses = watch_inverses(editor, database);
+    create_memo(move || inverses.get().unwrap_or_default())
+}
+
+/// The names of what the cells of `fields` name: blocks, and rows of other tables.
+fn watch_labels(
+    editor: Editor,
+    database: Memo<Option<Uuid>>,
+    fields: Memo<Vec<DatabaseField>>,
+) -> Reader<BlockLabels> {
+    let targets = create_memo(move || fields.with(|fields| relation_targets(fields)));
+    let labels = create_signal(BlockLabels::default());
+    watch_row_labels(editor, targets, labels);
+    let linked = watch_database_blocks(
+        editor,
+        database,
+        BlockQuery::References,
+        move |references| {
+            let types = editor.block_types().get();
+            references
+                .into_iter()
+                .map(|reference| (reference.id, reference.label(types.as_ref())))
+                .collect::<HashMap<Uuid, BlockLabel>>()
+        },
+    );
+    create_binding(move || {
+        let linked = linked.get();
+        labels.update(|labels| labels.blocks = linked);
+    });
+    Reader::from(labels)
 }
 
 /// What `derive` makes of the blocks that `query` of the table finds.
