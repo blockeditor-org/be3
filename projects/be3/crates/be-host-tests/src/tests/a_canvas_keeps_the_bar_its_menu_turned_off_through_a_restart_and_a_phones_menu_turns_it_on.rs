@@ -22,6 +22,8 @@ fn a_canvas_keeps_the_bar_its_menu_turned_off_through_a_restart_and_a_phones_men
     host.pause(600);
     host.click("#dock.menu");
     host.wait_still("#sheet.handle");
+    host.run(&["scroll", "#dock.menu.editor.share", "1500"]);
+    host.wait_still("#dock.menu.dock.shown");
     host.click("#dock.menu.dock.shown");
     host.wait("#dock.menu.dock.show.tools");
     host.wait_still("#sheet.handle");

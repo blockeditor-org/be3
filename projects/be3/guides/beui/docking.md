@@ -253,7 +253,7 @@ it was sent (`ActionBuilder::detached`) and passes the pick back. `unstyled::Too
 split between bar and More for any `Toolbar`.
 
 `Docking` adds a submenu, Panes and tool bars (`dock.shown`), to the menu of the frame around it
-(`menu_scope`), which turns on and off what the dock declares (`beui-dock/src/listed.rs`): in a dock
+(`menu_scope`), last in an editor's, which turns on and off what the dock declares (`beui-dock/src/listed.rs`): in a dock
 with a stage, each tab beside it with a title and no `on_close`, and each `DockBar` with a `title`,
 each ticked while it is on. They are the actions `dock.show.<id>`, so the palette has them too. A
 tab or bar that comes and goes by itself (a selection's bar, a find bar) gets an `on_close` or no
