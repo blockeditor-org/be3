@@ -202,11 +202,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                 </ListItem>
                 <Show value={move || page.get().is_some()}>
                     <ListItem grow=1.0>
-                        <ChildBlock
-                            editor={editor}
-                            block={target}
-                            mode=ChildMode::Live
-                        />
+                        <ChildBlock editor={editor} block={target} mode=ChildMode::Live />
                     </ListItem>
                 </Show>
             </List>
