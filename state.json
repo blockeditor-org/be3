@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 23,
+  "next_task": 24,
   "next_batch": 12,
   "inbox": 1048,
   "members": {
@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -233,6 +233,21 @@
         "passed": true,
         "notes": "Reviewed 1075f76b12 by reading; nothing was built or run. The cause holds up in the code: the recorder keeps the standing calls open at a memory copy as heads with nothing carried (be-host-recorder recorder.rs, `head.frame(&Carried::default())`), while even a call of no arguments encodes one field, so `Call::accept` refused each of them (be-wasm-schema `decode`: Missing) and `Instances` forgot that the app listened. Reading `#instance.next` by its head and parent cures that, for the live frames as well. The new test builds the same bare frame, so it fails without the fix. No frozen format, option, guide or plan is touched, and it merges cleanly with main.\nNot blocking:\n- The commit says why it failed but not how often the host test was looped since. Say in the submit report how many runs of a_recorded_window_replays_whole_as_it_showed passed with the fix, as the task asked for a loop and it failed once in 25 to 50.\n- painting.rs, the comment in `Instances::sent`: \"which no call accepts\" reads as `Call::accepts`, which does accept it (it looks at the method only); it is `Call::accept` that cannot decode it. \"which cannot be decoded as a call\" would be exact."
       },
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 23,
+      "title": "CI runs the factory: it lands batches and makes the next without an agent",
+      "body": "Today a comment of CI's wakes the orchestrator, who only runs `./scripts/factory run`. The user decided (1 January) that CI runs it itself and may push to main. The orchestrator is then woken for decisions alone.\n\n- **When.** Once CI has decided a batch's pull request (after `autofix`, and not when that pushed: the run its push starts decides), and when something became ready or changed while no batch is under way: after `submit`, `ready`, `approve`, `return`, `tasks apply`. Find the plainest trigger a builder's or the orchestrator's session can set off with what it has; a command that reaches it itself is better than one that prints what to do. Runs never overlap, and one that comes while another works isn't lost.\n- **Whose code.** The job has a token that pushes to main, so it runs the workflow and the `factory` of main's tip, never of a pull request's or a task's branch: for instance `workflow_run` on CI's completion, not a job of the pull request's own run. Picking commits runs nothing of theirs; where `run` runs a script on the picked tree today (`buckify` after a conflict in what it writes), look at what that executes, and where it is the branch's code, do it where no token is within reach, or send the task back instead. Nothing read from a title, a body, a branch's name or a log is put into a shell. It works on no pull request but the factory's own batches. Write in the workflow why each of these holds. AGENTS.md says how a workflow's change meets open pull requests.\n- **The token.** ci.yml's autofix job makes one from the app `be3-merge-queue` (MERGE_QUEUE_APP_ID, MERGE_QUEUE_APP_PRIVATE_KEY); what an app pushes starts CI, what GITHUB_TOKEN pushes doesn't. Ask in the token step only for what is used: contents, pull requests, actions to run failed jobs again, and workflows, without which GitHub refuses a push of a commit that changes .github/workflows. The user is asked to give the app what it lacks. Say what a run does while one is missing: fail plainly, and lose nothing.\n- **Who is told.** CI can't wake a session except by a comment on a pull request it is subscribed to. Keep the orchestrator's inbox for what needs it: accepted pictures no branch made, a batch that failed and is tried again (a flake to record) or is being searched, a push refused, a run that failed, and the message for a builder who waits and now has a task, since only an agent can pass that on; each comment says what to do. Consider whether a builder could be reached by an inbox of its own, as the rehearsal had (factory/inbox/one): only if it is simpler than going through the orchestrator. Landing alone wakes nobody.\n- **Flakes.** Nothing changes: once more, then the search.\n- `./scripts/factory run` by hand stays for when CI can't, and may meet CI's: the state's push settles who is first, as it does now.\n\nUpdate projects/monorepo/guides/parallel_agents.md, its protocol.md and the decision the_factory_is_a_command_over_git_and_pull_requests.md. Test with the crate's own fakes; you can't try the workflow itself before it lands, so say in the report what the first real run should be watched for. Have the review look at the workflow as an attacker who can open a pull request or push a branch would.",
+      "branch": "b/23-ci-runs-the-factory-it",
+      "builder": "one",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798764458,
+      "review": null,
       "commit": null,
       "report": "",
       "returned": null
