@@ -1,7 +1,7 @@
 use super::*;
 
 /// The desktop as the PineNote runs it: with no keyboard attached, a field focused as its view
-/// opens (the Apps panel's search, the files' filter, the picker's search, a text whose tab is
+/// opens (the Apps panel's search, the picker's search, a text whose tab is
 /// shown again) leaves the on-screen keyboard closed, and tapping one opens it, whose keys type
 /// into it, in the E-paper theme.
 #[test]

@@ -95,11 +95,11 @@ pub(crate) fn home_actions(tools: RowTools) -> Action {
     account
 }
 
-/// Opens the account's menu. A dot on it says that changes can't be sent.
+/// Opens the account's menu. A dot on it says that syncing is held up.
 fn account(editor: Editor) -> Action {
     let held_up = editor.held_up().signal();
     let label = create_memo(move || match held_up.get() {
-        true => "Account and settings, changes wait to be sent".to_owned(),
+        true => "Account and settings, syncing is held up".to_owned(),
         false => "Account and settings".to_owned(),
     });
     Action::new("file-tree.host-menu", label, move || {

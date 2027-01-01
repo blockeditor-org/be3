@@ -3,8 +3,8 @@ use be_sdk_beui::{ChildContent, HostPanel};
 
 use super::*;
 
-/// Its button is the sidebar's, or on a phone in the bar above the page, and says while changes can't
-/// be sent.
+/// Its button is the sidebar's, or on a phone in the bar above the page, and says while syncing is
+/// held up.
 #[test]
 fn the_account_is_one_press_away_from_home() {
     for (mut fixture, on_phone) in [(editor(), false), (phone(), true)] {
@@ -37,10 +37,7 @@ fn the_account_is_one_press_away_from_home() {
             ..Default::default()
         });
         fixture.settle();
-        assert_eq!(
-            says(&fixture),
-            "Account and settings, changes wait to be sent"
-        );
+        assert_eq!(says(&fixture), "Account and settings, syncing is held up");
         assert!(fixture.test.shown("file-tree.organization"));
         if on_phone {
             assert!(fixture.test.menu_entry("file-tree.host-menu").marked);

@@ -52,7 +52,7 @@ impl Editor {
             .map(|standing| standing.and_then(|standing| standing.among))
     }
 
-    /// Whether the account's changes can't be sent now, or some were refused.
+    /// Whether the account's syncing is held up, or some of its changes were refused.
     pub fn held_up(&self) -> Live<bool> {
         self.watched::<StandingWatch>()
             .map(|standing| standing.is_some_and(|standing| standing.held_up))

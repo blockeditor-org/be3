@@ -38,9 +38,6 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
         })
     };
     let recent = of(|key| matches!(key, RowKey::RecentTab(_)));
-    let recent = create_memo(move || {
-        recent.with(|recent| Vec::from_iter(recent.iter().take(COLUMNS).cloned()))
-    });
     let pins = of(|key| matches!(key, RowKey::Pin(_)));
     let all = move || editor.show_tabs();
     view! {

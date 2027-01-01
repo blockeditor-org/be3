@@ -421,8 +421,9 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let addable = is(row, |row| row.can_add);
     let container = is(row, Row::is_container);
     let zoom = move || {
-        let id = row.get_untracked().and_then(|row| row.id);
-        tools.tree.zoomed().set(id);
+        if let Some(id) = row.get_untracked().and_then(|row| row.id) {
+            tools.tree.zoom(id);
+        }
     };
     let add = move || {
         if let Some(shown) = row.get_untracked()
