@@ -919,7 +919,6 @@ fn report_creation<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     progress: be_sdk_beui::CreationProgress,
 ) {
     fixture.test.report_children(|placement, status| {
-        status.interaction = be_sdk_beui::InteractionMode::Live;
         if matches!(
             placement.content,
             be_sdk_beui::ChildContent::Creation { .. }

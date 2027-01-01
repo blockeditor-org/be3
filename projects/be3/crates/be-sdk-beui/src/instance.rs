@@ -296,7 +296,6 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.main_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
-            beui::reactive::provide_text_scale(state(editor).text_scale());
             tabs.provide_slot(editor, chrome.listed(), docked);
             let (chrome, view) = (Rc::clone(&chrome), Rc::clone(&view));
             let docked = Rc::clone(&tabs);
@@ -396,11 +395,9 @@ impl<A: BeuiRoot> Parts<A> {
             floating_painted: document.overlay_painted_rects(window),
             marks: document.mark_rects(window),
             marks_painted: document.mark_painted_rects(window),
-            drawing: document.drawing_rects(window),
             claims: document.press_claims(window),
             keeps_focus: document.press_keeps_focus(window),
             fitted: document.fitted_window_size(window),
-            shows_through: false,
             loading: false,
             failed: false,
             effects: slabs.map(|(_, slab)| slab).collect(),
@@ -414,19 +411,17 @@ impl<A: BeuiRoot> Parts<A> {
         context: &beui::native::Context,
         document: &mut Document,
         window: WindowId,
-    ) -> (Report, bool) {
+    ) -> Report {
         state(self.editor).end_frame(document, window);
         state(self.editor).fit_intrinsic(document, context);
         self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
-        let report = Report {
+        Report {
             content: chrome
                 .content()
                 .and_then(|content| document.node_rect(content)),
-            shows_through: shows_through(self.editor),
             ..Self::window_report(fitted.unwrap_or(view.size), document, window)
-        };
-        (report, chrome.exit().take())
+        }
     }
 }
 
@@ -435,14 +430,11 @@ fn take_turn(editor: Editor, document: &mut Document) {
     beui::native::with_reactive_scope(document, || Toolkit::of(editor).begin_frame());
 }
 
-/// An editor that took its placer's frame shows the placer's world around its content.
-fn shows_through(editor: Editor) -> bool {
-    editor.placed_content().current().is_some()
-}
-
 fn steer(document: &mut Document, control: Option<DialogControl>, view: &View) {
     if let Some(control) = control {
-        beui::native::with_reactive_scope(document, || control.frame(view.spec.dialog));
+        beui::native::with_reactive_scope(document, || {
+            control.frame(view.frame.and_then(|frame| frame.dialog))
+        });
     }
 }
 
@@ -523,10 +515,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
 
     fn floated(&self, document: &mut Document, window: WindowId, size: beui::Vec2) -> Report {
         state(self.editor).end_frame(document, window);
-        Report {
-            shows_through: shows_through(self.editor),
-            ..Self::window_report(size, document, window)
-        }
+        Self::window_report(size, document, window)
     }
 
     fn before(&self, view: &View, document: &mut Document) {
@@ -547,11 +536,9 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         };
         match view.placement {
             ViewPlacement::Parent(ParentView::Main) => {
-                let spec = &view.spec;
                 chrome.bar().set(FrameBar {
-                    shown: view.chrome_drawn() && (spec.top_bar.shown() || spec.content.is_some()),
-                    framed: view.chrome_drawn(),
-                    closable: spec.content.is_some(),
+                    shown: view.frame.is_some_and(|frame| frame.top_bar.shown()),
+                    framed: view.frame.is_some(),
                     docked: view.docked,
                 });
                 take_turn(self.editor, document);
@@ -587,16 +574,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             };
         };
         match view.placement {
-            ViewPlacement::Parent(ParentView::Main) => {
-                let (report, exit) = self.frame_report(chrome, view, context, document, window);
-                if exit {
-                    self.toolkit.leave_frame();
-                }
-                Report {
-                    loading: self.main_loads.loading(document, window),
-                    ..report
-                }
-            }
+            ViewPlacement::Parent(ParentView::Main) => Report {
+                loading: self.main_loads.loading(document, window),
+                ..self.frame_report(chrome, view, context, document, window)
+            },
             ViewPlacement::Parent(ParentView::Preview) => {
                 state(**preview).end_frame(document, window);
                 Report {
@@ -609,7 +590,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 state(self.editor).end_frame(document, window);
                 Report {
                     loading: self.main_loads.loading(document, window),
-                    shows_through: shows_through(self.editor),
                     ..Self::window_report(view.size, document, window)
                 }
             }

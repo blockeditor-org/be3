@@ -7,7 +7,7 @@ use be_sdk_beui::clipboard::ClipItem;
 #[test]
 fn a_paste_goes_where_its_menu_was_opened() {
     let shape = slab(1, CanvasPoint::default());
-    let mut editor = editor(std::slice::from_ref(&shape)).with_top_bar(false);
+    let mut editor = editor(std::slice::from_ref(&shape)).with_top_bar();
     let on = editor.rect_of(&format!("infinite-canvas.entity.{}", shape.id));
     editor.click(format!("infinite-canvas.entity.{}", shape.id));
     editor.key(Key::C, Modifiers::CTRL);

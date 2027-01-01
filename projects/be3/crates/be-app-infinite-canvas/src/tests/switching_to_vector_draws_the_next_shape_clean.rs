@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn switching_to_vector_draws_the_next_shape_clean() {
-    let mut editor = editor(&[]).with_top_bar(false);
+    let mut editor = editor(&[]).with_top_bar();
     editor.pick_menu("canvas.profile.vector");
     editor.run();
 

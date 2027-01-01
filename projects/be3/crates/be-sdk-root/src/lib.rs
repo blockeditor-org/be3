@@ -62,7 +62,6 @@
 //! module, as be-root is, or for tests a guest of its own (be-wasm-root-testing). A root draws its own surfaces with
 //! beui through be-sdk-beui-root, beside this.
 
-mod camera;
 mod changes;
 pub use changes::{Kept, changed};
 mod children;
@@ -71,7 +70,6 @@ pub use desktop::{DisplayWindow, Piece};
 mod embedded;
 mod floating;
 pub use floating::{DisplayRoom, WindowRoom};
-mod handoff;
 pub mod headless;
 mod held;
 mod intercept;
@@ -90,9 +88,9 @@ pub use children::{
     ALREADY_OPEN_ABOVE, Answers, Around, Children, DockAsk, Escaping, FRAME_ROUNDS, KeyboardMove,
     NOT_SHOWN_YET, OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, WindowAsk, apps_in_use,
     child_screen, closes_answered, closing_app, display_screen, embed_pooled, frame_rounds,
-    framing_screen, gives_up_next, input_taken, let_go_of_apps, main_screen, preview_screen,
-    preview_screen_of, release_pooled, set_host_popups, set_memory_pressure, set_window,
-    settle_pictures, stop_idle_apps, stops::take_unsaid, waits_for_apps, warm_app,
+    gives_up_next, input_taken, let_go_of_apps, main_screen, preview_screen, preview_screen_of,
+    release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
+    stop_idle_apps, stops::take_unsaid, waits_for_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
@@ -116,7 +114,6 @@ use be_sdk_api::{
     shell_types::{DragEnd, DragOver, DragPointer, DragStart, EditorNotice, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
-use be_sdk_app_host::pacing::just_after;
 
 /// One of the root's own surfaces, as the root shows it (`Embedding::own_surfaces`).
 pub struct OwnShown {
@@ -144,10 +141,6 @@ pub struct Embedding {
     /// The names of the apps that did not finish closing an editor, for the root to say so once
     /// (`take_given_up`).
     given_up: Vec<String>,
-    /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
-    cameras: camera::Cameras,
-    /// The press that promotes a child, replayed in it (`handoff`).
-    handoff: handoff::Handoff,
     windows: Windows,
     /// The root's own surfaces as it last said (`own_surfaces`).
     own_surfaces: Vec<OwnShown>,
@@ -435,17 +428,9 @@ pub enum Acted {
 pub struct Routed {
     /// What the root's own surfaces hear of it.
     pub own: Vec<Delivery>,
-    /// The presses and Escapes in it, in order, each with the layer it reached (an app's screen
-    /// or the root's own): what takes back active children (`Children::revoke`).
-    pub pressed: Vec<Pressed>,
-}
-
-/// A press, of a pointer, a finger or a pen, or Escape pressed, and the layer it reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pressed {
-    pub layer: LayerId,
-    /// Escape pressed, not a pointer's press.
-    pub escape: bool,
+    /// The layer each press in it, of a pointer, a finger or a pen, reached, in order: an app's
+    /// screen's or the root's own.
+    pub pressed: Vec<LayerId>,
 }
 
 impl Embedding {
@@ -455,8 +440,6 @@ impl Embedding {
         Self {
             apps: Vec::new(),
             given_up: Vec::new(),
-            cameras: camera::Cameras::default(),
-            handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
             desktop: desktop::Desktop::default(),
             carried: None,
@@ -519,95 +502,6 @@ impl Embedding {
         embedded::apps_changed();
     }
 
-    /// Keeps a camera for each editor `specs` names (`camera`), and moves each as its editor
-    /// asked since the last settle.
-    pub(crate) fn keep_cameras(&mut self, specs: Vec<camera::CameraSpec>) {
-        let changes = self
-            .apps
-            .iter()
-            .flat_map(|app| {
-                let instance = app.instance();
-                app.take_view_changes()
-                    .into_iter()
-                    .map(move |(editor, change)| (instance, editor, change))
-            })
-            .collect();
-        let live: Vec<u64> = self.apps.iter().map(Embedded::instance).collect();
-        let (apps, windows) = (&self.apps, &self.windows);
-        let cancels = self.cameras.keep(
-            specs,
-            changes,
-            &live,
-            |layer| windows.layer(None, layer),
-            |layer| laid_view(apps, windows, layer),
-            |instance, editor| {
-                apps.iter()
-                    .find(|app| app.instance() == instance)?
-                    .told_view(editor)
-            },
-        );
-        self.tell_views();
-        // The layer holding a press an editor handed its camera hears it cancelled.
-        self.forward(cancels);
-    }
-
-    /// The frame at the frame clock's `now` starts: the cameras on their way (a zoom command's
-    /// glide, a pinch catching up with the fingers) go on, and their editors hear it.
-    pub fn step_cameras(&mut self, now: std::time::Duration) {
-        self.handoff.follow(now);
-        self.cameras.step(now);
-        self.tell_views();
-    }
-
-    /// Tells each editor whose camera moved the part of its world it shows, at once
-    /// (`Embedded::set_view`).
-    fn tell_views(&mut self) {
-        for (instance, editor, view) in self.cameras.take_placed() {
-            if let Some(app) = self.apps.iter().find(|app| app.instance() == instance) {
-                app.set_view(editor, view, true);
-            }
-        }
-    }
-
-    /// The window's points the layer `layer` showed in, as the main window was drawn last.
-    pub(crate) fn layer_bounds(&self, layer: LayerId) -> Option<Rect> {
-        self.windows.layer(None, layer).map(Layer::bounds)
-    }
-
-    /// A child shown on `layer`, which showed `within` in the window's points, was promoted, to
-    /// be drawn `size` pixels: the press that went down there is replayed in it, and one still
-    /// held goes on to it, its placer hearing it cancelled (`handoff`).
-    /// A child handed a new view of its world as it is promoted (`new_view`: one taking its
-    /// placer's frame that pans and zooms) hears it once it laid out with that view.
-    pub(crate) fn hand_down(
-        &mut self,
-        within: Rect,
-        layer: LayerId,
-        size: (f32, f32),
-        new_view: bool,
-    ) {
-        // One that never said what view it laid out with is not waited for.
-        let laid = new_view
-            .then(|| laid_view(&self.apps, &self.windows, layer))
-            .filter(Option::is_some);
-        let Some(held) = self.handoff.hand(within, layer, size, laid) else {
-            return;
-        };
-        // It takes the keyboard as a press on it would.
-        let mut told = self.windows.focus(None, Some(layer));
-        if let Some(pointer) = held {
-            told.extend(self.windows.hand_down(None, pointer, layer));
-            self.cameras.forget_presses();
-        }
-        self.forward(told);
-        let (apps, windows) = (&self.apps, &self.windows);
-        let replay = self.handoff.replay(
-            |layer| windows.layer(None, layer),
-            |layer| laid_view(apps, windows, layer),
-        );
-        self.forward(replay);
-    }
-
     /// The program window `layer` has `to`, which it is placed in, go on with the press it holds,
     /// if it holds one: `tell` tells that what for before the press reaches it. Answers what the
     /// root's own surfaces hear.
@@ -659,18 +553,11 @@ impl Embedding {
     }
 
     /// What the root's apps want of its frames (`Embedded::wants`): the earliest next frame
-    /// any of them wants, the one a task waits for (`next_frame`, `frame_after`), the next
-    /// one while a camera moves (`step_cameras`), and
-    /// whether any owes the root something now, as `be3:root`'s `frame-done` carries them
-    /// (`next`, `owed`).
+    /// any of them wants, the one a task waits for (`next_frame`, `frame_after`), and whether any
+    /// owes the root something now, as `be3:root`'s `frame-done` carries them (`next`, `owed`).
     pub fn wants(&self) -> Wants {
-        let moving = self.cameras.moving();
         let awaited = Wants {
-            next: embedded::frame_awaited()
-                .into_iter()
-                // The next frame, as an app that animates wants it.
-                .chain(moving.then(|| just_after(embedded::now())))
-                .min(),
+            next: embedded::frame_awaited(),
             owed: false,
         };
         self.apps
@@ -771,7 +658,7 @@ impl Embedding {
         let blocked = self.blocked(window);
         self.dismiss_outside(window, &events);
         // A drop its app never answers holds nothing up: the next press lets go of it.
-        if events.iter().any(|event| presses(&event.input).is_some())
+        if events.iter().any(|event| presses(&event.input))
             && let Some(carried) = &mut self.carried
             && carried.dropped
         {
@@ -795,30 +682,8 @@ impl Embedding {
             if delivered.is_empty() {
                 self.hand_unfocused(window, &event.input);
             }
-            let mut delivered = self.hand_back(window, delivered);
-            // The gestures over a camera's content move it, and reach no app (`camera`).
-            if window.is_none() {
-                let windows = &self.windows;
-                delivered = self
-                    .cameras
-                    .gestures(&event.input, delivered, |layer| windows.layer(None, layer));
-                let modifiers = delivered
-                    .first()
-                    .map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
-                self.handoff.heard(&event.input, modifiers);
-                let windows = &self.windows;
-                delivered = delivered
-                    .into_iter()
-                    .filter_map(|delivery| {
-                        self.handoff
-                            .hold(delivery, |layer| windows.layer(None, layer))
-                    })
-                    .collect();
-            }
-            routed.extend(delivered);
+            routed.extend(self.hand_back(window, delivered));
         }
-        self.cameras.read_pinches();
-        self.tell_views();
         routed.splice(0..0, lifted);
         self.carry();
         self.forward(routed)
@@ -1221,9 +1086,6 @@ impl Embedding {
                 );
                 continue;
             };
-            if let Pointer::Touch(id) = pointer {
-                self.cameras.forget_finger(id);
-            }
             delivered.extend(cancelled);
             self.carried = Some(Carried {
                 at: self.windows.carried_at().unwrap_or(home.center()),
@@ -2085,7 +1947,6 @@ impl Embedding {
         request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
-        self.cameras.used();
         let window = self.space(window);
         let focuses = matches!(
             request.action,
@@ -2238,14 +2099,6 @@ impl Embedding {
         }
         let mut told = self.windows.drew(list);
         self.take_presses();
-        // A press handed to a child that took its placer's frame is replayed once it is drawn
-        // at its new size.
-        let windows = &self.windows;
-        let apps = &self.apps;
-        told.extend(self.handoff.replay(
-            |layer| windows.layer(None, layer),
-            |layer| laid_view(apps, windows, layer),
-        ));
         // A drag an app began since the last input is lifted as soon as it is heard, over the
         // layers just drawn.
         told.extend(self.lift());
@@ -2262,8 +2115,6 @@ impl Embedding {
             for app in &self.apps {
                 app.follow_held(&input::Input::PointersCancelled);
             }
-            self.cameras.let_go(true);
-            self.handoff.let_go();
             self.carry();
         }
         told.extend(self.windows.rest(&shut));
@@ -2366,11 +2217,8 @@ impl Embedding {
         let mut own = Vec::new();
         let mut pressed = Vec::new();
         for delivery in deliveries {
-            if let Some(escape) = presses(&delivery.input) {
-                pressed.push(Pressed {
-                    layer: delivery.target,
-                    escape,
-                });
+            if presses(&delivery.input) {
+                pressed.push(delivery.target);
             }
             if let Surface::Host(_) = delivery.surface {
                 self.host_input.push(ToHost::Input(delivery));
@@ -2456,14 +2304,6 @@ fn pastes(delivery: &Delivery) -> Option<bool> {
         && modifiers.ctrl
         && !modifiers.alt)
         .then_some(modifiers.shift)
-}
-
-/// The view the editor shown on `layer` last laid out with (`Embedded::laid_view_on`).
-fn laid_view(apps: &[Embedded], windows: &Windows, layer: LayerId) -> Option<Rect> {
-    let (instance, surface) = app_surface(windows.layer(None, layer)?.surface)?;
-    apps.iter()
-        .find(|app| app.instance() == instance)?
-        .laid_view_on(surface)
 }
 
 /// The views one editor anchored that hang, one from another, from one of its other views.
@@ -2558,27 +2398,21 @@ fn points(input: &input::Input) -> bool {
     )
 }
 
-/// Whether `input` is a press, of a pointer, a finger or a pen (`Some(false)`), or Escape
-/// pressed (`Some(true)`): what takes an active child back from its placer.
-fn presses(input: &input::Input) -> Option<bool> {
-    use input::{Input, Key, PenPhase, TouchPhase};
-    match input {
-        Input::PointerButton { pressed: true, .. } => Some(false),
-        Input::Touch {
-            phase: TouchPhase::Start,
-            ..
-        } => Some(false),
-        Input::Pen {
-            phase: PenPhase::Down(_),
-            ..
-        } => Some(false),
-        Input::Key(stroke)
-            if stroke.pressed && !stroke.repeat && stroke.key == Some(Key::Escape) =>
-        {
-            Some(true)
-        }
-        _ => None,
-    }
+/// Whether `input` is a press, of a pointer, a finger or a pen.
+fn presses(input: &input::Input) -> bool {
+    use input::{Input, PenPhase, TouchPhase};
+    matches!(
+        input,
+        Input::PointerButton { pressed: true, .. }
+            | Input::Touch {
+                phase: TouchPhase::Start,
+                ..
+            }
+            | Input::Pen {
+                phase: PenPhase::Down(_),
+                ..
+            }
+    )
 }
 
 /// What a window asks of its host for the surfaces it shows (`Embedding::requests`).

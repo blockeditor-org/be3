@@ -7,7 +7,7 @@ use beui::{Key, Modifiers};
 fn undo_at_a_session_restart_says_so_and_offers_version_history() {
     let block = Uuid::new_v4();
     let restarted = [7; 32];
-    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar(false);
+    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar();
     test.set_histories([(
         block,
         BlockHistory {

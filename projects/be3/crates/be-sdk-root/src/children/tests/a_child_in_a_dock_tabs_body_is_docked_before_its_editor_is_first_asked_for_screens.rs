@@ -6,9 +6,7 @@ fn asked(placement: ChildPlacement) -> Child {
     *child.editor.asks.borrow_mut() = Some(PlaceAsk {
         placement,
         raster: Some(1.0),
-        framing: None,
         space: None,
-        follows: None,
     });
     child
 }
@@ -39,7 +37,7 @@ fn a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_sc
         after: None,
     }];
     let docked = docked_children(&placements);
-    docks.placed(EditorInstanceId(1), &docked[&EditorInstanceId(1)], None);
+    docks.placed(EditorInstanceId(1), &docked[&EditorInstanceId(1)]);
     assert!(docks.docked(EditorInstanceId(2)));
 
     // One placed as a preview has no dock, and one placed on the canvas is not in a tab.

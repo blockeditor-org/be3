@@ -13,7 +13,6 @@
           "category": "debug"
         }
       },
-      "interaction": "Live",
       "views": [
         "Main"
       ]

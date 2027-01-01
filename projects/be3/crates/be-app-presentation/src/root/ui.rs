@@ -41,11 +41,10 @@ const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
 pub fn PresentationView(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let presenting = editor.presenting().signal();
-    let chrome = editor.chrome_shown().signal();
     let docked_stage = NodeRef::new();
     let bare_stage = NodeRef::new();
 
-    let docked = create_memo(move || !presenting.get() && chrome.get());
+    let docked = create_memo(move || !presenting.get());
     create_effect(move || match docked.get() {
         true => editor.frame(&docked_stage),
         false => editor.frame(&bare_stage),
@@ -83,13 +82,11 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                                     slides={slides}
                                     selected={slides.selected()}
                                     mode=ChildMode::Live
-                                    fit={presenting}
+                                    fit=true
                                     report_size=true
                                 />
                             </ListItem>
-                            <Show value={presenting}>
-                                <Playback editor={editor} slides={slides} />
-                            </Show>
+                            <Playback editor={editor} slides={slides} />
                         </List>
                     }}
                 >
@@ -216,7 +213,6 @@ fn Stage(
                 editor={editor}
                 block={target}
                 mode={mode}
-                own_frame={mode == ChildMode::Live}
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|
@@ -479,7 +475,6 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                     editor={editor}
                     block={target}
                     mode=ChildMode::Live
-                    own_frame=true
                     keyboard={keyboard}
                     on_focus={Callback::new(move |()| typing_into.set(None))}
                     @test_id={"presentation.notes"}

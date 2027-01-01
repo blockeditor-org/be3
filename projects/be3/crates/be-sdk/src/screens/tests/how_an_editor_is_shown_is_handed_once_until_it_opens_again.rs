@@ -1,10 +1,9 @@
 use super::*;
-use be_lib_geometry::{Rect, pos2, vec2};
-use be_sdk_api::{EditorShown, ParentView, ViewFrame, ViewPlacement, ViewportMetrics};
+use be_sdk_api::{EditorShown, ParentView, ViewPlacement, ViewportMetrics};
 
 const CANVAS: EditorInstanceId = EditorInstanceId(1);
 
-fn request(screen: u64, view_frame: Option<ViewFrame>) -> ScreenRequest {
+fn request(screen: u64, shown: EditorShown) -> ScreenRequest {
     ScreenRequest {
         screen: ScreenId(screen),
         instance: CANVAS,
@@ -25,24 +24,17 @@ fn request(screen: u64, view_frame: Option<ViewFrame>) -> ScreenRequest {
         docked: false,
         anchor_space: None,
         fit: false,
-        shown: at_view(view_frame),
+        shown,
         insets: Default::default(),
         effects: Default::default(),
     }
 }
 
-fn at_view(view_frame: Option<ViewFrame>) -> EditorShown {
+/// Sized `width` wide.
+fn at(width: f32) -> EditorShown {
     EditorShown {
-        view_frame,
+        size: Some(be_lib_geometry::vec2(width, 100.0)),
         ..EditorShown::default()
-    }
-}
-
-fn at(x: f32) -> ViewFrame {
-    ViewFrame {
-        view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 100.0)),
-        scale: 1.0,
-        placed: false,
     }
 }
 
@@ -50,35 +42,32 @@ fn at(x: f32) -> ViewFrame {
 /// asked for again is not, of two that differ the first wins, a closed
 /// editor is handed nothing, and one opened again is handed its view anew.
 #[test]
-fn a_view_is_handed_once_until_its_editor_opens_again() {
+fn how_an_editor_is_shown_is_handed_once_until_it_opens_again() {
     let mut views = Handed::default();
     let open = |_| true;
     assert_eq!(
-        views.changed(&[request(1, Some(at(0.0)))], open),
-        [(CANVAS, at_view(Some(at(0.0))))]
+        views.changed(&[request(1, at(5.0))], open),
+        [(CANVAS, at(5.0))]
     );
     assert_eq!(
-        views.changed(&[request(1, Some(at(0.0)))], open),
+        views.changed(&[request(1, at(5.0))], open),
         [],
-        "the same view asked for again is not handed again"
+        "shown the same way it is not handed again"
     );
     assert_eq!(
-        views.changed(
-            &[request(1, Some(at(10.0))), request(2, Some(at(20.0)))],
-            open
-        ),
-        [(CANVAS, at_view(Some(at(10.0))))],
-        "of two views for one editor the first wins"
+        views.changed(&[request(1, at(10.0)), request(2, at(20.0))], open),
+        [(CANVAS, at(10.0))],
+        "of two ways for one editor the first wins"
     );
     assert_eq!(
-        views.changed(&[request(1, Some(at(30.0)))], |_| false),
+        views.changed(&[request(1, at(30.0))], |_| false),
         [],
         "an editor not open is handed nothing"
     );
     views.forget(CANVAS);
     assert_eq!(
-        views.changed(&[request(1, Some(at(10.0)))], open),
-        [(CANVAS, at_view(Some(at(10.0))))],
-        "opened again, it is handed its view anew"
+        views.changed(&[request(1, at(10.0))], open),
+        [(CANVAS, at(10.0))],
+        "opened again, it is handed it anew"
     );
 }

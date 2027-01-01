@@ -18,8 +18,6 @@ fn manifest_validation() {
             file: None,
             block_type: Uuid::from_bytes([1; 16]),
         }],
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
         views: vec![ParentView::Main, ParentView::Preview],
         accepts: Vec::new(),
         opens: Vec::new(),

@@ -13,7 +13,6 @@ fn creation_children_round_trip() {
             },
             rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(320.0, 96.0)),
             clip: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(360.0, 240.0)),
-            own_frame: false,
             top_bar: TopBar::Hidden,
             corner_radii: [0.0; 4],
             layer: ChildLayer::Below,
@@ -21,7 +20,6 @@ fn creation_children_round_trip() {
             intrinsic: None,
             fit: None,
             opacity: 1.0,
-            follows_view: false,
             dialog: Some(DialogFrame {
                 narrow: false,
                 bottom_inset: 0.0,

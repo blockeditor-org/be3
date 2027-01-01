@@ -926,16 +926,14 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, like, shown) = match found.bars.get(&bar.bar) {
-                    Some((key, like, (chrome, _))) => {
-                        (key.clone(), *like, !chrome || found.chrome_shown)
-                    }
+                let (key, like) = match found.bars.get(&bar.bar) {
+                    Some((key, like, _)) => (key.clone(), *like),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, None, declared.shown)
+                        (self.path(host, &declared.key)?, None)
                     }
                 };
                 let owner = match bar.owner {
@@ -949,7 +947,6 @@ impl AnyDockingLayout {
                     placement: bar.placement,
                     display: bar.home.clone(),
                     like,
-                    shown,
                 })
             })
             .collect()
@@ -1074,7 +1071,6 @@ impl AnyDockingLayout {
                 placement,
                 display,
                 like,
-                chrome,
                 content,
             } = &node.kind
             {
@@ -1087,7 +1083,7 @@ impl AnyDockingLayout {
                 let like = like.as_ref().map(|like| self.mint(like));
                 found
                     .bars
-                    .insert(bar, (id.key().to_owned(), like, (*chrome, *content)));
+                    .insert(bar, (id.key().to_owned(), like, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
@@ -1249,14 +1245,10 @@ impl AnyDockingLayout {
                 locked,
                 bare,
                 stage,
-                chrome,
                 hide_empty_bar,
                 empty,
                 entries,
             } => {
-                if *chrome && !found.chrome_shown {
-                    return None;
-                }
                 let key = key.get(
                     &mut found.held_keys,
                     || match stage {
@@ -1526,9 +1518,8 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`), and its content and
-    /// whether that goes with the frame's chrome.
-    bars: HashMap<TabId, (String, Option<TabId>, (bool, BuildFn<NodeId>))>,
+    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`), and its content.
+    bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
     lifted: Vec<(TabId, u64, ClosedParts)>,
@@ -1539,7 +1530,6 @@ struct Found {
     staged: bool,
     /// The stage's pane and its tab.
     stage: Option<(String, TabId)>,
-    chrome_shown: bool,
     /// The tabs whose bodies are the standard panel, and those that opted out.
     panels: HashSet<TabId>,
     bare: HashSet<TabId>,
@@ -1568,7 +1558,6 @@ impl Default for Found {
             opens_in: BTreeMap::new(),
             staged: false,
             stage: None,
-            chrome_shown: true,
             panels: HashSet::default(),
             bare: HashSet::default(),
             held_keys: HashSet::default(),
@@ -1819,42 +1808,6 @@ fn place_foreign(
     placed
 }
 
-/// What the frame around a dock does with its chrome, the panes and bars marked `chrome`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DockChrome {
-    Shown,
-    /// Another shows its own in its place for now: the panes go, and the bars keep what is in them,
-    /// whether they show meanwhile or not.
-    Held,
-    /// The panes go, and the bars are empty.
-    Hidden,
-}
-
-#[derive(Clone, Copy)]
-struct ProvidedChrome(Memo<DockChrome>);
-
-/// Tells the docks below what the frame around them does with their chrome, as an editor's does;
-/// with none told, chrome always shows.
-pub fn provide_dock_chrome(chrome: Memo<DockChrome>) {
-    provide_context(ProvidedChrome(chrome));
-}
-
-/// The body of a bar that goes with the frame's chrome, kept while that is hidden. The bar stays
-/// declared, so it lies where the person moved it once it is back.
-#[component]
-fn ChromeBar(chrome: Memo<DockChrome>, content: BuildFn<NodeId>) -> NodeId {
-    let shown = create_memo(move || chrome.get() != DockChrome::Hidden);
-    view! {
-        <Layers>
-            <KeepAlive>
-                <Show value={shown}>
-                    <Kept>{content.call()}</Kept>
-                </Show>
-            </KeepAlive>
-        </Layers>
-    }
-}
-
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
 /// stage, else on its first pane.
@@ -1865,7 +1818,6 @@ pub fn Docking(
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
-    let chrome = use_context::<ProvidedChrome>();
     let nodes = children.into_run();
     let found = create_signal(Rc::new(Found::default()));
     let on_close = Callback::new(move |tab: TabId| {
@@ -1883,13 +1835,8 @@ pub fn Docking(
     });
     let body = RenderFn::new(move |tab: TabId| {
         let bar = |found: &Rc<Found>| found.bars.get(&tab).map(|(.., bar)| *bar);
-        if let Some((goes, content)) = found.with_untracked(bar) {
-            return match chrome.filter(|_| goes) {
-                Some(ProvidedChrome(chrome)) => view! {
-                    <ChromeBar chrome content />
-                },
-                None => content.call(),
-            };
+        if let Some(content) = found.with_untracked(bar) {
+            return content.call();
         }
         if let Some((content, panel)) =
             found.with_untracked(|found| Some((found.content(tab)?, found.panel(tab))))
@@ -1946,10 +1893,7 @@ pub fn Docking(
             changed.track();
         }
         let items = nodes.items();
-        let mut held = Found {
-            chrome_shown: chrome.is_none_or(|chrome| chrome.0.get() == DockChrome::Shown),
-            ..Found::default()
-        };
+        let mut held = Found::default();
         let declared = layout.spec(&items, focus.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();

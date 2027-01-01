@@ -33,10 +33,8 @@ a screen that has the keyboard, it tells the app so, which is also how
 a restarted app's focused view hears it has the keyboard. Keys typed right after "Add notes",
 before the text app has the notes' screen, reach nothing; typing once the notes are up does.
 
-Under a root, an Escape the active child does not handle does not take the keyboard back to
-its placer either: only a press outside the child or an Escape in the placer's own view takes
-the child back (be-sdk-root's `Children::revoke`, projects/be3/plans/host_as_platform_adapter.md), and
-the user decided it stays so.
+An Escape a child does not handle does not take the keyboard back to its placer: only a press
+outside the child does, and the user decided it stays so.
 
 ## Why
 

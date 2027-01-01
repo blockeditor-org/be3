@@ -198,17 +198,6 @@ pub mod types {
 
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum FrameChrome {
-        #[default]
-        None,
-        Drawn,
-        /// A child of the view draws it instead: the view keeps its bars declared with what is in
-        /// them. Those in bands stay, and the rest are back in the frame the child leaves.
-        Held,
-    }
-
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
     pub enum TopBar {
         #[default]
         Hidden,
@@ -237,8 +226,6 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FrameSpec {
-        pub chrome: FrameChrome,
-        pub content: Option<be_lib_geometry::Rect>,
         pub top_bar: TopBar,
         /// Set when the frame is shown as a dialog.
         pub dialog: Option<DialogFrame>,
@@ -327,20 +314,9 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct EditorShown {
-        /// Of an editor that pans and zooms through its host's camera, the part
-        /// of its world it shows and at what scale, which it lays its views out
-        /// against: on its views' requests, so the view and the frame content
-        /// it is drawn in come in one call. `none` where the host keeps no
-        /// camera of it, and after a view, `none` keeps the last one.
-        pub view_frame: Option<ViewFrame>,
         /// Whether it is presented full screen, itself or within an editor that
         /// is.
         pub presenting: bool,
-        /// Lies in a world its placer pans (`child-placement.follows-view`), as
-        /// a block on a canvas does, or within an editor that does. Everyone
-        /// sees the same amount of it: its text is at its usual size, whatever
-        /// text size the person has.
-        pub on_canvas: bool,
         /// Laid out as on a phone, as the shell says of itself (`set-phone-layout`).
         pub on_phone: bool,
         /// Placed with a size of its own, the size it is laid out at, once the
@@ -362,7 +338,7 @@ pub mod types {
     }
 
     /// Where a view's anchored views go. `to-host` maps the view's points to
-    /// host coordinates at the camera this request lays the view out against.
+    /// host coordinates.
     /// `bounds`, in host coordinates, is where its anchored views may go: the
     /// host window for a trusted app, the app's own box for a confined
     /// one, and never more than the bounds of the view that placed this one.
@@ -505,27 +481,13 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildMode {
-        /// Runs the child but keeps every click for the placer until it is
-        /// promoted to `active`.
+        /// Runs the child, which takes the input where it is placed. A block shows in a frame of
+        /// its own there, its bars and panels within its place.
         #[default]
-        Passive,
+        Live,
         /// The host draws the block's preview rather than running its editor.
         /// A block previewed in several places is drawn once, at the largest.
         Preview,
-        /// Promoted by the user: takes input and the frame, until the host
-        /// takes it back on a click outside or Escape. Promoting during a press
-        /// over the child replays that press in it. The serial grows with each
-        /// time the user promotes it: the host takes one back
-        /// (`child-status.taken-back`) and hears a later one as asked anew.
-        Active(std::num::NonZeroU64),
-        /// Live from placement and never taken back: the whole of what the
-        /// placer shows, such as the slide a presentation edits. Takes the
-        /// frame.
-        Live,
-        /// Live from placement but never takes the frame and draws no chrome.
-        /// With an intrinsic size it keeps that layout size and is rendered at
-        /// the placed rect's zoom, so it scales with a canvas's camera.
-        InPlace,
         /// Kept placed but not shown: the child takes no room, the host draws
         /// nothing of it and treats it as not shown (a program window is
         /// suspended), and it keeps reporting the child's status. A placer
@@ -666,7 +628,6 @@ pub mod types {
         pub content: ChildContent,
         pub rect: be_lib_geometry::Rect,
         pub clip: be_lib_geometry::Rect,
-        pub own_frame: bool,
         pub top_bar: TopBar,
         /// The radius, in the view's points, the host rounds each of the
         /// child's corners by, from its top left clockwise: it shows the child
@@ -683,7 +644,6 @@ pub mod types {
         /// clipped to `rect`.
         pub fit: Option<be_lib_geometry::Vec2>,
         pub opacity: f32,
-        pub follows_view: bool,
         /// Set when the editor shows the child as a dialog, which the host
         /// passes on to the child's frame.
         pub dialog: Option<DialogFrame>,
@@ -806,17 +766,6 @@ pub mod types {
         pub blocks_owner: bool,
     }
 
-    /// The part of an editor's world its frame shows, and at what scale.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ViewFrame {
-        pub view: be_lib_geometry::Rect,
-        pub scale: f32,
-        /// No camera shows it: `view` is where the editor's placer put it, at the scale that fits
-        /// the size it says its content wants.
-        pub placed: bool,
-    }
-
     /// An area a view dims beneath itself. The host fills it out to the
     /// display's edges for a view held to an edge of its bounds, past what
     /// of the display the view may use (a phone's bars), and for any other
@@ -835,13 +784,9 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct FrameReport {
         pub screen: crate::ScreenId,
-        /// The content area, as insets from the view's edges, so the host
-        /// finds it for the view's current size while that size changes.
-        /// `none` when the view holds none of the editor's content (a dock
-        /// bar of its tools, a window of its own): the view that reports
-        /// it is where the editor's camera, its active child taking the
-        /// frame, and its frame's features are.
-        pub content: Option<Insets>,
+        /// Whether it is the view that holds the editor's content, whose frame shows the editor's
+        /// features: not a dock bar of its tools or a window of its own.
+        pub holds_content: bool,
         pub painted: Vec<be_lib_geometry::Rect>,
         /// Where the view's overlays take input: their content and the
         /// areas their scrims block, clear or not.
@@ -859,9 +804,6 @@ pub mod types {
         /// and only the overlays above those windows.
         pub marks: Vec<be_lib_geometry::Rect>,
         pub marks_painted: Vec<be_lib_geometry::Rect>,
-        /// Where the view has surfaces a pen draws on, and a finger only while the person lets
-        /// fingers draw (`preferences.canvas-touch`).
-        pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<be_lib_ui_types::PressClaim>,
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
         /// of its own, beside the text it is for).
@@ -884,13 +826,6 @@ pub mod types {
         /// for a view that shows what is behind it (a child placed over a
         /// canvas, a bar, a translucent window).
         pub backdrop: Option<Color>,
-        /// The view the editor was handed when it laid this frame out
-        /// (`editor-shown.view-frame`), for a view showing its content:
-        /// a placer whose host keeps its camera elsewhere (a root) maps the
-        /// children it places that follow its view
-        /// (`child-placement.follows-view`) from it to the view it hands the
-        /// editor next, and knows when a view it handed has been laid out.
-        pub laid_view: Option<ViewFrame>,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -2805,9 +2740,7 @@ pub mod shell_types {
     pub use be_lib_ui_types::types::ClipItem;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_sdk_descriptors::BlockTypeDescriptor;
-    pub use be_sdk_descriptors::EditorCapabilities;
     pub use be_sdk_descriptors::Edits;
-    pub use be_sdk_descriptors::InteractionMode;
     pub use be_sdk_descriptors::TemplateCategory;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
@@ -2857,25 +2790,6 @@ pub mod shell_types {
     pub enum Stopped {
         Closed,
         Failed(String),
-    }
-
-    /// What an editor asks its camera to show: the world's point `world` at `at` in the
-    /// editor's points, at `scale`, or as near it as the camera zooms, or at the scale it has.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ViewTarget {
-        pub world: be_lib_geometry::Pos2,
-        pub at: be_lib_geometry::Pos2,
-        pub scale: Option<f32>,
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ViewChange {
-        Pan(be_lib_geometry::Vec2),
-        Zoom(f32),
-        Show(ViewTarget),
-        PanDrag,
     }
 
     /// What an artifact's settings say it is made from, or why they cannot be read.
@@ -2941,18 +2855,12 @@ pub mod shell_types {
         /// Whether it is a picker showing a card the size it wants
         /// (`view-size.card`), which its placer frames.
         pub card: bool,
-        /// For a child that takes its placer's frame, the state of the view
-        /// whose chrome is drawn there, whose menu the placer may show: the
-        /// child's own, or that of the innermost child taking the frame in turn.
+        /// For a live child, the state of the view that holds its content, whose menu the placer may
+        /// show.
         pub frame: ViewState,
         /// Whether it is shown. While it is not, `error` says why; without one its editor is
         /// still opening.
         pub available: bool,
-        pub active: bool,
-        /// The serial of the `child-mode.active` it is placed in, once the host
-        /// took that back.
-        pub taken_back: Option<std::num::NonZeroU64>,
-        pub interaction: InteractionMode,
         pub error: Option<String>,
         /// Whether its app stopped too often on what it shows for the host to
         /// open it again, until its placer asks to (`reopen-child`): `error`
@@ -3150,11 +3058,7 @@ pub mod shell_types {
         /// drop is answered, in the frame it is heard in: until then what was
         /// dropped stays shown where it was let go, or until the next press.
         Dropped(Option<be_lib_geometry::Rect>),
-        /// The editor asks to leave the frame it is shown in.
-        LeaveFrame,
         ViewStopped(ViewEnd),
-        /// The editor asks the host to move its view.
-        ChangeView(ViewChange),
         /// The editor, shown as a dialog, asks to be closed.
         CloseDialog(DialogAnswer),
         /// The editor, shown as an artifact's settings, asks to be closed
@@ -5606,18 +5510,18 @@ pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DragEnd,
     DropAction, EditorDescriptor, ExporterDescriptor, PreviewImage, ShellDialog, Stopped,
-    TemplateDescriptor, ViewChange, ViewTarget,
+    TemplateDescriptor,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
 pub use types::{
     AnchorSpace, AnchoredPlacement, AppInput, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
-    Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
-    HostView, InputBatch, InputOver, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock,
-    OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
+    Focus, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform, HostView,
+    InputBatch, InputOver, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
     ScreenEffects, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
     SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, Surroundings, TimedInput, TopBar,
-    ViewAnchor, ViewEdge, ViewEffects, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState,
+    ViewAnchor, ViewEdge, ViewEffects, ViewPlacement, ViewReport, ViewSize, ViewState,
     ViewportMetrics,
 };
 pub use types::{
@@ -5707,8 +5611,8 @@ pub use be_lib_ui_types::{
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
 pub use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, PanMode, ParentView, Press, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, ChildOperations, Edits, MAX_STRING_BYTES, ParentView, Press,
+    TemplateCategory,
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{

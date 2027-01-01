@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
     let mut docks = nested();
-    docks.placed(ROOT, &[], None);
-    docks.placed(OUTER, &[], None);
+    docks.placed(ROOT, &[]);
+    docks.placed(OUTER, &[]);
     assert!(docks.docked(OUTER));
     assert!(docks.docked(INNER));
     host(&mut docks, DockHold::Hosted(hosted_by_root()));
@@ -37,9 +37,9 @@ fn a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab() {
         docks.docked(OUTER),
         "it stays while the root lays out the tab it hosted it in"
     );
-    docks.placed(ROOT, &[], None);
-    docks.placed(ROOT, &[], None);
-    docks.placed(ROOT, &[], None);
+    docks.placed(ROOT, &[]);
+    docks.placed(ROOT, &[]);
+    docks.placed(ROOT, &[]);
     assert!(
         docks.docked(OUTER),
         "however many reports the root sends before it places it"

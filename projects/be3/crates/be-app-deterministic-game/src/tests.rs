@@ -1,4 +1,3 @@
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 
@@ -26,7 +25,6 @@ mod a_new_player_can_take_the_other_side;
 mod a_piece_is_dragged_from_square_to_square;
 mod a_pile_is_read_once_as_its_top_card;
 mod a_played_card_flies_from_the_hand_to_the_discard_pile;
-mod a_player_joins_by_clicking_the_deck_even_without_the_chrome;
 mod a_promotion_asks_which_piece_to_become;
 mod a_reply_leaves_the_keyboard_on_the_move_it_joins;
 mod a_selected_piece_is_carried_to_a_square_from_the_keyboard;

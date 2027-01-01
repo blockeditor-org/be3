@@ -1,5 +1,4 @@
 use super::*;
-use be_sdk_api::InteractionMode;
 
 #[test]
 fn a_preview_the_host_has_not_answered_yet_leaves_its_view_waiting() {
@@ -18,7 +17,7 @@ fn a_preview_the_host_has_not_answered_yet_leaves_its_view_waiting() {
     assert!(!waits_for_picture(ChildMode::Hidden, &unheard));
     let pictured = ChildState {
         placed: true,
-        interaction: Some(InteractionMode::Preview),
+        heard: true,
         preview: ChildPreview::Image(be_sdk_api::PreviewImage {
             image: 1,
             width: 2,

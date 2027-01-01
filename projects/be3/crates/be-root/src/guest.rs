@@ -3162,7 +3162,6 @@ impl frames::exports::Guest for Root {
             root.tell_of_ignored_touch();
             root.theme_background
                 .set(Theme::of(preferences.theme).background);
-            root.embedding.borrow_mut().step_cameras(time);
             if root.in_background().await {
                 // The host components of the blocks its task has the stack host, which run with
                 // no view.
@@ -3511,13 +3510,12 @@ impl input::exports::Guest for Root {
             .unwrap_or_default();
         self.follow_pointer();
         self.heard(&routed.own);
-        self.revoke_children(&routed.pressed);
+        self.press_children(&routed.pressed);
         // A press that took the keyboard tells the placers where it landed again, even in the
         // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
         // untold.
         let focused = self.focused_layer();
-        let mut pressed = routed.pressed.iter();
-        if pressed.any(|pressed| !pressed.escape && Some(pressed.layer) == focused) {
+        if focused.is_some_and(|focused| routed.pressed.contains(&focused)) {
             self.followed_focus.set(None);
             self.focused_children.borrow_mut().clear();
             self.follow_person();

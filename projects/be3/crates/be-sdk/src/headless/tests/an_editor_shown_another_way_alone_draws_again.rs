@@ -1,11 +1,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
     EditorInstanceId, HelloAccepted, OpenBlock, Opening, OpeningKind, ParentView, ScreenId,
-    ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, Vec2, ViewFrame, ViewId, ViewPlacement,
-    ViewRef, ViewportMetrics,
+    ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, Vec2, ViewId, ViewPlacement, ViewRef,
+    ViewportMetrics,
 };
 use uuid::Uuid;
 
@@ -72,7 +71,7 @@ fn opening(instance: EditorInstanceId) -> Opening {
     }
 }
 
-fn request(instance: EditorInstanceId, view_frame: Option<ViewFrame>) -> ScreenRequest {
+fn request(instance: EditorInstanceId, presenting: bool) -> ScreenRequest {
     ScreenRequest {
         screen: ScreenId(instance.0),
         instance,
@@ -94,20 +93,12 @@ fn request(instance: EditorInstanceId, view_frame: Option<ViewFrame>) -> ScreenR
         anchor_space: None,
         fit: false,
         shown: be_sdk_api::EditorShown {
-            view_frame,
+            presenting,
             ..be_sdk_api::EditorShown::default()
         },
         insets: Default::default(),
         effects: Default::default(),
     }
-}
-
-fn panned(x: f32) -> Option<ViewFrame> {
-    Some(ViewFrame {
-        view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 100.0)),
-        scale: 1.0,
-        placed: false,
-    })
 }
 
 /// Adopts `instance` in `app`, counting its frames in `drawn`, and opens it.
@@ -122,11 +113,10 @@ fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>
     app.open(opening(instance)).unwrap();
 }
 
-/// A camera's move asks again for the same screens with another view
-/// (`editor-shown.view-frame`): only the editor whose view moved is drawn again, none keeps
-/// the last view, and an editor opened again is handed its view anew.
+/// A changed way of showing an editor asks again for the same screens (`screen-request.shown`):
+/// only the editor shown otherwise draws again.
 #[test]
-fn a_moved_view_draws_only_its_editor_again() {
+fn an_editor_shown_another_way_alone_draws_again() {
     let mut app = HeadlessApp::new("counted", "Counted", "1");
     app.accept(HelloAccepted {
         host_name: "test host".into(),
@@ -140,47 +130,20 @@ fn a_moved_view_draws_only_its_editor_again() {
     let (canvas, other) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
     open(&mut app, CANVAS, &canvas);
     open(&mut app, OTHER, &other);
-    app.screens(vec![request(CANVAS, panned(0.0)), request(OTHER, None)])
+    app.screens(vec![request(CANVAS, false), request(OTHER, false)])
         .unwrap();
     app.draw();
     app.outbound();
-    let view = |app: &HeadlessApp| app.editor(CANVAS).and_then(|editor| editor.host().view());
-    assert_eq!(
-        view(&app),
-        Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)))
-    );
     let (canvas_before, other_before) = (canvas.get(), other.get());
 
-    app.screens(vec![request(CANVAS, panned(40.0)), request(OTHER, None)])
+    app.screens(vec![request(CANVAS, true), request(OTHER, false)])
         .unwrap();
     app.draw();
     app.outbound();
     assert_eq!(
         canvas.get(),
         canvas_before + 1,
-        "the editor whose view moved draws again"
+        "the editor now presented draws again"
     );
     assert_eq!(other.get(), other_before, "and the other does not");
-    assert_eq!(
-        view(&app),
-        Some(Rect::from_min_size(pos2(40.0, 0.0), vec2(100.0, 100.0)))
-    );
-
-    app.screens(vec![request(CANVAS, None), request(OTHER, None)])
-        .unwrap();
-    assert_eq!(
-        view(&app),
-        Some(Rect::from_min_size(pos2(40.0, 0.0), vec2(100.0, 100.0))),
-        "none keeps the last view"
-    );
-
-    app.close(CANVAS).unwrap();
-    open(&mut app, CANVAS, &canvas);
-    app.screens(vec![request(CANVAS, panned(40.0)), request(OTHER, None)])
-        .unwrap();
-    assert_eq!(
-        view(&app),
-        Some(Rect::from_min_size(pos2(40.0, 0.0), vec2(100.0, 100.0))),
-        "opened again, it is handed its view anew, though it is the one it had"
-    );
 }

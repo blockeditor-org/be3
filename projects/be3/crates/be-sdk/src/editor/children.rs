@@ -1,10 +1,9 @@
 use std::cell::{Cell, RefCell};
-use std::num::NonZeroU64;
 use std::rc::Rc;
 
 use be_sdk_api::{
-    BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorState, InteractionMode,
-    Picture, ViewState,
+    BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorState, Picture,
+    ViewState,
 };
 
 use crate::SubregionContent;
@@ -13,15 +12,13 @@ use crate::host::{Host, Identity};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChildState {
     pub placed: bool,
+    /// Whether the host told of it yet.
+    pub heard: bool,
     pub available: bool,
-    pub active: bool,
-    /// The serial of the `ChildMode::Active` it is placed in, once the host took that back.
-    pub taken_back: Option<NonZeroU64>,
     /// What its editor says of itself.
     pub said: EditorState,
     /// Whether it is a picker showing a card the size it wants, which its placer frames.
     pub card: bool,
-    pub interaction: Option<InteractionMode>,
     pub error: Option<String>,
     /// Whether `Toolkit::reopen_child` opens it again, after `error`.
     pub reopens: bool,
@@ -60,12 +57,10 @@ impl ChildState {
         };
         Self {
             placed: true,
+            heard: true,
             available: status.available,
-            active: status.active,
-            taken_back: status.taken_back,
             card: status.card,
             said: status.state,
-            interaction: Some(status.interaction),
             error: status.error,
             reopens: status.reopens,
             child,

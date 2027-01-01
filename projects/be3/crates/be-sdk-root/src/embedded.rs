@@ -36,7 +36,6 @@ use be_sdk_api::HostTransform;
 use be_sdk_api::ImeArea;
 use be_sdk_api::InputBatch;
 use be_sdk_api::InputOver;
-use be_sdk_api::Insets;
 use be_sdk_api::Pos2 as ViewPos2;
 use be_sdk_api::Preferences;
 use be_sdk_api::ScreenId;
@@ -119,10 +118,6 @@ pub struct Hosted {
     pub name: String,
     /// Whether the editor draws a preview of its block (`stack.editor-of`'s `preview`).
     pub preview: bool,
-    /// Whether the editor pans and zooms its own world (`stack.editor-of`'s `pan-and-zoom`).
-    pub pan_and_zoom: bool,
-    /// Which gestures over its content move its camera (`stack.editor-of`'s `pan`).
-    pub pan: be_wasm_stack_api::PanMode,
     /// The editor, as its app's manifest names it (`stack.editor-of`'s `editor`).
     pub shows: uuid::Uuid,
     /// Whether the stack's instance shows the windows it opens from its main view as its own, which the
@@ -259,9 +254,8 @@ struct State {
     /// host has its clock stopped (`Deferred`).
     deferred: Deferred,
     /// How the root shows each of its editors, which its screens are asked for with
-    /// (`screen-request.shown`): the view its camera shows (`Embedded::set_view`), the size its
-    /// place lays it out at, and whether it shows within an editor that presents
-    /// (`Embedded::set_placed`).
+    /// (`screen-request.shown`): the size its place lays it out at, and whether it shows
+    /// within an editor that presents (`Embedded::set_placed`).
     shown: HashMap<EditorInstanceId, EditorShown>,
     /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
     /// heard in order, after `late`, once the hold ends.
@@ -391,33 +385,21 @@ struct State {
     /// Whether which of its editors take the block dragged over them changed since the root last
     /// asked it for a frame: the cursor over them changes, which the root owes a frame for.
     restyled: bool,
-    /// What its editors asked of their cameras (`shell-message.change-view`), in order, until
-    /// its root's cameras take it (`Embedded::take_view_changes`).
-    view_changes: Vec<(EditorInstanceId, be_sdk_api::ViewChange)>,
     /// Its editors that present (`editor-state.presents`), which the root shows over the whole
     /// window (`Escaping::presented`), and those it closed, whose word no longer counts.
     presenting: Presenting,
     /// The screens showing a bar of a joined dock (`Embedded::note_bar`), which hold no content
     /// and are named no pane.
     bars: HashSet<ScreenId>,
-    /// Where each screen holds its editor's content, as its last layout's frame report said:
-    /// none for a view that holds none (a dock bar of its tools).
-    contents: HashMap<ScreenId, Option<Insets>>,
-    /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
-    /// as its last layout's frame report said (`frame-report.floating`).
-    floats: HashMap<ScreenId, Vec<Rect>>,
-    /// Where each screen has surfaces that a finger draws on only while canvas touch is on, in its
-    /// points, as its last layout's frame report said (`frame-report.drawing`).
-    drawn_on: HashMap<ScreenId, Vec<Rect>>,
+    /// Whether each screen holds its editor's content, as its last layout's frame report said: not
+    /// one that is a dock bar of its tools.
+    contents: HashMap<ScreenId, bool>,
     /// What each screen's overlays paint, less its marks, in its points, as its last layout's
     /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
     overlays: HashMap<ScreenId, Vec<Rect>>,
     /// Where each screen takes a press its own way, in its points, as its last layout's frame
     /// report said (`frame-report.claims`, `frame-report.keeps-focus`).
     press_areas: HashMap<ScreenId, PressAreas>,
-    /// The view each screen's editor was handed when it last laid the screen out, in its points
-    /// (`frame-report.laid-view`).
-    laid_views: HashMap<ScreenId, (Rect, f32)>,
     /// The opaque color each screen's view is cleared to, as its last report said
     /// (`frame-report.backdrop`), and that of the last report of a view it does not anchor, which
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
@@ -530,8 +512,6 @@ impl Embedded {
                 .map_err(|why| SpawnFailure { name: None, why })?;
         let name = editor.name;
         let preview = editor.preview;
-        let pan_and_zoom = editor.pan_and_zoom;
-        let pan = editor.pan;
         let hosts_windows = editor.hosts_windows;
         let shows = editor.editor;
         let app = crate::children::reserve_app(
@@ -564,8 +544,6 @@ impl Embedded {
             editor,
             name,
             preview,
-            pan_and_zoom,
-            pan,
             shows,
             hosts_windows,
         })
@@ -658,15 +636,11 @@ impl Embedded {
             editors: HashMap::default(),
             views_said: Vec::new(),
             restyled: false,
-            view_changes: Vec::new(),
             presenting: Presenting::default(),
             bars: HashSet::default(),
             contents: HashMap::default(),
-            floats: HashMap::default(),
-            drawn_on: HashMap::default(),
             overlays: HashMap::default(),
             press_areas: HashMap::default(),
-            laid_views: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
             used: HashMap::default(),
@@ -899,32 +873,6 @@ impl Embedded {
         state.ask_screens();
     }
 
-    /// Sets the part of its world the editor `editor`, which pans and zooms, shows: its view's
-    /// rect and the scale it shows its world at, as the root keeps its camera. Its screens are
-    /// asked for with it (`editor-shown.view-frame`): next time they are, or at once if
-    /// `now`, as be-host's runtime asks for them, so the app lays the view out against the
-    /// content its frame shows.
-    pub(crate) fn set_view(
-        &self,
-        editor: EditorInstanceId,
-        view: be_sdk_api::ViewFrame,
-        now: bool,
-    ) {
-        let mut state = self.state.quietly();
-        let held = &mut state.shown.entry(editor).or_default().view_frame;
-        if held.replace(view) != Some(view) {
-            changed();
-        }
-        if now {
-            state.ask_moved();
-        }
-    }
-
-    /// The part of its world its editor `editor` was last told to show (`set_view`).
-    pub(crate) fn told_view(&self, editor: EditorInstanceId) -> Option<be_sdk_api::ViewFrame> {
-        self.state.borrow().shown.get(&editor)?.view_frame
-    }
-
     /// Sets how its editor `editor` is `placed`: presented where it is within an editor that is, and
     /// laid out at its last size where it has none of its own now. Its screens are asked for with
     /// it next time they are.
@@ -933,7 +881,6 @@ impl Embedded {
         let shown = state.shown.entry(editor).or_default();
         let before = *shown;
         *shown = EditorShown {
-            view_frame: before.view_frame,
             size: placed.size.or(before.size),
             ..placed
         };
@@ -1422,43 +1369,9 @@ impl Embedded {
         self.said(editor, |said| said.intrinsic)
     }
 
-    /// Where its screen `screen` holds its editor's content, in the screen's points, as its last
-    /// layout said: none for a view that holds none, or one not laid out yet.
-    pub fn content(&self, screen: ScreenId) -> Option<Insets> {
-        self.state.borrow().contents.get(&screen).copied().flatten()
-    }
-
-    /// Whether its screen `screen` holds its editor's content: its last layout said where, or
-    /// none was laid out yet, as be-host's camera reads `HostFrame::holds_content`. A
-    /// pan-and-zoom editor is handed a view only on one that does.
-    pub(crate) fn holds_content(&self, screen: ScreenId) -> bool {
-        self.state
-            .borrow()
-            .contents
-            .get(&screen)
-            .is_none_or(Option::is_some)
-    }
-
-    /// Where its screen `screen`'s overlays take input (its floating chrome), in the screen's
-    /// points, as its last layout said: a camera takes no gesture over them.
-    pub fn floating(&self, screen: ScreenId) -> Vec<Rect> {
-        self.state
-            .borrow()
-            .floats
-            .get(&screen)
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    /// Where its screen `screen` has surfaces that a finger draws on only while canvas touch is
-    /// on, in the screen's points, as its last layout said.
-    pub fn drawn_on(&self, screen: ScreenId) -> Vec<Rect> {
-        self.state
-            .borrow()
-            .drawn_on
-            .get(&screen)
-            .cloned()
-            .unwrap_or_default()
+    /// Whether its screen `screen` holds its editor's content, as its last layout said.
+    pub fn holds_content(&self, screen: ScreenId) -> bool {
+        self.state.borrow().contents.get(&screen) == Some(&true)
     }
 
     /// Whether its screen `screen` has overlays, under which its surface is erased, so that they show
@@ -1505,20 +1418,6 @@ impl Embedded {
                 })
             })
             .collect()
-    }
-
-    /// The view the editor was handed when it last laid out the screen its surface `surface`
-    /// shows, in the screen's points (`frame-report.laid-view`).
-    pub fn laid_view_on(&self, surface: u32) -> Option<Rect> {
-        let state = self.state.borrow();
-        let screen = state.surfaces.get(&surface)?.screen;
-        state.laid_views.get(&screen).map(|(view, _)| *view)
-    }
-
-    /// The view, with its scale, the editor was handed when it last laid out its screen
-    /// `screen` (`frame-report.laid-view`).
-    pub fn laid_view(&self, screen: ScreenId) -> Option<(Rect, f32)> {
-        self.state.borrow().laid_views.get(&screen).copied()
     }
 
     /// Each screen it was asked for last as it shows now, as be-host's Running Apps panel listed
@@ -2374,11 +2273,6 @@ impl Embedded {
         tell_editor(self.instance, editor, SurfaceEvent::StopPresenting);
     }
 
-    /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
-    pub(crate) fn take_view_changes(&self) -> Vec<(EditorInstanceId, be_sdk_api::ViewChange)> {
-        std::mem::take(&mut self.state.quietly().view_changes)
-    }
-
     /// Lets go of the last frames it keeps (`State::keeps`) of the screens `closed` says showed
     /// views that closed: nothing shows them again.
     pub(crate) fn let_go_closed(&self, closed: impl Fn(ScreenId) -> bool) {
@@ -3073,8 +2967,8 @@ impl State {
     }
 
     /// Asks the app for its screens with its windows where they are: as one is moved or resized,
-    /// or the camera moves, neither of which changes where the others are kept, as be-host's
-    /// desktop keeps them only as its work areas or the window held change.
+    /// which does not change where the others are kept, as be-host's desktop keeps them only as its
+    /// work areas or the window held change.
     fn ask_moved(&mut self) {
         self.ask_kept(false);
     }
@@ -3543,11 +3437,8 @@ impl State {
                 self.failed.retain(laid_out);
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
-                self.floats.retain(|screen, _| laid_out(screen));
-                self.drawn_on.retain(|screen, _| laid_out(screen));
                 self.overlays.retain(|screen, _| laid_out(screen));
                 self.press_areas.retain(|screen, _| laid_out(screen));
-                self.laid_views.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
                 self.described.retain(|screen, _| laid_out(screen));
@@ -3636,9 +3527,7 @@ impl State {
                 // Held with its children when they wait for the present, else heard now.
                 self.hear_docks(std::mem::take(&mut commit.docks));
                 for report in &commit.reports {
-                    keep(&mut self.contents, report.screen, report.content);
-                    keep(&mut self.floats, report.screen, report.floating.clone());
-                    keep(&mut self.drawn_on, report.screen, report.drawing.clone());
+                    keep(&mut self.contents, report.screen, report.holds_content);
                     keep(
                         &mut self.overlays,
                         report.screen,
@@ -3658,13 +3547,6 @@ impl State {
                         keeps_focus: report.keeps_focus.clone(),
                     };
                     self.press_areas.insert(report.screen, areas);
-                    match report.laid_view {
-                        Some(view) => {
-                            keep(&mut self.laid_views, report.screen, (view.view, view.scale))
-                        }
-                        None if self.laid_views.remove(&report.screen).is_some() => changed(),
-                        None => {}
-                    }
                     keep(&mut self.backdrops, report.screen, report.backdrop.clone());
                     if report.anchored.is_none()
                         && report.backdrop.is_some()
@@ -4080,8 +3962,7 @@ impl State {
                 | ShellMessage::CommitChild(_)
                 | ShellMessage::DismissChild(_)
                 | ShellMessage::ReopenChild(_)
-                | ShellMessage::CloseChild(_)
-                | ShellMessage::LeaveFrame => {
+                | ShellMessage::CloseChild(_) => {
                     self.told.push((instance, message));
                     self.wake();
                 }
@@ -4111,12 +3992,6 @@ impl State {
                         // A host that stopped answering stops the root too.
                         let _ = told.await;
                     });
-                }
-                // A move of its camera, which the root keeps (`camera`), with its next settle.
-                ShellMessage::ChangeView(change) => {
-                    self.view_changes.push((instance, change));
-                    self.placing = true;
-                    self.wake();
                 }
                 // The root's palette, asked for from the editor's menu or its own chord: the
                 // root opens it with its next frame (`Embedding::take_palette_ask`).
@@ -4503,7 +4378,6 @@ fn only_moves(placed: &[ChildPlacements], placements: &ChildPlacements) -> bool 
         (
             child.child,
             child.mode,
-            child.own_frame,
             child.top_bar,
             child.layer,
             child.intrinsic,
@@ -4892,20 +4766,6 @@ fn keep_size(before: &ScreenRequest, now: &mut ScreenRequest) {
     {
         asked.logical = told.logical;
         (asked.pixel_width, asked.pixel_height) = (told.pixel_width, told.pixel_height);
-    }
-    if let (Some(told), Some(asked)) = (before.shown.view_frame, &mut now.shown.view_frame)
-        && told.placed
-        && asked.placed
-        && near(told.view.min.x * told.scale, asked.view.min.x * told.scale)
-        && near(told.view.min.y * told.scale, asked.view.min.y * told.scale)
-        && near(told.view.max.x * told.scale, asked.view.max.x * told.scale)
-        && near(told.view.max.y * told.scale, asked.view.max.y * told.scale)
-        && near(
-            told.view.width() * told.scale,
-            told.view.width() * asked.scale,
-        )
-    {
-        *asked = told;
     }
 }
 

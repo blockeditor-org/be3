@@ -898,12 +898,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             bar.is_some_and(|bar| bar.placement.is_beside())
         })
     });
-    let bar_shown = Func::new(move |bar: TabId| {
-        declared.with(|declared| {
-            let bar = declared.as_ref().and_then(|declared| declared.bar(bar));
-            bar.is_none_or(|bar| bar.shown)
-        })
-    });
     let tab_key = Func::new(move |tab: TabId| {
         let key = layout.declared_tab(tab, |tab| tab.key.clone());
         key.or_else(|| {
@@ -1000,7 +994,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                     request: Callback::new(move |request: DockRequest| layout.apply(request)),
                 }),
                 bar_beside,
-                bar_shown,
                 tab_key,
             }}
         />

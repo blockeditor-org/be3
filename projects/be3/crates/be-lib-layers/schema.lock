@@ -40,7 +40,7 @@ newtype LayerId
 struct LayerInput
   1 hit
   2 holes
-  3 gestures
+  3 retired gestures
   4 captures
   5 focuses
   6 placer

@@ -8,8 +8,8 @@ fn a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go() {
     docks.heard("inner", vec![declare(INNER, None)]);
     host(&mut docks, DockHold::Placing);
 
-    docks.placed(ROOT, &[], None);
-    docks.placed(OUTER, &[], None);
+    docks.placed(ROOT, &[]);
+    docks.placed(OUTER, &[]);
     assert!(docks.docked(OUTER), "the root's hidden tab keeps its child");
     assert!(docks.docked(INNER), "and so does a docked child's");
 
@@ -20,7 +20,6 @@ fn a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go() {
             tab: 2,
             block: OUTER_BLOCK,
         }],
-        None,
     );
     assert!(!docks.docked(INNER), "but not once it shows another child");
 
@@ -31,9 +30,8 @@ fn a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go() {
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
-    docks.placed(OUTER, &[], None);
+    docks.placed(OUTER, &[]);
     let without = declaration(&[(1, "one")]);
     docks.heard("outer", vec![declare(OUTER, Some(without))]);
     assert!(!docks.docked(INNER), "or once its placer closes the tab");

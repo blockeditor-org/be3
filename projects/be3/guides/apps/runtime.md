@@ -697,7 +697,7 @@ window's input goes to the root, which routes it between surfaces over the list'
 A frame of the root costs by what changed, not by how many apps it shows. `Children::settle`, the
 session's layers and the encoded list are made again only once something they go by was marked
 (be-sdk-root's `changes`: `changed()`, and `Kept<T>` for what is made from it). Whatever newly
-changes a placement, a screen, a dock, a camera, a window or anything else a settle or a layer reads
+changes a placement, a screen, a dock, a window or anything else a settle or a layer reads
 must mark it; what they never read (a picture, an app asking for a frame) must not. What holds such
 a thing (`Marked<T>`: an app's state, what an editor shows) marks it on `borrow_mut`, and `quietly`
 borrows it for what marks by itself or changes nothing they read. An accessibility tree says which
@@ -1017,10 +1017,6 @@ its screens ahead of the frame's commits, and the host keeps the closed view, sh
 frame, until the present that follows is taken in. What the view showed may have moved into another of the app's surfaces (a
 dragged dock bar settling back into its band), so it is never missing for a frame in between.
 
-A child that has taken its parent's frame does not wait on the parent to learn
-where the camera put it: the host moves it with the camera itself and asks
-both editors in the same frame (projects/be3/guides/pan_and_zoom.md).
-
 ### Unseen apps
 
 Where the system may end an app in the background with no further word (Android:
@@ -1048,7 +1044,7 @@ the stack's instance serves editors and the root acts on what they ask.
 
 An editor that answers late is shown in a later frame without holding the host
 up, its last painting drawn at the size it was painted, never stretched. What lies over its
-placer (a child that takes the frame, a dialog, a sheet, a menu), and a bar of a joined dock, of
+placer (a dialog, a sheet, a menu), and a bar of a joined dock, of
 which its placer draws nothing, changes its place with its
 picture: put elsewhere at another size, it keeps the place, clip, turn and size its picture was
 drawn for until the app drew the new size, for `LATE_PICTURE` at most, and goes to the new place at

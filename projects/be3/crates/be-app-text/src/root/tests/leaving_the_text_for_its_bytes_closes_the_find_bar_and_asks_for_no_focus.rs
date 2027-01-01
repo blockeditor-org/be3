@@ -4,7 +4,7 @@ use super::*;
 /// once it is back.
 #[test]
 fn leaving_the_text_for_its_bytes_closes_the_find_bar_and_asks_for_no_focus() {
-    let mut editor = editor("hello").with_top_bar(false);
+    let mut editor = editor("hello").with_top_bar();
     editor.click("text.surface");
     editor.key(Key::F, Modifiers::CTRL);
     editor.type_text("e");

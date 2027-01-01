@@ -83,32 +83,6 @@ impl DockDeclaration {
         }));
         true
     }
-
-    pub fn splice_bars(
-        &mut self,
-        host: Option<u64>,
-        child: ChildId,
-        prefix: &str,
-        inner: &DockDeclaration,
-        stays: impl Fn(&DockBar) -> bool,
-    ) {
-        let host = host.map(DockTabPath::own);
-        self.bars.retain(|bar| {
-            let elsewhere = host.is_some() && bar.owner != host;
-            elsewhere || stays(bar)
-        });
-        self.bars.extend(inner.bars.iter().map(|bar| {
-            DockBar {
-                tab: bar.tab.clone().through(child),
-                key: prefixed(prefix, &bar.key),
-                owner: host
-                    .clone()
-                    .or_else(|| bar.owner.clone().map(|owner| owner.through(child))),
-                like: bar.like.clone().map(|like| like.through(child)),
-                ..bar.clone()
-            }
-        }));
-    }
 }
 
 /// `arranged` with the tabs `tab` has names for.
@@ -237,63 +211,6 @@ impl DockHosted {
             pointed: self.pointed,
             called: self.called_as(&path),
             carried: self.carried_as(&|bar| path(&own(bar)?)),
-        }
-    }
-
-    pub fn frame_child(
-        &self,
-        child: ChildId,
-        host: Option<u64>,
-        owner: &dyn Fn(&DockTabPath) -> Option<Option<DockTabPath>>,
-    ) -> DockHosted {
-        let bars: Vec<DockPlacedBar> = self
-            .arranged
-            .bars
-            .iter()
-            .filter_map(|bar| {
-                let tab = bar.bar.within(child)?;
-                Some(DockPlacedBar {
-                    owner: owner(&tab)?,
-                    bar: tab,
-                    ..bar.clone()
-                })
-            })
-            .collect();
-        let mut owners: Vec<DockTabPath> = Vec::new();
-        for owner in bars.iter().filter_map(|bar| bar.owner.as_ref()) {
-            if !owners.contains(owner) {
-                owners.push(owner.clone());
-            }
-        }
-        let covered = host.map(DockTabPath::own);
-        let covers = self
-            .covers
-            .iter()
-            .filter(|cover| covered.as_ref().is_none_or(|host| cover.tab == *host))
-            .flat_map(|cover| {
-                owners.iter().map(|tab| DockCover {
-                    tab: tab.clone(),
-                    rect: cover.rect,
-                })
-            })
-            .collect();
-        DockHosted {
-            arranged: DockArranged {
-                bars,
-                ..DockArranged::default()
-            },
-            tabs: Vec::new(),
-            focused: None,
-            shown: None,
-            visible: Vec::new(),
-            fullscreen: None,
-            mode: self.mode,
-            covers,
-            areas: Vec::new(),
-            windows: Vec::new(),
-            pointed: None,
-            called: None,
-            carried: self.carried_as(&|tab| tab.within(child)),
         }
     }
 

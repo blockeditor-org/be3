@@ -465,15 +465,6 @@ impl Editor {
     pub fn content_rect(&self) -> Rect {
         self.state().content_rect.get()
     }
-
-    pub(crate) fn view_rect(&self) -> Option<Rect> {
-        let ratio = self.state().scale.get().ratio;
-        self.host().view().map(|rect| rect.scaled(ratio))
-    }
-
-    pub(crate) fn view_scale(&self) -> f32 {
-        self.host().view_scale().unwrap_or(1.0)
-    }
 }
 
 fn now_milliseconds() -> u64 {

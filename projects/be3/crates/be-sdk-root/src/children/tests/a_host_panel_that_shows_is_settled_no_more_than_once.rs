@@ -2,7 +2,7 @@ use super::*;
 use crate::changes::changes;
 
 /// What the root draws in a panel changes nothing its children are settled for, nor does a press on
-/// it that takes no child back.
+/// it.
 #[test]
 fn a_host_panel_that_shows_is_settled_no_more_than_once() {
     let executor = be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
@@ -57,10 +57,7 @@ fn a_host_panel_that_shows_is_settled_no_more_than_once() {
         frame(&mut children);
         assert_eq!(changes(), settled);
 
-        children.revoke(&[Pressed {
-            layer: layer.id,
-            escape: false,
-        }]);
-        assert_eq!(changes(), settled, "a press in it takes no child back");
+        children.pressed();
+        assert_eq!(changes(), settled, "a press in it changes nothing");
     });
 }

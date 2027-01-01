@@ -289,23 +289,6 @@ pub fn use_dock_pane() -> Option<DockPaneControl> {
     use_context::<DockPaneControl>()
 }
 
-#[derive(Clone, Copy)]
-struct ShowsThrough(Memo<bool>);
-
-/// Makes every dock built below show through like a `see_through` tab while `shows` is true, except
-/// in floating windows; be-sdk-beui's frame uses it for an editor kept to its card on its parent's
-/// stage.
-pub fn provide_dock_shows_through(shows: Memo<bool>) {
-    provide_context(ShowsThrough(shows));
-}
-
-pub fn dock_shows_through() -> Memo<bool> {
-    match use_context::<ShowsThrough>() {
-        Some(ShowsThrough(shows)) => shows,
-        None => create_memo(|| false),
-    }
-}
-
 pub type DockMenus = HashMap<TabId, (u64, Memo<Vec<MenuNode>>)>;
 
 #[derive(Clone, Copy)]

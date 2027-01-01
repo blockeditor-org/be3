@@ -1,5 +1,4 @@
 use beui::dock::DockTabControl;
-use beui::styled::MenuNode;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
@@ -12,7 +11,6 @@ use be_sdk::toolkit::{Hooks, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
 };
-use beui::TextScale;
 use beui::native::Document;
 use beui::native::EmbedSlot;
 use beui::native::WindowFit;
@@ -34,7 +32,6 @@ struct ChildRecord {
     content: Prop<Option<SubregionContent>>,
     mode: Prop<ChildMode>,
     layer: Prop<ChildLayer>,
-    own_frame: Prop<bool>,
     top_bar: Prop<TopBar>,
     opacity: Prop<f32>,
     intrinsic: Prop<Option<Vec2>>,
@@ -400,7 +397,6 @@ pub(crate) struct EditorState {
     pub(crate) picker_size: Cell<Option<Vec2>>,
     /// The node its view is sized to where it is placed to fit its content (`fit_to`).
     fitted: Signal<Option<NodeRef>>,
-    frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
     /// The camera of its own (`EditorExt::camera`).
     pub(crate) camera: Signal<Option<beui::canvas::Camera>>,
     /// The frame's zoom actions, while it pans and zooms (`zoom.rs`).
@@ -449,7 +445,6 @@ impl EditorState {
             next_pick: Cell::default(),
             picker_size: Cell::default(),
             fitted: create_signal(None),
-            frame_children: create_signal(Vec::new()),
             camera: create_signal(None),
             zoom: create_signal(None),
             fit: create_signal(None),
@@ -474,18 +469,6 @@ impl EditorState {
             held.insert(view.block(), Rc::clone(&states));
             states
         })
-    }
-
-    /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
-    /// which everyone sees the same amount of.
-    pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
-        let on_canvas = self.editor.on_canvas();
-        let person = use_text_scale();
-        create_linked_signal(move || match on_canvas.get() {
-            true => TextScale::default(),
-            false => person.get(),
-        })
-        .read_only()
     }
 
     /// What its view is sized to where it is placed to fit its content, tracked.
@@ -544,21 +527,6 @@ impl EditorState {
         }
     }
 
-    pub(crate) fn frame_child_menu(&self) -> Option<Memo<Vec<MenuNode>>> {
-        self.frame_children
-            .with(|held| held.last().map(|(_, menu)| *menu))
-    }
-
-    pub(crate) fn hold_frame_child_menu(&self, key: u64, menu: Option<Memo<Vec<MenuNode>>>) {
-        let held = self.frame_children;
-        let present = held.with_untracked(|held| held.iter().any(|(at, _)| *at == key));
-        match menu {
-            Some(menu) if !present => held.update(|held| held.push((key, menu))),
-            None if present => held.update(|held| held.retain(|(at, _)| *at != key)),
-            _ => {}
-        }
-    }
-
     pub(crate) fn content_window(&self) -> Option<beui::WindowId> {
         let node = self
             .content
@@ -600,7 +568,6 @@ impl EditorState {
         content: Prop<Option<SubregionContent>>,
         mode: Prop<ChildMode>,
         layer: Prop<ChildLayer>,
-        own_frame: Prop<bool>,
         top_bar: Prop<TopBar>,
         opacity: Prop<f32>,
         intrinsic: Prop<Option<Vec2>>,
@@ -663,7 +630,6 @@ impl EditorState {
                 content,
                 mode,
                 layer,
-                own_frame,
                 top_bar,
                 opacity,
                 intrinsic,
@@ -736,8 +702,12 @@ impl EditorState {
             Some((_, to_host)) => to_host.rect(rect),
             None => rect.scaled(unscale),
         };
-        let fills_tab =
-            record.own_frame.get_untracked() || matches!(content, SubregionContent::DockTab(_));
+        let mode = record.mode.get_untracked();
+        let fills_tab = match content {
+            SubregionContent::Block(_) => mode == ChildMode::Live,
+            SubregionContent::DockTab(_) => true,
+            _ => false,
+        };
         let anchor = match record.tab.filter(|_| fills_tab) {
             None => Some(to_placed(rect)),
             Some(tab) if untrack(|| tab.fullscreen()) => None,
@@ -760,7 +730,6 @@ impl EditorState {
                 content,
                 rect: to_placed(rect),
                 clip: to_placed(placement.clip),
-                own_frame: record.own_frame.get_untracked(),
                 top_bar: record.top_bar.get_untracked(),
                 corner_radii: [to_placed(Rect::from_min_size(
                     rect.min,
@@ -768,11 +737,10 @@ impl EditorState {
                 ))
                 .width(); 4],
                 layer: record.layer.get_untracked(),
-                mode: record.mode.get_untracked(),
+                mode,
                 intrinsic,
                 fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
                 opacity: record.opacity.get_untracked(),
-                follows_view: document.panned_by_canvas(node),
                 dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
                     bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
                     ..dialog

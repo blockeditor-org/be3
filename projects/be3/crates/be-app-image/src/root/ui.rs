@@ -88,7 +88,7 @@ pub fn ImageEditor(editor: Editor) -> NodeId {
                         </Frame>
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Image">
                         <List spacing=PANEL_SPACING>
                             <ContentFileReplace

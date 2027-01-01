@@ -619,21 +619,9 @@ over its own window at the point asked for, moved back inside it, or shrunk
 to the room below that point when there is enough. Without `windows` the app draws its
 windows inside the screen. The main view is the whole rectangle an editor is
 edited in, and an instance has at most one; the app lays its own toolbar
-row, sidebars and content out inside it, in one pass of one context. The host
-says, per frame, whether the instance owns the chrome bands this frame, where
-its content goes inside the main view, and the trail of editors it sits
-under. `frame-chrome` says which. `drawn`: the instance draws
-its bands, and the bars its dock declares show. `none`: it draws its content
-alone, as an editor embedded in another one or an instance presenting does; its
-bars are empty and show nowhere. `held`: a child of it draws them instead, for
-as long as it has the frame; the instance draws its content alone, and keeps its
-bars declared with what is in them, so they are back in the frame the child
-leaves, however late the instance answers. Whoever draws an instance's dock
-hides its held bars: the instance itself where the dock hasn't joined the
-root's (`dock-message`), all of them, and the host where it has, those that lie
-over the page. Its bands stay there, as the page would move without them.
-An instance told it owns the chrome and given no content rectangle fills its
-own content band, which is what a tab of its own means.
+row, sidebars and content out inside it, in one pass of one context. A view
+asked for with a `frame` (`screen-request.frame`) is one the host shows the editor's features with: its
+menu, and a bar for it where `top-bar` asks for one.
 
 Docks cross apps the way windows do: one root dock, the outermost, holds
 the only dock state and draws every tab bar, splitter and drag; a dock nested
@@ -795,28 +783,15 @@ changes. An instance popping out a view of its own that no dock places opens
 a window for it the same way.
 
 An editor's features belong to the view that holds its content, not to view
-0. That view is the one whose frame report gives `content` (insets); a view
+0. That view is the one whose frame report says `holds-content`; a view
 holding none of the editor's content, such as a bar of its tools or a window
-of its own, reports `none`, and so does a docked main view whose content is in
-a dock tab. The host hands the camera to the view holding the content
-(`editor-shown.view-frame`, `change-view`), shows a child that takes the frame over (an
-`active` or `live` child placed without `own-frame`) over that view, and says
-whether the instance's chrome is drawn through that view's `frame` (a dock
-view holding the content is requested with one; the chrome of a docked main
-view counts for nothing). A child placed in a dock tab's body with
-`own-frame` joins the dock (`child-placement.docks`); a child placed anywhere
-else, such as a card on a canvas, draws its dock itself. A main view that is
-not docked still declares its dock, and a child that takes over the frame of
-a docked instance's tab keeps its stage there, drawn over that tab's content,
-while its bars join that tab's pane, over the page. Of the instance's own bars
-the root goes on showing those in a band, but for one whose key a bar of the
-child's has, which takes its place, and the rest are back as the child lets the
-frame go (`DockDeclaration::splice_bars`; a phone's dock has no bands); the host says so with a `hosted` of only its
-bars (`DockHosted::frame_child`), and the child draws its bars itself again
-when that turns `none`. A child of such a child that takes its frame over
-takes the place of its bars the same way. A docked editor's
-tab view's menu is its frame menu, or the menu of the child that took its
-frame over, after the tab's own items; the menu a placer reads as
+of its own, does not say so, and nor does a docked main view whose content is in
+a dock tab. A dock view holding the content is requested with a `frame`, which a docked main
+view is not. A child placed in a dock tab's body
+joins the dock (`child-placement.docks`); one placed anywhere
+else draws its dock itself. A main view that is
+not docked still declares its dock. A docked editor's
+tab view's menu is its frame menu, after the tab's own items; the menu a placer reads as
 `child-status.frame` is the state of the view holding the child's content. A root showing a joined group of one bare pane in place of the tab
 that hosts it shows that group as the tab: the tab's title, icon, lock and
 close, and the bare pane's tab's menu followed by the hosting tab's, and so on
@@ -825,12 +800,9 @@ hosting tab's menu on its own tab, and each of its tabs its own menu alone.
 
 A frame surface is transparent wherever its owner does not paint, so whatever
 the host draws beneath shows through there. The app publishes, with every
-frame that laid it out again, the content area it laid out, as insets from
-the frame's edges (or `none` where the view holds no content), and the rectangles it painted and the rectangles its
-floating overlays took, in the frame's own logical coordinates. The host works
-out the view it hands a pan-and-zoom editor against the content area those
-insets leave of the frame's current size, so a frame resized since the
-editor last drew is handed a view for its new size in the same frame. It
+frame that laid it out again, whether the view holds the editor's content
+(`frame-report.holds-content`), the rectangles it painted and the rectangles its
+floating overlays took, in the frame's own logical coordinates. The host
 delivers no pointer input over the parts of the frame the instance did not paint, and composites the frames of
 one tab bottom-up: every frame's painted area first, then every frame's
 floating rectangles, so a menu opened by an editor underneath still falls over
@@ -842,8 +814,7 @@ submenus, popovers, tooltips, the selection toolbar, small dialogs opened from
 a control) and sheets attached to an edge out of the view that opened them,
 with no round trip; the host draws each above every view. A screen
 request may carry an anchor space (`screen-request.anchor-space`): `to-host`, which
-maps the view's points to host coordinates (the host window's logical points)
-at the camera the request lays it out against, and `bounds`, the rectangle in
+maps the view's points to host coordinates (the host window's logical points), and `bounds`, the rectangle in
 host coordinates where views anchored to it may go: the host window for a
 trusted app, the app's own box for a confined one. `insets` is how far the
 host's screen goes on past each side of `bounds`, under what covers its edges (a
@@ -886,7 +857,7 @@ the origin changes, and sends where the view now is with the next input it
 gives the view, or once the app commits a frame with anchored views hanging
 from a view laid out against an older origin; a view attached to an edge of the bounds hangs from the
 bounds rather than from the view, so a move leaves it (and what it holds)
-where it is; a pan of the view's camera does nothing to them, and the
+where it is, and the
 app repositions or closes them on its next layout. The host hit-tests
 anchored views before any other view, over their `floating` rectangles, the
 one opened last first, and input that lands on one reaches its own screen in
@@ -947,11 +918,6 @@ app has it. A tool bar in a view of its own names itself so, and pressing its
 buttons neither takes the caret from the text they act on nor closes a phone's
 keyboard.
 
-Selecting or leaving a child moves neither the content of the instance that
-placed it nor the view it holds. The instance that draws the chrome also
-draws the trail back out of it, and reports that the user asked to leave; the
-host then hands the frame back to the parent.
-
 An editor may be given a preview screen as well as the frame it is edited in.
 The host maps that screen onto whatever quad it paints the block on, so the
 editor fills it and lets the host place and fade it. An instance may
@@ -991,7 +957,7 @@ carries its own identifier, what it shows - a block and its block type, a panel 
 program the host runs - the rectangle
 and clip it was placed at, the radius its corners are rounded by, whether
 it composites below or above the instance's own pixels, and whether the host
-should draw it as a preview, a passive editor, an active one, or a live one.
+should draw it as a preview, run its editor live, or show nothing of it.
 Occluders are ordered against the children: a child's interactive area is
 its rectangle minus every occluder declared after it, which is the same
 subtraction that decides what the host draws over it.
@@ -1018,10 +984,7 @@ a view is resizing ahead of the app the painting is cropped or falls
 short at the right and bottom, and the children, occluders and input method
 area that frame carried are placed in its own coordinates from that corner,
 unscaled. Only a zoom the host renders a view at - a pixel density sent with
-its screen - scales them, and then by the one sent at the frame's serial. A
-child the placement says follows the view is moved from the view sent at that
-serial to the one the host is showing, so a child keeps up with a pan the
-app has not drawn yet.
+its screen - scales them, and then by the one sent at the frame's serial.
 
 A screen also carries its raster: the pixel density the host draws it at,
 which its pixel size counts. It differs from its scale where the host shows
@@ -1030,25 +993,10 @@ app lays out at the scale and paints at the raster, so a change of raster
 alone moves nothing; until a painting at the new raster arrives, the host
 shows the last one at the same size in points.
 
-A child the user has selected, or one an instance declares as the whole of
-what it shows, becomes a frame owner of its own: it is handed the same frame
-as the instance that placed it, takes over every chrome band, and draws its
-content at the rectangle the placement gave it. Its parent is told for that
-frame that the child holds its chrome (`held`), and keeps its content exactly where it was, so
-selecting a child moves nothing. Handover is always a replacement: a child's
-chrome is never nested inside its parent's, and the framework, not the app,
-draws the trail back out.
-
-A placement may instead declare that the child owns a frame of its own, which
-is a frame laid out inside the rectangle the placement gave it rather than the
-one the instance was given. The child draws its own chrome bands there and
-begins a trail of its own, and the instance that placed it keeps its whole
-frame, including every band, since nothing was handed over. That is what lets
-an instance put several editors on the screen at once, each with its toolbar
-and sidebars over its own part of it, which is how the workspace's own
-interface draws a pane of files beside the block being edited. The two are
-exclusive: a child that owns a frame of its own never takes the frame it was
-placed in.
+A live child of an editor owns a frame of its own, laid out inside the rectangle its placement
+gave it: it draws its own bars and sidebars there, and the instance that placed it keeps its whole
+frame. That is what lets an instance put several editors on the screen at once, which is how the
+workspace's own interface draws a pane of files beside the block being edited.
 
 A child that owns a frame of its own may also be given the framework's top bar
 over it (`child-placement.top-bar`). Whether editors lay out as on a phone is
@@ -1080,11 +1028,8 @@ place.
 The host answers with a status per child: what its editor says of itself
 (`child-status.state`, the same `editor-state` it published, with the size it
 wants or, placed sized to its content, the size it took), the state of the view
-whose chrome is drawn in the placer's frame (`frame`), and what only the host
-knows: whether the block could be opened at all, whether the pointer is over it,
-whether it is being given input, whether its own editor is live or only
-previewed until it is asked for, which of rotation, aspect ratio and
-pan-and-zoom it allows, how it may be resized, and why it is unavailable when it
+that holds its content (`frame`), and what only the host
+knows: whether the block could be opened at all, and why it is unavailable when it
 is. A status also carries what any child may say about itself for the tab, chip
 or header its placer shows it in: its title, icon and group (the children of one
 app, which the placer cycles together), whether its program stopped answering
@@ -1128,16 +1073,10 @@ it runs: the instance declares the child as a preview and leaves a hole for
 it, and the host composites the block's own preview into that hole, clipped
 to the rectangle the child was placed at.
 
-The host owns input routing. Nothing is delivered to a child until the
-instance publishes it as active, so an instance keeps the clicks over its
-passive children; while a child is active the host stops delivering pointer
-input over the child's interactive area to the instance. Keyboard and text
-input go to the innermost active editor, and the cursor comes from the
-innermost editor the pointer is over. Promotion to active is the user's, so
-the host takes it away again when the user presses Escape or clicks outside
-the child. A live child is the instance's own content rather than something
-the user promoted - the whole of what the view shows - so it is given input
-from the moment it is placed and the host never takes that away.
+The host owns input routing. Pointer input over a live child's interactive area goes to the child
+from the moment it is placed, and never to the instance; an instance keeps the presses over its
+previews. Keyboard and text input go to the editor whose view has the keyboard, and the cursor
+comes from the innermost editor the pointer is over.
 
 An editor instance chooses a block by placing a picker as a child
 (`child-content::picker`), which is what lets an instance acquire a child
@@ -1206,14 +1145,8 @@ and show nothing else of the host, which is what a slideshow or a video played
 back full screen wants. It says so as `editor-state.presents`. The host owns the
 answer and says it as `editor-shown.presenting`, to every instance shown within
 the one presented too, since it may refuse; when it ends it, as the user does with
-Escape, it sends `surface-event.stop-presenting`, and the instance presents no more. A presenting instance is a frame owner
-with no chrome bands, so it draws its content the same way either way; only the
-size it is given changes.
-
-An editor that lies in a world its placer pans, as a block on a canvas does
-(`child-placement.follows-view`), or within an editor that does, is told
-`editor-shown.on-canvas`. Everyone sees the same amount of it: it shows text at
-its usual size, whatever the person's text size (`preferences.text-scale`).
+Escape, it sends `surface-event.stop-presenting`, and the instance presents no more. A presenting instance draws its content
+the same way either way; only the size it is given changes.
 
 An editor instance may report named duration and count measurements under a
 named performance group, through the `be3:debug` extension's `performance`. Durations are measured by the app and sent as

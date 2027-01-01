@@ -13,7 +13,6 @@ fn a_docked_child_that_declares_nothing_stays_a_plain_child() {
             tab: 100,
             block: OUTER_BLOCK,
         }],
-        None,
     );
     docks.heard("outer", vec![declare(OUTER, Some(outer()))]);
     docks.placed(
@@ -23,7 +22,6 @@ fn a_docked_child_that_declares_nothing_stays_a_plain_child() {
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
     assert!(docks.docked(INNER));
     assert_eq!(
@@ -42,6 +40,6 @@ fn a_docked_child_that_declares_nothing_stays_a_plain_child() {
         None
     );
 
-    docks.placed(OUTER, &[], None);
+    docks.placed(OUTER, &[]);
     assert!(docks.docked(INNER), "it stays open in its hidden tab");
 }

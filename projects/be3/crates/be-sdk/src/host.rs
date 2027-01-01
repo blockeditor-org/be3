@@ -14,7 +14,6 @@ use crate::state::{Counted, Subscription};
 use crate::toolkit::DragHeard;
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
-use be_sdk_api::FrameChrome;
 use be_sdk_api::blocks::{
     BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowRequest,
 };
@@ -22,8 +21,8 @@ use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
     BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId,
-    EditorState, Failure, Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView,
-    PerformanceMeasurement, StoredHead, ViewFrame, ViewId, ViewPlacement, ViewState, Watched,
+    EditorState, Failure, Focus, HostPanel, HostWindowId, Occluder, PerformanceMeasurement,
+    StoredHead, ViewId, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -429,8 +428,6 @@ pub struct Fields {
     /// across the blocks it edits.
     pub(crate) gestures: Cell<u64>,
     pub(crate) opens: RefCell<Vec<OpenRequest>>,
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
-    pub(crate) capabilities: RefCell<crate::EditorCapabilities>,
     pub(crate) drags_heard: RefCell<Vec<DragHeard>>,
     /// It heard a drop it has yet to answer.
     pub(crate) drop_owed: Cell<bool>,
@@ -454,7 +451,6 @@ pub struct Fields {
     /// What the account's settings on this device are read from (`opening.settings`).
     pub(crate) settings_blocks: RefCell<Rc<[(Uuid, Uuid)]>>,
     pub(crate) view_block: Cell<Option<Uuid>>,
-    pub(crate) view: Cell<Option<ViewFrame>>,
     pub(crate) host_palette: Cell<bool>,
     pub(crate) performance: Arc<Mutex<Vec<PerformanceRecord>>>,
     pub(crate) showing: Cell<Option<be_sdk_api::View>>,
@@ -463,7 +459,6 @@ pub struct Fields {
     pub(crate) children: RefCell<Children>,
     pub(crate) child_statuses: RefCell<HashMap<ChildId, ChildStatus>>,
     pub(crate) presenting: Cell<bool>,
-    pub(crate) on_canvas: Cell<bool>,
     pub(crate) on_phone: Cell<bool>,
     pub(crate) visible: Cell<bool>,
     pub(crate) child_details: RefCell<HashSet<ChildId>>,
@@ -472,8 +467,6 @@ pub struct Fields {
     pub(crate) menus: RefCell<std::collections::BTreeMap<ViewId, ViewState>>,
     /// A menu changed since `take_menus_changed`.
     pub(crate) menus_changed: Cell<bool>,
-    pub(crate) chrome: Cell<Option<FrameChrome>>,
-    pub(crate) placed_content: Cell<Option<Rect>>,
     pub(crate) frame_anchor: Cell<Option<Rect>>,
     pub(crate) content_updates: RefCell<HashMap<Option<Uuid>, Vec<ToEditor>>>,
     /// The projection of each block other than the instance's own, while one is held: every
@@ -520,17 +513,6 @@ impl Host {
             waker,
             ..Fields::default()
         }))
-    }
-
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`), such as
-    /// whether the host gives it a camera (`pan_and_zoom`).
-    pub(crate) fn capabilities(&self) -> crate::EditorCapabilities {
-        *self.capabilities.borrow()
-    }
-
-    /// As the manifest says; a test harness sets it for the editor it runs.
-    pub fn set_capabilities(&self, capabilities: crate::EditorCapabilities) {
-        *self.capabilities.borrow_mut() = capabilities;
     }
 
     pub(crate) fn told(&self) -> &Rc<Told> {
@@ -1238,28 +1220,6 @@ impl Host {
         self.view_block.set(view_block);
     }
 
-    pub(crate) fn view(&self) -> Option<Rect> {
-        self.view_frame().map(|frame| frame.view)
-    }
-
-    pub(crate) fn view_scale(&self) -> Option<f32> {
-        self.view_frame().map(|frame| frame.scale)
-    }
-
-    pub(crate) fn view_frame(&self) -> Option<ViewFrame> {
-        let shown = self.showing.get().map(|shown| shown.placement);
-        matches!(
-            shown,
-            None | Some(
-                ViewPlacement::Parent(ParentView::Main)
-                    | ViewPlacement::Host(HostView::Display(_))
-                    | ViewPlacement::Dock
-            )
-        )
-        .then(|| self.view.get())
-        .flatten()
-    }
-
     pub(crate) fn shown_view(&self) -> Option<ViewId> {
         self.showing.get().map(|shown| shown.id)
     }
@@ -1292,26 +1252,6 @@ impl Host {
             crate::link::send_graph(instance, self);
         }
         asking(instance, ask)
-    }
-
-    pub(crate) fn chrome(&self) -> FrameChrome {
-        self.chrome.get().unwrap_or(FrameChrome::Drawn)
-    }
-
-    pub(crate) fn placed_content(&self) -> Option<Rect> {
-        self.placed_content.get()
-    }
-
-    pub(crate) fn set_placed_content(&self, placed: Option<Rect>) {
-        if self.placed_content.replace(placed) != placed {
-            self.changed();
-        }
-    }
-
-    pub(crate) fn set_chrome(&self, chrome: FrameChrome) {
-        if self.chrome.replace(Some(chrome)) != Some(chrome) {
-            self.changed();
-        }
     }
 
     pub fn join_module(&self, module: &crate::Module) {
@@ -1356,10 +1296,6 @@ impl Host {
 
     pub(crate) fn presenting(&self) -> bool {
         self.presenting.get()
-    }
-
-    pub(crate) fn on_canvas(&self) -> bool {
-        self.on_canvas.get()
     }
 
     pub(crate) fn on_phone(&self) -> bool {
@@ -1514,11 +1450,6 @@ impl Host {
         self.changed();
     }
 
-    pub fn set_view(&self, frame: ViewFrame) {
-        self.view.set(Some(frame));
-        self.changed();
-    }
-
     pub(crate) fn report_content(&self, rect: Rect) {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
         self.contents.borrow_mut().insert(view, rect);
@@ -1568,11 +1499,6 @@ impl Host {
         self.child_statuses
             .borrow_mut()
             .retain(|child, _| live.contains(child));
-    }
-
-    pub(crate) fn set_on_canvas(&self, on_canvas: bool) {
-        self.on_canvas.set(on_canvas);
-        self.changed();
     }
 
     pub(crate) fn set_on_phone(&self, on_phone: bool) {
