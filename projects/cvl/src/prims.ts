@@ -70,7 +70,7 @@ def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { t
 export const printed: string[] = []
 def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
 // A file to be compiled. It only names what to compile: the pieces are worked out one definition at a time (Compiler.unit).
-def('#compile', '(Op: #Type, Target: #Type = _, Main: #Type = _, target: Target, main: Main) #Compiled', ([Op, , , target, main]) => ({ v: 'Compiled', op: Op.id, target, main }), { eff: true })
+def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, first: Chunk, last: Last) #Compiled', ([Op, , , , , , ...parts]) => ({ v: 'Compiled', op: Op.id, parts }), { eff: true })
 def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, v))), { loose: [0, 1], eff: true })
 
 /** Names that work on built-in types: x.map(f), a + b. */
