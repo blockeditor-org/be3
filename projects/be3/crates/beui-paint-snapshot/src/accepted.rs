@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Painting, Snapshot};
 
-const REVIEW: &str =
-    "commit it, and review it among the paintings on the pull request's summary comment";
+const REVIEW: &str = "look at it with `./scripts/buck run //projects/be3:changed`, and commit it";
 
 pub const HOW_TO_ACCEPT: &str =
     "./scripts/verify, or ./scripts/test with the test's name and --update";

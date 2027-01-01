@@ -6,7 +6,10 @@ fn only_the_frames_that_changed_are_drawn() {
     let every = drawn("every", &was, &is, None);
     let second = ["1.after.png", "1.before.png", "1.changes.png"];
     let names = [&second[..], &["2.after.png"]].concat();
-    assert_eq!(every, (Ok(2), names.iter().map(ToString::to_string).collect()));
+    assert_eq!(
+        every,
+        (Ok(2), names.iter().map(ToString::to_string).collect())
+    );
 
     let (count, names) = drawn("asked", &was, &is, Some(0));
     assert_eq!(count, Ok(1));
