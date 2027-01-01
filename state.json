@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -109,30 +109,6 @@
       "returned": null
     },
     {
-      "id": 9,
-      "title": "Home, the files' first page and the sidebar",
-      "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.\n\nDecided by the orchestrator: removing the filter in the pane, which step 3 of the plan names, is part of this task.",
-      "plan": null,
-      "branch": "b/files-home-13",
-      "builder": "home",
-      "after": [
-        7,
-        5
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798823003,
-      "review": {
-        "commit": "457deb1270a049fc0526375633f61ea9b34ccf9c",
-        "passed": true,
-        "notes": "Reviewed 457deb1270, read only: nothing was built or run, and no painting was looked at.\n\nWhat the last review asked for is done: the sentence about the highlighted prop is out of the Search lists guide, and SearchResults' on_highlight, which nothing else used, is gone with it. Both suggestions are taken up too: the pinned test compares the distances between rows, so a block listed twice fails it, and FileTree::show_within opens the place of every container the picker made, named or not, with a test for one named in the picker.\n\nSuggestion, not blocking:\n- be-app-file-tree/src/root/ui.rs, picker: a container linked there (picked.linked) while one folder is shown alone is still added with nothing to show it. It can only be one linked into a place with no row there, so it is rare."
-      },
-      "commit": "457deb1270a049fc0526375633f61ea9b34ccf9c",
-      "report": "Home is the files' first page (step 2 of plans/files_pages.md, now gone from the plan).\n\nWhat it does\n- On a narrow dock Home is a page: Recent (two cards, \"See all\" opens the switcher's list), Pinned, Places with their counts, New workspace last, and the search and New at the bottom. Elsewhere it is the sidebar: the same parts as one tree, with the search and the account above it. One Collection, one tree of components, by the dock's room.\n- The filter in the pane is gone: its button opens the search of Ctrl+K.\n- System is in the account's menu under Settings. The account's button has a dot while syncing is held up. A guest sees Shared with me alone.\n- \"Show only this in sidebar\" and \"All files\".\n\nFound on the way and mended\n- An editor opened for a picture whose place no longer waited for it was never closed, and its app owed frames for ever (be-sdk-root, with a test).\n- After a dock tab's menu closed, the keyboard went to the tab's page though a row of the files had had it.\n- Pictures held for paintings were forgotten for every app once one app gave them up.\n- The button that leads to the selected row out of view lay beneath a phone's bar, where nobody can press it.\n- drive takes text that ends in a quoted name as the outer node: 'TreeItem \"My files\" > Button \"New here\"'.\n- Two web tests (a push shows…, two pages write…) looked for a label of the share dialog that main had changed.\n- A test of be-sdk no longer compiled on task 8's branch: it set DockTab's `path`, which that branch removes. Mended here; task 8 alone still has it.\n- Collection's `highlighted`, which only the filter used, is gone.\n- A folder named in the picker went into a folded place with nothing to show it was made: the place opens now.\n\nTo know\n- The sidebar lists the five tabs shown last and no more: See all is on a narrow dock alone, so older ones are not reached from it.\n- What was run: the whole host suite on the branch's tip, and the suites of the crates touched. The web tests ran before the rebase onto main. web-firefox-test, whose button name changed, was not run.\n- The branch contains task 8's branch beneath it (b/8-step-3-of-files-pages-6), rebased onto main, as that had not landed.\n- \"shared with 4 people\" of the design is not shown: a block's information does not say with how many.\n- New and the search's \"Create\" from a narrow Home go to Unfiled. The plus calls today's picker until step 4.\n- The benchmarks' edits are compiled only, not run.\n\nNoticed, not changed\n- Pictures in a page's rows are drawn much smaller than they were made and look dotted (no mip levels).\n- A picture the host offers from the GPU without keeping it is missing from any recorded painting; the painting then cannot be drawn by `rasterize`.\n- On e-paper a mouse press's ring on a plus is drawn a frame before the picker covers it.\n- With a page scrolled far down, the key Home brings the first row into view but leaves the page's head beneath the bar.\n- A page's row of a text that holds a block says \"1 item\" and not \"Text\".\n- A container linked (not made) from New while one folder is shown alone is added with no row to show it.",
-      "returned": null
-    },
-    {
       "id": 14,
       "title": "Edits that the server has not answered, step 3",
       "body": "Step 3 of projects/be3/plans/unanswered_edits.md, with what the plan asks to measure and to sweep before it is handed in.",
@@ -174,27 +150,6 @@
       },
       "commit": "9d38a44222b6009ecb39e979db4a074f74107f32",
       "report": "Task 37: notices lie in the middle of the window's foot, one line at least 48 high, above whatever is used there.\n\nIt came back from batch 57. The cause: a dismissed notice stayed in the accessibility tree until its slide ended, which never happens with a test's clock stopped; the press had reached the right one. The label was on the card's outer node, and only what it holds was inert. Now the card itself is, so it leaves the tree at once. a_toast_goes_away_when_dismissed_or_when_its_time_is_up holds it.\nRun since, all passing: all 34 host tests that name a notice, Dismiss or Undo, a_canvas_whose_edits_were_lost… among them, and 98 more host tests with paintings that move, rename, delete, share or go offline; beui-host's toasts, beui-demo's toasts and banners, beui-components-unstyled, be-root. That found three paintings I had not accepted before: two with a notice now at the foot, and a card selected on a canvas on a phone, which now comes to rest above its selection's bar (the camera keeps clear of what keep_clear marks). Some 55 host tests with paintings, that show no notice as far as their text says, were not run on this branch.\n\nAfter the third rebase, onto main at 59715ef2ca, without a conflict: beui-host's toasts (14), be-root (33), be-app-chat (35), be-app-desktop (126) and 15 host tests, those with notices in their paintings: all pass, and no painting changed.\nBatch 62 did not land, so the conflict it was returned for is not with main: it is with task 8's branch (a_text_that_lies_in_a_canvas_in_it_has_a_picture.rs, six paintings, lock.sha256). Whichever of the two lands second has to be rebased. In the test, keep `host.pause(300)` after the press on Dismiss.\n\nWhat it does:\n- A node says that what lies over its page keeps clear of it with `keep_clear(node, KeptClear::Control)`: every dock bar, a dialog's footer, a chat's field, the canvas's selection bar, a page's own toasts. Each view's frame tells its root (`frame-report.kept-clear`), and be-root lifts its stack over those in the way (`foot.rs`). No list of apps.\n- A press between or beside notices goes to what is beneath (overlay `pieces`, both cores). They swipe away downwards, and their 8 seconds stand still while one is pointed at or has the focus, and begin again after.\n- The desktop's notifications of other programs keep their corner and their cards. The ending toast stays at the top, with its two buttons.\n\nTests run, all passing: beui-host (all, 1756), beui-demo (211), be-sdk-root (192), be-app-infinite-canvas (287), be-app-desktop (126), be-app-workspace (151), be-app-text (109), be-app-settings (85), be-app-chat (33), be-root, be-sdk, be-sdk-api, be-sdk-beui, be-sdk-beui-dock, be-sdk-beui-platform, beui-core, beui-tests' toasts; 127 tests of be-host-tests, those with notices or menus in them and the e-paper ones, run again on the last commit's code. The full beui-host, be-app-chat, be-app-settings, be-sdk-beui and most of the host tests ran before the last small changes (the mark on corner cards, the canvas's selection bar, formatting); what those touch was run again after.\nAfter the rebase onto main of 1 January (its chat field without the separator, and the new look): be-app-chat (35), be-app-settings (85), be-app-desktop (126), beui-host's toasts (14), be-root (33), beui-demo (211) and 128 tests of be-host-tests, all passing, with their paintings accepted.\nAfter the second rebase (one import of the chat's): be-app-chat (35), be-app-settings (85), be-app-desktop (126), be-app-infinite-canvas (289), be-root (33), beui-host's toasts (14) and the 12 host tests that paint notices: all pass, and no painting changed.\nNew: notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field, notices_lie_at_the_foot_clear_of_what_is_pressed_there (wide and phone, two notices, a canvas with its bars), on_a_phone_a_notice_lies_above_a_texts_bar_and_the_keyboard, toasts_lie_above_what_they_would_cover_at_the_foot, a_press_between_two_toasts_goes_to_what_is_beneath, a_toasts_time_stands_still_while_the_pointer_or_the_focus_is_on_one. Notices on e-paper are painted in beui-demo's banners_on_e_paper.\n\nFrom the review: the last notice to go vanished instead of sliding off (the root hid its layer as soon as it took no presses); it slides off from where it lay now. An export's dialog and an artifact's settings did not tell their buttons, so a notice covered them on a phone; they do now.\n\nNot done: nothing of the task. The backlog had no entry left to remove.\n\nNotes:\n- beui-tests:web-test fails on its `docking` script (a click on `#dock.tab.2` does not show Beta), on main at b4a14926f7 as well; its toasts and narrow_toast pass.\n- In the dark themes the mark of an error notice is nearly white: `use_ink` lightens `TextColor::Danger` on a panel until it contrasts enough, as it does in menus.\n- When a notice goes, those above it wait for its slide to end and then drop in one step instead of gliding.\n\n- In a host test the clock stands still, so a dismissed notice stays drawn until the test pauses (300 ms do): `gone` only says that it left the tree. a_server_of_another_build_is_said_with_the_update_to_get pauses for that now.\n- `EscapedLayer::kept_clear` (a dialog that leaves an editor's document as a layer of its own) has no test of its own.\n- beui-view:html-test (THOROUGH) has 21 stale paintings on main since 2b394158dd (one added line of CSS); not touched here.",
-      "returned": null
-    },
-    {
-      "id": 42,
-      "title": "One grid for both apps, part 2: its abilities",
-      "body": "The design for sheets is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT (app.js and engine.js hold how it behaves): look at how it selects, types, fills, pastes and resizes, and follow it where this task leaves something open. It is a rough design, not pixels to match.\n\nWhat task 39 left, on top of its branch b/39-sheets-on-a-canvas-step (don't wait for it to land; rebase onto main once it has): selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, a click on a header selecting the column with sorting in its menu, undo, touch, a screen reader, and the plan's three points (widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone shown as such).\nTask 39's rules hold: nothing new is stored without asking first; a tap selects, a drag scrolls, handles widen the range, no context menu on touch and nothing that only one offers; nothing moves or resizes as something is selected; quiet fills, e-paper solid; scrolling and typing with 5,000 rows measured before and after, three runs each. Everything works by the keyboard alone, as guides/beui_keyboard.md has it and as spreadsheets do. Undo takes a paste or a fill back in one step.",
-      "plan": "sheets_in_the_canvas",
-      "branch": "b/42-one-grid-on-main-2",
-      "builder": "canvas",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798821859,
-      "review": {
-        "commit": "99a746f2c39dfc40b94b0bba71a434c0095473ad",
-        "passed": true,
-        "notes": "Reviewed b/42-one-grid-on-main-2 at 99a746f2c3, by reading only (nothing was run). By git range-diff the nine commits before the last are those that passed at b0ec00f671, but for lock.sha256. The new commit does the same with less work: the rows that are named are sorted and searched instead of hashed, and the places found are the same.\n\nSuggestions that don't block landing:\n- Links chosen in the bar for an inverse column on a blank line make the row and the links in two edits outside a gesture, so that can take two undos.\n- In a sorted or filtered view, paste and fill select by place after the edit, so other rows than the ones written may end up selected.\n- Dragging over the row heads does not scroll at the edge, and cells offer a screen reader no Click action.\n- Put the measurements with 5,000 rows, before and after and three runs each, in the report: the task asks for them and this review did not see them."
-      },
-      "commit": "99a746f2c39dfc40b94b0bba71a434c0095473ad",
-      "report": "Task 42: the grid's abilities, on b/42-one-grid-on-main-2.\n\nWhat there is\n- DataGrid is a component of beui (unstyled behaviour, styled face), knows nothing of databases, and is in beui-demo with paintings. be-sdk-database-view only maps a table onto it, and grid.rs is out of CANVAS_USERS.\n- Selecting by a drag, Shift, keys, the heads and a finger's handles; typing straight into a cell; cut, copy and paste within and to other programs; fill by the corner, a double click on it, Ctrl+D and Ctrl+R, and \"Fill series\" (Ctrl+Shift+D, or the cells' menu for a finger); widths drawn or fitted to what a column holds; a press on a head selects the column, its menu sorts; one undo takes a paste or a fill back; roles for a screen reader.\n- The plan's three points: widths are set; text that doesn't parse is kept and marked; a relation's hidden value and a deleted choice are shown as such.\n\nAs the design has it: Enter goes down (F2, a double click or typing edits), Tab then Enter goes back to the column the Tabs began in, \"Fit to contents\" (it replaces \"Usual width\"), dates and numbered words alone count on in a fill.\nNot as the design has it: no suggestions while typing in a choice column (the bar beside the table has the choices); a paste makes no new columns, cells past the last are dropped (fields are another undo step); no month names in a fill; Tab leaves the grid unless a cell is being typed in (beui_keyboard.md: one Tab stop); Enter in a range goes down from the picked cell and does not go round in it; a double click on a head opens no menu (its button and a secondary press do).\n\nFound and fixed in beui-core, for every app\n- A list's row shown again for another item had its boxes of a set size laid out for the last item for one frame, in view after a jump. Test in beui-host, which fails without the cure.\n- Accessibility, layers and windows asked the way up the tree anew for each node; now once for what they share.\n\n5,000 rows, release, median of a frame, \"type\" in the bar over the table. Three alternating runs each, main as it was before the last rebase / this branch with the review's fixes:\n  scroll 1.67 1.69 1.72 / 1.84 2.55 2.82 ms; step 1.89 1.93 2.00 / 2.06 2.13 2.16; type 1.46 1.49 1.54 / 1.56 1.59 1.62; Enter 3.67 3.75 3.87 / 3.78 3.80 3.95.\n  Two of this branch's scroll runs were slow as a whole. Eight more each on one core, medians: scroll 1.68 / 1.79 ms, step 1.98 / 2.08, type 1.52 / 1.60, Enter 3.74 / 3.83.\n  So about 0.1 ms a frame slower, 2 to 7% by these, though the whole run takes 1% fewer instructions. I think it is the memory of what each cell now keeps for being selected and typed in, but have not proved that.\n\nChecks: whole suites of beui-host, beui-core, beui-demo, beui-components-styled and -unstyled, be-sdk-database-view, be-sdk-ui-database, be-type-database, be-tool-fix-rust-source, be-app-database, be-app-infinite-canvas, be-app-file-tree pass; after the last rebase those of be-sdk-database-view, be-type-database and be-app-database again. Two host tests pass (a joined demo's tabs in the accessibility tree, and a popup over its window); the other host tests were not run. Dependents compile, native and wasm.\n\nLeft\n- A paste or a fill by the corner selects by place afterwards: in a sorted or filtered view the rows may have moved from there.\n- In a blank row the first letter typed in the bar is an undo step of its own, as it also says who made the row; main does this too. Links chosen there for a relation's other side can take two undos.\n- A drag over the heads of the rows doesn't scroll at the edge.\n- A screen reader's Click does nothing on a cell, as beui-core gives a Click only to what can have the focus; not tried with a screen reader on a touch screen.\n- Step 1 of the plan is now only Styles, which stores something new and so needs asking first.\n- The first letter composed by an input method isn't taken when typing starts a cell.\n- A relation's other side, in another table, is that block's own undo step.\n- A cell and the text in it both say the same to a screen reader: nothing can silence a child.\n- The suites print \"Not a test\" and exit 1 for a crate that has none (be-sdk-database), which reads as a failure.",
       "returned": null
     },
     {
@@ -466,29 +421,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 79,
-      "title": "`be`'s own verbs know no block type",
-      "body": "Step 3 as the plan has it, with its tests. Remove the step from the plan.",
-      "plan": "app_commands",
-      "branch": "b/79-be-s-own-verbs-know",
-      "builder": "canvas",
-      "after": [
-        55
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798822864,
-      "review": {
-        "commit": "77375b18db53d4ff663285b1ba0f11749d2b7794",
-        "passed": true,
-        "notes": "Reviewed 77375b18db by reading only; nothing was built or run. Both must-fix points are done: the move into a live text now reaches place's refusal and checks the message, the block's parent and its workspace's list; without returns as soon as the parent does not name the block, with the discarded apply gone. Both suggestions are taken too, with tests: deleting a deleted block leaves its parent, and ls --json lists a row's page. Nothing further."
-      },
-      "commit": "77375b18db53d4ff663285b1ba0f11749d2b7794",
-      "report": "Task 79: be's own verbs know no block type, on b/79-be-s-own-verbs-know.\n\n- move and delete have the parent's type let go of the block (Change::Child), whatever it is: a row whose page is moved or deleted has none then. A parent that names the block and keeps it (a text with a link) is refused with nothing changed, and so is one this account may not edit; before, a move failed there after it had been half made. Any type that takes a block may be moved into, not folders alone.\n- What is in an account's Unfiled, which names nothing, is detached. Deleting what is deleted already says so and leaves it where it was.\n- ls lists a row's page as any child, in --json too, counts what is inside only for types people add children to, and prints the prefix of any block that has one.\n- upload registers prefixes from the metadata (ROW_PREFIX). looks_like_row is in be-block. row_pages and refuse_row_page are gone, and so is \"text\" in be's own list of type names: the manifest has it.\n- The step is out of the plan, whose other steps keep their numbers. guides/tracker.md is up to date.\n\nChecks: the whole suites of be-tool-cli and be-block pass, with four new tests. Nothing else was built; be-block only gained a function.\n\nLeft\n- A move still registers what the old registry had, through Peer::set_parent, and not by the metadata as the plan words it: that covers databases inside what is moved too. A database that was in no registry is in none after a move either.\n- Peer::set_parent ignores an error as it moves prefixes along, so a failed one is silent.\n- upload checks that its --in takes blocks only after the blocks were imported (as before), so a refused one leaves them in the trash.",
       "returned": null
     },
     {
@@ -891,21 +823,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 64,
-    "pull": 1113,
-    "branch": "factory/batch/64",
-    "base": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
-    "built": "5efe4aef8d3ba7d2f35fc85b4a81a1bcfad04b37",
-    "tasks": [
-      9,
-      42,
-      79
-    ],
-    "approved": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
-    "since": 1798823311,
-    "looked": 1798825941
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1250,6 +1168,27 @@
       "batch": 63,
       "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
       "at": 1798823311
+    },
+    {
+      "id": 9,
+      "title": "Home, the files' first page and the sidebar",
+      "batch": 64,
+      "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
+      "at": 1798826000
+    },
+    {
+      "id": 42,
+      "title": "One grid for both apps, part 2: its abilities",
+      "batch": 64,
+      "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
+      "at": 1798826000
+    },
+    {
+      "id": 79,
+      "title": "`be`'s own verbs know no block type",
+      "batch": 64,
+      "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
+      "at": 1798826000
     }
   ]
 }
