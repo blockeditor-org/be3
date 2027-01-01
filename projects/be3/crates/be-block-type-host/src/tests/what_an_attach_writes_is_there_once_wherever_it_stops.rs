@@ -47,6 +47,7 @@ fn stopped_after(messages: u64, writes: usize) -> Stopped {
         hold_version(&accounts.local, repository).await
     });
     let second = made.expect("a local account waits for no network");
+    assert_ne!(first, second);
 
     let up = Carries::Next(messages);
     let (attached, within) = device.run_until(writes, up, async |accounts| accounts.attach().await);

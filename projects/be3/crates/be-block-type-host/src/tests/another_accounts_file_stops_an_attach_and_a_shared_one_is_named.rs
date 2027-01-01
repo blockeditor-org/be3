@@ -2,7 +2,7 @@ use be_block_graph::Access;
 use fleet::attaching::*;
 
 use super::*;
-use crate::attach::{Arrives, NotAttached};
+use crate::attach::{Arrives, NotAttached, Shared};
 
 /// A file that is there under another account is told apart by what this account may do with it,
 /// and nothing goes while there is one it may not edit, or no room.
@@ -33,10 +33,17 @@ fn another_accounts_file_stops_an_attach_and_a_shared_one_is_named() {
         assert_eq!(
             rows(&survey),
             [
-                row("edited", Arrives::Shared { by: bobs }, 1),
+                row("edited", Arrives::Changed, 1),
                 row("own", Arrives::Workspace, 1),
             ]
         );
+        let shared = Shared {
+            block: edited,
+            name: Some("edited".to_owned()),
+            owner: bobs,
+        };
+        let told = survey.rows.iter().find(|row| row.block == Some(edited));
+        assert_eq!(told.expect("it is told").shared, Some(shared));
         survey.room = Some(3);
         assert!(survey.lacks() > 0 && survey.stopped());
 

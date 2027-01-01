@@ -6,7 +6,9 @@ use beui_host::native::SkrifaFonts;
 use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 
 use super::*;
-use be_wasm_stack_api::{ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies};
+use be_wasm_stack_api::{
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn,
+};
 
 fn painting_of(name: &str, document: beui::native::Document) {
     painted(name, document, vec2(1100.0, 720.0), NO_BARS);
@@ -154,6 +156,7 @@ fn row(name: &str, arrives: Arrives, blocks: u64, bytes: u64) -> AttachedRow {
     AttachedRow {
         name: Some(name.to_owned()),
         arrives,
+        shared: None,
         blocks,
         bytes,
     }

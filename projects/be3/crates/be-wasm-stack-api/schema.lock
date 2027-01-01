@@ -38,7 +38,7 @@ enum Arrives
   3 MyFilesBeside
   4 Added
   5 Changed
-  6 Shared
+  6 retired Shared
   7 Deleted
   8 Another
   9 Damaged
@@ -47,13 +47,19 @@ enum Arrives
   12 Unsaved
   13 SetAside
   14 BothWrote
-  15 AddedShared
+  15 retired AddedShared
+  16 Locked
 
 struct AttachedRow
   1 name
   2 arrives
   3 blocks
   4 bytes
+  5 shared
+
+struct AttachedTo
+  1 name
+  2 stays
 
 struct Attaching
   1 from
@@ -630,6 +636,15 @@ struct SharePreview
   2 organization
   3 access
   4 guest
+
+enum SharedBy
+  1 You
+  2 Contact
+  3 Someone
+
+struct SharedIn
+  1 name
+  2 by
 
 enum Shown
   1 Block
