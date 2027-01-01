@@ -30,13 +30,23 @@ fn request(screen: u64, shown: EditorShown) -> ScreenRequest {
     }
 }
 
-/// Sized `width` wide.
-fn at(width: f32) -> EditorShown {
-    EditorShown {
-        size: Some(be_lib_geometry::vec2(width, 100.0)),
-        ..EditorShown::default()
-    }
-}
+const ON_PHONE: EditorShown = EditorShown {
+    presenting: false,
+    on_phone: true,
+    hidden: false,
+};
+
+const PRESENTING: EditorShown = EditorShown {
+    presenting: true,
+    on_phone: false,
+    hidden: false,
+};
+
+const HIDDEN: EditorShown = EditorShown {
+    presenting: false,
+    on_phone: false,
+    hidden: true,
+};
 
 /// An editor's view is handed once as it changes (`screen-request.shown`): the same view
 /// asked for again is not, of two that differ the first wins, a closed
@@ -46,28 +56,28 @@ fn how_an_editor_is_shown_is_handed_once_until_it_opens_again() {
     let mut views = Handed::default();
     let open = |_| true;
     assert_eq!(
-        views.changed(&[request(1, at(5.0))], open),
-        [(CANVAS, at(5.0))]
+        views.changed(&[request(1, ON_PHONE)], open),
+        [(CANVAS, ON_PHONE)]
     );
     assert_eq!(
-        views.changed(&[request(1, at(5.0))], open),
+        views.changed(&[request(1, ON_PHONE)], open),
         [],
         "shown the same way it is not handed again"
     );
     assert_eq!(
-        views.changed(&[request(1, at(10.0)), request(2, at(20.0))], open),
-        [(CANVAS, at(10.0))],
+        views.changed(&[request(1, PRESENTING), request(2, HIDDEN)], open),
+        [(CANVAS, PRESENTING)],
         "of two ways for one editor the first wins"
     );
     assert_eq!(
-        views.changed(&[request(1, at(30.0))], |_| false),
+        views.changed(&[request(1, HIDDEN)], |_| false),
         [],
         "an editor not open is handed nothing"
     );
     views.forget(CANVAS);
     assert_eq!(
-        views.changed(&[request(1, at(10.0))], open),
-        [(CANVAS, at(10.0))],
+        views.changed(&[request(1, PRESENTING)], open),
+        [(CANVAS, PRESENTING)],
         "opened again, it is handed it anew"
     );
 }

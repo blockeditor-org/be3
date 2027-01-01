@@ -319,9 +319,6 @@ pub mod types {
         pub presenting: bool,
         /// Laid out as on a phone, as the shell says of itself (`set-phone-layout`).
         pub on_phone: bool,
-        /// Placed with a size of its own, the size it is laid out at, once the
-        /// person or its placer sized it.
-        pub size: Option<be_lib_geometry::Vec2>,
         /// Nothing shows it, as in a dock tab that is hidden: its views stay as they are, and
         /// it hears what is new, but nothing of them moves and none is painted until it is
         /// shown again.
@@ -636,6 +633,7 @@ pub mod types {
         pub corner_radii: [f32; 4],
         pub layer: ChildLayer,
         pub mode: ChildMode,
+        /// For a preview, the size its editor lays it out at, however large its place is.
         pub intrinsic: Option<be_lib_geometry::Vec2>,
         /// Places the child sized to its content, taking at most this much
         /// room in the view's points: the host asks the child's view for this

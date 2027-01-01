@@ -128,10 +128,8 @@ pub trait EditorExt {
     /// scrolled, what was open. Read it with `get` and write it on every change with `set`.
     fn view_state<K: be_block_content::ViewStateKind>(&self) -> ViewStateHandle<K>;
 
-    /// Names the node the editor's content is in. The framework reports its rect every
-    /// layout, and the host pans, zooms and reads wheel gestures against it, so a wheel over
-    /// a sidebar is not a wheel over the content. A move of the content reaches `placed()` in
-    /// the layout that made it.
+    /// Names the node the editor's content is in, whose rect `placed()` is. A move of the content
+    /// reaches it in the layout that made it.
     fn frame(&self, node: &NodeRef);
 
     /// What `editor.zoom-fit` does here, for an editor whose "fit" is its own (the canvas's

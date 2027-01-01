@@ -5,7 +5,7 @@ fn a_child_is_asked_for_its_place_at_its_placers_raster() {
     // A child is its editor's main view in a frame of its own, the size of its place, laid out and drawn at the
     // pixels per point of the screen that placed it.
     let mut placement = placed(rect((10.0, 20.0), (210.0, 120.5)), ChildMode::Live);
-    let screen = child_screen(&placement, EditorInstanceId(5), 2.0, 1.0);
+    let screen = child_screen(&placement, EditorInstanceId(5), 2.0);
     assert_eq!(screen.screen, main_screen(EditorInstanceId(5)));
     assert_eq!(screen.instance, EditorInstanceId(5));
     assert_eq!(screen.view, ViewId::MAIN);
@@ -25,7 +25,7 @@ fn a_child_is_asked_for_its_place_at_its_placers_raster() {
     // It draws its chrome there, its anchor in its own points.
     placement.top_bar = TopBar::Shown;
     placement.anchor = Some(rect((10.0, 0.0), (90.0, 20.0)));
-    let frame = child_screen(&placement, EditorInstanceId(5), 2.0, 1.0)
+    let frame = child_screen(&placement, EditorInstanceId(5), 2.0)
         .frame
         .expect("it is asked to draw it");
     assert_eq!(frame.top_bar, TopBar::Shown);

@@ -159,11 +159,11 @@ On the desktop, glass over a plain colour shows little. The app window and the p
 (`DisplaySettings`, so it is chosen for every device or for one, as the theme is). It is picked with the
 block picker, and an image file imported there becomes a block as anywhere else.
 
-The desktop app shows the block as a child: passive, without a frame, taking no presses, its place
-covering the display at the proportions the child says it wants, cut off at the display's edges. So
+The desktop app shows the block as a child, its place covering the display at the proportions the child says it wants, cut off at the display's edges. So
 the image app decodes and draws it, and neither the desktop app nor be-root reads an image block. It
-is placed as a live child, not `ChildMode::Preview`, whose picture its placer draws in its own
-surface. Each further display's view places its own.
+is neither placed `ChildMode::Live`, which would give it a frame and the presses, nor
+`ChildMode::Preview`, whose picture its placer draws in its own surface: `Behind`, below, is what
+says it is shown as its preview view in a layer of its own, hit nowhere. Each further display's view places its own.
 
 It cannot lie where children do. A view's glass is under its children, so the wallpaper would cover
 the bar's glass. `ChildLayer` gets a third value, `Behind`: under its placer's glass, and under

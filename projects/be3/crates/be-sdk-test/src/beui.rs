@@ -705,7 +705,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.with_bar(TopBar::Hidden)
     }
 
-    /// Placed in another editor's view, as a tile is: with no frame of its own.
+    /// Shown with no frame of its own, as a view that isn't a live block's is.
     pub fn unframed(mut self) -> Self {
         self.frame = None;
         self.place();
@@ -1173,19 +1173,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// came, spoke or went, as be-host does (`editor-event.member`).
     pub fn hear_member(&mut self, event: be_sdk_api::blocks::MemberEvent) {
         self.tell(vec![EditorEvent::Member(event)]);
-        self.run();
-    }
-
-    /// Tells the editor its embed was resized to `size`, as the host does when a person
-    /// resizes the embed in the block that holds it (`Editor::resized`). The window keeps
-    /// its size, which `set_size` changes.
-    pub fn resize_embed(&mut self, size: Vec2) {
-        let size = be_sdk_api::Vec2 {
-            x: size.x,
-            y: size.y,
-        };
-        self.shown.size = Some(size);
-        self.place();
         self.run();
     }
 

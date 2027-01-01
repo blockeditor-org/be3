@@ -36,10 +36,9 @@
 //! host offers the placer's app, named anew each time the view is presented. One whose editor
 //! draws no preview runs no app: its placer draws its block's label.
 //!
-//! Each child's layer is placed through its placer's (`placed_transform`): faded by its
-//! opacity, and drawn at the zoom of its place over its intrinsic size
-//! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
-//! room, and a view's occluders give their presses to the placer.
+//! Each child's layer is placed through its placer's (`placed_transform`), faded by its opacity. A
+//! child placed to fit its content is asked for at most that room, and a view's occluders give
+//! their presses to the placer.
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
 //! block's editor in the editor that runs it, its placer's own: what it tells the shell that
@@ -481,8 +480,6 @@ struct Editor {
 #[derive(Clone, Debug, PartialEq)]
 struct Place {
     placement: ChildPlacement,
-    /// The zoom it is drawn at there (`placed_zoom`).
-    zoom: f32,
 }
 
 impl Place {
@@ -492,14 +489,14 @@ impl Place {
         self.placement.layer == ChildLayer::Above
     }
 
-    /// From its view's points to its placer's, and what of its placer's it may show: its place, laid
-    /// out at its zoom, within its clip.
+    /// From its view's points to its placer's, and what of its placer's it may show: its place within
+    /// its clip.
     fn shows(&self) -> (Affine, Rect) {
-        let scale = be_lib_geometry::vec2(self.zoom, self.zoom);
-        let to_placer = placed_transform(&self.placement, scale);
-        let size = self.placement.rect.size() / self.zoom.max(f32::EPSILON);
-        let swept = to_placer.bounds(Rect::from_min_size(Pos2::ZERO, size));
-        (to_placer, self.placement.clip.intersect(swept))
+        let to_placer = placed_transform(&self.placement);
+        (
+            to_placer,
+            self.placement.clip.intersect(self.placement.rect),
+        )
     }
 
     fn opacity(&self) -> f32 {
@@ -656,7 +653,7 @@ impl Editor {
                 .reduce(|one, other| one.union(other));
             whole.rect = space.to_host.inverse_rect(together?);
         }
-        Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
+        Some(child_screen(&whole, editor, largest.raster).metrics)
     }
 
     /// Asks its app for the screens its place asked for in the settle just made, once it is
@@ -673,9 +670,6 @@ impl Editor {
         let within = (self.placer.borrow().as_ref())
             .map(|(placer, placing)| placer.shows(*placing))
             .unwrap_or_default();
-        let size = main_place
-            .and_then(|ask| placed_zoom(&ask.placement))
-            .map(|(size, _)| size);
         // One the docks keep open while no place shows it, as in a hidden tab: not one whose pane
         // opens, and has no room for it yet.
         let tabs = self.tab_asks.borrow();
@@ -691,7 +685,6 @@ impl Editor {
         app.set_placed(
             editor,
             EditorShown {
-                size,
                 hidden: hidden || shown.hidden,
                 ..shown
             },
@@ -712,14 +705,13 @@ impl Editor {
         let docked = docks.docked(editor);
         let main = match main_place {
             Some(ask) => {
-                let zoom = placed_zoom(&ask.placement).map_or(1.0, |(_, zoom)| zoom);
                 // The view placing it may show nowhere, its own dock standing in for it: its app
                 // draws at the pixels of the views that dock shows then.
                 let tabs = || self.tab_asks.borrow().first().map(|tab| tab.raster);
                 let last = || Some(self.main.borrow().as_ref()?.metrics.raster);
                 let raster = ask.raster.or_else(tabs).or_else(last).unwrap_or(1.0);
-                let mut main = child_screen(&ask.placement, editor, raster, zoom);
-                main.anchor_space = placed_space(ask.space, &ask.placement, zoom);
+                let mut main = child_screen(&ask.placement, editor, raster);
+                main.anchor_space = placed_space(ask.space, &ask.placement);
                 main.docked = docked;
                 // An artifact's settings show its editor's settings view, as be-host shows them,
                 // anchoring its popups (a select's list) where its place may, past the dialog.
@@ -787,10 +779,8 @@ impl Editor {
         match main_place.zip(main.as_ref()) {
             Some((ask, main)) => {
                 let points = |size: ViewVec2| be_lib_geometry::vec2(size.x, size.y);
-                let zoom = placed_zoom(&ask.placement);
                 let place = Place {
                     placement: ask.placement.clone(),
-                    zoom: zoom.map_or(1.0, |(_, zoom)| zoom),
                 };
                 let metrics = &main.metrics;
                 let (size, raster) = (points(metrics.logical), metrics.raster);
@@ -1399,15 +1389,6 @@ impl Child {
         Some(shown.unwrap_or(latest).clone())
     }
 
-    /// The size it is laid out at and the zoom it is drawn at (`placed_zoom`), when it shows its
-    /// editor's main view itself.
-    fn zoom(&self) -> Option<(be_lib_geometry::Vec2, f32)> {
-        if !self.placed || self.previewed() {
-            return None;
-        }
-        placed_zoom(&self.placement)
-    }
-
     /// How it shows as a preview, which the host words its status from: not placed as one, its
     /// editor's preview view, or its block's label when its editor draws none.
     fn shown_preview(&self) -> ShownPreview {
@@ -1497,22 +1478,21 @@ impl Child {
     }
 
     /// The room it took, placed to fit its content (`child-placement.fit`), in its placer's
-    /// view's points, once it laid out: the room its layout said it used at its zoom, else its
+    /// view's points, once it laid out: the room its layout said it used, else its
     /// painted screen's size.
     fn fitted(&self) -> Option<ViewSize> {
         self.placement.fit?;
         let (app, editor) = self.hosted()?;
         let screen = self.screen(editor);
-        let zoom = self.zoom().map_or(1.0, |(_, zoom)| zoom);
         // The room its layout said it used, as be-host hears it; else what it painted.
         if let Some(used) = app.used(screen) {
             return Some(ViewSize {
-                width: used.x * zoom,
-                height: used.y * zoom,
+                width: used.x,
+                height: used.y,
             });
         }
         let layer = app.layer(screen, pos2(0.0, 0.0))?;
-        let points = layer.transform.across().length() * zoom;
+        let points = layer.transform.across().length();
         Some(ViewSize {
             width: layer.size.0 as f32 * points,
             height: layer.size.1 as f32 * points,
@@ -3719,7 +3699,7 @@ impl Children {
             let Some(mut shown_panel) = handed.clone() else {
                 continue;
             };
-            let to_placer = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0));
+            let to_placer = placed_transform(placement);
             shown_panel.transform = shown_panel.transform.then(&to_placer).then(&to_window);
             let Some(from_window) = shown_panel.transform.inverse() else {
                 continue;
@@ -3734,7 +3714,7 @@ impl Children {
             shown_panel.opacity = stack.layer.opacity * placement.opacity.clamp(0.0, 1.0);
             shown_panel.input.placer = Some(stack.layer.id);
             let stacked = stacked(place.child);
-            let active = takes_input(placement.mode);
+            let active = placement.mode == ChildMode::Live;
             shown_panel.input.hit = match active {
                 true => Area::Whole,
                 false => Area::Nowhere,
@@ -3766,7 +3746,7 @@ impl Children {
                 pos2(0.0, 0.0),
                 be_lib_geometry::vec2(size.0 as f32, size.1 as f32),
             );
-            let to_placer = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0));
+            let to_placer = placed_transform(placement);
             let transform = to_placer.then(&to_window);
             let Some(from_window) = transform.inverse() else {
                 continue;
@@ -3775,7 +3755,7 @@ impl Children {
                 .bounds(placement.clip.intersect(to_placer.bounds(whole)))
                 .intersect(shown);
             let stacked = stacked(placement.child);
-            let active = takes_input(placement.mode);
+            let active = placement.mode == ChildMode::Live;
             if active && placement.layer == ChildLayer::Below {
                 stack
                     .holes
@@ -4062,8 +4042,7 @@ impl Stack {
 /// where the child is clipped away, stay its placer's, and so do those on the occluders placed
 /// after it, which hide it: the caller adds those.
 fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, clip: Rect) -> Hole {
-    let to_pixels =
-        placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0)).then(&Affine::scaling(pixels));
+    let to_pixels = placed_transform(placement).then(&Affine::scaling(pixels));
     Hole {
         corners: to_pixels.corners(Rect::from_min_size(pos2(0.0, 0.0), room)),
         clip: scaled(placement.clip, pixels).intersect(clip),
@@ -4104,12 +4083,11 @@ fn without(hit: Area, size: (u32, u32), occluded: &[Rect]) -> Area {
     Area::Region(left.collect())
 }
 
-/// From the points of a child's view to its placer's: at its place as `placement` says, scaled
-/// by `scale` (its zoom).
-fn placed_transform(placement: &ChildPlacement, scale: be_lib_geometry::Vec2) -> Affine {
+/// From the points of a child's view to its placer's: at its place, as `placement` says.
+fn placed_transform(placement: &ChildPlacement) -> Affine {
     Affine::from_axes(
-        be_lib_geometry::vec2(scale.x, 0.0),
-        be_lib_geometry::vec2(0.0, scale.y),
+        be_lib_geometry::vec2(1.0, 0.0),
+        be_lib_geometry::vec2(0.0, 1.0),
         placement.rect.min,
     )
 }
@@ -4130,12 +4108,6 @@ fn in_view(placement: &ChildPlacement, view: ViewId) -> ChildPlacement {
     placement
 }
 
-/// Whether a child placed in `mode` takes the input where it is placed rather than leaving it to
-/// its placer.
-fn takes_input(mode: ChildMode) -> bool {
-    mode == ChildMode::Live
-}
-
 /// Whether a child placed as `placement` is shown in a frame of its own, its menus, sidebars and
 /// bars within its place: a live block.
 fn framed(placement: &ChildPlacement) -> bool {
@@ -4145,22 +4117,17 @@ fn framed(placement: &ChildPlacement) -> bool {
 /// The screen a child placed as `placement` asks of its editor `editor`: its main view the size
 /// of its place, at its placer's `raster`, in a frame of its own if it has one (`framed`),
 /// asked with windows, which the root floats (`Children::window_layers`).
-/// Drawn at `zoom` (`Child::zoom`), it is laid out at its place's size over that zoom, painted at
-/// its placer's pixels all the same, as be-host lays out a child placed with an intrinsic size.
-/// What its placer draws over it (`insets`) is so far from its edges over that zoom too.
 /// Placed to fit its content (`fit`), it is asked for at most that room, and takes what it needs.
 pub fn child_screen(
     placement: &ChildPlacement,
     editor: EditorInstanceId,
     raster: f32,
-    zoom: f32,
 ) -> ScreenRequest {
     let fit = placement
         .fit
         .map(|fit| be_lib_geometry::vec2(fit.x, fit.y))
         .filter(|fit| fit.x > 0.0 && fit.y > 0.0);
-    let size = fit.unwrap_or(placement.rect.size()) / zoom;
-    let raster = raster * zoom;
+    let size = fit.unwrap_or(placement.rect.size());
     let origin = placement.rect.min.to_vec2();
     ScreenRequest {
         screen: main_screen(editor),
@@ -4170,22 +4137,10 @@ pub fn child_screen(
         frame: framed(placement).then(|| FrameSpec {
             top_bar: placement.top_bar,
             dialog: placement.dialog.clone(),
-            anchor: placement
-                .anchor
-                .map(|anchor| scaled(anchor.translate(-origin), 1.0 / zoom)),
+            anchor: placement.anchor.map(|anchor| anchor.translate(-origin)),
             ..FrameSpec::default()
         }),
-        metrics: ViewportMetrics {
-            logical: ViewVec2 {
-                x: size.x,
-                y: size.y,
-            },
-            visible: ViewPos2::ZERO,
-            pixel_width: crate::pixels_over(size.x, raster),
-            pixel_height: crate::pixels_over(size.y, raster),
-            scale_factor: raster,
-            raster,
-        },
+        metrics: metrics_over(size, raster),
         // The windows it opens the root floats, as be-host's desktop floats every dock window.
         windows: true,
         host_place: None,
@@ -4194,13 +4149,23 @@ pub fn child_screen(
         fit: fit.is_some(),
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
-        insets: Insets {
-            left: placement.insets.left / zoom,
-            top: placement.insets.top / zoom,
-            right: placement.insets.right / zoom,
-            bottom: placement.insets.bottom / zoom,
-        },
+        insets: placement.insets,
         effects: Default::default(),
+    }
+}
+
+/// The metrics of a view laid out `size` points large and painted at `raster`.
+fn metrics_over(size: be_lib_geometry::Vec2, raster: f32) -> ViewportMetrics {
+    ViewportMetrics {
+        logical: ViewVec2 {
+            x: size.x,
+            y: size.y,
+        },
+        visible: ViewPos2::ZERO,
+        pixel_width: crate::pixels_over(size.x, raster),
+        pixel_height: crate::pixels_over(size.y, raster),
+        scale_factor: raster,
+        raster,
     }
 }
 
@@ -4214,27 +4179,21 @@ fn shown_within(within: EditorShown) -> EditorShown {
     }
 }
 
-/// The size a child placed as `placement` is laid out at and the zoom it is drawn at
-/// (`Child::zoom`), placed with an intrinsic size: its place's size over the zoom that fits
-/// that in it.
-fn placed_zoom(placement: &ChildPlacement) -> Option<(be_lib_geometry::Vec2, f32)> {
+/// The zoom a preview placed as `placement` with an intrinsic size is drawn at: the one that fits
+/// that size in its place.
+fn intrinsic_zoom(placement: &ChildPlacement) -> Option<f32> {
     let size = placement
         .intrinsic
         .filter(|size| size.x > 0.0 && size.y > 0.0 && size.x.is_finite() && size.y.is_finite())?;
     let rect = placement.rect;
     let zoom = (rect.width() / size.x).min(rect.height() / size.y);
-    (zoom.is_finite() && zoom > 0.0).then_some((rect.size() / zoom, zoom))
+    (zoom.is_finite() && zoom > 0.0).then_some(zoom)
 }
 
-/// Where a child placed as `placement` in a view that may anchor views in `space`, laid out at
-/// `zoom`, may anchor views of its own: its placer's, moved to its place and scaled by its zoom,
-/// within its placer's bounds, as be-host's views hand theirs on. None where its placer may
-/// anchor none (a preview).
-fn placed_space(
-    space: Option<AnchorSpace>,
-    placement: &ChildPlacement,
-    zoom: f32,
-) -> Option<AnchorSpace> {
+/// Where a child placed as `placement` in a view that may anchor views in `space` may anchor views
+/// of its own: its placer's, moved to its place, within its placer's bounds. None where its placer
+/// may anchor none (a preview).
+fn placed_space(space: Option<AnchorSpace>, placement: &ChildPlacement) -> Option<AnchorSpace> {
     let space = space?;
     let to_host = space.to_host;
     Some(AnchorSpace {
@@ -4243,10 +4202,7 @@ fn placed_space(
                 x: to_host.origin.x + placement.rect.min.x * to_host.scale.x,
                 y: to_host.origin.y + placement.rect.min.y * to_host.scale.y,
             },
-            scale: ViewVec2 {
-                x: to_host.scale.x * zoom,
-                y: to_host.scale.y * zoom,
-            },
+            ..to_host
         },
         ..space
     })
@@ -4279,8 +4235,8 @@ pub fn preview_screen(
     };
     let size = placement.rect.size();
     let longest = size.x.max(size.y);
-    let zoom = match placed_zoom(placement) {
-        Some((_, zoom)) => zoom,
+    let zoom = match intrinsic_zoom(placement) {
+        Some(zoom) => zoom,
         None if longest > 0.0 => (longest / PREVIEW_POINTS).min(1.0),
         None => 1.0,
     };
@@ -4294,7 +4250,8 @@ pub fn preview_screen(
         view: ViewId::PREVIEW,
         placement: ViewPlacement::Parent(ParentView::Preview),
         frame: None,
-        ..child_screen(placement, editor, raster, zoom)
+        metrics: metrics_over(size / zoom, raster * zoom),
+        ..child_screen(placement, editor, raster)
     }
 }
 
@@ -4316,8 +4273,8 @@ fn tab_screen(
     ask: &TabAsk,
     content: bool,
 ) -> ScreenRequest {
-    let mut request = child_screen(&ask.placement, editor, ask.raster, 1.0);
-    request.anchor_space = placed_space(ask.space, &ask.placement, 1.0);
+    let mut request = child_screen(&ask.placement, editor, ask.raster);
+    request.anchor_space = placed_space(ask.space, &ask.placement);
     let origin = ask.placement.rect.min.to_vec2();
     request.screen = screen;
     request.view = ViewId(ask.tab);

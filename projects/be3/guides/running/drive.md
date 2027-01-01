@@ -124,7 +124,7 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
   use it when a press goes to the wrong place. It sees the host's document only; be-host under a
   root answers instead with the root's layer a mouse press there reaches as the root's router
-  routes it (claims with the modifiers held, cameras, a press already held), and that layer's
+  routes it (claims with the modifiers held, a press already held), and that layer's
   placers (`Program::ask_hit`, `be3:root`'s `paintings.hit`).
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and

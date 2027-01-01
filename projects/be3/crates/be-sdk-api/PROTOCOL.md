@@ -924,25 +924,8 @@ editor fills it and lets the host place and fade it. An instance may
 also report the shape of its block, which the host holds its preview to; it is
 a request in the same sense as the embedded size below.
 
-The host owns pan and zoom. Wherever an editor's content has a view of its
-own, the host works out the rectangle that content goes in and tells the
-instance, in the logical coordinates of its frame, along with the scale it is
-showing that content at; the editor draws its content there and keeps no zoom
-or offset of its own. The scale is what an editor with a world of its own
-rather than a picture of a known size needs, since the rectangle alone says
-how much of the world is on screen but not how large a unit of it is, and it
-is what a zoom readout reports. An instance moves the view only by asking -
-pan by a distance, zoom by a factor about a point in those same frame
-coordinates, or fit - and the host answers by moving whatever viewport the
-instance is being shown in, which may be a tab of its own or a canvas the
-block sits in. An instance never told where its view is fills the content it
-is given at a scale of one.
-
-Wheel, pinch and middle- or space-drag over an instance's viewport belong to
-the host, which reads them once for the outermost view they fall in: a gesture
-over a block being edited inside a canvas moves the canvas, not both. An
-editor leaves those gestures alone and turns only a gesture of its own into a
-request.
+An editor with a world of its own pans and zooms it itself: the wheel, pinches and drags over
+its content reach it as any input does.
 
 An editor instance may report the size it would like to be given wherever the
 host embeds it. It is a request, not a constraint: the host may embed the
@@ -1056,17 +1039,11 @@ open above the instance is refused, so an editor cannot be nested inside itself.
 The host bounds how many children of one view it will run as editors and falls
 back to preview rendering for the rest.
 
-A placement may also carry the size the parent is giving the child, which the
-host passes on as the size the child was resized to (`editor-shown.size`), and the
-opacity to draw the child at. The picture of a preview child is the parent's to
+A placement may also carry the opacity to draw the child at, and a preview's the size its
+editor lays it out at (`child-placement.intrinsic`), so that a zoom of its placer changes only its
+pixels. The picture of a preview child is the parent's to
 draw (`child-status.preview`), so an editor with a world of its own lays it out at
 an angle, fades it and draws over it as over anything else in that world.
-
-A child with a view of its own asks to pan, zoom or fit that view like any
-instance does, and the host hands those requests to the instance that placed
-it rather than acting on them: a canvas turns a block's request to fit into
-fitting that block in the canvas's own view. An instance that ignores them
-leaves the child's view where it was.
 
 A child drawn as a preview is a picture the host draws rather than an editor
 it runs: the instance declares the child as a preview and leaves a hole for

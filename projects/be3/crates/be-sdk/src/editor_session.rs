@@ -243,9 +243,6 @@ impl EditorSession {
         if held.on_phone != shown.on_phone {
             self.host.set_on_phone(shown.on_phone);
         }
-        if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
-            self.host.resized(size);
-        }
         self.tell_visible();
         self.tell_looking();
     }

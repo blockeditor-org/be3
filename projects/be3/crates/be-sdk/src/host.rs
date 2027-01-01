@@ -12,7 +12,7 @@ use crate::events::{Happened, ShellRequest};
 use crate::live::{Subject, Told};
 use crate::state::{Counted, Subscription};
 use crate::toolkit::DragHeard;
-use be_lib_geometry::{Rect, Vec2};
+use be_lib_geometry::Rect;
 use be_sdk_api::DialogAnswer;
 use be_sdk_api::blocks::{
     BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowRequest,
@@ -542,11 +542,6 @@ impl Host {
 
     pub(crate) fn reveal(&self, at: be_sdk_api::SearchLocation) {
         self.happened.reveals.came_last(at);
-        self.changed();
-    }
-
-    pub(crate) fn resized(&self, size: Vec2) {
-        self.happened.resizes.came_last(size);
         self.changed();
     }
 

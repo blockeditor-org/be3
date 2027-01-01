@@ -2392,7 +2392,6 @@ fn points(input: &input::Input) -> bool {
             | Input::Zoom(..)
             | Input::Touchpad(..)
             | Input::Touch { .. }
-            | Input::FingerTap(..)
             | Input::Pen { .. }
             | Input::Predicted(..)
     )

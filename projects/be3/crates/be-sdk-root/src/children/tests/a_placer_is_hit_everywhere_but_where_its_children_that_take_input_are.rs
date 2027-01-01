@@ -2,8 +2,6 @@ use super::*;
 
 #[test]
 fn a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are() {
-    assert!(takes_input(ChildMode::Live));
-    assert!(!takes_input(ChildMode::Preview));
     assert!(runs_editor(ChildMode::Preview));
     assert!(!runs_editor(ChildMode::Hidden));
 

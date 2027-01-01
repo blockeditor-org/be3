@@ -1082,7 +1082,7 @@ struct EditorReport
 struct EditorShown
   1 retired view_frame
   2 presenting
-  3 size
+  3 retired size
   4 hidden
   5 retired on_canvas
   6 on_phone

@@ -70,7 +70,7 @@ An editor draws its own chrome, its bars and panels, inside the frame. A present
 frame bar and leaves its chrome out by itself where `editor.presenting()` says so, as the canvas
 does its tools and the presentation all but its stage.
 
-Name the node your content is in once with `editor.content(&node_ref)`. The
+Name the node your content is in once with `editor.frame(&node_ref)`. The
 framework reports after every layout whether the view holds it, and the root shows
 what belongs to the editor (its menu, its size) with the view that does.
 

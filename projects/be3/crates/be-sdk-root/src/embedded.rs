@@ -254,8 +254,7 @@ struct State {
     /// host has its clock stopped (`Deferred`).
     deferred: Deferred,
     /// How the root shows each of its editors, which its screens are asked for with
-    /// (`screen-request.shown`): the size its place lays it out at, and whether it shows
-    /// within an editor that presents (`Embedded::set_placed`).
+    /// (`screen-request.shown`, `Embedded::set_placed`).
     shown: HashMap<EditorInstanceId, EditorShown>,
     /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
     /// heard in order, after `late`, once the hold ends.
@@ -873,18 +872,11 @@ impl Embedded {
         state.ask_screens();
     }
 
-    /// Sets how its editor `editor` is `placed`: presented where it is within an editor that is, and
-    /// laid out at its last size where it has none of its own now. Its screens are asked for with
-    /// it next time they are.
+    /// Sets how its editor `editor` is `placed`. Its screens are asked for with it next time they are.
     pub(crate) fn set_placed(&self, editor: EditorInstanceId, placed: EditorShown) {
         let mut state = self.state.quietly();
         let shown = state.shown.entry(editor).or_default();
-        let before = *shown;
-        *shown = EditorShown {
-            size: placed.size.or(before.size),
-            ..placed
-        };
-        if *shown != before {
+        if std::mem::replace(shown, placed) != placed {
             changed();
         }
     }

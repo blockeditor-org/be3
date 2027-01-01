@@ -157,11 +157,8 @@ staged, their block types, templates and editors), heard in be-sdk-root's
 
 A child is drawn where it was placed, faded by its `opacity` (its own
 children with it, since each layer is placed through its placer's transform).
-One placed with an intrinsic size is laid
-out at its place's size over the zoom that fits that size in it and drawn at
-that zoom (`child_screen`), and its editor is told that size with its screens
-(`Embedded::set_placed`, `editor-shown.size`), as it is whether it shows within
-an editor that presents (`editor-shown.presenting`). One placed to `fit`
+Its editor is told with its screens whether it shows within
+an editor that presents (`Embedded::set_placed`, `editor-shown.presenting`). One placed to `fit`
 its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
 (`layout-commit.sizes`) as its status's `state.intrinsic`. A view's occluders give the placer the presses over the children
