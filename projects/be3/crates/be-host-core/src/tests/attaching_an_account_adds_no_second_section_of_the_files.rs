@@ -1,7 +1,7 @@
 use be_block::FilesSection;
 use be_block_content::VIEW_TYPE;
 use be_host_testing::Harness;
-use be_wasm_stack_api::{CoreWait, CoreView};
+use be_wasm_stack_api::{CoreView, CoreWait};
 
 use super::*;
 
@@ -20,8 +20,7 @@ fn attaching_an_account_adds_no_second_section_of_the_files() {
         until(core, || {
             let status = be_host_stack::status();
             let mut blocks = blocks.iter();
-            status.waiting == 0
-                && blocks.all(|block| be_host_stack::node(*block).is_some())
+            status.waiting == 0 && blocks.all(|block| be_host_stack::node(*block).is_some())
         });
         let views = blocks.iter().filter(|block| {
             let node = be_host_stack::node(**block).expect("it is there");
