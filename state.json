@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -163,14 +163,14 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798839986,
+      "stage": "returned",
+      "since": 1798841936,
       "review": {
         "commit": "4524db17f41d91d2557b676dd4ce2e461470f023",
         "passed": true,
         "notes": "Reviewed 4524db17f4 (read only, nothing built); the three commits before it are as last reviewed. Both points are answered: the web test holds beui's second-long timer and ends it itself in place of sleeping, and it covers a launch that names the link the page was loaded at, before that second is over and after. The mode of the instance file is tested too.\n\nSuggestions, not blocking:\n- In the web test, the launch that should be dropped is checked by `not \"AlertDialog\"` after `settle`, but settle does not wait for the server (projects/be3/guides/running/drive.md), and \"Connect?\" shows only once the server answered, so a link opened twice may slip past. Contacts::paste opens the Contacts dialog at once, before asking: expect `not 'Dialog \"Contacts\"'` there as well, which needs no answer.\n- opened::tell and hear sit in be-lib-window-system as one list per thread, where open_link and use_share_sheet go through each core.\n- The branch conflicts with main in projects/monorepo/buck/rust/lock.sha256 alone, which ./scripts/buckify or verify writes again."
       },
-      "commit": "4524db17f41d91d2557b676dd4ce2e461470f023",
+      "commit": null,
       "report": "Task 46: beui says what a program was opened with, and runs it once (steps 2 and 3, both out of the plan).\n\nWhat it does:\n- `Event::Opened` of the window contract: links, files and a pressed notification, as the program starts and while it runs, with the window it came to. A second start has no window and may bring nothing; its platform raises the main one. Every platform sends it: winit, DRM, the dummy platform, Android, and both web cores. The conformance suite has a case for it.\n- A program hears it in `Program::opened`; what it doesn't take, its document hears with `reactive::on_opened`. The demo opens the page that a link's fragment names.\n- One instance: `instance::claim` in be-lib-window-services, moved from be-host. A second start now hands over its links and files as well.\n- Gone from be-host: instance.rs, the intents in MainActivity, the hash and launch listeners in host.js, web_links.rs. What a be3 link is stays in be-host's links.rs.\n\nWhat is new for a person in be3:\n- `be-host LINK` opens an invite, share or contact link natively, in the be-host that runs if one does. Another link gets a notice that it is none.\n- A file handed to be-host is not taken in: a notice says to drag it into a folder. be3 registers for no files on any system.\n\nAlso fixed, older than this task:\n- A contact or share link that started be3 was asked of the server before the device had connected, and failed with \"This needs a connection to the server\". It now waits for the first try to connect to end (be-host-core).\n\nTests, all passing: be-lib-window-services (7), be-lib-window-dummy's conformance, winit's under X11, the web conformance page, be-host's installed and push web tests, beui-demo's web-html-test, and the new ones: a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over, opens_a_block_whose_notification_is_pressed, a_link_opened_before_the_server_is_reached_waits_for_it, opens_a_link_it_is_opened_with_from_elsewhere (host), a_program_takes_what_it_is_opened_with_or_its_document_hears_it, a_link_the_demo_is_opened_with_shows_the_page_it_names. Windows and macOS are compile-checked; so is Android, whose Java I compiled against the SDK by itself. The APK was not built.\n\nNot tested or not there:\n- Android: that an intent, a pressed notification or a content: file arrives. Only CI's emulator or a device can say.\n- The HTML core: that on_opened hears the page's address. Its page starts and its drives pass, but none opens a link.\n- The web test that a page loaded at a link opens it once was run with the check taken out too, and failed as it should.\n- No files on the web, which would need file_handlers in the manifest. No SEND intents on Android.\n- A pressed notification that the root can't open is no longer warned of in the browser's console.\n\nNotes:\n- What a document hears (`opened::tell`, `hear`) is one list per thread, not per program; it matters only to a thread that runs several programs, which none does today.\n- the_window_contract_holds_under_x11 failed once on its key cases (\"waited 10s; saw []\") while other web tests ran beside it, and passed in both runs since.",
       "pictures": {
         "at": 1798839976,
@@ -204,7 +204,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It fails CI's verification, rebased onto main and by itself: https://github.com/blockeditor-org/be3/actions/runs/53208054137/job/164770257243\nIf its change cannot have caused that, it is a flake: follow Flaky tests in projects/monorepo/guides/parallel_agents/protocol.md.\n\n[2027-01-01T22:18:02.326+00:00] Action failed: root//projects/be3/crates/beui-host-window:test (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90) (test_run)\n[2027-01-01T22:18:02.326+00:00] Remote command returned non-zero exit code 101\n[2027-01-01T22:18:02.326+00:00] Remote action digest: '0c6b7cb88b01f1adf4d9adc30e1bf27495428112ed9cbd8fa97704420e0531ac:298'\n[2027-01-01T22:18:02.326+00:00] Stdout:\n\nrunning 3 tests\n\nrunning 1 test\n\nrunning 1 test\ntest tests::a_view_is_built_on_the_day_it_is_where_the_device_is::a_view_is_built_on_the_day_it_is_where_the_device_is ... ok\ntest tests::a_preferences_file_that_does_not_parse_is_left_as_it_is::a_preferences_file_that_does_not_parse_is_left_as_it_is ... ok\ntest tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over ... FAILED\n\nfailures:\n\nfailures:\n    tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over\n\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.09s\n\ntest tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over ... FAILED\n\nfailures:\n\n---- tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over stdout ----\n\nthread 'tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over' (1410837) panicked at projects/be3/crates/be-lib-window-conformance/src/unix.rs:29:5:\ntests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over in a process of its own: exit status: 101\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n\nfailures:\n    tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over\n\ntest result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n\n[2027-01-01T22:18:02.326+00:00] Stderr:\n\nthread 'tests::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over::a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over' (1410841) panicked at projects/be3/crates/beui-host-window/src/tests/a_program_is_opened_with_its_arguments_and_what_a_second_start_han\nit heard of no second start: Err(\"No suitable graphics adapter found; noop not explicitly enabled, vulkan drivers/libraries could not be loaded, metal support not compiled in, dx12 support not compiled in, gl drivers/libraries could not be loaded, webgpu support not compiled in\")\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\nrun-test: the test used 0.1 s of CPU (0.0 user, 0.1 system) in 0.1 s, at most 39 MB resident\n[2027-01-01T22:18:02.326+00:00] Info:\nAction details (uncached result): blobs/sha256/historical_execute_response/7f67e27583bbc703b6115d6b0b59efe96f06da95b9c3cee1d734d7f45cb0dc0d-690/\n\n[2027-01-01T22:18:04.510+00:00] Skipped 141 incompatible targets:\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/be-app-audio:test-module (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/be-app-audio:wasm (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/be-app-boat:test-module (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]   ...\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/tabletop-rules-connect-four:wasm (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/tabletop-rules-crazy-8s:wasm (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]   root//projects/be3/crates/tabletop-rules-tic-tac-toe:wasm (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90)\n[2027-01-01T22:18:04.510+00:00]\n[2027-01-01T22:18:04.542+00:00] Cache hits: 99%\n[2027-01-01T22:18:04.542+00:00] Commands: 13755 (cached: 13752, remote: 3, local: 0)\n[2027-01-01T22:18:04.542+00:00] Network: up 6.3MiB  down 76MiB  session GRPC-SESSION-ID\n[2027-01-01T22:18:04.543+00:00]\n[2027-01-01T22:18:04.543+00:00] BUILD ERRORS (1)\n"
     },
     {
       "id": 47,
@@ -1180,19 +1180,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 73,
-    "pull": 1123,
-    "branch": "factory/batch/73",
-    "base": "6a85fb8766d3be86e6e937b0381b8e468859f386",
-    "built": "bb1a7b75ba55b7f7e2207bcb8367eff2ae273041",
-    "tasks": [
-      46
-    ],
-    "approved": null,
-    "since": 1798840173,
-    "looked": 1798840173
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
