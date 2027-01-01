@@ -1196,6 +1196,7 @@ impl Edits {
                 | Step::Replace(_)
                 | Step::Finish(_)
                 | Step::PublishElsewhere => {}
+                Step::Tell(device, Told::Grow) if !fleet.shows(device) => {}
                 Step::Tell(device, told) => fleet.tell(device, told),
                 Step::Away(device, away) => {
                     fleet.offline(device, away);
