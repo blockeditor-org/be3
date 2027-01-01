@@ -153,13 +153,17 @@ export default async function (test) {
         await ada.drive("wait", "not", 'Dialog "Contacts"');
         return address;
     };
-    // What a launch after it opens shows once the first has been asked of the server, if it was.
     await launch(await loadAtLink());
-    await launch(`${server}/#share/none`);
-    await ada.drive("wait", "That is not a share link.");
     await ada.drive("settle");
-    await ada.drive("wait", "not", 'Dialog "Contacts"');
+    // A link that is none opens Contacts, whose button waits for what was asked of the server: had
+    // the link been opened again, "Connect?" would be there by the time the button can be pressed.
+    await launch(`${server}/#contact/none`);
+    await ada.drive("wait", "That is not a contact link.");
+    await ada.drive("wait", "#host.contacts.new-link");
+    await ada.drive("wait", "not", "disabled #host.contacts.new-link");
+    await ada.drive("wait", "not", "AlertDialog");
     await ada.drive("key", "Escape");
+    await ada.drive("wait", "not", 'Dialog "Contacts"');
 
     // A later launch is the person opening the link again.
     const address = await loadAtLink();
