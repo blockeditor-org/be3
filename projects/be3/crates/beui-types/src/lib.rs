@@ -67,7 +67,7 @@ pub use layer::{
 };
 pub use layout::{
     Align, Align2, CanvasArrangement, CanvasView, Corners, Direction, Extent, ItemSize, Justify,
-    Outline, ScrollPosition, Sides, Sizing, Track,
+    Outline, ScrollPosition, Sides, Sizing, Sticky, Track,
 };
 pub use node::{BuildsNode, ImeCursor, NodeId, NodeRef};
 pub use path::{FillRule, LineCap, LineJoin, Path, PathElement, PathStyle, Stroke};

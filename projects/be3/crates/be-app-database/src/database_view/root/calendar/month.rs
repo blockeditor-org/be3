@@ -8,7 +8,7 @@ use be_sdk_beui::beui::styled::*;
 use super::{
     CELL_SPACING, DayFace, Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today,
 };
-use beui::{Direction, Overflow};
+use beui::{Direction, Overflow, Sticky};
 
 const MAX_VISIBLE: usize = 3;
 const WEEKS: i64 = 6;
@@ -36,7 +36,7 @@ pub(super) fn MonthGrid(
     });
     view! {
         <List spacing=CELL_SPACING>
-            <ListItem sticky=true>
+            <ListItem sticky=Sticky::Start>
                 <Frame fill=ColorRole::Background>
                     <List direction=Direction::Horizontal spacing=CELL_SPACING>
                         <ForEach value={names}>|name: &'static str|

@@ -16,7 +16,7 @@ use crate::database_view::root::list::{
 };
 use be_sdk_database_view::groups::{Group, GroupKey};
 use beui::drag::Carry;
-use beui::{Align, Direction, Overflow};
+use beui::{Align, Direction, Overflow, Sticky};
 
 const COLUMN_WIDTH: f32 = 272.0;
 const FOLDED_WIDTH: Size = Size::Xl2;
@@ -263,7 +263,7 @@ fn OpenColumn(
                 @test_id={column_id}
             >
                 <List spacing=CARD_SPACING>
-                    <ListItem sticky=true>
+                    <ListItem sticky=Sticky::Start>
                         <Frame
                             fill=ColorRole::Surface
                             padding={Padding::vertical(Space::Xs).left(Space::Xs)}

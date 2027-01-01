@@ -38,6 +38,13 @@ pub enum ItemSize {
     Grow(f32),
 }
 
+/// The edge an item sticks to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sticky {
+    Start,
+    End,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Sizing {
     pub size: ItemSize,
@@ -49,9 +56,9 @@ pub struct Sizing {
     /// Never shorter than what it holds may be (its scrolls count as nothing), however little it
     /// has a share of, as CSS `min-height: auto` keeps it.
     pub whole: bool,
-    /// Stays at the start edge of what is visible of its list (the scroll around it) once
-    /// scrolled to it, within the list, as CSS `position: sticky` does.
-    pub sticky: bool,
+    /// Stays at this edge of what is visible of its list (the scroll around it) while its place is
+    /// past it, within the list, as CSS `position: sticky` does.
+    pub sticky: Option<Sticky>,
     /// Rows are missing here, which come in before the item after it: a scroll that shows it
     /// keeps what it shows after it in place, rather than it or what is before it.
     pub rows_missing: bool,
@@ -67,7 +74,7 @@ impl Default for Sizing {
             align: None,
             gap: None,
             whole: false,
-            sticky: false,
+            sticky: None,
             rows_missing: false,
         }
     }
