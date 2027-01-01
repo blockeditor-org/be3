@@ -12,7 +12,7 @@ use crate::context::Context;
 use crate::input::event_times;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
-use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers};
+use beui_types::{BackGesture, ImeEvent, KeepsUp, Key, KeyChord, KeyPress, Modifiers};
 use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
 use beui_types::{Vec2, WindowId};
 
@@ -172,6 +172,8 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             }
             if press.pressed {
                 doc.input.acted = Acted::Keys;
+                doc.input.keeps_up =
+                    KeepsUp::of_key(press.key, press.repeat, doc.focus_types());
                 doc.input.paste_for = None;
                 doc.input.pressed_in = Some(doc.now());
                 if !press.key.is_media() {
@@ -193,6 +195,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             return Err(fate);
         }
         Event::Text(text) if !forward::takes_keys(doc) => {
+            typed(doc);
             doc.text_focused(text);
             doc.reveal_focus();
             return Ok(false);
@@ -203,19 +206,31 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             return Ok(false);
         }
         Event::Paste(pasted) if !forward::takes_keys(doc) => {
+            typed(doc);
             doc.paste_focused(pasted.clone());
             doc.reveal_focus();
             return Ok(false);
         }
         Event::Ime(ime) if !forward::takes_keys(doc) => {
+            let typing = !matches!(ime, ImeEvent::Enabled | ImeEvent::Disabled);
+            if typing {
+                typed(doc);
+            }
             doc.ime_focused(ime.clone());
-            if !matches!(ime, ImeEvent::Enabled | ImeEvent::Disabled) {
+            if typing {
                 doc.reveal_focus();
             }
         }
         _ => {}
     }
     Ok(true)
+}
+
+/// Notes that the person types, which keeps the caret in sight, though not while a key is held.
+fn typed(doc: &mut Document) {
+    if doc.input.keeps_up == KeepsUp::No && doc.focus_types() {
+        doc.input.keeps_up = KeepsUp::Typing;
+    }
 }
 
 fn pastes(press: KeyPress) -> bool {
@@ -230,6 +245,7 @@ fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool) -> bool
         doc.reveal_focus();
     }
     if let Some(text) = text.as_ref().filter(|_| fate.local()) {
+        typed(doc);
         doc.text_focused(text);
         doc.reveal_focus();
     }

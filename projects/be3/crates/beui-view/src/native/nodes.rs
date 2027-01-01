@@ -10,7 +10,7 @@ use beui_tree::reactive::{Binding, Callback, Get, Memo, ReadSignal, Trigger, cre
 use beui_types::CaretHandle;
 use beui_types::Color;
 use beui_types::NodeId;
-use beui_types::ScrollPosition;
+use beui_types::{OffsetMove, ScrollPosition};
 use beui_types::WindowId;
 use beui_types::{MainPointer, PreferenceLayer, Preferences, TextScale};
 use beui_types::{Pos2, Rect};
@@ -132,18 +132,18 @@ pub(crate) fn offsets_around(node: NodeId) -> Vec<NodeId> {
     })
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, how: OffsetMove) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {
-            document.drive_offset(offset, value, holds);
+            document.drive_offset(offset, value, how);
         }
     });
 }
 
-pub(crate) fn offset_to_end(node: NodeId) {
+pub(crate) fn offset_to_end(node: NodeId, how: OffsetMove) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {
-            document.offset_to_end(offset);
+            document.offset_to_end(offset, how);
         }
     });
 }

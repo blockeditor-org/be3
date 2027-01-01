@@ -120,6 +120,7 @@ impl Document {
         self.outside_watchers.remove(&id);
         self.reached_pass.remove(&id);
         self.reveals.remove(&id);
+        self.jumps.forget(id);
         self.accessibility.remove(&id);
         self.accessibility_ranks.remove(&id);
         self.descriptions.remove(&id);

@@ -31,7 +31,7 @@ use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
 };
-use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides};
+use beui_view::types::{Direction, FingerClaim, OffsetMove, ScrollPosition, Sides};
 use beui_view::{CORE, Core};
 
 const STEP: f32 = 40.0;
@@ -95,11 +95,11 @@ impl ScrollRoot {
         self.reported.read_only()
     }
 
-    /// Moves what is shown to `offset`, as the bar does, stopping whatever motion it had.
-    pub(crate) fn scroll_to(&self, offset: f32) {
+    /// Moves what is shown to `offset`, as `how` says, stopping whatever motion it had.
+    pub(crate) fn scroll_to(&self, offset: f32, how: OffsetMove) {
         let motion = self.motion.value();
         motion.momentum.borrow_mut().rest();
-        motion.publish(offset);
+        motion.drive(offset, how);
     }
 
     /// The scroll's own wheel, for what lies over it: a wheel over the bar scrolls what it is
@@ -523,8 +523,8 @@ fn animates() -> bool {
 /// To its end, and to an offset.
 #[derive(Clone, Copy)]
 struct BrowserMoves {
-    end: Callback<()>,
-    to: Callback<f32>,
+    end: Callback<OffsetMove>,
+    to: Callback<(f32, OffsetMove)>,
 }
 
 /// The scrolls beui moves in this document, each by its `Offset`: how one finds those around it,
@@ -721,6 +721,12 @@ impl Joined {
 }
 
 impl Motion {
+    /// Whether it settles on no stops. One with stops is what a face moves in, such as a sheet, whose
+    /// picture would be of what it lies on too.
+    fn stopless(&self) -> bool {
+        matches!(&self.snaps, Prop::Static(stops) if stops.is_empty())
+    }
+
     fn axis(&self) -> Direction {
         self.direction.get_untracked()
     }
@@ -776,20 +782,20 @@ impl Motion {
     /// Moves what is shown, as a person does, to `offset`: what lands above it in the same frame
     /// moves it on by as much.
     fn publish(&self, offset: f32) {
-        self.drive(offset, true);
+        self.drive(offset, OffsetMove::Holds);
     }
 
     /// Goes to `offset`, whatever is shown there once it is laid out.
     fn go_to(&self, offset: f32) {
-        self.drive(offset, false);
+        self.drive(offset, OffsetMove::Puts);
     }
 
-    fn drive(&self, offset: f32, holds: bool) {
+    fn drive(&self, offset: f32, how: OffsetMove) {
         let Some(node) = self.node.get() else {
             return;
         };
         self.driven.set(offset);
-        node.drive_offset(offset, holds);
+        node.drive_offset(offset, how);
     }
 
     fn settle(&self, position: ScrollPosition) -> bool {
@@ -801,7 +807,7 @@ impl Motion {
         };
         let stray = position.overscroll() != 0.0 && !momentum.held && !momentum.runs();
         if stray {
-            node.drive_offset(position.clamped(), false);
+            node.drive_offset(position.clamped(), OffsetMove::Puts);
         }
         stray
     }
@@ -1229,16 +1235,23 @@ impl Motion {
         self.publish(offset);
     }
 
-    fn scroll_to(&self, offset: f32) {
-        let Some(position) = self.placed() else {
+    fn scroll_to(&self, offset: f32, how: OffsetMove) {
+        if let Some(browser) = self.browser.get() {
+            browser.to.call((offset, how));
             return;
-        };
-        let mut momentum = self.momentum.borrow_mut();
-        momentum.rest();
-        self.go_to(offset.clamp(0.0, position.max_offset()));
+        }
+        if self.placed().is_none() {
+            return;
+        }
+        self.momentum.borrow_mut().rest();
+        self.drive(offset.max(0.0), how);
     }
 
-    fn to_end(&self) {
+    fn to_end(&self, how: OffsetMove) {
+        if let Some(browser) = self.browser.get() {
+            browser.end.call(how);
+            return;
+        }
         let Some(node) = self.node.get() else {
             return;
         };
@@ -1246,14 +1259,18 @@ impl Motion {
             animation.stop();
         }
         self.momentum.borrow_mut().rest();
-        node.offset_to_end();
+        node.offset_to_end(how);
     }
 
     fn key(&self, press: KeyPress) -> bool {
         if press.modifiers.ctrl || press.modifiers.alt {
             return false;
         }
-        let Some(position) = self.placed().filter(|position| position.max_offset() > 0.0) else {
+        let position = match self.browser.get() {
+            Some(_) => self.reported.get_untracked(),
+            None => self.placed(),
+        };
+        let Some(position) = position.filter(|position| position.max_offset() > 0.0) else {
             return false;
         };
         let vertical = self.axis() == Direction::Vertical;
@@ -1278,9 +1295,7 @@ impl Motion {
             return false;
         }
         if press.pressed {
-            let mut momentum = self.momentum.borrow_mut();
-            momentum.rest();
-            self.publish(offset);
+            self.scroll_to(offset, OffsetMove::Steps);
         }
         true
     }
@@ -1368,7 +1383,11 @@ impl Motion {
         let mut position = self.placed()?;
         let settles = momentum.snap.is_some();
         let past = momentum.animate(&mut position, elapsed, self.settle);
-        self.drive(position.offset, !settles);
+        let how = match settles {
+            true => OffsetMove::Puts,
+            false => OffsetMove::Holds,
+        };
+        self.drive(position.offset, how);
         let left = past.map(|past| (past, std::mem::take(&mut momentum.velocity)));
         let thrown = momentum.thrown;
         let moving = momentum.runs();
@@ -1478,8 +1497,8 @@ pub fn Scroll(
     });
     api.fill(ScrollApi(motion));
     on_handed_on(move || match follow_end.get_untracked() {
-        true => ScrollApi(motion).scroll_to_end(),
-        false => ScrollApi(motion).scroll_to(offset.get_untracked()),
+        true => motion.value().to_end(OffsetMove::Puts),
+        false => (motion.value()).scroll_to(offset.get_untracked(), OffsetMove::Puts),
     });
     let position = create_memo(move || reported.get().unwrap_or_default());
     let focused = create_signal(false);
@@ -1634,6 +1653,7 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
             fit
             follow_end
             insets
+            jumps={motion.with(|motion| motion.stopless())}
             on_change={move |position: ScrollPosition| {
                 if motion.value().settle(position) {
                     return;
@@ -1840,10 +1860,16 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
             on_change.call(position);
         }
     };
+    // An offset asked for (`ScrollApi::scroll_to`) the content is not yet long enough to reach:
+    // the browser clamped it, so it is asked again as the content grows.
+    let wanted = StoredCell::new(None::<(f32, OffsetMove)>);
     let scrolled = move || {
         refresh();
         if let Some(position) = reported.get_untracked() {
             pinned.set(position.offset >= position.max_offset() - END_SLACK);
+            if !pinned.get() {
+                wanted.set(None);
+            }
         }
     };
     let node = view! {
@@ -1858,9 +1884,14 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
             {content}
         </browser::Scroller>
     };
-    // An offset asked for (`ScrollApi::scroll_to`) the content is not yet long enough to reach:
-    // the browser clamped it, so it is asked again as the content grows.
-    let wanted = StoredCell::new(None::<f32>);
+    let go = move |offset: f32, how: OffsetMove| {
+        let at = || element.with(|held| held.borrow().as_ref()?.number(names().0));
+        let from = at();
+        scroll_to(offset);
+        if let Some(from) = from.filter(|_| how.shows()) {
+            browser::jumped(node, direction.get_untracked(), from as f32);
+        }
+    };
     let shown = measure(node);
     let laid = measure(content);
     create_effect(move || {
@@ -1871,9 +1902,10 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         }
         if !placed.replace(true) {
             scroll_to(offset.get_untracked());
+            browser::stands(node);
         }
-        if let Some(target) = wanted.get() {
-            scroll_to(target);
+        if let Some((target, how)) = wanted.get() {
+            go(target, how);
             refresh();
             if reported
                 .get_untracked()
@@ -1931,19 +1963,19 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         },
     );
     let moves = BrowserMoves {
-        end: Callback::new(move |()| {
+        end: Callback::new(move |how: OffsetMove| {
             pinned.set(true);
-            scroll_to(f32::MAX);
+            go(f32::MAX, how);
             refresh();
         }),
-        to: Callback::new(move |offset: f32| {
+        to: Callback::new(move |(offset, how): (f32, OffsetMove)| {
             pinned.set(false);
-            scroll_to(offset);
+            go(offset, how);
             refresh();
             let reached = reported
                 .get_untracked()
                 .is_some_and(|position| (position.offset - offset).abs() < 1.0);
-            wanted.set((!reached).then_some(offset));
+            wanted.set((!reached).then_some((offset, how)));
         }),
     };
     motion.with(|motion| motion.browser.set(Some(moves)));
@@ -1960,6 +1992,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
                     focusable=true
                     tab_stop={overflows}
                     yields_tab_stop=true
+                    on_key={move |press: KeyPress| !browser::typed_in() && motion.value().key(press)}
                     @node_ref=&viewport
                 >
                     {node}
@@ -2050,10 +2083,7 @@ impl ScrollApi {
 
     pub fn scroll_to_end(&self) {
         if let Some(motion) = self.0.try_value() {
-            match motion.browser.get() {
-                Some(browser) => browser.end.call(()),
-                None => motion.to_end(),
-            }
+            motion.to_end(OffsetMove::Jumps);
         }
     }
 
@@ -2065,19 +2095,25 @@ impl ScrollApi {
         match motion.browser.get() {
             Some(browser) => {
                 let at = motion.reported.get_untracked().unwrap_or_default();
-                browser.to.call(at.offset + by);
+                browser.to.call((at.offset + by, OffsetMove::Holds));
             }
             None => motion.shift(by),
         }
     }
 
-    /// Moves to `offset` at once, stopping whatever motion it had.
+    /// Moves to `offset`, which someone asked to see, stopping whatever motion it had: it is there
+    /// at once, and the picture shows how it went, as `Offset` says. One with stops shows none of it.
     pub fn scroll_to(&self, offset: f32) {
         if let Some(motion) = self.0.try_value() {
-            match motion.browser.get() {
-                Some(browser) => browser.to.call(offset),
-                None => motion.scroll_to(offset),
-            }
+            motion.scroll_to(offset, OffsetMove::Jumps);
+        }
+    }
+
+    /// Puts it at `offset`, where it shows nothing of the way: for a page put back where it was, and
+    /// for what follows something else that moves.
+    pub fn put_at(&self, offset: f32) {
+        if let Some(motion) = self.0.try_value() {
+            motion.scroll_to(offset, OffsetMove::Puts);
         }
     }
 
@@ -2087,7 +2123,7 @@ impl ScrollApi {
     pub fn settle_to(&self, offset: f32, velocity: f32) {
         if let Some(motion) = self.0.try_value() {
             match motion.browser.get() {
-                Some(browser) => browser.to.call(offset),
+                Some(browser) => browser.to.call((offset, OffsetMove::Puts)),
                 None => motion.settle_to(offset, velocity),
             }
         }

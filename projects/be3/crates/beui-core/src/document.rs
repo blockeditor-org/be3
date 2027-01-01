@@ -154,6 +154,7 @@ pub struct Document {
     pinned_to_end: Option<beui_types::Direction>,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
+    pub(crate) jumps: crate::jumps::Jumps,
     pub(crate) reveals: HashMap<NodeId, (NodeId, Option<Rect>)>,
     pub(crate) viewport: Option<(Context, Rect, f32)>,
     pub(crate) hidden: bool,
@@ -350,6 +351,7 @@ impl Document {
             keeps_row: Vec::new(),
             readies_row: false,
             pinned_to_end: None,
+            jumps: crate::jumps::Jumps::default(),
             reveals: HashMap::default(),
             viewport: None,
             hidden: false,

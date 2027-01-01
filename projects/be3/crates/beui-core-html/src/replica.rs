@@ -98,6 +98,9 @@ fn copied(root: bool, attributes: &mut Vec<(String, String)>) {
 }
 
 #[cfg(target_arch = "wasm32")]
+pub(crate) use web::{Copied, copy};
+
+#[cfg(target_arch = "wasm32")]
 mod web {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -106,6 +109,58 @@ mod web {
     use wasm_bindgen::closure::Closure;
 
     use crate::node::NodeId;
+
+    /// A copy of an element kept the same as it, up to now each time it is asked to be.
+    pub(crate) struct Copied {
+        into: web_sys::Node,
+        source: web_sys::Node,
+        observer: Option<web_sys::MutationObserver>,
+        _changed: Closure<dyn FnMut()>,
+    }
+
+    impl Copied {
+        pub(crate) fn new(into: &web_sys::Node, source: &web_sys::Node) -> Self {
+            copy(into, source);
+            let changed = Closure::<dyn FnMut()>::new(|| {});
+            Self {
+                into: into.clone(),
+                source: source.clone(),
+                observer: observe(source, &changed),
+                _changed: changed,
+            }
+        }
+
+        /// Copies the element again if it changed.
+        pub(crate) fn follow(&self) {
+            let changed = (self.observer.as_ref()).is_some_and(|held| held.take_records().length() > 0);
+            if changed {
+                copy(&self.into, &self.source);
+            }
+        }
+    }
+
+    impl Drop for Copied {
+        fn drop(&mut self) {
+            if let Some(observer) = &self.observer {
+                observer.disconnect();
+            }
+        }
+    }
+
+    /// Hears of whatever changes within `source`.
+    fn observe(
+        source: &web_sys::Node,
+        changed: &Closure<dyn FnMut()>,
+    ) -> Option<web_sys::MutationObserver> {
+        let observer = web_sys::MutationObserver::new(changed.as_ref().unchecked_ref()).ok()?;
+        let options = web_sys::MutationObserverInit::new();
+        options.set_subtree(true);
+        options.set_child_list(true);
+        options.set_attributes(true);
+        options.set_character_data(true);
+        observer.observe_with_options(source, &options).ok()?;
+        Some(observer)
+    }
 
     /// The copy kept of a node, once the replica's element is in the page.
     pub(super) struct Watch {
@@ -157,15 +212,7 @@ mod web {
             let (into, source) = (into.clone(), source.clone());
             Closure::<dyn FnMut()>::new(move || copy(&into, &source))
         };
-        let Ok(observer) = web_sys::MutationObserver::new(changed.as_ref().unchecked_ref()) else {
-            return true;
-        };
-        let options = web_sys::MutationObserverInit::new();
-        options.set_subtree(true);
-        options.set_child_list(true);
-        options.set_attributes(true);
-        options.set_character_data(true);
-        if observer.observe_with_options(&source, &options).is_ok() {
+        if let Some(observer) = observe(&source, &changed) {
             *live.borrow_mut() = Some(Live {
                 observer,
                 _changed: changed,
@@ -174,7 +221,8 @@ mod web {
         true
     }
 
-    fn copy(into: &web_sys::Node, source: &web_sys::Node) {
+    /// Makes `into` hold a copy of `source` alone.
+    pub(crate) fn copy(into: &web_sys::Node, source: &web_sys::Node) {
         let Ok(copied) = source.clone_node_with_deep(true) else {
             return;
         };

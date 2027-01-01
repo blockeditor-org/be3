@@ -169,6 +169,7 @@ pub(crate) fn reveal_focused(node: NodeId) {
     let Some(target) = crate::dom::element(node) else {
         return;
     };
+    crate::jump::focused(&target);
     let around = around(node);
     if around.is_empty() && web::stuck_in_page(&target) != (0.0, 0.0) {
         reveal_in_page(node);
@@ -221,7 +222,9 @@ fn reveal_in_page(node: NodeId) {
     if let Ok(scroll) = js_sys::Reflect::get(&element, &"scrollIntoView".into())
         && let Some(scroll) = scroll.dyn_ref::<js_sys::Function>()
     {
+        let around = crate::jump::Around::of(&element);
         let _ = scroll.call1(&element, &options);
+        around.show();
     }
 }
 

@@ -1,5 +1,6 @@
 use beui_view::escape::beui_html::{Event, Node, attr, elements as html, flag, on};
 use beui_view::escape::{Escape, html_escape};
+pub(crate) use beui_view::escape::jump::{show as jumped, stands, typed_in};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};

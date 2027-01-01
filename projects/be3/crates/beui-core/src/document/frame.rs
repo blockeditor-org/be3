@@ -54,6 +54,7 @@ impl Document {
         }
         self.place_after_layout(ctx);
         let reach = self.with_insets(rect);
+        self.step_jumps();
         let painted = self.paint_frame(ctx, reach, &mut measurement);
         self.publish_frame(ctx, reach, measurement, painted);
     }
@@ -414,8 +415,11 @@ impl Document {
         if let Some(deadline) = self.timers.next_due() {
             ctx.request_repaint_after(deadline.saturating_duration_since(self.now));
         }
-        if self.animations.get() > 0 {
+        if self.animations.get() > 0 || self.jumps.any() {
             ctx.note_animating();
+        }
+        if self.jumps.any() {
+            ctx.request_repaint_after(std::time::Duration::ZERO);
         }
         self.ask_to_ready_rows(ctx);
         ctx.show_painting(&self.painting, rect);

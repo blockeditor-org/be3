@@ -769,6 +769,10 @@ impl Context {
         }
     }
 
+    pub(crate) fn paint_picture(&self, scope: &Option<Rc<Scope>>, display: &Rc<Display>, at: Vec2) {
+        self.inner.paint.paint_picture(scope, display, at);
+    }
+
     pub(crate) fn paint_child(&self, scope: &Option<Rc<Scope>>, id: NodeId, at: Vec2) {
         self.inner.paint.paint_child(scope, id, at);
     }

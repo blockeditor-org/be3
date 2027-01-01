@@ -11,12 +11,14 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         fit,
         follow_end,
         insets,
+        jumps,
         on_change,
         children,
     } = props;
     let node = with_document(|document| {
         let node = document.create_offset(children);
         document.set_offset_fits(node, fit);
+        document.set_offset_jumps(node, jumps);
         document.set_offset_on_change(node, move |position| on_change.call(position));
         node
     });

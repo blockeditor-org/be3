@@ -29,7 +29,7 @@ pub(crate) use window::{forget_window, placed_windows, request_window};
 pub(crate) use beui_core::tree;
 
 use crate::reactive::{NodeId, ReadSignal};
-use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
+use crate::types::{CaretHandle, Color, OffsetMove, Rect, ScrollPosition};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -235,12 +235,12 @@ impl crate::contract::Backend for Native {
         nodes::offsets_around(node)
     }
 
-    fn node_drive_offset(node: NodeId, value: f32, holds: bool) {
-        nodes::drive_offset(node, value, holds)
+    fn node_drive_offset(node: NodeId, value: f32, how: OffsetMove) {
+        nodes::drive_offset(node, value, how)
     }
 
-    fn node_offset_to_end(node: NodeId) {
-        nodes::offset_to_end(node)
+    fn node_offset_to_end(node: NodeId, how: OffsetMove) {
+        nodes::offset_to_end(node, how)
     }
 
     fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static) {
