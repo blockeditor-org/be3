@@ -47,6 +47,7 @@ fn a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop() {
             fill: None,
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput::default(),
         };

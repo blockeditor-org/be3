@@ -9,6 +9,8 @@ often as you like:
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 3 --to 41.5
     ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --to 41.5
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --places
+    ./scripts/buck run //projects/be3/crates/be-tool-replay:bin -- reports.zip 2 window --frames 40..41.5
 
 The first lists the reports with what the person wrote or what stopped, the second the guests of
 report 2, the third each step of its guest 3 up to 41.5 seconds after that guest began: when, how
@@ -36,11 +38,34 @@ root began, and writes what the window showed to `target/replays/REPORT-window.p
 it is. An app that could not be replayed is an empty box, and the tool says which and why. Pictures
 the host kept for the root (its thumbnails) are in no recording, so they are missing.
 
+## What was on the screen
+
+`window --to` puts together what all of them had done by then. That need not be what the window
+showed: an app's picture comes late, the root holds on to an older one, or the host puts one where it
+no longer goes. For something that flickers, jumps or tears for a moment, look at the frames:
+
+- `window --places` lists every frame of every window since the root began: when it was made, due and
+  shown (the last only from a display be-host drives itself), and where each of its layers was, bottom
+  first, in the window's points, with which of its app's presents it showed and whether anything of it
+  was `held`: an older picture, or the place one was drawn for. A frame that showed just what the one
+  before did is not listed. Look first at the layers marked `<-`, repeated at the end: one that
+  jumps, goes or comes and is back as it was within three frames and a quarter of a second, and one
+  that moved though the root took no step since the frame before and its app presented nothing.
+- `window --frames FROM..TO` writes each of those frames shown between two times as
+  `target/replays/REPORT-window-NUMBER.png` and `.paint`, by the number `--places` lists it with (one
+  of a window the root opened also `-of-WINDOW`), with each app as it painted the very present that
+  frame showed. Each guest is played once, so a range is not much slower than one frame.
+
+They don't show what went wrong past the frame be-host handed on: in the gpu, or in what the platform
+put together with it (a phone's compositor, its keyboard, its bars). What is glass is drawn as its
+plain panes, without what it bends and blurs. An app whose recording begins after a frame is shown as it was when it
+begins. In space the root's windows are pictures in another root's, of which there are no frames.
+
 At the end of the recording, or at `--to`, the tool asks the guest what it paints and writes each screen to
 `target/replays/REPORT-GUEST-SCREEN.png` and `.paint` (`rasterize` and the paint tools read it). There
 is no going back: run it again with an earlier `--to`. The root's are the surfaces it draws itself,
 without the apps between them. A guest that failed or hangs at the end paints nothing (stop before
-that step), and neither does the root of a recording made while `drive` held the clock stopped.
+that step).
 
 - **The modules** are found by the SHA-256 the recording names: `--build APK|FOLDER`
   (as many as you like), one found before (`target/replays/modules`),

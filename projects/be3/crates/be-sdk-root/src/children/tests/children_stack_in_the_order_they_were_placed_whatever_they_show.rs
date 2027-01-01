@@ -44,6 +44,7 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
             fill: None,
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput::default(),
         };

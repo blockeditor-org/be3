@@ -321,6 +321,10 @@ pub struct Layer {
     /// shows (a root's last frame of a view it hid, which it shows again at once), and takes no
     /// input.
     pub shown: bool,
+    /// Whether it shows what its placer held on to: an older picture, or the place one was drawn
+    /// for. Nothing looks or behaves otherwise for it: a host that records its frames says so
+    /// of them (projects/be3/guides/apps/runtime.md, Reports).
+    pub held: bool,
     /// Whether a drag under way on it keeps its finger once a second lands
     /// (`WindowRequests::keeps_finger`): what shows says so, whatever input its placer gives it.
     pub keeps_finger: bool,
@@ -346,6 +350,7 @@ impl Layer {
             fill: Some(color),
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput {
                 hit: Area::Nowhere,

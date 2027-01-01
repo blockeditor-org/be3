@@ -17,6 +17,7 @@ fn a_bars_glass_lies_over_all_that_the_page_under_it_places() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     };

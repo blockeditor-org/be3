@@ -164,6 +164,7 @@ struct Reported {
     utc_offset: std::cell::Cell<Option<i32>>,
     /// The offset last reported, which is reported again only once it changes.
     zone: std::cell::Cell<Option<i32>>,
+    shown: std::cell::Cell<Option<std::time::Instant>>,
 }
 
 /// A refresh of the display, and how word of it came to the thread that draws.
@@ -218,6 +219,15 @@ impl WindowReports {
 
     pub fn take_refreshed(&self) -> Option<Refreshed> {
         self.0.refreshed.take()
+    }
+
+    /// The display showed what was last presented `at`.
+    pub fn shown(&self, at: std::time::Instant) {
+        self.0.shown.set(Some(at));
+    }
+
+    pub fn take_shown(&self) -> Option<std::time::Instant> {
+        self.0.shown.take()
     }
 
     pub fn keyboard_attached(&self, attached: bool) {

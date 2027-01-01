@@ -1799,12 +1799,16 @@ version = "0.1.0"
 dependencies = [
  "be-host-root",
  "be-lib-build-id",
+ "be-lib-geometry",
+ "be-lib-layers",
+ "be-lib-ui-types",
  "be-sdk-api",
  "be-wasm-canonical",
  "be-wasm-dylink",
  "be-wasm-host",
  "be-wasm-ops",
  "be-wasm-root-api",
+ "be-wasm-schema",
  "be-wasm-thread-priority",
  "image",
  "serde",
@@ -1842,7 +1846,9 @@ name = "be-host-root"
 version = "0.1.0"
 dependencies = [
  "be-host-shipped",
+ "be-lib-geometry",
  "be-lib-layers",
+ "be-lib-ui-types",
  "be-sdk-api",
  "be-wasm-guest-host",
  "be-wasm-host",
@@ -2088,6 +2094,7 @@ dependencies = [
  "beui-core",
  "beui-layer-drive",
  "beui-paint-format",
+ "beui-paint-raster",
  "beui-paint-snapshot",
  "image",
  "tokio",
@@ -3604,6 +3611,7 @@ version = "0.1.0"
 dependencies = [
  "be-host-base",
  "be-host-recorder",
+ "be-lib-geometry",
  "be-lib-git",
  "be-lib-layers",
  "be-lib-texture-readback",

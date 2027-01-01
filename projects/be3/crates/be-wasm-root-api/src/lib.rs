@@ -1393,6 +1393,21 @@ pub mod paintings {
         pub layers: Vec<u8>,
         /// `asked-of-window.accessibility`, of the whole tree.
         pub accessibility: Vec<u8>,
+        /// What `paintings` answers of the root's own surfaces alone, which waits for no app.
+        pub painted: Vec<u8>,
+        /// What shows the apps' screens: each layer that does, by its id.
+        pub screens: Vec<AppScreen>,
+        /// The pictures the surfaces draw of apps' screens, as a preview's, by their images.
+        pub pictures: Vec<AppScreen>,
+    }
+
+    /// An app's screen and what shows it.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AppScreen {
+        pub by: u64,
+        pub instance: u64,
+        pub screen: u64,
     }
 
     pub trait Paintings {
@@ -1414,7 +1429,8 @@ pub mod paintings {
         /// None where no layer would take it. What drive's `hit` asks.
         async fn hit(window: Option<u64>, x: f32, y: f32) -> Option<u64>;
         /// The host's own window as the frame drawn last left it, none before the first or from
-        /// a root that keeps none of it. What a replay shows, whose host saw no frame before.
+        /// a root that keeps none of it, answered at once. What a replay shows, whose host saw no
+        /// frame before, with what it has each app paint by itself.
         async fn window() -> Option<WholeWindow>;
     }
 }
