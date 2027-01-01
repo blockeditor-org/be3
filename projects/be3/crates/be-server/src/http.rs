@@ -72,6 +72,10 @@ const SESSION_HEADER: HeaderName = HeaderName::from_static("be3-session");
 const POST_HEADER: HeaderName = HeaderName::from_static("be3-post");
 /// Longest a post with no frames waits for something to be said.
 pub(crate) const HOLD: Duration = Duration::from_secs(20);
+/// Where a test holds a post that is held (`be_lib_test_pause`, keyed by its number): once it let go
+/// of the session's lock.
+#[cfg(test)]
+pub(crate) const HELD_PAUSE: &str = "http::held";
 /// A request's head, its request line and headers, and how many headers it may have.
 const MAX_HEAD_BYTES: usize = 16 * 1024;
 const MAX_HEADERS: usize = 64;
@@ -818,12 +822,17 @@ async fn answer(
     if held.lapsed() {
         held.end().await;
     }
-    let Some(client) = held.client.as_ref() else {
+    let Some(client) = held.client.as_mut() else {
         return gone();
     };
     if client.connection.header_token != crate::bearer(authorization) {
         return Ok(Answer::refused(401, "account authorization changed", false));
     }
+    if client.connection.signed_in().await.is_err() {
+        held.end().await;
+        return gone();
+    }
+    link.signed_in();
     let heard = Arc::clone(&held.heard);
     *heard.lock().unwrap() = Instant::now();
     let answered = |frames: &[Vec<u8>]| Answer {
@@ -854,15 +863,6 @@ async fn answer(
     let holds = frames.is_empty();
     held.waiting.extend(frames.into_iter().map(<[u8]>::to_vec));
     loop {
-        let signed_in = match held.client.as_mut() {
-            Some(client) => client.connection.signed_in().await.is_ok(),
-            None => false,
-        };
-        if !signed_in {
-            held.end().await;
-            return gone();
-        }
-        link.signed_in();
         let answers = match held.carry_out().await {
             Ok(answers) => answers,
             Err(error) => {
@@ -887,6 +887,8 @@ async fn answer(
             return Ok(answered(&answers));
         }
         drop(held);
+        #[cfg(test)]
+        be_lib_test_pause::point(HELD_PAUSE, number.into()).await;
         let overtaken = tokio::select! {
             biased;
             _ = turns.changed() => true,
@@ -894,7 +896,15 @@ async fn answer(
             () = woken() => false,
         };
         held = session.lock().await;
-        if (overtaken || turns.has_changed().unwrap_or(true)) && held.client.is_some() {
+        let signed_in = match held.client.as_mut() {
+            Some(client) => client.connection.signed_in().await.is_ok(),
+            None => false,
+        };
+        if !signed_in {
+            held.end().await;
+            return gone();
+        }
+        if overtaken || turns.has_changed().unwrap_or(true) {
             return Ok(answered(&[]));
         }
     }

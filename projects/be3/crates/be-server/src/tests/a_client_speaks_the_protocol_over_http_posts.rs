@@ -54,6 +54,15 @@ pub(super) async fn send(
     stream.write_all(&body).await.unwrap();
 }
 
+/// Sends the empty post `number` of `session`, and returns once the server holds it.
+pub(super) async fn hold(stream: &mut tokio::net::TcpStream, session: &str, number: u64) {
+    let (place, key) = (crate::http::HELD_PAUSE, number.into());
+    be_lib_test_pause::hold(place, key);
+    send(stream, Some(session), number, &[], None).await;
+    be_lib_test_pause::reached(place, key, 1).await;
+    be_lib_test_pause::release(place, key);
+}
+
 pub(super) async fn answer(
     stream: &mut tokio::net::TcpStream,
 ) -> (u16, Option<String>, Vec<Vec<u8>>) {
