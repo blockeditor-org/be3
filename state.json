@@ -785,19 +785,19 @@
       "commit": null,
       "report": "",
       "pictures": {
-        "at": 1798842153,
+        "at": 1798842186,
         "shown": [
           {
-            "says": "what was moved or deleted on one side since the detach is told in groups of its own",
+            "says": "moved files and those back from the trash are groups of their own, near the end",
             "before": {
-              "url": "https://be-previews.b-cdn.net/d370db4d39ac9e084fbc073b7b68d5ffcde20edd9d3a3ed77eedd0b868f95042.webp",
-              "width": 390,
-              "height": 844
+              "url": "https://be-previews.b-cdn.net/73830d671cc0302a5f71beedafec98a20d70f729b42a85f9f8ff973051d31323.webp",
+              "width": 820,
+              "height": 1180
             },
             "after": {
-              "url": "https://be-previews.b-cdn.net/55736907219b5e41f1cda23263d299ecc1ed1fbb8853c95954d0e2bf8b4c01b7.webp",
-              "width": 390,
-              "height": 844
+              "url": "https://be-previews.b-cdn.net/f5eb3cb69f76f387d73d9431e9320f9ee107c0ea64408f547ae6ec8ac7b664e1.webp",
+              "width": 820,
+              "height": 1180
             }
           },
           {
