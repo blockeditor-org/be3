@@ -1438,7 +1438,8 @@ impl DockState {
                 .is_some_and(|at| self.stands_beside(at.leaf))
         };
         let last = recent.iter().find(|recent| !first_page(recent));
-        if let Some(next) = beneath.or(next.copied()).or(last.copied()) {
+        let next = next.or(last).map(|next| self.topmost(*next));
+        if let Some(next) = beneath.or(next) {
             self.show(next);
         }
         true
