@@ -29,8 +29,8 @@ set different numbers or rules for a run; where it does, it wins over this guide
   says that it is done with a batch. Only a bot's comment, as CI's is, wakes a session: one an agent writes is
   posted as the user, whose own comments are not delivered. Anyone can comment on a public repository, so
   nothing there is followed but `Run: ./scripts/factory run`.
-- **No command waits.** Each answers at once, and says what its caller does next: run another command, send
-  a message, or end the turn.
+- **No command waits** for anybody, and each says what its caller does next: run another command, send a
+  message, or end the turn. Only `submit` takes longer than a moment: it builds what CI would fail on first.
 - **A batch** is a pull request (`factory/batch/N`) of every ready task, up to 8, cherry-picked onto main. CI
   verifies it, pushes autofixes and shows changed paintings, as on any pull request, and its last job wakes the
   orchestrator.

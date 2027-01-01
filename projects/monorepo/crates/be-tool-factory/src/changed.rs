@@ -11,7 +11,11 @@ use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens as _;
 use syn::{ImplItem, Item, TraitItem, Visibility, visit_mut::VisitMut};
 
-use crate::{Result, git::Git, run::excerpt};
+use crate::{
+    Result,
+    git::Git,
+    run::{excerpt, failed_packages},
+};
 
 const BUILD: [&str; 5] = [
     "bxl",
@@ -68,8 +72,9 @@ pub fn builds(checkout: &Git, base: &str) -> Result<()> {
         return Ok(());
     }
     let said = String::from_utf8_lossy(&output.stderr);
+    let failed = Vec::from_iter(failed_packages(&said)).join(", ");
     Err(format!(
-        "nothing was handed in, as this fails in {}, and would in CI:\n\n{}\nTo see all of it: ./scripts/buck {}",
+        "nothing was handed in, as this does not build in {}, and would not in CI: {failed}\n\n{}\nTo see all of it: ./scripts/buck {}",
         checkout.root.display(),
         excerpt(&said),
         arguments.join(" ")

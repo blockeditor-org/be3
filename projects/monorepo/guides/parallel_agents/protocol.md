@@ -26,6 +26,10 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
 4. `./scripts/factory submit REPORT`, make the call it prints, if any, then go on with step 1. The report is the
    text itself: a file's name is refused, and one written in a file goes in as `"$(cat FILE)"`. It says which
    tests ran and how they came out, anything left undone, and anything noticed for the backlog.
+   It first builds, in the worktree that has the branch checked out with nothing uncommitted, the `:fix` of each
+   crate the branch changed and the tests of those and of the crates that name what changed, and refuses when one
+   fails. That takes seconds for most changes and several minutes for one to what many crates use, so give it a
+   10-minute timeout.
 
 A task that comes back is the next one `next` gives you, with why, also while you work on one that did not: a
 message tells you to run it. Commit and push what you have first. The other goes back to the queue as it is,
