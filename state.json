@@ -997,7 +997,7 @@
       "title": "Look Up in every text, from a dictionary of our own",
       "body": "Step 8 as the plan has it, with its tests. Remove the step from the plan. The sizes it asks for go in the report. Not at the same time as a step of a_smaller_app_protocol: if one is on the board, say so to the orchestrator first.",
       "plan": "book_reader",
-      "branch": "b/94-look-up-in-every-text",
+      "branch": "b/94-look-up-in-every-text-2",
       "builder": "files",
       "after": [
         85
