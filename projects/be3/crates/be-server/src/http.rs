@@ -67,9 +67,11 @@ const MAX_CALL_BYTES: usize = 16 * 1024;
 pub(crate) const MAX_CALLS_PER_ADDRESS: u32 = 60;
 pub(crate) const CALLS_WINDOW: Duration = Duration::from_secs(60);
 const SESSION_HEADER: HeaderName = HeaderName::from_static("be3-session");
-/// Set on an answer when the session has more to say, or frames of the post still to carry
-/// out; the client posts again at once, with an empty body if it has nothing to send.
-const MORE_HEADER: HeaderName = HeaderName::from_static("be3-more");
+/// Which post of its session one is, counted by the client: two may be out at once, and come or be
+/// answered in either order.
+const POST_HEADER: HeaderName = HeaderName::from_static("be3-post");
+/// Longest a post with no frames waits for something to be said.
+pub(crate) const HOLD: Duration = Duration::from_secs(20);
 /// A request's head, its request line and headers, and how many headers it may have.
 const MAX_HEAD_BYTES: usize = 16 * 1024;
 const MAX_HEADERS: usize = 64;
@@ -97,6 +99,16 @@ struct Link {
     slot: Arc<OwnedSemaphorePermit>,
     /// Told at each request, so the first is waited for only `HANDSHAKE_TIMEOUT`.
     requested: Notify,
+}
+
+impl Link {
+    /// A post it carries is for a session that is signed in: it counts no more among those that
+    /// are not, and is let go of for no newer one.
+    fn signed_in(&self) {
+        let mut places = self.places.lock().unwrap();
+        places.anonymous = None;
+        places.signed_in = true;
+    }
 }
 
 struct Places {
@@ -524,8 +536,7 @@ async fn socket(
         .into_response()
 }
 
-/// Serves a post of the long-poll fallback. Its connection counts as not signed in, and can be
-/// let go of for a newer one, until a post it carries is for a session that is signed in.
+/// Serves a post of the long-poll fallback.
 async fn posts(
     State(services): State<Services>,
     Extension(Admission { client, link }): Extension<Admission>,
@@ -538,21 +549,16 @@ async fn posts(
     };
     let answer = answer(
         text(&headers, SESSION_HEADER.as_str()),
+        text(&headers, POST_HEADER.as_str()).and_then(|number| number.parse().ok()),
         text(&headers, "authorization"),
         client,
+        &link,
         body,
         &services,
     )
     .await;
     match answer {
-        Ok(answer) => {
-            if answer.signed_in {
-                let mut places = link.places.lock().unwrap();
-                places.anonymous = None;
-                places.signed_in = true;
-            }
-            answer.into_response()
-        }
+        Ok(answer) => answer.into_response(),
         Err(error) => closing(failed(error)),
     }
 }
@@ -587,6 +593,10 @@ struct Session {
     /// than `OUTBOUND_BYTES`.
     waiting: VecDeque<Vec<u8>>,
     waiting_bytes: usize,
+    /// The highest number a post of it had (`POST_HEADER`).
+    newest: u64,
+    /// Counts its posts as they come, and its end: a post that is held gives way to either.
+    turns: tokio::sync::watch::Sender<u64>,
     /// When it last posted, or a piece of an answer to it was written (`noting_writes`).
     heard: Arc<std::sync::Mutex<Instant>>,
     _place: Held,
@@ -597,6 +607,47 @@ impl Session {
     /// for a client that does not collect it.
     fn lapsed(&self) -> bool {
         self.heard.lock().unwrap().elapsed() > IDLE_TIMEOUT || self.queued.overflowed()
+    }
+
+    /// Closes its client, if it still has it, and has a post that is held answered.
+    async fn end(&mut self) {
+        if let Some(client) = self.client.take() {
+            self.turns.send_modify(|turn| *turn += 1);
+            client.close().await;
+        }
+    }
+
+    /// Carries out what others did and the frames that wait, and returns what to answer. Like the
+    /// websocket's loop it takes no frame while the answers already queued fill a reply: the rest
+    /// wait for the next post.
+    async fn carry_out(&mut self) -> Result<Vec<Vec<u8>>, ServerError> {
+        let Some(client) = self.client.as_mut() else {
+            return Ok(Vec::new());
+        };
+        catch_up(client).await?;
+        while self.queued.bytes() < OUTBOUND_BYTES
+            && let Some(frame) = self.waiting.pop_front()
+        {
+            self.waiting_bytes -= frame.len().min(self.waiting_bytes);
+            client.receive(&frame).await?;
+        }
+        if self.waiting.is_empty() {
+            self.waiting_bytes = 0;
+        }
+        catch_up(client).await?;
+        if self.queued.overflowed() {
+            return Err(crate::not_reading());
+        }
+        let mut answers = Vec::new();
+        let mut size = 0;
+        while size < OUTBOUND_BYTES
+            && let Ok(frame) = self.outbound.try_recv()
+        {
+            size += frame.len();
+            self.queued.sent(frame.len());
+            answers.push(frame);
+        }
+        Ok(answers)
     }
 }
 
@@ -652,6 +703,8 @@ impl Sessions {
             outbound,
             waiting: VecDeque::new(),
             waiting_bytes: 0,
+            newest: 0,
+            turns: tokio::sync::watch::Sender::new(0),
             heard: Arc::new(std::sync::Mutex::new(Instant::now())),
             _place: place,
         };
@@ -677,9 +730,7 @@ impl Sessions {
             };
             if held.client.is_none() || held.lapsed() {
                 self.open.lock().unwrap().remove(&id);
-                if let Some(client) = held.client.take() {
-                    client.close().await;
-                }
+                held.end().await;
             }
         }
     }
@@ -692,10 +743,8 @@ impl Sessions {
             };
             // As a websocket does on a session change: a revoked token, a block's agent signed
             // in elsewhere, or its block in the trash.
-            if client.connection.signed_in().await.is_err()
-                && let Some(client) = session.client.take()
-            {
-                client.close().await;
+            if client.connection.signed_in().await.is_err() {
+                session.end().await;
             }
         }
     }
@@ -709,9 +758,7 @@ impl Sessions {
             .map(|(_, session)| session)
             .collect();
         for session in open {
-            if let Some(client) = session.lock().await.client.take() {
-                client.close().await;
-            }
+            session.lock().await.end().await;
         }
     }
 }
@@ -721,9 +768,6 @@ struct Answer {
     session: Option<String>,
     body: Vec<u8>,
     keep: bool,
-    more: bool,
-    /// Whether the post's session is signed in.
-    signed_in: bool,
     /// The session's, noted as the answer is written (`noting_writes`).
     heard: Option<Arc<std::sync::Mutex<Instant>>>,
 }
@@ -735,17 +779,20 @@ impl Answer {
             session: None,
             body: message.as_bytes().to_vec(),
             keep,
-            more: false,
-            signed_in: false,
             heard: None,
         }
     }
 }
 
+/// Answers a post of a session: carries out its frames, and answers what the server has to say. One
+/// with no frames that there is nothing to say to is held until there is, another post comes, the
+/// session ends or `HOLD` passes, without the session's lock.
 async fn answer(
     session: Option<&str>,
+    number: Option<u64>,
     authorization: Option<&str>,
     address: IpAddr,
+    link: &Link,
     body: Bytes,
     services: &Services,
 ) -> Result<Answer, ServerError> {
@@ -757,112 +804,110 @@ async fn answer(
         ));
     };
     let Some(id) = session else {
-        return open_session(frames.first().copied(), authorization, address, services).await;
+        let greeting = frames.first().copied();
+        return open_session(greeting, authorization, address, link, services).await;
     };
-    let gone = Answer::refused(404, "no such session", true);
+    let Some(number) = number else {
+        return Ok(Answer::refused(400, "the post says no number", false));
+    };
+    let gone = || Ok(Answer::refused(404, "no such session", true));
     let Some(session) = services.http.get(id) else {
-        return Ok(gone);
+        return gone();
     };
     let mut held = session.lock().await;
     if held.lapsed() {
-        if let Some(client) = held.client.take() {
-            client.close().await;
-        }
-        return Ok(gone);
+        held.end().await;
     }
-    *held.heard.lock().unwrap() = Instant::now();
-    let heard = Arc::clone(&held.heard);
-    let Session {
-        client,
-        queued,
-        outbound,
-        waiting,
-        waiting_bytes,
-        ..
-    } = &mut *held;
-    let Some(client) = client.as_mut() else {
-        return Ok(gone);
+    let Some(client) = held.client.as_ref() else {
+        return gone();
     };
     if client.connection.header_token != crate::bearer(authorization) {
         return Ok(Answer::refused(401, "account authorization changed", false));
     }
-    if client.connection.signed_in().await.is_err() {
-        if let Some(client) = held.client.take() {
-            client.close().await;
-        }
-        return Ok(gone);
+    let heard = Arc::clone(&held.heard);
+    *heard.lock().unwrap() = Instant::now();
+    let answered = |frames: &[Vec<u8>]| Answer {
+        status: 200,
+        session: None,
+        body: framed(frames),
+        keep: true,
+        heard: Some(Arc::clone(&heard)),
+    };
+    if number < held.newest {
+        // One held that a later post overtook on its way: what there is to say is in the answer
+        // to that, or to the next.
+        return Ok(answered(&[]));
     }
-    *waiting_bytes += body.len();
-    if *waiting_bytes > MAX_BODY_BYTES {
-        if let Some(client) = held.client.take() {
-            client.close().await;
-        }
+    held.newest = number;
+    held.turns.send_modify(|turn| *turn += 1);
+    let mut turns = held.turns.subscribe();
+    held.waiting_bytes += body.len();
+    if held.waiting_bytes > MAX_BODY_BYTES {
+        held.end().await;
         return Ok(Answer::refused(
             413,
             "too many frames wait to be carried out",
             false,
         ));
     }
-    waiting.extend(frames.into_iter().map(<[u8]>::to_vec));
-    let mut carried = catch_up(client).await;
-    // Like the websocket's loop, take no frame while the answers already queued fill a reply;
-    // the rest wait for the next post, which the client sends at once.
-    while queued.bytes() < OUTBOUND_BYTES
-        && carried.is_ok()
-        && let Some(frame) = waiting.pop_front()
-    {
-        *waiting_bytes -= frame.len().min(*waiting_bytes);
-        carried = client.receive(&frame).await;
-    }
-    if waiting.is_empty() {
-        *waiting_bytes = 0;
-    }
-    let carried = carried.and(catch_up(client).await);
-    let overflowed = queued.overflowed();
-    if let Err(error) = carried.and_then(|()| match overflowed {
-        true => Err(crate::not_reading()),
-        false => Ok(()),
-    }) {
-        if let Some(client) = held.client.take() {
-            client.close().await;
+    let until = tokio::time::Instant::now() + HOLD;
+    let holds = frames.is_empty();
+    held.waiting.extend(frames.into_iter().map(<[u8]>::to_vec));
+    loop {
+        let signed_in = match held.client.as_mut() {
+            Some(client) => client.connection.signed_in().await.is_ok(),
+            None => false,
+        };
+        if !signed_in {
+            held.end().await;
+            return gone();
         }
-        return Ok(Answer::refused(400, &error.told(), false));
-    }
-    let signed_in = client.connection.account.is_some();
-    let closing = client.connection.closing;
-    let mut answers = Vec::new();
-    let mut size = 0;
-    while size < OUTBOUND_BYTES
-        && let Ok(frame) = outbound.try_recv()
-    {
-        size += frame.len();
-        queued.sent(frame.len());
-        answers.push(frame);
-    }
-    if closing {
-        // The session logged out: answer what it said, then end it.
-        if let Some(client) = held.client.take() {
-            client.close().await;
+        link.signed_in();
+        let answers = match held.carry_out().await {
+            Ok(answers) => answers,
+            Err(error) => {
+                held.end().await;
+                return Ok(Answer::refused(400, &error.told(), false));
+            }
+        };
+        if held
+            .client
+            .as_ref()
+            .is_some_and(|client| client.connection.closing)
+        {
+            // The session logged out: answer what it said, then end it.
+            held.end().await;
+            return Ok(Answer {
+                keep: false,
+                heard: None,
+                ..answered(&answers)
+            });
         }
-        return Ok(Answer {
-            status: 200,
-            session: None,
-            body: framed(&answers),
-            keep: false,
-            more: false,
-            signed_in: false,
-            heard: None,
-        });
+        if !holds || !answers.is_empty() || tokio::time::Instant::now() >= until {
+            return Ok(answered(&answers));
+        }
+        drop(held);
+        let overtaken = tokio::select! {
+            biased;
+            _ = turns.changed() => true,
+            () = tokio::time::sleep_until(until) => false,
+            () = woken() => false,
+        };
+        held = session.lock().await;
+        if (overtaken || turns.has_changed().unwrap_or(true)) && held.client.is_some() {
+            return Ok(answered(&[]));
+        }
     }
-    Ok(Answer {
-        status: 200,
-        session: None,
-        body: framed(&answers),
-        keep: true,
-        more: !waiting.is_empty() || !outbound.is_empty(),
-        signed_in,
-        heard: Some(heard),
+}
+
+/// Waits until the task is woken, as `catch_up` has it woken.
+async fn woken() {
+    let mut waited = false;
+    std::future::poll_fn(|_| match std::mem::replace(&mut waited, true) {
+        true => std::task::Poll::Ready(()),
+        false => std::task::Poll::Pending,
     })
+    .await;
 }
 
 /// Answers a post with no session, whose first frame is a greeting: a session it signs in,
@@ -872,16 +917,15 @@ async fn open_session(
     greeting_frame: Option<&[u8]>,
     authorization: Option<&str>,
     address: IpAddr,
+    link: &Link,
     services: &Services,
 ) -> Result<Answer, ServerError> {
     let (ours, greeting) = greeting(greeting_frame.and_then(read_hello).as_ref())?;
     let greeted = |welcome: &Welcome, session: Option<String>| Answer {
         status: 200,
         keep: session.is_some(),
-        signed_in: session.is_some(),
         session,
         body: framed(&[hello(ours, welcome)]),
-        more: false,
         heard: None,
     };
     let Some(greeting) = greeting else {
@@ -890,8 +934,6 @@ async fn open_session(
             session: None,
             body: framed(&[hello(ours, &())]),
             keep: false,
-            more: false,
-            signed_in: false,
             heard: None,
         });
     };
@@ -920,7 +962,10 @@ async fn open_session(
         return Ok(greeted(&welcome, None));
     }
     match services.http.insert(client, queued, outbound, place) {
-        Ok(id) => Ok(greeted(&welcome, Some(id))),
+        Ok(id) => {
+            link.signed_in();
+            Ok(greeted(&welcome, Some(id)))
+        }
         Err(client) => {
             (*client).close().await;
             Ok(Answer::refused(
@@ -956,9 +1001,6 @@ impl IntoResponse for Answer {
         let headers = response.headers_mut();
         if let Some(session) = self.session.and_then(|session| session.parse().ok()) {
             headers.insert(SESSION_HEADER, session);
-        }
-        if self.more {
-            headers.insert(MORE_HEADER, HeaderValue::from_static("1"));
         }
         match self.keep {
             true => response,
@@ -1048,21 +1090,38 @@ fn framed_answer(frames: &[Vec<u8>]) -> Response {
         session: None,
         body: framed(frames),
         keep: false,
-        more: false,
-        signed_in: false,
         heard: None,
     }
     .into_response()
 }
 
+/// Carries out what others did, and has the task woken when they do more. Fails once the hub let go
+/// of the client, which did not collect what waited for it.
 async fn catch_up(client: &mut Client) -> Result<(), ServerError> {
-    for late in client.pending_lates() {
-        client.late(late).await;
+    use std::task::Poll;
+    enum Next {
+        Late(crate::client::Late),
+        Pushed(Option<crate::watch::Push>),
+        Nothing,
     }
-    for push in client.pending_pushes() {
-        client.push(push).await?;
+    loop {
+        // Both are asked in one go, so nothing that comes while one is carried out is missed.
+        let next = std::future::poll_fn(|context| {
+            if let Poll::Ready(Some(late)) = client.lates.poll_recv(context) {
+                return Poll::Ready(Next::Late(late));
+            }
+            Poll::Ready(match client.pushes.poll_recv(context) {
+                Poll::Ready(push) => Next::Pushed(push),
+                Poll::Pending => Next::Nothing,
+            })
+        })
+        .await;
+        match next {
+            Next::Late(late) => client.late(late).await,
+            Next::Pushed(push) => client.push(push.ok_or_else(crate::not_reading)?).await?,
+            Next::Nothing => return Ok(()),
+        }
     }
-    Ok(())
 }
 
 fn unframed(body: &[u8]) -> Option<Vec<&[u8]>> {

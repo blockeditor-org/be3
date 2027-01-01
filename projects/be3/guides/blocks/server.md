@@ -150,12 +150,17 @@ Where a websocket cannot get through, `POST .../http` carries the
 same frames (`http.rs`): a post with no session carries the greeting, and
 its answer, once the greeting signs in, names a session in a
 `Be3-Session` header, and each later post carries queued client frames and is
-answered with whatever the server has for the client; notifications wait for
-the next post. An answer stops taking frames once its replies fill
-`OUTBOUND_BYTES`, keeps the rest for the next post, and says so with
-`Be3-More`, on which the client posts again at once (with an empty body if it
-has nothing to send). The client gives up on a post only after `QUIET_WAIT`
-with no bytes moving either way, so a large post on a slow link goes through.
+answered with whatever the server has for the client. An empty post there is
+nothing to say to is held (`answer`), without the session's lock, until there is
+something, another post of the session comes, the session ends or `HOLD` passes,
+so a client hears what it did not ask for with no timer asking again. `Be3-Post`
+says which post of its session each is: at most two are out, a held one and one
+with frames that went past it, and one that reaches the server after a later one
+is answered at once with nothing, so what the server says is in the order of the
+numbers. An answer stops taking frames once its replies fill `OUTBOUND_BYTES` and
+keeps the rest for the next post. The client gives up on a post only after
+`QUIET_WAIT` with no bytes moving either way, so a large post on a slow link goes
+through.
 
 ### Objects over S3
 
@@ -348,7 +353,7 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
     `unsigned_key` (an IPv6 /48). One past the overall limit lets go of the
     oldest rather than being refused (`Eviction`), so signed-in clients always
     have the rest of the room and a new client still gets in to sign in. A
-    connection carrying HTTP posts counts as not signed in until a post is for
+    connection carrying HTTP posts counts as not signed in until a post reaches
     a signed-in session; an HTTP session exists only once its greeting signed
     it in. A one-shot call is never signed in.
   - Pending browser sign-ins and portal form tokens are kept in a
