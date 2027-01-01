@@ -16,7 +16,7 @@ fn inspecting_a_workspace_says_which_account_it_came_from() {
     fixture.host.set_blocks(roots, vec![files, listed]);
     fixture.settle();
 
-    fixture.choose(came, "Inspect");
+    fixture.choose_more(came, "Inspect");
     assert!(
         !fixture.test.shown("file-tree.inspect.came-from"),
         "one made in this account came from nowhere"
