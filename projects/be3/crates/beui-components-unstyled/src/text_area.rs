@@ -323,6 +323,10 @@ impl AreaGeometry for Surface {
     fn show_toolbar(&self) {
         Surface::show_toolbar(self);
     }
+
+    fn selection_rect(&self) -> Option<Rect> {
+        self.toolbar_rect()
+    }
 }
 
 impl VisualRows for Surface {

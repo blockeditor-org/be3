@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 /// The file that lists the apps staged: a `Vec<StagedApp>`, as JSON.
 pub const INDEX: &str = "apps.json";
 
+/// The English dictionary every app looks words up in through its host (be-lib-dictionary).
+pub const DICTIONARY: &str = "english.dictionary";
+
 /// An app staged, as `INDEX` lists it: its entry point lies under the name its manifest gives it,
 /// as does its type module.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

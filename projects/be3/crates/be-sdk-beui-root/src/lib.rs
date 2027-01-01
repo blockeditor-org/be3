@@ -541,7 +541,10 @@ impl BeuiSurface {
         let context = Context::new(SkrifaFonts::new(root.0.fonts.clone()));
         // Built at the host's time, so a timer the document starts counts from it.
         root.pin(&context);
-        let document = beui_host::native::build(build);
+        let document = beui_host::native::build(move || {
+            beui_host::unstyled::provide_dictionary(be_sdk_root::dictionary::look_up);
+            build()
+        });
         let areas = Rc::<RefCell<Areas>>::default();
         let mut runner = Runner::new(
             context,

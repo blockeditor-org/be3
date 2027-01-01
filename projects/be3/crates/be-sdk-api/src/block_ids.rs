@@ -184,7 +184,8 @@ impl crate::host_services::embed::Call {
             | Self::SetPushDevice { .. }
             | Self::KeepStorage { .. }
             | Self::SetPhoneLayout { .. }
-            | Self::ReadData { .. } => {}
+            | Self::ReadData { .. }
+            | Self::LookUp { .. } => {}
         }
     }
 }

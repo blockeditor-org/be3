@@ -4,7 +4,7 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_components_unstyled::actions::Chord;
 use beui_components_unstyled::{
-    COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, SelectionMark, copy_selection,
+    COPY_KEY, LookUp, SELECT_ALL_KEY, Selectable, SelectableState, SelectionMark, copy_selection,
 };
 use beui_view::nodes::TreeNode;
 use beui_view::reactive::NodeId;
@@ -18,7 +18,7 @@ use beui_view::types::Rect;
 /// selection, joining texts on one line with a space and lines with a line
 /// break; `select_all_key` (Ctrl+A) selects everything under it. `None` turns
 /// either off, as the terminal does to leave them to the shell; the secondary
-/// click menu shows whichever keys are set. It is not a Tab stop: the keys also
+/// click menu shows whichever keys are set, and looks a word up (`provide_dictionary`). It is not a Tab stop: the keys also
 /// reach it from a focused control inside it.
 #[component]
 pub fn SelectableText(
@@ -52,8 +52,21 @@ pub fn SelectableText(
     let copy_label = create_memo(move || copy_key.get().map(Chord::label).unwrap_or_default());
     let select_all_label =
         create_memo(move || select_all_key.get().map(Chord::label).unwrap_or_default());
+    let look_up = LookUp::provide();
+    let built = create_signal(false);
+    let word = create_memo(move || {
+        // As the menu or its toolbar opens: what is selected stays as it is under them.
+        built.track();
+        toolbar_at.track();
+        let selected = untrack(|| match look_up.available() {
+            true => state.selected_text(),
+            false => String::new(),
+        });
+        Some(selected).filter(|selected| look_up.offers(selected))
+    });
     view! {
         <unstyled::ContextMenu
+            built
             toolbar_at
             items={view! {
                 <MenuItem
@@ -61,6 +74,14 @@ pub fn SelectableText(
                     shortcut={copy_label}
                     on_click={move || copy_selection(state)}
                 />
+                <Show value={word}>|word: ReadSignal<String>|
+                    <MenuItem
+                        label="Look Up"
+                        on_click={move || {
+                            look_up.ask(&word.get_untracked(), state.selection_rect());
+                        }}
+                    />
+                </Show>
                 <MenuItem
                     label="Select All"
                     shortcut={select_all_label}

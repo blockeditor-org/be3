@@ -2,7 +2,7 @@ use super::*;
 
 /// A dictionary of a few words, each with one meaning, its own name as that part of speech.
 fn dictionary() -> Dictionary {
-    use Part::*;
+    use PartOfSpeech::*;
     let (mut words, mut meanings) = (BTreeMap::<String, Word>::new(), Vec::new());
     for (word, part) in [
         ("Polish", Adjective),
@@ -49,7 +49,7 @@ fn dictionary() -> Dictionary {
 
 /// What `text` is found as, each word with its part of speech.
 fn found(text: &str) -> Vec<String> {
-    let entries = dictionary().look_up(text).unwrap();
+    let entries = dictionary().look_up(text).unwrap().entries;
     let found = entries.iter().map(|entry| {
         let said = format!("{} as {}", entry.word, entry.part.name());
         assert_eq!(entry.meanings[0].text, said);
@@ -105,7 +105,7 @@ fn each_word_and_meaning_of_a_file_of_many_pieces_is_found() {
     let count = 20_000;
     let words = (0..count).map(|number| {
         let senses = vec![Senses {
-            part: Part::Noun,
+            part: PartOfSpeech::Noun,
             meanings: vec![number, count - 1 - number],
         }];
         let word = Word { senses, form_of: Vec::new() };
@@ -119,7 +119,7 @@ fn each_word_and_meaning_of_a_file_of_many_pieces_is_found() {
     let dictionary = Dictionary::read(&file).unwrap();
     assert!(dictionary.0.words.len() > 2 && dictionary.0.meanings.len() > 2);
     for number in (0..count).step_by(997).chain([count - 1]) {
-        let found = dictionary.look_up(&format!("w{number}")).unwrap();
+        let found = dictionary.look_up(&format!("w{number}")).unwrap().entries;
         let expected = [meaning(number), meaning(count - 1 - number)];
         assert_eq!(found[0].meanings, expected);
     }

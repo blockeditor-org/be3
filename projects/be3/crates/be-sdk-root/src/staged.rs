@@ -48,7 +48,7 @@ pub async fn read() -> Result<(), String> {
     Ok(())
 }
 
-async fn file(path: &str) -> Result<Vec<u8>, String> {
+pub(crate) async fn file(path: &str) -> Result<Vec<u8>, String> {
     match host::read_file(path.to_owned()).await {
         Ok(Ok(read)) => Ok(read),
         Ok(Err(why)) => Err(format!("{path}: {why}")),

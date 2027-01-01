@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::path::Path;
 
-use be_lib_dictionary::{Meaning, Part, Senses, Word};
+use be_lib_dictionary::{Senses, Word};
+use be_lib_ui_types::{Meaning, PartOfSpeech};
 use serde::Deserialize;
 
 /// How many of a meaning's examples are kept.
@@ -104,12 +105,12 @@ fn made_of(directory: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
 
 /// The part of speech `key` stands for. Words spelled alike that have nothing else in common are
 /// numbered: "n-1", "n-2".
-fn part_of(key: &str) -> Result<Part, String> {
+fn part_of(key: &str) -> Result<PartOfSpeech, String> {
     match key.split('-').next() {
-        Some("n") => Ok(Part::Noun),
-        Some("v") => Ok(Part::Verb),
-        Some("a" | "s") => Ok(Part::Adjective),
-        Some("r") => Ok(Part::Adverb),
+        Some("n") => Ok(PartOfSpeech::Noun),
+        Some("v") => Ok(PartOfSpeech::Verb),
+        Some("a" | "s") => Ok(PartOfSpeech::Adjective),
+        Some("r") => Ok(PartOfSpeech::Adverb),
         _ => Err(format!("{key} is no part of speech this knows")),
     }
 }

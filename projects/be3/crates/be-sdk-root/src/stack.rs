@@ -376,7 +376,8 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once, the app's staged data read (`host.read-file`), the device's
+    /// at once, the app's staged data read (`host.read-file`), a word looked up in the dictionary staged
+    /// beside the apps (`dictionary`), the device's
     /// notifications turned on or off (`host.set-push-device`), and a browser asked to keep the
     /// device's storage (`host.keep-storage`). Past `MAX_SERVICE_REQUESTS` waiting, a call is
     /// refused. An answer goes to the call that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
@@ -389,6 +390,7 @@ impl Stack {
             | services::Call::OpenLink { instance, app, .. }
             | services::Call::Copy { instance, app, .. }
             | services::Call::ReadData { instance, app, .. }
+            | services::Call::LookUp { instance, app, .. }
             | services::Call::KeepStorage { instance, app, .. }
             | services::Call::SetPushDevice { instance, app, .. } => (*instance, app.clone()),
         };
@@ -455,6 +457,10 @@ impl Stack {
                 services::Call::ReadData { path, reply, .. } => {
                     let read = crate::staged::read_data(&app, path.as_deref()).await;
                     Box::new(move |connection: &mut Connection| reply.send(connection, &read))
+                }
+                services::Call::LookUp { text, reply, .. } => {
+                    let said = crate::dictionary::look_up(text).await;
+                    Box::new(move |connection: &mut Connection| reply.send(connection, &said))
                 }
                 services::Call::KeepStorage { ask, reply, .. } => {
                     let kept = host::keep_storage(ask).await;

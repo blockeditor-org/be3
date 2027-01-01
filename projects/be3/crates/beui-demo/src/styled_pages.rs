@@ -545,6 +545,9 @@ pub(crate) fn TextPage() -> NodeId {
             <Sample title="Selectable text" code={vec![SelectableParagraph::SOURCE]}>
                 <SelectableParagraph />
             </Sample>
+            <Sample title="Looking a word up" code={vec![LookingUp::SOURCE]}>
+                <LookingUp />
+            </Sample>
         </ScrollPage>
     }
 }
@@ -780,6 +783,56 @@ fn Links() -> NodeId {
             </List>
             <Text style=TextStyle::CAPTION>{followed}</Text>
         </List>
+    }
+}
+
+/// What the demo's dictionary of one word says.
+fn look_up(text: &str) -> Definitions {
+    let meanings = |said: [(&str, &str); 2]| {
+        let meanings = said.map(|(text, example)| Meaning {
+            text: text.to_owned(),
+            examples: vec![example.to_owned()],
+        });
+        meanings.into()
+    };
+    let definition = |part, said| Definition {
+        word: "light".to_owned(),
+        part,
+        meanings: meanings(said),
+    };
+    let entries = match text.to_lowercase().as_str() {
+        "light" | "lights" => vec![
+            definition(
+                PartOfSpeech::Noun,
+                [
+                    ("what makes things visible", "the light of the moon"),
+                    ("a lamp", "turn off the light"),
+                ],
+            ),
+            definition(
+                PartOfSpeech::Adjective,
+                [
+                    ("of little weight", "a light bag"),
+                    ("not dark", "light blue"),
+                ],
+            ),
+        ],
+        _ => Vec::new(),
+    };
+    Definitions {
+        entries,
+        credit: "The demo's own dictionary, of one word".to_owned(),
+    }
+}
+
+#[sample]
+#[component]
+fn LookingUp() -> NodeId {
+    provide_dictionary(|text: String| std::future::ready(Ok(look_up(&text))));
+    view! {
+        <SelectableText child_grow=1.0 @test_id="demo.look-up">
+            <Text>"Double-click light and right-click it, or hold a finger on it, to look it up."</Text>
+        </SelectableText>
     }
 }
 
