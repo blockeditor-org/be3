@@ -797,10 +797,14 @@
       "after": [],
       "hold": null,
       "no_review": true,
-      "stage": "queued",
-      "since": 1798836580,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798836597,
+      "review": {
+        "commit": "aa5226cf91fa8d952c521b76492a792ce44e1c1d",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "aa5226cf91fa8d952c521b76492a792ce44e1c1d",
       "report": "",
       "returned": null
     }
