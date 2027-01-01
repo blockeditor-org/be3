@@ -7,6 +7,7 @@ use crate::button::Button;
 use crate::calendar::{Calendar, use_calendar_width};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::material::unavailable;
 use crate::place::{FIELD_INSET, Place, Placed};
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
@@ -99,6 +100,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
     } = handle;
     provide_on_fill(|| true);
     let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
+    let (_, strength) = unavailable(disabled, || TextColor::Default);
     let outer = trigger.is_some();
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
@@ -108,19 +110,22 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 radius=Radius::Control
                 padding={Padding::ZERO.right(TRIGGER_GAP)}
             >
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <ListItem grow=1.0>
-                        <Frame
-                            height={use_text_room(Size::Control)}
-                            padding={Padding::horizontal(PADDING_HORIZONTAL)}
-                        >
-                            <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
-                                <SegmentFace handle />
-                            </unstyled::DateTimePickerSegments>
-                        </Frame>
-                    </ListItem>
-                    {trigger}
-                </List>
+                <Frame opacity={strength}>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <ListItem grow=1.0>
+                            <Frame
+                                height={use_text_room(Size::Control)}
+                                padding={Padding::horizontal(PADDING_HORIZONTAL)}
+                            >
+                                <unstyled::DateTimePickerSegments
+                                >|handle: DateTimePickerSegmentHandle|
+                                    <SegmentFace handle />
+                                </unstyled::DateTimePickerSegments>
+                            </Frame>
+                        </ListItem>
+                        {trigger}
+                    </List>
+                </Frame>
             </Frame>
         </FocusRing>
     }
