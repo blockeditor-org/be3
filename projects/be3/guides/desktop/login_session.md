@@ -41,7 +41,8 @@ stderr, for the journal under systemd or greetd.
 
 Problems a person should see show as error toasts the host draws itself, in the middle of the
 foot, before and over any shell: `beui_platform_drm::Problems` (displays, input),
-`Compositor::on_failure` (a program that could not run), all through `notices::report`; `notices::report_with` adds a Copy report.
+`Compositor::on_failure` (a program that could not run), all through `notices::report`;
+`notices::report_with` adds a Copy report.
 
 ## Panics
 
