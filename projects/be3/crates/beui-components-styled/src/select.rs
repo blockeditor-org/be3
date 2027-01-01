@@ -1,5 +1,5 @@
-use crate::text_input::field_fill;
 use crate::frame::{Frame, Radius};
+use crate::text_input::field_fill;
 use beui_view::types::Overflow;
 
 use crate::choice::{MARK_BOX, RadioMark};
@@ -11,7 +11,7 @@ use crate::scroll::Scroll;
 use crate::search_list::{SearchField, highlight};
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
-use crate::theme::{use_tap_height};
+use crate::theme::use_tap_height;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
