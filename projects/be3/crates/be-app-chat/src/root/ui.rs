@@ -540,11 +540,18 @@ pub fn Chat(editor: Editor) -> NodeId {
         history_rows.reconcile_owned(list);
     });
     let history_ids = history_rows.keys();
-    let importer =
-        create_memo(move || log.with(|log| log.history().map(|history| history.importer)));
-    let has_history = create_memo(move || importer.get().is_some());
-    let history_heading = create_memo(move || match importer.get() {
-        Some(importer) => format!("Imported by {} from an export", names.name(importer)),
+    let came = create_memo(move || {
+        log.with(|log| (log.history()).map(|history| (history.importer, history.block)))
+    });
+    let has_history = create_memo(move || came.get().is_some());
+    let history_heading = create_memo(move || match came.get() {
+        Some((importer, block)) if block == editor.block_id() => {
+            format!(
+                "Added by {} from an account on one device",
+                names.name(importer)
+            )
+        }
+        Some((importer, _)) => format!("Imported by {} from an export", names.name(importer)),
         None => String::new(),
     });
     let unloaded = create_memo(move || chat.log_unread());

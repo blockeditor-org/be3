@@ -10,6 +10,7 @@ struct AccountBlock
   4 shares
   5 retired
   6 log_heads
+  7 former
 
 enum Allowance
   1 Allowed

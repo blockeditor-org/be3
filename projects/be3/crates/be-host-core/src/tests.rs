@@ -27,6 +27,7 @@ mod a_sign_in_answered_is_kept_until_its_account_is;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod an_account_attached_is_let_go_of_once_all_is_sent_where_it_was_added;
+mod an_account_is_closed_before_it_is_kept_as_being_attached;
 mod an_accounts_only_organization_opens_by_itself;
 mod an_attach_without_its_server_says_so_and_is_cancelled;
 mod every_session_and_profile_the_settings_name_is_there_to_choose;
@@ -37,6 +38,7 @@ mod settings_gone_for_good_are_made_anew;
 mod the_open_organization_publishes_what_its_editors_watch_of_the_account;
 mod the_stack_stops_for_another_account_once_the_apps_put_away_what_they_hold;
 mod two_runs_in_a_row_ended_mid_work_start_on_the_account_list;
+mod unsent_edits_of_the_account_attached_to_have_it_compared_again;
 mod what_a_failing_server_does_not_list_is_not_made_anew;
 
 /// A device's directory where the account of `harness` is kept, signed in and open.

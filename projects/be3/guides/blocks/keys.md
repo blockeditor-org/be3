@@ -1588,7 +1588,8 @@ keys the granter verified that way, which every device then seals to.
   `MAX_KEPT_LINKS` the oldest), the head of each block's signed log one of its
   devices verified, signed, by organization and block, for its other devices to compare
   (`log_heads`, `Peer::trade_account_heads`: moved forward only over a head that agreed,
-  and past `KEPT_HEADS`, 512, the ones shared longest ago go), and what it pins per
+  and past `KEPT_HEADS`, 512, the ones shared longest ago go), the accounts kept on a device alone whose files came to it (`former`; client.md, "Attaching a local
+  account"), and what it pins per
   organization: an owner-only block (projects/be3/guides/settings.md,
   Owner only) at the top of the personal organization, at an id derived from
   the account, made by its first device that has a record to keep

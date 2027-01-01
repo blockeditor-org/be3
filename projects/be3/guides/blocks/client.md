@@ -650,7 +650,8 @@ taken unproven.
   `Bad` unless it landed at that place, within that length, appended by the
   block's creator: no member can replay another block's signed entries into
   this one, and the entry alone decides it, with nothing read, the same on
-  every device. No verdict rests on the
+  every device. An author neither this device nor the server knows a key of (an account kept on a
+  device alone, one of another server) is `Unverified`. No verdict rests on the
   file's arrival (`verify_exported` passes none). New entries append after
   it. A file carries a block's history as its own leading run, each entry as
   written in the block it names (`Peer::export_log` exports an imported entry
@@ -875,6 +876,14 @@ sends it. `Peer::write` does both.
   the server says of what its signed logs don't, and edits no commit holds or that
   were set aside make a row of their own (`Arrives::Stays`, `Why`): the rest goes, and the
   local account is not empty until none is left.
+  Each new workspace's row says whether one there has its name already, and what goes into a
+  workspace only the account reads says which (`Row::there`).
+  Before anything is carried, the account's block keeps the local account (`Peer::keep_former`,
+  `AccountBlock::former`): its name, the key it signed with and which workspaces came from it, and when.
+  Every device of the account adopts them as it reads its contacts: what that key signed is
+  `Verified`, by this account (`Peer::is_now`), so its chats say "You" and a workspace's details in the
+  files where it came from (`account.came-from`). Anyone else knows no key of it, nor does the server,
+  and reads what it wrote as `Unverified`.
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the
