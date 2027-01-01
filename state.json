@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 26,
+  "next_task": 27,
   "next_batch": 17,
   "inbox": 1048,
   "members": {
@@ -259,6 +259,23 @@
       "hold": null,
       "stage": "queued",
       "since": 1798765900,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 26,
+      "title": "What a screen leaves free never reaches a picker or another dialog of an app",
+      "body": "By reading, in task 15's report: `child-placement.dialog` (narrow, bottom inset, modal) travels only in a `FrameSpec`, which `child_screen` gives only to live blocks. Pickers, rename, creation and export are none, so `DialogControl::frame` always gets the default. Show it with a test first (a phone with a keyboard or a bottom inset, a picker an app opens); likely cure: a frame spec whenever `placement.dialog` is set. Where nothing is wrong to see, take the unused path out instead. Look at the phone paintings that change.",
+      "branch": "b/26-what-a-screen-leaves-free",
+      "builder": "canvas",
+      "after": [
+        15
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798766943,
       "review": null,
       "commit": null,
       "report": "",
