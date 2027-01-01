@@ -349,7 +349,7 @@ impl<S: ObjectStore> Peer<S> {
                 commit == head || self.commits.is_ancestor(commit, head)? == Descent::Yes,
             )
         };
-        let mut held = Vec::new();
+        let mut held: Vec<(Option<CommitId>, Journal, u64)> = Vec::new();
         for journal in self.refs.numbered(block) {
             if journal.tag != tag || journal.run.order != shared.order {
                 continue;
@@ -363,9 +363,19 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 None => false,
             };
-            if !beside {
-                held.push((commit, journal));
+            if beside {
+                continue;
             }
+            // A merge starts a run on itself, where the one before stood, and what that numbered
+            // past what the merge holds is kept as the new run's.
+            let counted = match commit {
+                Some(commit) => self.commits.counted(commit, shared.order)?,
+                None => None,
+            };
+            let began = counted
+                .filter(|counted| counted.1 == journal.base.sequence)
+                .map_or(journal.run.number, |counted| counted.0);
+            held.push((commit, journal, began));
         }
         let (run, mut through) = match shared.unanswered.is_empty() {
             true => shared.through,
@@ -374,18 +384,13 @@ impl<S: ObjectStore> Peer<S> {
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
-            let Some((commit, journal)) = held.iter().find(|(commit, journal)| {
-                // A merge starts a run on itself, and what the run before numbered past what
-                // it holds is kept as that run's.
-                let on_merge = commit.is_some() && *commit == on;
-                let began = (shared.after)
-                    .filter(|after| on_merge && after.1 == journal.base.sequence)
-                    .map_or(journal.run.number, |after| after.0);
-                holds_through(journal, began, run, through)
-            }) else {
+            let holds = held.iter().find(|(_, journal, began)| {
+                holds_through(journal, *began, run, through)
+            });
+            let Some((commit, journal, began)) = holds else {
                 return Ok(None);
             };
-            let from = (journal.run.number, journal.base.sequence);
+            let from = (*began, journal.base.sequence);
             let earlier = journal
                 .entries
                 .iter()
