@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -133,27 +133,6 @@
       "commit": null,
       "report": "Step 3 of attaching_an_account.md is done and removed from the plan, with the two faults first.\n\nFault 1: a place is kept only where attaching would make it (`lies_as_made`), else the next id, up to 32 (`PLACES`), then \"The server has no free place for these files. Use a different account.\"\nFault 2, what I chose: the waiting `Defining` keeps which local name it came from (`from: Option<DefinedIn>`, a critical field added to the frozen type). The local mark is cleared only when the server took the name, only if the name is still at that version, and only if no commit or definition of the block still waits. Comparing reads the outbox's name over the known one.\n\nLinks: a link shows and references its block whichever organization it names, if the block is here; no text is rewritten.\n\"You\": the account's block keeps each former account (`AccountBlock::former`, new frozen `FormerAccount`, `KeptContacts::former`): name, signing key, workspaces and when. This also fixed a bug: chat messages written offline were judged `Bad` after an attach, and hidden. An imported entry by an author nobody knows a key of is now `Unverified`, not `Bad`.\nWhere a workspace came from: in its Inspect dialog.\nThe page says which workspace new files go into, which workspace has the name of one there, and whose the files are that stop an attach.\nShare on a local account offers to attach it.\nFound by the new page test and fixed: the host was not told when edits were set aside, so the comparison could stay stale.\n\nRebased onto main twice, the last time after task 6, whose one menu offers Inspect on workspaces too (under More), so this task's own change to the menus is gone. Since the first review only a waiting commit or definition keeps a carried name from counting as sent, with two tests of it and one of a former account's record this build does not read.\n\nTests on the last commit, each suite whole and passing: be-app-desktop 126, be-app-file-tree 123, be-root-accounts-ui 11, be-app-workspace 151, be-host-blocks 130, be-host-stack 554. On main before its last 7 commits: be-block-client 617, be-block-type-host 220, be-host-core 53, be-root 32, be-sdk-root 190, be-sdk-type-guest 255, be-sdk-test 67, be-app-text 109, be-app-chat 34, be-tool-cli 61. Before task 6: be-block 21, be-type-chat 10, be-type-text 19, be-sdk-api 64, be-app-settings 85. `./scripts/verify` was not run.\n\nbe-host-tests ran whole on the last commit with --update, so what it shows is which paintings differ: 18 that this task doesn't draw (the report strip's: a_moment_is_marked.., a_report_holds.., a_root_that_stops.., on_a_phone_the_strip_is..; and on_a_phone_a_pages_bars_float..). I left main's. On main alone at 3eae1162e5 I ran three of those tests, and each failed. Main has landed batches since, so either CI doesn't check them or draws them otherwise than this VM; I don't know which.\n\nPaintings accepted: the accounts page (what is added, what stops it), a workspace's Inspect, and Share on a local account.\n\nFor a few minutes the pushed branch lacked its last five commits, as I pushed in the middle of a rebase; the whole of it is there now.\n\nUndone, for the backlog:\n- A link to an offline account's My files or Unfiled opens nothing once attached; the plan said it opens the reader's, and now says what it does.\n- An old name can come back over a newer one if a carried name still waits, the block is renamed in the server account, and the same local account is attached again before the outbox is empty.\n- `VersionCommit.author` and `VersionOperation.author` still give the local account's id. Nothing found shows them; map them with `Peer::is_now` if something does.\n- Another device's chat that is already open says \"You\" only once reopened.\n- `a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wrong` (be-host-stack) failed once on an earlier commit and passed every time since. It changes the graph by hand while the worker runs, so I take it for a race; not proven.\n\nTo know: references now also tell the server the ids of blocks in other organizations that a text links to.",
       "returned": "Batch 37 (https://github.com/blockeditor-org/be3/actions/runs/53117757324/job/164485835192) failed in two places, both this task's. (1) be-tool-frozen:test, every_snapshot_of_a_servers_data_still_serves_what_it_held: 'has overflowed its stack', abort. Find out what grew (a future or a value held on the stack, or a recursion without an end over the new former accounts) and cure that, not the test's stack: threads on Android and in wasm have small ones too. If it is only size, say how much a call took before and after. (2) be-wasm-host/src/tests.rs:150 calls replicas::describe with four arguments, it takes three. Build the test-harness of every crate that names what you changed, be-wasm-host and be-tool-frozen among them, and run those two suites."
-    },
-    {
-      "id": 32,
-      "title": "What the new look's pictures showed",
-      "body": "1. beui-demo `a_collection_as_a_list`: the last row, Readme, lies over the heading below it. Rows with a detail line have grown, and something still counts with the old height. Find out whether that is the demo's own fixed height or the collection's (then lists in the app are cut or overlap too), and cure it where it lies. Look through the paintings for other rows or texts that lie over each other for the same reason.\n2. What is cut from a shown tab's round top corners is filled with the line's colour: on e-paper two black wedges on each tab (be-host-tests `an_e_paper_tablet_types_on_the_on_screen_keyboard`, around 51,13 and 51,86), fainter in the other themes. They should show what lies behind the strip.\n3. From task 11's report: a disabled TextInput looks enabled on e-paper; a disabled date field is half drawn and fainter than a Select; controls on a hovered or pressed row of a panel blend into it.",
-      "branch": "b/32-what-the-looks-pictures-showed",
-      "builder": "glass",
-      "after": [
-        11
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798792044,
-      "review": {
-        "commit": "9a1a2f58ea72359fc0a2f4ff23b2f6783fa30faa",
-        "passed": true,
-        "notes": "Reviewed 9a1a2f58ea (the one commit since bf0b06d0d5). The must-fix is done: what_lies_on_a_panel_* shows, in all four themes, a button on a row that is pointed at, seen in each, and a date field that can't be used. The stronger light colours are right, and the least contrast of 1.03 replaces assert_ne.\n\nSuggestions, not blocking:\n- The painted date field is empty (value=None), so its segments are placeholders, which are muted whether or not this branch's change is there; only its calendar icon shows the change. Give it a date, as the field's own test does, and the painting shows the written ink too.\n- For the backlog: a styled TextArea that is disabled does not use `unavailable`, and search_list.rs's TileFace mutes by hand.\nNot verified: no tests were run by the reviewer, and whether other paintings were looked through for overlapping rows (item 1) is still not said: say so at hand-in."
-      },
-      "commit": "9a1a2f58ea72359fc0a2f4ff23b2f6783fa30faa",
-      "report": "Task 32 is done on b/32-what-the-looks-pictures-showed.\n1. The overlap was the demo's own fixed height: its list of a disk now scrolls. A collection's rows in the app are not cut. I went through every painting there was then (1725) with a script that finds texts lying over each other: only hairline touches between narrow letters are left.\n2. What a shown tab's round corners cut shows its bar's colour: no black wedges on e-paper.\n3. Text, select and date fields that can't be used are muted one way, on e-paper too. A control on a hovered or pressed row of a panel goes back towards the panel's colour, so it is seen; what_lies_on_a_panel_* shows both in all four themes.\nRan on this branch, all pass: at its tip beui-host 1753, beui-demo 211, be-app-settings 85, be-app-workspace a_block_tab, be-host-tests with e_paper in their names (19); before its last commit, which changes only the light theme's colour of such a control and two tests, beui-tests 87, beui-dock-host 10, be-sdk-beui-dock 11, all of be-app-workspace 146; :fix of the crates changed and be-host:web build. Not run: be-host-tests' others.\nbe-app-workspace's and some of be-host-tests' paintings (on_e_paper_*) come out changed on my runs; I did not accept them, CI does. beui-demo's inspector.paint conflicts with main.\nFor the backlog: a styled TextArea that can't be used does not use Theme's unavailable, and TileFace in search_list.rs mutes by hand; the painted date field that can't be used is empty, so it shows no written date.",
-      "returned": null
     },
     {
       "id": 33,
@@ -294,26 +273,12 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 39,
-    "pull": 1088,
-    "branch": "factory/batch/39",
-    "base": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
-    "built": "644e782ac56e1e50617e2e099725a65df55d5b84",
-    "tasks": [
-      32
-    ],
-    "approved": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
-    "since": 1798795070,
-    "looked": 1798796653
-  },
+  "batch": null,
   "search": {
     "suspects": [
       32
     ],
-    "next": [
-      32
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -483,6 +448,13 @@
       "batch": 36,
       "commit": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
       "at": 1798793094
+    },
+    {
+      "id": 32,
+      "title": "What the new look's pictures showed",
+      "batch": 39,
+      "commit": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
+      "at": 1798796723
     }
   ]
 }
