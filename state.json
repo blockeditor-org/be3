@@ -125,25 +125,10 @@
       "returned": null
     },
     {
-      "id": 10,
-      "title": "The look, step 1: weights, corners, text sizes and colours",
-      "body": "The first step of projects/be3/plans/the_look.md: Inter in four weights, `Radius`, `TextSize`, `Weight`, `accent_fill`, `edge`.",
-      "branch": "b/look-1b",
-      "builder": null,
-      "after": [],
-      "hold": "its builder is a subagent of the orchestrator's; it lands with the next one",
-      "stage": "queued",
-      "since": 1798759830,
-      "review": null,
-      "commit": null,
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 11,
       "title": "The look, step 2: buttons, menus, rows and cards",
-      "body": "Step 2 of projects/be3/plans/the_look.md on top of b/look-1b, so that both land together, with the four small things its review of the pictures in a text left: Shift+F10 on a block starts on the first row that isn't a note; the toolbar over a selection has a widest width; a box with a ratio and a least height keeps its shape on the HTML core; `MenuToolbarNotes` in beui-demo. Leave the paintings to CI.",
-      "branch": "b/look-3",
+      "body": "Step 2 of projects/be3/plans/the_look.md on top of b/look-1b, so that both land together, with the four small things its review of the pictures in a text left: Shift+F10 on a block starts on the first row that isn't a note; the toolbar over a selection has a widest width; a box with a ratio and a least height keeps its shape on the HTML core; `MenuToolbarNotes` in beui-demo. Leave the paintings to CI.\n\nb/look-3b holds the four commits of step 1 (b/look-1b) rebased onto main, then step 2: both are this task, and its review covers both.",
+      "branch": "b/look-3b",
       "builder": "glass",
       "after": [],
       "hold": null,
