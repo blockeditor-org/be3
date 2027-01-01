@@ -274,13 +274,13 @@
       "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
       "body": "projects/be3/plans/beui_platform_services.md, step 6. No saved data moves.",
       "branch": "b/50-beui-platform-services-step-6",
-      "builder": null,
+      "builder": "glass",
       "after": [
         44
       ],
       "hold": null,
-      "stage": "queued",
-      "since": 1798802255,
+      "stage": "working",
+      "since": 1798808302,
       "review": null,
       "commit": null,
       "report": "",
