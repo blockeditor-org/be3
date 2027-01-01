@@ -365,8 +365,8 @@ fn with_edits<C: BlockContent + Merge + Default>(
     Box::pin(async move {
         let mut content = loaded_or_blank::<C>(content)?;
         for SealedEdit { before, after } in edits {
-            let [before, after] = [before, after].map(|side| loaded_or_blank::<C>(Some(side)));
-            let (before, after) = (before?, after?);
+            let before = loaded_or_blank::<C>(before)?;
+            let after = loaded_or_blank::<C>(Some(after))?;
             let merge = by_parts
                 .as_ref()
                 .and_then(|merge| merge.downcast_ref::<replica::PartsMerge<C>>());
