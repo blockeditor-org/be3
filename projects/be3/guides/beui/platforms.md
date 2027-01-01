@@ -112,7 +112,8 @@ themselves. Fullscreen goes both ways: the program asks with
 **The time zone** is a report too, `WindowReports::utc_offset`: the seconds east of UTC now, which a
 platform looks up each frame and which comes only when it changed (the person travelled, summer time
 began). `beui::clock`'s `now()` and `today()` follow it, and whatever else reads
-`reactive::utc_offset()`. An app has its host's.
+`reactive::utc_offset()`. An app has its host's. `beui_host_window::run` takes it in before the view
+is built; a program that `run_program` is handed reads it from its first frame on.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
 circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors

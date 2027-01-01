@@ -249,12 +249,13 @@ impl BeuiRoot {
         });
     }
 
-    /// Pins beui's clocks for `context` to the host's.
+    /// Pins beui's clocks for `context` to the host's, where the device is.
     fn pin(&self, context: &Context) {
         let (time, wall_clock) = self.0.clock.get();
         let now = self.0.epoch + time;
         context.clock().set(now);
         beui_core::timer::pin_wall_clock(Some((now, wall_clock)));
+        beui_core::timer::set_utc_offset(self.0.utc_offset.get());
     }
 }
 
@@ -803,7 +804,6 @@ impl BeuiSurface {
         // The host's preferences are the system's, as a platform's are to a program.
         let reports = &self.runner.windows()[0].reports;
         reports.system_preferences(self.root.0.preferences.get().into());
-        reports.utc_offset(self.root.0.utc_offset.get());
         let mut window = Window {
             paste_shortcut: self.root.0.paste_shortcut.get(),
             share_sheet: self.root.0.share_sheet.get(),

@@ -4738,7 +4738,9 @@ name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
  "be-lib-directories",
+ "be-lib-window-conformance",
  "be-lib-window-dummy",
+ "be-lib-window-services",
  "be-lib-window-system",
  "be-wasm-schema-json",
  "be-wasm-threads",
@@ -4752,6 +4754,7 @@ dependencies = [
  "beui-platform-winit",
  "beui-renderer-wgpu",
  "beui-runner",
+ "beui-web-input",
  "pollster",
  "wasm-bindgen",
  "wasm-bindgen-futures",
