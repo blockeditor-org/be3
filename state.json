@@ -178,7 +178,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798773231,
-      "review": null,
+      "review": {
+        "commit": "d44e5077277e9c625494327d358936e188a2f06a",
+        "passed": true,
+        "notes": "Reviewed d44e507727 by reading; nothing was built or run, and the paintings were not looked at. Both faults are fixed at their cause, each with a test, and all of step 3 is there. Frozen formats only gain fields, with the older goldens kept. Nothing must be fixed before landing. Suggestions:\n1. drain_define (be-block-client/src/peer/offline.rs), the Rejected branch: self.define may only keep the commit in the outbox if the connection goes right then, and taken() marks the name as sent all the same; signing out before it goes loses it, the second fault in a rare corner. Call taken() only if no commit of the block waits afterwards.\n2. While a carried name waits, a rename in the server account followed by another attach of the same local account brings the old name over the new one: the local mark still says new, and brings() compares with the outbox's name. It needs an attach again before the outbox is empty, so it is narrow; a line in client.md or a check for a waiting Define with that `from` would do.\n3. keep_former (peer/former.rs) writes a fresh record over one that does not decode (a newer build's critical field), losing its workspaces. Leave such a record alone.\n4. Peer::is_now clones all former accounts, workspaces included, for every imported log entry. Look it up in Refs without the clone.\n5. VersionCommit.author and VersionOperation.author (be-host-stack/src/version.rs) still give the local account's id. No UI shows them now; map them with is_now if one ever does."
+      },
       "commit": null,
       "report": "",
       "returned": null
