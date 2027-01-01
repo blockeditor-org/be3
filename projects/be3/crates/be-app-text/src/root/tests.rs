@@ -26,6 +26,7 @@ use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
 use std::ops::Range;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
+mod a_block_in_a_text_goes_to_the_edges_of_the_page_or_of_the_column;
 mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
 mod a_block_that_cannot_be_shown_says_so_in_a_line;
 mod a_block_with_no_picture_shows_its_icon_and_name;

@@ -12,7 +12,7 @@ use beui_view::types::{
 use super::Context;
 use super::geometry::DocumentGeometry;
 use super::lines::RowModel;
-use super::rows::{Lettering, RowTable, quote_in_text, quoted_nesting_em};
+use super::rows::{Lettering, Row, RowTable, quote_in_text, quoted_nesting_em};
 use super::state::TextAreaState;
 
 /// A row of the area for its face to draw: the face returns a base `Text` in these, which the
@@ -265,9 +265,60 @@ impl Margins {
     }
 }
 
+/// The widget that stands in place of a line, for the area's `block` to draw, and the room it has.
+#[derive(Clone, Copy)]
+pub struct TextBlockHandle {
+    /// Which of the area's widgets it is.
+    pub widget: usize,
+    pub room: Memo<TextBlockRoom>,
+}
+
+/// The room of a widget that stands in place of its line: to the edges of the text's column, with
+/// the padding around it, which are the page's where the text is no narrower than that. In a list it
+/// starts where the item's text does.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub struct TextBlockRoom {
+    pub width: f32,
+    /// How far in from each of its sides the text's own lines lie.
+    pub text: (f32, f32),
+    /// Whether each of its sides is the page's, within the page's insets.
+    pub page: (bool, bool),
+}
+
+/// How near the page's edge one laid out at it may be, in points: a rounding of its column.
+const AT_EDGE: f32 = 0.5;
+
+impl TextBlockRoom {
+    pub(super) fn of(cx: &Context, row: &Row) -> Self {
+        let (look, padding, margin) = (&row.look, cx.padding.get(), cx.margin);
+        let (start, left) = (text_start(cx, look, row.outdent), margin.left.get());
+        // Beside a marker it starts as the item's text does, where that hangs into the margin too.
+        let nested = look.list.is_some() || look.continues || look.quote > 0;
+        let before = match nested {
+            true => 0.0,
+            false => start - left,
+        };
+        let (left, right) = (start - before, margin.right.get());
+        let gutter = cx.gutter.get();
+        Self {
+            width: (cx.view_width.get() - gutter - left - right).max(0.0),
+            text: (before, padding.right),
+            page: (left + gutter < AT_EDGE, right < AT_EDGE),
+        }
+    }
+}
+
+/// How far from the area's left the text of a line starts.
+fn text_start(cx: &Context, look: &LineLook, outdent: f32) -> f32 {
+    // Marks with no margin to hang into, or longer than it, start at the text's edge.
+    let indent = cx.margin.left.get() + indent(look, cx.margin, cx.font_size, cx.document);
+    cx.padding.get().left + (indent - outdent).max(0.0)
+}
+
 /// What a line hook lays out around a row's text. A hook starts the text at `left` plus
 /// `code_lead` from the area's left: the area measures its content width from that
-/// (`on_content_size`), not from where the text lands on screen.
+/// (`on_content_size`), not from where the text lands on screen. Around a widget in place of its line
+/// the sides are its room's, and the line's own text keeps to the text's in it (`TextBlockRoom`).
 #[derive(Clone, Copy)]
 pub struct TextLineHandle {
     pub state: TextAreaState,
@@ -305,15 +356,19 @@ pub struct QuoteBar {
 }
 
 impl TextLineHandle {
-    pub(super) fn new(cx: Context, model: RowModel, text: NodeId) -> Self {
+    pub(super) fn new(
+        cx: Context,
+        model: RowModel,
+        room: Memo<Option<TextBlockRoom>>,
+        text: NodeId,
+    ) -> Self {
         let (size, document, padding, margin) = (cx.font_size, cx.document, cx.padding, cx.margin);
         let look = create_memo(move || model.row.get().look.clone());
         let table = create_memo(move || model.row.get().table.clone());
         let outdent = create_memo(move || model.row.get().outdent);
         let left = create_memo(move || {
-            // Marks with no margin to hang into, or longer than it, start at the text's edge.
-            let indent = margin.left.get() + indent(&look.get(), margin, size, document);
-            padding.get().left + (indent - outdent.get()).max(0.0)
+            let start = look.with(|look| text_start(&cx, look, outdent.get()));
+            start - room.get().map_or(0.0, |room| room.text.0)
         });
         let code_padding = create_memo(move || match look.get().code_block {
             true => cx.code_padding.get(),
@@ -336,7 +391,8 @@ impl TextLineHandle {
                         let end = padding.get().left + margin.left.get() + margin.column.get();
                         (left.get() + last + size.get() - end).max(0.0)
                     });
-                padding.get().right + (margin.right.get() - past).max(0.0)
+                let within = room.get().map_or(0.0, |room| room.text.1);
+                padding.get().right - within + (margin.right.get() - past).max(0.0)
             }),
             code_padding,
             code_start: create_memo(move || {
