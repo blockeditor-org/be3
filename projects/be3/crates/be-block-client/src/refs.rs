@@ -1459,7 +1459,8 @@ struct State {
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
     /// The commits taken out of the outbox as the server's head was another (`withdraw`). Unlike
-    /// those refused for good (`withdrawn`), what goes on one or brings it in may still be taken.
+    /// those refused for good (`withdrawn`), what goes on one or brings it in may still be taken,
+    /// and the server has it then (`settle`).
     rejected: HashSet<CommitId>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
@@ -2590,7 +2591,13 @@ impl Refs {
         }
     }
 
-    /// The server holds `head` of `block`: drops `settled` from the outbox and moves the remote
+    /// Whether `commit` was rejected (`withdraw`), and nothing that holds it was taken since.
+    pub fn rejected(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().rejected.contains(&commit)
+    }
+
+    /// The server holds `head` of `block`: drops `settled` from the outbox, none of the commits
+    /// `taken` with them counting as `rejected` any more, and moves the remote
     /// head to it unless it is `behind` (`set_remote`), and the local head too when it
     /// `follows` the local head, all in one step. A reader never sees the outbox emptied while
     /// the heads still name what was there before.
@@ -2598,6 +2605,7 @@ impl Refs {
         &self,
         block: Uuid,
         settled: &[u64],
+        taken: &HashSet<CommitId>,
         head: CommitId,
         behind: impl Fn(CommitId, CommitId) -> bool,
         follows: impl FnOnce(Option<CommitId>) -> bool,
@@ -2610,6 +2618,7 @@ impl Refs {
                     rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
+            state.rejected.retain(|commit| !taken.contains(commit));
             if news.contains(&block) {
                 state.remotes.insert(block, head);
                 rows.push(row!(Table::Remote, &block, &head));
@@ -5735,7 +5744,7 @@ impl Refs {
     }
 
     /// Whether `commit` was taken back from the outbox (`withdraw`, `withdraw_numbered`): the
-    /// server does not have it, unless a merge that brings it in was taken since.
+    /// server does not have it, nor a commit that holds it.
     pub fn taken_back(&self, commit: CommitId) -> bool {
         self.state.lock().unwrap().taken_back(commit)
     }

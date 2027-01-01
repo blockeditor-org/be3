@@ -104,6 +104,7 @@ mod a_part_writer_open_when_its_module_restarts_ends_its_task_and_holds_nothing;
 mod a_part_writer_written_too_far_ahead_of_sealing_is_let_go_of;
 mod a_publish_heard_after_its_replica_rejoined_answers_the_earlier_opening;
 mod a_refused_seal_is_asked_for_again_once_its_block_is_defined_anew_and_not_before;
+mod a_rejected_seal_is_the_servers_once_it_takes_a_merge_that_holds_it;
 mod a_rejoin_that_fails_while_connected_is_made_again;
 mod a_rejoin_that_finds_its_block_locked_is_made_again_once_keys_arrive;
 mod a_rejoin_whose_unsealed_edits_no_seal_can_take_waits_without_asking_again;
@@ -2405,4 +2406,141 @@ async fn note(peer: &Peer<MemoryStore>, parent: BlockParent) -> Uuid {
     peer.create::<TextContent>(parent)
         .await
         .expect("it is made")
+}
+
+/// What the server does with a merge that holds a seal it rejected.
+enum MergeEnding {
+    Refused,
+    Rejected,
+    Taken,
+}
+
+/// An open replica's seal is rejected for the head another device wrote, and leaves the outbox as
+/// a merge of the two still waits there. Once the merge ended so, the replica counts every edit
+/// once, as the server does.
+fn rejected_as_its_merge_waits(ending: MergeEnding) {
+    use be_type_example_counter::{Counter, CounterContent};
+    with_another_device(|peer, phone, shared, mut replicas| async move {
+        let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
+        let on = peer.local_head(block);
+        replicas.keep_all((&peer, &shared)).await;
+        replicas.pump((&peer, &shared)).await;
+        let kept = peer.pending_commits(block);
+        let [seal] = kept[..] else {
+            panic!("one seal waits: {kept:?}");
+        };
+
+        // Twice, so that the server thins the first away: no history says what the head went from.
+        for by in [4, 8] {
+            phone
+                .update_content::<CounterContent, _>(block, async |_| Ok(vec![Counter::add(by)]))
+                .await
+                .expect("the other device writes a head");
+        }
+        let theirs = peer
+            .remote_head(block)
+            .await
+            .expect("the server answers")
+            .expect("the counter has a head");
+        let mut content = peer
+            .open::<CounterContent>(block)
+            .await
+            .expect("the seal is read")
+            .expect("the counter has content");
+        content.apply(&Counter::add(4 + 8));
+        let merge = be_block_client::Write::encoded(
+            CounterContent::CONTENT_TYPE,
+            content.parts(),
+            Some(theirs),
+        )
+        .merging(on, seal)
+        .journaled(true);
+        let Ok(be_block_client::Sealed::Sealed(merge)) = peer.seal(block, merge).await else {
+            panic!("the merge is sealed");
+        };
+        peer.withdraw(block, seal, on)
+            .expect("the rejected seal leaves the outbox");
+        assert!(peer.taken_back(seal));
+        match ending {
+            MergeEnding::Refused => {
+                let refused = Err(ClientError::Refused(
+                    be_block_protocol::ErrorCode::InvalidRequest,
+                    "a test".to_owned(),
+                ));
+                assert!(
+                    peer.take_back_refused(block, merge, &refused)
+                        .expect("the merge is taken back"),
+                    "the server's journal holds its edits"
+                );
+            }
+            // Its head goes back on what it was made on, as `Peer::write` has it.
+            MergeEnding::Rejected => peer
+                .withdraw(block, merge, Some(seal))
+                .expect("the rejected merge leaves the outbox"),
+            MergeEnding::Taken => {
+                let saved = peer.publish_sealed(block, merge).await;
+                assert!(matches!(saved, Ok(be_block_client::Saved::Published(_))));
+                assert!(!peer.taken_back(seal) && !peer.left_aside(block, seal));
+                assert_eq!(peer.left_head(block, seal), Some(seal));
+                for by in [16, 32] {
+                    phone
+                        .update_content::<CounterContent, _>(block, async |_| {
+                            Ok(vec![Counter::add(by)])
+                        })
+                        .await
+                        .expect("the other device writes a head");
+                }
+                let head = peer.remote_head(block).await.expect("the server answers");
+                replicas.heard_head((&peer, &shared), block, head.expect("it has a head"));
+                pump_until(
+                    &peer,
+                    &shared,
+                    &mut replicas,
+                    "went on to the server's head",
+                    |replicas| {
+                        let status = replicas.status(block);
+                        status.is_some_and(|status| status.head != Some(seal) && status.clean)
+                    },
+                )
+                .await;
+                assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 63);
+                assert_eq!(count_on_the_server(&peer, block).await, 63);
+                return;
+            }
+        }
+        assert_eq!(peer.pending_commits(block), []);
+        assert_eq!(
+            peer.left_head(block, seal),
+            on,
+            "the server never took the seal"
+        );
+
+        let commits = crate::replicas::unsent_commits(&peer, block);
+        replicas.drained(
+            (&peer, &shared),
+            block,
+            matches!(ending, MergeEnding::Refused),
+            commits,
+        );
+        replicas.heard_head((&peer, &shared), block, theirs);
+        pump_until(
+            &peer,
+            &shared,
+            &mut replicas,
+            "sealed the edit on the server's head",
+            |replicas| {
+                let status = replicas.status(block);
+                let sealed = peer.known_remote_head(block) != Some(theirs);
+                assert!(
+                    sealed
+                        || status.is_none_or(|status| status.head != Some(theirs) || !status.clean),
+                    "the edit was dropped as the head's"
+                );
+                sealed
+            },
+        )
+        .await;
+        assert_eq!(count_on_the_server(&peer, block).await, 15);
+        assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 15);
+    });
 }
