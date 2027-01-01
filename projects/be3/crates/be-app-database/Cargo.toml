@@ -21,6 +21,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 be-block-model = { path = "../be-block-model" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-sdk-test = { path = "../be-sdk-test" }
+be-tool-bench = { path = "../be-tool-bench" }
 
 [lints]
 workspace = true

@@ -26,6 +26,7 @@ suite(
         "host-bench": "//projects/be3/crates/be-host-bench:bin",
         "open-bench": "//projects/be3/crates/beui-demo:example-open-bench",
         "render-bench": "//projects/be3/crates/beui-renderer-wgpu:example-render-bench",
+        "sheet-bench": "//projects/be3/crates/be-app-database:example-sheet-bench",
         "space-bench": "//projects/be3/crates/beui-demo:example-space-bench",
         "text-bench": "//projects/be3/crates/beui-host:example-text-bench",
         "text-snapshot-bench": "//projects/be3/crates/be-block-model:example-text-snapshot-bench",

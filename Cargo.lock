@@ -909,6 +909,7 @@ dependencies = [
  "be-sdk-database",
  "be-sdk-test",
  "be-sdk-ui-database",
+ "be-tool-bench",
  "be-type-database",
  "be-type-text",
  "be-wasm-schema",
