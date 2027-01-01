@@ -429,6 +429,7 @@ struct Waits {
     panes: [beui::reactive::Signal<bool>; 2],
     picture: beui::reactive::Signal<bool>,
     picture_fails: beui::reactive::Signal<bool>,
+    picture_empty: beui::reactive::Signal<bool>,
 }
 
 struct LoadingRoot;
@@ -446,6 +447,7 @@ impl crate::BeuiRoot for LoadingRoot {
             panes: [create_signal(true), create_signal(true)],
             picture: create_signal(true),
             picture_fails: create_signal(false),
+            picture_empty: create_signal(false),
         };
         WAITS.set(Some(waits));
         let [first, second] = waits.panes;
@@ -487,6 +489,7 @@ impl crate::BeuiRoot for LoadingRoot {
             true => Err(Pending::Loading),
             false => Ok(()),
         });
+        crate::no_picture_while(move || waits.picture_empty.get());
         view! {
             <beui::styled::Frame />
         }

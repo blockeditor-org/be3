@@ -58,6 +58,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         width: 4,
         height: 3,
         intrinsic,
+        empty: true,
     };
     // What an editor drew may show what it was given, which only one open is known for.
     let asks = |served: &mut Served, editor| {
@@ -83,6 +84,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     assert_eq!(kept.app, "be3.counter");
     assert!(kept.light);
     assert_eq!(kept.intrinsic, intrinsic);
+    assert!(kept.empty);
     assert_eq!(kept.given, given, "what it was drawn from");
     assert_eq!(read.source, source);
     let _ = std::fs::remove_dir_all(&directory);

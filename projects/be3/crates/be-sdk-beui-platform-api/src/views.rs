@@ -56,6 +56,8 @@ pub struct Report {
     pub loading: bool,
     /// It lacks something for good (`presented-frame.failed`).
     pub failed: bool,
+    /// It has nothing to picture (`presented-frame.empty`).
+    pub empty: bool,
     /// The slabs of the effect the host draws under the view's window, in its points.
     pub effects: Vec<EffectSlab>,
 }

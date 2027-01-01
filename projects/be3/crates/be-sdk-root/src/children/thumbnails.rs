@@ -132,6 +132,8 @@ pub(super) struct Contents {
     pub(super) above: Vec<Uuid>,
     /// How large its block wants to be shown, in points, if it says.
     pub(super) intrinsic: Option<IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture: its label shows in its place.
+    pub(super) empty: bool,
 }
 
 impl Contents {
@@ -148,6 +150,7 @@ impl Default for Contents {
             whole: true,
             above: Vec::new(),
             intrinsic: None,
+            empty: false,
         }
     }
 }
@@ -593,6 +596,21 @@ pub(super) fn intrinsic(child: &Child) -> Option<IntrinsicSize> {
     shown(child).filter(|_| child.previewed())?.of.intrinsic
 }
 
+/// Whether the block of a preview has nothing to picture, by the picture it shows or else by its
+/// editor.
+pub(super) fn empty(child: &Child) -> bool {
+    match shown(child) {
+        Some(picture) => picture.of.empty,
+        None => child.hosted().is_some_and(says_empty),
+    }
+}
+
+/// Whether what `app` drew last of the preview of its editor `opened` is of nothing.
+fn says_empty((app, opened): (Embedded, be_sdk_api::EditorInstanceId)) -> bool {
+    let screen = preview_screen_of(opened);
+    !app.loading(screen) && app.empty(screen)
+}
+
 /// What the picture `child` shows was given of other blocks, or its render that failed.
 pub(super) fn given(child: &Child) -> Option<PictureGiven> {
     let shows = match &*child.editor.thumbnail.borrow() {
@@ -763,6 +781,7 @@ pub(super) fn spawn(
             of: Rc::new(Contents {
                 shows: Shows::of(kept.given),
                 intrinsic: kept.intrinsic,
+                empty: kept.empty,
                 ..Contents::default()
             }),
         });
@@ -1333,6 +1352,7 @@ pub(super) fn contents(child: &Child, shows: Rc<Shows>) -> Contents {
         whole,
         above,
         intrinsic: wants.filter(|size| size.width > 0 && size.height > 0),
+        empty: child.hosted().is_some_and(says_empty),
     }
 }
 
@@ -1471,6 +1491,7 @@ fn keep_drawn(child: &Child, placer: u64, spawning: &Spawning) {
             source: source.clone(),
             light,
             intrinsic: of.intrinsic,
+            empty: of.empty,
         }),
     };
     let picture = Picture {

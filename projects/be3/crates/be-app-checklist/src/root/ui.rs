@@ -2,7 +2,7 @@ use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ContentProjection, Editor, EditorExt};
+use be_sdk_beui::{ContentProjection, Editor, EditorExt, no_picture_while};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
 use beui::{Align, Direction};
 
@@ -71,6 +71,7 @@ pub fn ChecklistPreview(editor: Editor) -> NodeId {
         done,
         summary,
     } = tally(checklist, "No tasks yet");
+    no_picture_while(move || total.get() == 0);
     view! {
         <Page title="Checklist" description={summary}>
             <Completion total={total} done={done} />

@@ -27,6 +27,8 @@ struct Lacks {
     loading: Cell<u32>,
     /// For good.
     failed: Cell<u32>,
+    /// All of it, as there is nothing to picture.
+    empty: Cell<u32>,
 }
 
 impl Loads {
@@ -50,6 +52,11 @@ impl Loads {
         (self.pictures.as_ref()).is_some_and(|lacks| lacks.failed.get() > 0)
     }
 
+    /// Whether a preview has nothing to picture (`presented-frame.empty`).
+    pub(crate) fn empty(&self) -> bool {
+        (self.pictures.as_ref()).is_some_and(|lacks| lacks.empty.get() > 0)
+    }
+
     /// Counts `pane` while the calling scope lives, in the view that provides `Loads`, if any.
     fn hold(pane: NodeId) {
         if let Some(Self { panes, .. }) = use_context::<Self>() {
@@ -65,18 +72,32 @@ impl Loads {
 /// blob's payload and a listing are waited for already (`EditorExt::content_signal`,
 /// `ContentProjection::payload`, `LiveExt::signal`): this is for what is made from them later than the frame they arrive in.
 pub fn hold_picture_until(ready: impl Fn() -> Ready<()> + 'static) {
-    let Some(lacks) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
+    lacks_while(move || match ready() {
+        Ok(()) => None,
+        Err(Pending::Loading) => Some(|lacks| &lacks.loading),
+        Err(Pending::Failed(_)) => Some(|lacks| &lacks.failed),
+    });
+}
+
+/// Says of the preview it is called in, while `empty`, that it has nothing to picture: a text with no
+/// words, a table with no rows. What places it shows the block's icon and name in its place, which a
+/// picture of an empty page would leave blank.
+pub fn no_picture_while(empty: impl Fn() -> bool + 'static) {
+    lacks_while(move || empty().then_some(|lacks| &lacks.empty));
+}
+
+/// Counts what `lacks` says of the preview it is called in, if it is called in one.
+fn lacks_while(lacks: impl Fn() -> Option<fn(&Lacks) -> &Cell<u32>> + 'static) {
+    let Some(pictures) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
         return;
     };
     create_binding(move || {
-        let which: fn(&Lacks) -> &Cell<u32> = match ready() {
-            Ok(()) => return,
-            Err(Pending::Loading) => |lacks| &lacks.loading,
-            Err(Pending::Failed(_)) => |lacks| &lacks.failed,
+        let Some(which) = lacks() else {
+            return;
         };
-        let lacks = Rc::clone(&lacks);
-        which(&lacks).update(|held| held + 1);
-        on_cleanup(move || which(&lacks).update(|held| held.saturating_sub(1)));
+        let pictures = Rc::clone(&pictures);
+        which(&pictures).update(|held| held + 1);
+        on_cleanup(move || which(&pictures).update(|held| held.saturating_sub(1)));
     });
 }
 

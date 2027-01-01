@@ -45,4 +45,10 @@ fn a_preview_waits_for_what_it_draws_and_a_page_for_its_panes() {
     waits.picture.set(false);
     session.frame(&views);
     assert_eq!(failed(&mut session), [false, false, false]);
+    // What has nothing to picture is drawn all the same, and said of the preview alone.
+    waits.picture_empty.set(true);
+    session.frame(&views);
+    let frames = session.frame(&views);
+    let empty = frames.iter().map(|frame| frame.empty).collect::<Vec<_>>();
+    assert_eq!(empty, [false, false, true]);
 }
