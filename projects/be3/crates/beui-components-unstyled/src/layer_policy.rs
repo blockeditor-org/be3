@@ -137,9 +137,9 @@ fn escape(from: usize, layers: &[LayerFacts]) -> Option<Target> {
     None
 }
 
-/// Back goes to the topmost layer that takes input in the window the person is in: its back handler, or the layer if it may
-/// close. A layer that blocks everything beneath stops it there; the base layer's back
-/// handlers hear what reaches it.
+/// Back goes to the topmost layer that takes input in the window the person is in: its back
+/// handler, or the layer if it may close. A layer that blocks everything beneath stops it there;
+/// the base layer's back handlers hear what reaches it.
 fn back(layers: &[LayerFacts]) -> Option<Target> {
     for (index, layer) in layers.iter().enumerate().rev() {
         if layer.policy == LayerPolicy::Inert || layer.reach == BackReach::Elsewhere {

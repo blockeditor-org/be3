@@ -730,9 +730,10 @@ impl Runner {
             .filter(|window| window.window.requests.every_sample)
             .map(|window| window.id)
             .collect();
-        // With no window beside the main one, its tree is all there is: what a layer shows the
-        // program's windows in, as Space does, is in it.
-        let alone = self.windows.len() == 1;
+        // Where the platform shows no window beside the main one, its tree is all there is: what a
+        // layer shows the program's windows in, as Space does, is in it.
+        let placed =
+            self.context.windows().window_hosting() == beui_core::window::WindowHosting::Placed;
         for window in &self.publishing_accessibility {
             let Some(shown) = output.window(*window) else {
                 continue;
@@ -740,9 +741,9 @@ impl Runner {
             let title = shown.window.appearance.title.as_deref().unwrap_or_default();
             services(&mut self.layers, platform).publish_accessibility(
                 *window,
-                &mut || match alone {
-                    true => output.accessibility_tree(title, screen),
-                    false => output.window_accessibility_tree(*window, title, shown.size),
+                &mut || match placed {
+                    true => output.window_accessibility_tree(*window, title, shown.size),
+                    false => output.accessibility_tree(title, screen),
                 },
             );
         }
@@ -828,8 +829,6 @@ impl Runner {
             .as_ref()
             .and_then(Shown::main)
             .unwrap_or_else(|| output.main());
-        let placed =
-            self.context.windows().window_hosting() == beui_core::window::WindowHosting::Placed;
         track_windows(&mut self.windows, &mut self.beside, placed, &output);
         // The window the person is in, of the main one and those it opened as top-level ones.
         let front = Some(self.context.windows().front())

@@ -1,7 +1,7 @@
-//! Windows as mechanisms: the handle to the window something is built in (`use_window`), what
-//! the platform offers (`opens_windows`, `placed_windows`, `top_level_placement`), and the requests a window makes. The
-//! `Window` component, which decides how a window opens and what it blocks, is unstyled's; it
-//! shows through the base `WindowLayer`.
+//! Windows as mechanisms: the handle to the window something is built in (`use_window`), what the
+//! platform offers (`opens_windows`, `placed_windows`, `top_level_placement`), and the requests a
+//! window makes. The `Window` component, which decides how a window opens and what it blocks, is
+//! unstyled's; it shows through the base `WindowLayer`.
 
 use crate::reactive::{Get, Memo, create_memo, provide_context, use_context};
 use crate::types::window::{WindowEdge, WindowId, WindowPlacement, WindowRequest};

@@ -269,9 +269,10 @@ jobs:
           retention-days: 1
 
   # Starts the app android built in an emulator and fails if it stops or shows
-  # nothing, and opens two windows of beui's demo, each an activity. It runs on GitHub's machines because the emulator needs KVM, which
-  # neither the build server's actions nor an agent's container has. Its logs and
-  # a screenshot are the android-emulator artifact. It is no part of the gate.
+  # nothing, and opens two windows of beui's demo, each an activity. It runs on
+  # GitHub's machines because the emulator needs KVM, which neither the build
+  # server's actions nor an agent's container has. Its logs and a screenshot are
+  # the android-emulator artifact. It is no part of the gate.
   run-android:
     name: run the Android app
     needs: [android]

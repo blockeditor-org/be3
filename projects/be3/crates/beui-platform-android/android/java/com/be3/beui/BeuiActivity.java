@@ -53,6 +53,7 @@ public class BeuiActivity extends Activity {
     static final int LIFECYCLE_NETWORK_CHANGED = 2;
     private static final int PICK_FILE_REQUEST = 0x8E31;
     private static final int SAVE_FILE_REQUEST = 0x8E32;
+    private static final int PERMISSION_REQUEST = 0x8E33;
     private static final long MAIN_WINDOW = 0;
     /** What the data of an intent that shows a window beside the main one is called. */
     private static final String WINDOW_SCHEME = "beui-window";
@@ -84,6 +85,8 @@ public class BeuiActivity extends Activity {
     private static int alive;
     private static int showing;
     private static ConnectivityManager.NetworkCallback networkCallback;
+    /** What waits on the permission asked for last. */
+    private static Answered answered;
 
     /** The window it shows. */
     long window;
@@ -397,6 +400,26 @@ public class BeuiActivity extends Activity {
         // One the system ends to save memory is not finishing: its window stays, and has another
         // activity once it is shown again.
         if (isFinishing()) closed(window);
+    }
+
+    /** Hears that the person answered, by the activity that shows the window they were asked in. */
+    public interface Answered {
+        void answered(BeuiActivity by);
+    }
+
+    /** Asks the person for `permission` in this window, and tells `then` once they answered. */
+    public void askPermission(String permission, Answered then) {
+        answered = then;
+        requestPermissions(new String[] {permission}, PERMISSION_REQUEST);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != PERMISSION_REQUEST || answered == null) return;
+        Answered then = answered;
+        answered = null;
+        then.answered(this);
     }
 
     void pickFile(long id, String mimeTypes) {

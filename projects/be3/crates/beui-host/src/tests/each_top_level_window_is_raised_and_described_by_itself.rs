@@ -1,55 +1,11 @@
+use super::phone::Phone;
 use super::*;
 use crate::native::testing::{Showing, Stepped};
 use crate::reactive::*;
 use crate::top_level_placement;
 use crate::unstyled::Window;
 use crate::{WindowHandle, WindowId, WindowPlacement};
-use be_lib_window_system::app::{AccessibilityRequest, App, Setup};
-use be_lib_window_system::platform::{PlatformHandle, Surface};
-use be_lib_window_system::top_level::TopLevels;
-
-/// A platform that opens every window it is asked for, and keeps what it is told of each.
-struct Phone {
-    raised: Signal<Vec<WindowId>>,
-    described: Signal<Vec<(WindowId, Vec<String>)>>,
-}
-
-impl PlatformHandle for Phone {
-    fn surface(&self, _window: WindowId) -> Option<Surface> {
-        Some(Surface::Offscreen {
-            width: 300,
-            height: 200,
-        })
-    }
-
-    fn window_size(&self, _window: WindowId) -> Option<(u32, u32)> {
-        Some((300, 200))
-    }
-
-    fn raise_window(&mut self, window: WindowId) {
-        self.raised.update(|raised| raised.push(window));
-    }
-
-    fn publish_accessibility(
-        &mut self,
-        window: WindowId,
-        tree: &mut dyn FnMut() -> accesskit::TreeUpdate,
-    ) {
-        let labels = tree().nodes.into_iter();
-        let labels =
-            labels.filter_map(|(_, node)| node.label().or(node.value()).map(str::to_owned));
-        let labels = labels.filter(|label| label.starts_with("In "));
-        let labels: Vec<_> = labels.collect();
-        if !labels.is_empty() {
-            self.described
-                .update(|described| described.push((window, labels)));
-        }
-    }
-
-    fn provide(&self, setup: &mut Setup) {
-        setup.provide(TopLevels);
-    }
-}
+use be_lib_window_system::app::{AccessibilityRequest, App};
 
 /// A screen reader listening to one window is told of that one alone, and a window is brought
 /// before the person by itself.
@@ -81,12 +37,13 @@ fn each_top_level_window_is_raised_and_described_by_itself() {
             </List>
         }
     });
-    let (raised, described) = (create_signal(Vec::new()), create_signal(Vec::new()));
+    let phone = Phone::default();
+    let (raised, described) = (phone.raised, phone.described);
     let mut stepped = Stepped::on(
         context(),
         Showing(document),
         vec2(300.0, 200.0),
-        Phone { raised, described },
+        phone,
     );
     let settle = |stepped: &mut Stepped| {
         for _ in 0..3 {

@@ -500,8 +500,10 @@ and accessibility tree of its window, which every native call names (`activity.r
 An activity stopped has no surface. One the system ended to save memory leaves its window open and is
 made again when its card is pressed or the window raised; one the person closed, by its card or by
 Back with nothing to go back to, closes its window. A card left by a process that ended starts the
-program and goes. A file picker, a permission and a share go to the activity in front
-(`on_front_activity`), and what is the program's own to the main one (`on_activity`).
+program and goes. A file picker, a permission
+(`BeuiActivity.askPermission`) and a share go to the activity in front (`on_front_activity`), and
+what is the program's own to the main one (`on_activity`). Android may refuse a window opened while
+the program is in the background: it counts as closed once the program is seen again.
 Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
