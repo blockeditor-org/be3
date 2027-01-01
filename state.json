@@ -176,9 +176,9 @@
       "stage": "working",
       "since": 1798803150,
       "review": {
-        "commit": "b0ec00f671885e11f06ac887bcc22e452b9edb24",
+        "commit": "99a746f2c39dfc40b94b0bba71a434c0095473ad",
         "passed": true,
-        "notes": "Reviewed 377c4b45d9..b0ec00f671, by reading only (nothing was run). What was left is fixed: the bar's set_cell edits outside a gesture, so the letters of a word absorb into one step again, with a test that types a word and takes it back with one undo. What the grid does to cells is one step of its own, now also in each other table it changes.\n\nSuggestions that don't block landing:\n- Links chosen in the bar for an inverse column on a blank line make the row and the links in two edits outside a gesture, so that can take two undos.\n- In a sorted or filtered view, paste and fill select by place after the edit, so other rows than the ones written may end up selected.\n- Dragging over the row heads does not scroll at the edge, and cells offer a screen reader no Click action.\n- Put the measurements with 5,000 rows, before and after and three runs each, in the report: the task asks for them and this review did not see them."
+        "notes": "Reviewed b/42-one-grid-on-main-2 at 99a746f2c3, by reading only (nothing was run). By git range-diff the nine commits before the last are those that passed at b0ec00f671, but for lock.sha256. The new commit does the same with less work: the rows that are named are sorted and searched instead of hashed, and the places found are the same.\n\nSuggestions that don't block landing:\n- Links chosen in the bar for an inverse column on a blank line make the row and the links in two edits outside a gesture, so that can take two undos.\n- In a sorted or filtered view, paste and fill select by place after the edit, so other rows than the ones written may end up selected.\n- Dragging over the row heads does not scroll at the edge, and cells offer a screen reader no Click action.\n- Put the measurements with 5,000 rows, before and after and three runs each, in the report: the task asks for them and this review did not see them."
       },
       "commit": null,
       "report": "",
