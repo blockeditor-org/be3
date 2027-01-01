@@ -21,7 +21,7 @@ fn a_block_in_a_text_says_its_name_and_more_in_its_menu_and_a_right_click_select
                 @node_ref=&area
                 state={state}
                 widgets={widgets}
-                block={move |_: usize| view! {
+                block={move |_: TextBlockHandle| view! {
                     <Frame @node_ref=&block width=120.0 height=60.0 />
                 }}
                 on_widget_open={|_: usize| {}}

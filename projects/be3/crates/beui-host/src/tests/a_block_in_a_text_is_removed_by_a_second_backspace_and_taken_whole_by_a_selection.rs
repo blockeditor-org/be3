@@ -26,7 +26,7 @@ fn a_block_in_a_text_is_removed_by_a_second_backspace_and_taken_whole_by_a_selec
                     @node_ref=&area
                     state={state}
                     widgets={widgets}
-                    block={move |_: usize| view! {
+                    block={move |_: TextBlockHandle| view! {
                         <Frame @node_ref=&block width=120.0 height=60.0 />
                     }}
                     on_widget_open={move |_: usize| opened.update(|opened| *opened += 1)}

@@ -32,9 +32,9 @@ fn widgets_of(state: State) -> Memo<Vec<TextWidget>> {
 #[component]
 pub(crate) fn PreviewSurface(state: State) -> NodeId {
     let widgets = widgets_of(state);
-    let embed_row = move |widget: usize| {
+    let embed_row = move |block: TextBlockHandle| {
         view! {
-            <LargeEmbed state widget />
+            <LargeEmbed state block />
         }
     };
     view! {
@@ -77,9 +77,9 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
         }),
     );
     let drop_caret = site.over;
-    let embed_row = move |widget: usize| {
+    let embed_row = move |block: TextBlockHandle| {
         view! {
-            <LargeEmbed state widget />
+            <LargeEmbed state block />
         }
     };
     let open_row = move |widget: usize| {

@@ -71,9 +71,9 @@ pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
 pub use emoji::search_emoji;
 pub use geometry::{DocumentGeometry, TextAreaGeometry};
 pub use hooks::{
-    CaretKind, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold, TextGutterHandle,
-    TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
-    TextRowHandle, TextSelection, TextWidgetHandle,
+    CaretKind, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextBlockHandle,
+    TextBlockRoom, TextFold, TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle,
+    TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection, TextWidgetHandle,
 };
 use hooks::{Margin, Margins};
 pub use items::CheckColumn;
@@ -259,7 +259,7 @@ struct Surface {
     locked: Memo<bool>,
     remote_cursors: Memo<Vec<RemoteTextCursor>>,
     text_extent: Signal<Vec2>,
-    block: Option<RenderFn<usize, NodeId>>,
+    block: Option<RenderFn<TextBlockHandle, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     text: RenderFn<TextRowHandle, NodeId>,
     line: RenderFn<TextLineHandle, NodeId>,
@@ -1842,7 +1842,7 @@ pub fn TextArea(
     carried: Option<RenderFn<NodeId, NodeId>>,
     accessibility: Option<Prop<Node>>,
     frame: Option<Render<NodeId, NodeId>>,
-    block: Option<RenderFn<usize, NodeId>>,
+    block: Option<RenderFn<TextBlockHandle, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_content_size: Callback<Vec2>,
     /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
