@@ -47,7 +47,7 @@ export default async function (test) {
     const stage = await place("#infinite-canvas.canvas");
     const at = (x, y) => [Math.round(stage.x + stage.width * x), Math.round(stage.y + stage.height * y)];
     await press("#infinite-canvas.dock.tool.Rectangle");
-    await drive("drag", at(0.2, 0.2).join(","), at(0.6, 0.6).join(","));
+    await drive("drag", at(0.2, 0.3).join(","), at(0.6, 0.6).join(","));
     await drive("wait", "GenericContainer #infinite-canvas.entity.");
 
     // The rectangle's outline, as dark as nothing else in the tile above its name.
