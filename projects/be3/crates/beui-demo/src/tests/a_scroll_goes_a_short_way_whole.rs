@@ -9,8 +9,8 @@ fn a_scroll_goes_a_short_way_whole() {
     test.click("demo.jump.further");
     let after = test.rect_of("demo.jump.1").top();
     assert!(after < before - 100.0, "it is at its new place at once");
-    for _ in 0..3 {
-        test.advance(Duration::from_millis(45));
+    for step in [16, 16, 32] {
+        test.advance(Duration::from_millis(step));
         test.frame(Vec::new());
         test.record();
         assert_eq!(
@@ -19,7 +19,7 @@ fn a_scroll_goes_a_short_way_whole() {
             "only the picture moves"
         );
     }
-    test.advance(Duration::from_millis(45));
+    test.advance(Duration::from_millis(180));
     test.settle();
     test.record();
     test.snapshot("a_scroll_goes_a_short_way_whole");
