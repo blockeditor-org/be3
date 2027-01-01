@@ -326,7 +326,7 @@ pub(super) fn HostMenu(
                 @test_id={"host.menu.detach".to_owned()}
                 label="Detach from account"
                 glyph=ICON_CLOUD_OFF
-                detail="Keep your files on this device only"
+                detail="Keep files here only"
                 on_click={move || command(CoreCommand::DetachAccount)}
             />
         </Show>
