@@ -264,7 +264,14 @@ impl DatabaseField {
 
     /// The default, unless the field was changed to hold something else since it was chosen.
     pub fn default_value(&self) -> Option<&DatabaseValue> {
-        let fits = |value: &&DatabaseValue| match (self.field_type, value) {
+        let FieldDefault::Value(value) = self.default.as_ref()?;
+        Some(value).filter(|value| self.suits(value))
+    }
+
+    /// Whether the value is one of the field's own, rather than text that was typed where it does not
+    /// parse, one from before the field's type changed, or a choice that is gone.
+    pub fn suits(&self, value: &DatabaseValue) -> bool {
+        match (self.field_type, value) {
             (DatabaseFieldType::Enum, DatabaseValue::Enum(option)) => {
                 self.option(*option).is_some()
             }
@@ -281,9 +288,7 @@ impl DatabaseField {
                         DatabaseValue::LocalDateTime(_)
                     )
             ),
-        };
-        let FieldDefault::Value(value) = self.default.as_ref()?;
-        Some(value).filter(fits)
+        }
     }
 }
 
