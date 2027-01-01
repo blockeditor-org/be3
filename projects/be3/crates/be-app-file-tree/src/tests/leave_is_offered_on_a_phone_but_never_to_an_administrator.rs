@@ -1,12 +1,10 @@
 use be_sdk_api::{AccountStanding, StandingWatch};
-use be_sdk_beui::be_block_content::VIEW_TYPE;
-use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery};
+use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent};
 
 use super::*;
 
 #[test]
 fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
-    let mut fixture = section_page(SHARED, VIEW_TYPE, true);
     let plan = Uuid::from_u128(5);
     let mut given = BlockInfo::new(
         plan,
@@ -16,8 +14,7 @@ fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
     given.set_intrinsic_name("Plan");
     given.author = Some(Uuid::from_u128(9));
     given.access = AccessLevel::View;
-    fixture.host.set_blocks(BlockQuery::Shared, vec![given]);
-    fixture.settle();
+    let mut fixture = section_page(FilesSection::Shared, vec![given], true);
 
     let more = format!("file-tree.{plan}.more");
     fixture.test.click(&more);

@@ -2,7 +2,7 @@
 //! and the pins as buttons, each with the menu its row has in the sidebar.
 
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::card::{INNER_RADIUS, INSIDE_BORDER};
+use be_sdk_beui::beui::styled::card::{self, INSIDE_BORDER};
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow, TextAlign, Track};
 use be_sdk_beui::{LiveExt, block_icon_color};
@@ -118,7 +118,7 @@ fn RecentCard(tools: RowTools, key: RowKey, on_open: Callback<RowKey>) -> NodeId
         <Card padding=INSIDE_BORDER>||
             <Pressable
                 label={label}
-                radius=INNER_RADIUS
+                radius={card::RADIUS}
                 @test_id={named}
                 on_click={move || on_open.call(key.clone())}
             >||

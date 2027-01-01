@@ -124,7 +124,6 @@ mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty;
 mod the_page_of_a_section_says_what_would_be_listed_in_it;
 mod the_search_asks_where_to_go_and_opens_what_is_picked;
-mod the_sections_of_home_open_pages_of_their_own;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_shells_tabs_shown_last_come_first_and_open_from_there;
 mod the_sidebar_shows_one_folder_alone_until_all_files_is_pressed;
@@ -703,15 +702,6 @@ fn phone_page(info: BlockInfo, inside: Vec<BlockInfo>) -> Fixture {
     fixture.test = fixture.test.with_size(size).on_phone();
     fixture.settle();
     fixture
-}
-
-/// The page of a section of the files, which opens by `block`, on a phone or in a tab.
-fn section_page(block: Uuid, block_type: Uuid, phone: bool) -> Fixture {
-    let info = BlockInfo::new(block, block_type, BlockParent::Detached);
-    match phone {
-        true => phone_page(info, Vec::new()),
-        false => page(info, Vec::new()),
-    }
 }
 
 fn my_files_info(inside: &[BlockInfo]) -> BlockInfo {

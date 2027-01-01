@@ -9,7 +9,7 @@ use be_sdk_beui::be_block::{FilesSection, WORKSPACE_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
 use be_sdk_beui::beui::drag::Carry;
-use be_sdk_beui::beui::icons::{Glyph, ICON_CHEVRON_RIGHT, ICON_MOVE, ICON_PLUS};
+use be_sdk_beui::beui::icons::{ICON_CHEVRON_RIGHT, ICON_MOVE, ICON_PLUS};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Rect};
@@ -197,9 +197,9 @@ fn HomePage(
                                     folds={sidebar}
                                     above={move || view! {
                                         <List spacing=Space::None>
-                                            <Show value={!sidebar}>
+                                            {(!sidebar).then(|| view! {
                                                 <HomeCards tools on_open={choose} />
-                                            </Show>
+                                            })}
                                         </List>
                                     }}
                                 />

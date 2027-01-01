@@ -1,4 +1,3 @@
-use be_sdk_beui::be_block_content::VIEW_TYPE;
 use be_sdk_beui::{AccessLevel, BlockQuery};
 
 use super::*;
@@ -18,9 +17,7 @@ fn a_phone_lists_what_is_shared_with_it() {
     assert!(!home.test.shown(&row));
     assert!(home.says("1 item"), "Home says how many there are");
 
-    let mut fixture = section_page(SHARED, VIEW_TYPE, true);
-    fixture.host.set_blocks(BlockQuery::Shared, vec![given]);
-    fixture.settle();
+    let mut fixture = section_page(FilesSection::Shared, vec![given], true);
     fixture
         .test
         .snapshot("a_phone_lists_what_is_shared_with_it");
