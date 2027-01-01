@@ -101,6 +101,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "the canvas editor opening, panning, zooming, dragging and inking 100 and 10,000 shapes",
     },
     Benchmark {
+        name: "sheet",
+        program: "sheet-bench",
+        arguments: &[],
+        about: "a table of 5,000 rows opening, scrolling, stepping from cell to cell and being typed in",
+    },
+    Benchmark {
         name: "document",
         program: "document-bench",
         arguments: &[],

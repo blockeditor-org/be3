@@ -188,6 +188,12 @@ software GPU, as an embed is a picture: read its CPU time, which leaves that dra
 - An editor's `examples/` are built for the host too (`app()` in projects/be3/buck/wasm/defs.bzl), which is
   how an editor gets a benchmark.
 
+### Tables
+
+`//projects/be3/crates/be-app-database:example-sheet-bench` (the suite's `sheet`) opens a table of 5,000 rows and
+six fields through be-sdk-test and prints the wall time of a frame that scrolls, steps the selection a row down,
+takes a letter into a cell and goes on to the cell below.
+
 ### The canvas
 
 `//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|frame|frames|notes|cards|ink|long] [COUNT]`
