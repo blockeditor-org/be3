@@ -1678,9 +1678,8 @@ impl<S: ObjectStore> Peer<S> {
                     .await?;
                 // One kept to be sent later may be let go of before it is.
                 let waits = self.refs.pending_for(block, |ops| {
-                    ops.filter(|(_, op)| matches!(op, Op::Publish(_) | Op::Define(_)))
-                        .count()
-                        > 0
+                    ops.map(|(_, op)| op)
+                        .any(|op| matches!(op, Op::Publish(_) | Op::Define(_)))
                 });
                 if !waits {
                     taken()?;
