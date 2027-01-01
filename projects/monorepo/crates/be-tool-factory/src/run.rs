@@ -5,7 +5,7 @@
 use std::{
     collections::BTreeSet,
     fmt::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -31,9 +31,15 @@ fn generated(path: &str) -> bool {
     }
 }
 
-/// Whether the file is an accepted snapshot, which CI makes again and accepts.
-fn snapshot(path: &str) -> bool {
-    path.contains("/snapshots/")
+/// Whether the file is an accepted snapshot in `commit`, which CI makes again and accepts.
+fn snapshot(git: &Git, commit: &str, path: &str) -> bool {
+    be_lib_snapshot_accept::package_of(Path::new(path)).is_some_and(|package| {
+        git.succeeds(&[
+            "cat-file",
+            "-e",
+            &format!("{commit}:{}/BUCK", package.display()),
+        ])
+    })
 }
 
 /// Whether `run` goes on.
@@ -104,11 +110,12 @@ impl Factory<'_> {
             Check::Pending => Ok(Step::Stop),
             Check::Failed(failure) => self.failed(state, batch, &failure, said),
             Check::Passed => {
+                let left = self.left_out(state, batch)?;
                 let accepted: Vec<String> = self
                     .git
                     .changed(&batch.built, &head)?
                     .into_iter()
-                    .filter(|path| snapshot(path))
+                    .filter(|path| !left.contains(path) && snapshot(&self.git, &head, path))
                     .collect();
                 if !accepted.is_empty() && batch.approved.as_deref() != Some(&head) {
                     let _ = writeln!(
@@ -337,6 +344,24 @@ impl Factory<'_> {
         Ok(Step::Stop)
     }
 
+    /// The files a task of the batch changed otherwise than the batch has them: where one was a
+    /// snapshot that conflicted (`pick_one`), what CI makes of it is that task's change.
+    fn left_out(&self, state: &State, batch: &Batch) -> Result<BTreeSet<String>> {
+        let mut left = BTreeSet::new();
+        for id in &batch.tasks {
+            let commit = state.task(*id)?.commit.as_deref().unwrap_or_default();
+            let base = self.git.run(&["merge-base", &batch.base, commit])?;
+            let other = self.git.changed(&batch.built, commit)?;
+            left.extend(
+                self.git
+                    .changed(&base, commit)?
+                    .into_iter()
+                    .filter(|path| other.contains(path)),
+            );
+        }
+        Ok(left)
+    }
+
     /// Cherry-picks the tasks onto `main` in a worktree of the factory's own.
     fn build(&self, main: &str, tasks: &[Task]) -> Result<Built> {
         let path: PathBuf = self.git.root.join("target/factory/batch");
@@ -374,7 +399,7 @@ impl Factory<'_> {
                     if tip == built.tip && !again {
                         built.back.push((
                             task.id,
-                            "Its commits change nothing that is not on main or in the batch already.".to_owned(),
+                            "Its commits change nothing but what is on main or in the batch already, and snapshots that conflict, which CI makes by itself.".to_owned(),
                         ));
                         continue;
                     }
@@ -453,9 +478,14 @@ fn pick_one(tree: &Git, main: &str, commit: &str) -> Result<bool> {
                     tree.run(&["add", "--", path])?;
                     regenerate = true;
                 }
-                "UU " | "AA " if snapshot(path) => {
-                    tree.run(&["checkout", "--theirs", "--", path])?;
+                // CI makes it again, so what is there already does until then. One that either
+                // side deleted stays deleted.
+                "UU " | "AA " | "AU " if snapshot(tree, "HEAD", path) => {
+                    tree.run(&["checkout", "--ours", "--", path])?;
                     tree.run(&["add", "--", path])?;
+                }
+                "DU " | "UD " | "UA " | "DD " if snapshot(tree, "HEAD", path) => {
+                    tree.run(&["rm", "--quiet", "--force", "--", path])?;
                 }
                 "UU " | "AA " | "DU " | "UD " | "AU " | "UA " | "DD " => hard.push(path),
                 _ => {}
