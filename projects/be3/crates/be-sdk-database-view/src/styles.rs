@@ -247,6 +247,13 @@ fn NumberButton(data: TableView, style: Memo<CellStyle>, disabled: Memo<bool>) -
             ..format
         }));
     };
+    // How one of a later build shows its digits is not known here.
+    let later = move || {
+        matches!(
+            format.with(|format| format.kind.clone()),
+            NumberKind::Later(_)
+        )
+    };
     let amount = move || {
         matches!(
             format.with(|format| format.kind.clone()),
@@ -304,6 +311,7 @@ fn NumberButton(data: TableView, style: Memo<CellStyle>, disabled: Memo<bool>) -
                 <MenuItem
                     label="Group thousands"
                     separated=true
+                    disabled={later}
                     checked={move || Some(format.with(|format| format.grouped))}
                     @test_id={format!("{ID}.number.grouped")}
                     on_click={move || {
@@ -318,6 +326,7 @@ fn NumberButton(data: TableView, style: Memo<CellStyle>, disabled: Memo<bool>) -
                     label="More decimals"
                     glyph=ICON_DECIMALS_ARROW_RIGHT
                     then=MenuThen::Stay
+                    disabled={later}
                     @test_id={format!("{ID}.number.more")}
                     on_click={move || show(1)}
                 />
@@ -325,6 +334,7 @@ fn NumberButton(data: TableView, style: Memo<CellStyle>, disabled: Memo<bool>) -
                     label="Fewer decimals"
                     glyph=ICON_DECIMALS_ARROW_LEFT
                     then=MenuThen::Stay
+                    disabled={later}
                     @test_id={format!("{ID}.number.fewer")}
                     on_click={move || show(-1)}
                 />

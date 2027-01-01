@@ -7,7 +7,7 @@ use be_sdk_beui::be_sdk::ContentGesture;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{GridArea, GridPick, GridReach};
 use be_sdk_beui::{ContentProjection, EditorExt as _};
-use be_sdk_ui_database::ValueLabels;
+use be_sdk_ui_database::{DatabaseValueChange, ValueLabels};
 use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
 use be_type_database::database_schema::DatabaseField;
 use be_type_database::style::{CellStyle, StylePart};
@@ -79,6 +79,21 @@ impl TableView {
                 value,
                 style,
             }]);
+        }
+    }
+
+    /// What `change` sets of the cell of its field in the line.
+    pub(super) fn changed(&self, line: Line, change: DatabaseValueChange) -> SetCell {
+        let style = change.format.and_then(|number| {
+            let held = |field: &DatabaseField| self.style(line, field);
+            let held = untrack(|| self.with_field(change.field_id, held))?;
+            Some(CellStyle { number, ..held })
+        });
+        SetCell {
+            line,
+            field: change.field_id,
+            value: change.value,
+            style,
         }
     }
 
@@ -298,7 +313,7 @@ impl TableView {
     }
 
     /// The edit that has these cells look as their parts say.
-    fn style_edit(
+    pub(super) fn style_edit(
         &self,
         cells: impl IntoIterator<Item = (ObjectId, Uuid, impl IntoIterator<Item = StylePart>)>,
     ) -> Edit {

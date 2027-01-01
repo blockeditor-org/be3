@@ -13,7 +13,8 @@ fn keys_set_the_weight_of_the_cells_or_of_the_column_selected() {
     harness.run();
     assert_eq!(bold(&harness), [[true, true], [false, false]]);
 
-    // The first cell of the column is bold, so none is then. Its cells go by what is set on it last, and so do those of a row made later.
+    // The first cell of the column is bold, so none is then. Its cells go by what is set on it last,
+    // and so do those of a row made later.
     harness.click(cell(1, fields[0]));
     harness.key(Key::Space, Modifiers::CTRL);
     harness.key(Key::I, Modifiers::CTRL);

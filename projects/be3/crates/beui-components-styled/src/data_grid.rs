@@ -20,7 +20,7 @@ use crate::list::List;
 use crate::name_field::NameField;
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size};
-use crate::theme::use_tap_room;
+use crate::theme::{Theme, use_tap_room, use_theme};
 use crate::tokens::{Padding, Size, Space, Stroke};
 
 /// How high a row of a [`DataGrid`] is, before a finger or large text needs more.
@@ -380,12 +380,22 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
     let look = create_memo(move || value.with(Look::of));
     let marked = move || look.get().marked;
     let text = create_memo(move || value.with(in_one_line));
-    let fill = move || match (state.get().filled, look.get().fill) {
-        (true, _) => ColorRole::Picked,
-        (false, Some(fill)) => ColorRole::Custom(fill),
-        (false, None) => ColorRole::Background,
+    let theme = use_theme();
+    let filled = move || state.get().filled;
+    // Where what is picked is another ground, as on e-paper, it is that alone, and its text that
+    // ground's: no other colour can be read on it.
+    let turned = move || filled() && Theme::on_picked(theme.kind.get()).is_some();
+    let fill = move || match look.get().fill.filter(|_| !turned()) {
+        Some(fill) if filled() => ColorRole::Custom(theme.picked.get().mix(fill, 0.5)),
+        Some(fill) => ColorRole::Custom(fill),
+        None if filled() => ColorRole::Picked,
+        None => ColorRole::Background,
     };
-    let (align, style) = (move || look.get().align, move || look.get().style);
+    let style = move || match (look.get().style, turned()) {
+        (style, true) => style.color(TextColor::Default),
+        (style, false) => style,
+    };
+    let align = move || look.get().align;
     view! {
         <Frame
             @test_id={id}

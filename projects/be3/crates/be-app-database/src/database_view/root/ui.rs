@@ -290,9 +290,16 @@ fn CellEditor(data: Data) -> NodeId {
         };
         data.misread(row, field).map(|misread| (field, misread))
     });
+    let formats = create_memo(move || {
+        let format = data.cells.picked.get().and_then(|selection| {
+            let style = |field: &DatabaseField| data.style(selection.row, field);
+            field.with(|field| Some((field.as_ref()?.id, style(field.as_ref()?).number)))
+        });
+        format.into_iter().collect::<BTreeMap<_, _>>()
+    });
     let changed = move |change: DatabaseValueChange| {
         if let Some(selection) = data.cells.picked.get_untracked() {
-            data.set_cell(selection.row, change.field_id, change.value);
+            data.change_cell(selection.row, change);
         }
     };
     let picked = move |request: DatabaseBlockPickRequest| {
@@ -330,6 +337,7 @@ fn CellEditor(data: Data) -> NodeId {
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
                             unread={move || unread.get().into_iter().collect::<BTreeMap<_, _>>()}
+                            formats={formats}
                             labels={labels}
                             disabled={read_only}
                             prefix="database-view.cell-editor"

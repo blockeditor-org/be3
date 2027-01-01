@@ -7,7 +7,8 @@ use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
 use be_sdk_beui::{EditorExt, LiveExt, Objects, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{
-    DatabaseValueChange, block_reference_text, field_type_label, misfit, shown_text,
+    DatabaseValueChange, block_reference_text, field_type_label, misfit, number_value, read_number,
+    shown_text, typed_number,
 };
 use be_type_database::database::{
     CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse,
@@ -17,6 +18,7 @@ use be_type_database::database_schema::{
     DatabaseField, DatabaseFieldType, DatabaseNumberOptions, DatabaseNumberScale, HoldsFields,
     SchemaField, title_field,
 };
+use be_type_database::style::{NumberFormat, NumberKind};
 use beui::datetime::DateTime;
 use beui::icons::ICON_X;
 use beui::reactive::*;
@@ -53,6 +55,9 @@ pub fn DatabaseValueEditor(
     /// damaged one can be cleared.
     #[prop(default = BTreeMap::new())]
     unread: Prop<BTreeMap<Uuid, Misread>>,
+    /// How the values' numbers are written, where not as their fields say.
+    #[prop(default = BTreeMap::new())]
+    formats: Prop<BTreeMap<Uuid, NumberFormat>>,
     #[prop(default = Reader::new(ValueLabels::new))] labels: Reader<ValueLabels>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] prefix: Prop<String>,
@@ -65,6 +70,7 @@ pub fn DatabaseValueEditor(
     let fields = fields.memo();
     let values = values.memo();
     let unread = unread.memo();
+    let formats = formats.memo();
     let disabled = disabled.memo();
     let prefix = prefix.memo();
     let keys = create_memo(move || {
@@ -76,12 +82,18 @@ pub fn DatabaseValueEditor(
                 let field = field_of(fields, id);
                 let value = value_of(values, id);
                 let unread = create_memo(move || unread.with(|unread| unread.get(&id).copied()));
+                let format = create_memo(move || {
+                    let own = formats.with(|formats| formats.get(&id).cloned());
+                    let of_field = || field.with(|field| Some(field.as_ref()?.style.number.clone()));
+                    own.or_else(of_field).unwrap_or_default()
+                });
                 let test_id = format!("{}.field.{id}", prefix.get_untracked());
                 view! {
                     <DatabaseValueRow
                         field={field}
                         value={value}
                         unread={unread}
+                        format={format}
                         labels={labels}
                         headings={headings}
                         disabled={disabled}
@@ -101,6 +113,7 @@ fn DatabaseValueRow(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
+    format: Memo<NumberFormat>,
     labels: Reader<ValueLabels>,
     headings: Memo<bool>,
     disabled: Memo<bool>,
@@ -150,6 +163,7 @@ fn DatabaseValueRow(
                 field={field}
                 value={value}
                 unread={unread}
+                format={format}
                 labels={labels}
                 disabled={disabled}
                 id={control_id}
@@ -173,6 +187,7 @@ fn DatabaseValueControl(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<CellValue>>,
     unread: Memo<Option<Misread>>,
+    format: Memo<NumberFormat>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
@@ -228,6 +243,7 @@ fn DatabaseValueControl(
                     <NumberValue
                         field={field}
                         value={value}
+                        format={format}
                         disabled={disabled}
                         id={test_id}
                         on_change={on_change}
@@ -330,6 +346,7 @@ fn clearing(
                 field_id,
                 value: None,
                 continuous: false,
+                format: None,
             });
         }
     }
@@ -416,6 +433,7 @@ fn StringValue(
 fn NumberValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<CellValue>>,
+    format: Memo<NumberFormat>,
     disabled: Memo<bool>,
     id: String,
     on_change: Callback<DatabaseValueChange>,
@@ -436,6 +454,28 @@ fn NumberValue(
     let edited = changer(field, on_change, true, |typed: f64| {
         Some(DatabaseValue::Number(typed))
     });
+    let kept = move |typed: String| {
+        let change = field.with_untracked(|field| {
+            let field = field.as_ref()?;
+            let (number, format) = format.with_untracked(|format| read_number(&typed, format))?;
+            Some(DatabaseValueChange {
+                field_id: field.id,
+                value: Some(number_value(number, field)?.into()),
+                continuous: false,
+                format,
+            })
+        });
+        if let Some(change) = change {
+            on_change.call(change);
+        }
+    };
+    let words = NumberWords {
+        write: Func::new(move |number| format.with(|format| typed_number(number, format))),
+        read: Func::new(move |typed: String| {
+            format.with(|format| Some(read_number(&typed, format)?.0))
+        }),
+        on_keep: Callback::new(kept),
+    };
     // A scrub shows here and reaches `on_change` once, when it is kept.
     let held = HeldValue::new(Binding::new(number, edited));
     view! {
@@ -444,7 +484,8 @@ fn NumberValue(
             on_scrub={held.on_drag}
             min={bounds.minimum.unwrap_or(f64::NEG_INFINITY)}
             max={bounds.maximum.unwrap_or(f64::INFINITY)}
-            drag={number_drag(bounds)}
+            drag={create_memo(move || number_drag(bounds, format.with(|format| format.kind == NumberKind::Percent)))}
+            words={Some(words)}
             disabled={disabled}
             @test_id={id}
         />
@@ -490,6 +531,7 @@ fn EnumValue(
             field_id,
             value: Some(DatabaseValue::Enum(chosen).into()),
             continuous: false,
+            format: None,
         });
     };
     view! {
@@ -614,6 +656,7 @@ fn DateValue(
                 value.into()
             }),
             continuous: true,
+            format: None,
         });
     };
     view! {
@@ -706,6 +749,7 @@ fn RelationValue(
             field_id,
             value: link.map(|link| CellValue::Links(vec![link])),
             continuous: false,
+            format: None,
         });
     };
     view! {
@@ -780,6 +824,7 @@ fn LinksValue(
             field_id,
             value: (!links.is_empty()).then_some(CellValue::Links(links)),
             continuous: false,
+            format: None,
         });
     };
     let added = move |link: Option<RowRef>| {
@@ -1103,14 +1148,14 @@ pub fn color_of(color: DatabaseColor) -> Color32 {
     Color32::from_rgba_unmultiplied(color.red, color.green, color.blue, color.alpha)
 }
 
-fn number_drag(options: DatabaseNumberOptions) -> NumberDrag {
+/// A step of a percent is a hundredth of the number's.
+fn number_drag(options: DatabaseNumberOptions, percent: bool) -> NumberDrag {
+    let step = options.effective_step();
     match options.scale {
         DatabaseNumberScale::Linear => NumberDrag::Linear {
-            speed: options.effective_step(),
+            speed: if percent { step / 100.0 } else { step },
         },
-        DatabaseNumberScale::Logarithmic => NumberDrag::Logarithmic {
-            factor: options.effective_step(),
-        },
+        DatabaseNumberScale::Logarithmic => NumberDrag::Logarithmic { factor: step },
     }
 }
 
@@ -1147,6 +1192,7 @@ fn changer<T: 'static>(
             field_id,
             value: Some(value.into()),
             continuous,
+            format: None,
         });
     }
 }

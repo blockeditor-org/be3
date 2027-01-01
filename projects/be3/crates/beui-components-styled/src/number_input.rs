@@ -10,7 +10,9 @@ use crate::text::{Text, TextColor, use_text_room};
 use crate::text_input::TextInput;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ValueDrag;
-use beui_components_unstyled::{NumberDrag, NumberInputFieldHandle, NumberInputScrubberHandle};
+use beui_components_unstyled::{
+    NumberDrag, NumberInputFieldHandle, NumberInputScrubberHandle, NumberWords,
+};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
@@ -26,8 +28,9 @@ pub fn NumberInput(
     #[prop(default = f64::INFINITY)] max: f64,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = NumberDrag::Linear { speed: 1.0 })] drag: NumberDrag,
+    #[prop(default = NumberDrag::Linear { speed: 1.0 })] drag: Prop<NumberDrag>,
     #[prop(default = None)] decimals: Prop<Option<u32>>,
+    #[prop(default = None)] words: Option<NumberWords>,
     on_preview: Callback<Option<f64>>,
     on_scrub: Callback<ValueDrag>,
 ) -> NodeId {
@@ -41,6 +44,7 @@ pub fn NumberInput(
             disabled
             drag
             decimals
+            words
             on_preview
             on_scrub
         >||

@@ -64,7 +64,7 @@ pub fn number_text(number: f64, format: &NumberFormat) -> String {
     let digits = match format.decimals.or(usual) {
         Some(decimals) => {
             let decimals = usize::from(decimals.min(MOST_DECIMALS));
-            format!("{:.decimals$}", number.abs())
+            rounded(&number.abs().to_string(), decimals)
         }
         None => number.abs().to_string(),
     };
@@ -77,6 +77,41 @@ pub fn number_text(number: f64, format: &NumberFormat) -> String {
     let nothing = digits.bytes().all(|digit| matches!(digit, b'0' | b'.'));
     let sign = if number < 0.0 && !nothing { "-" } else { "" };
     format!("{sign}{before}{whole}{rest}{after}")
+}
+
+/// A number written in digits with this many after its point. A half goes up, by the digits that
+/// are written: 1.005 is 1.01, though the number held is a little less.
+fn rounded(digits: &str, decimals: usize) -> String {
+    let (whole, rest) = digits.split_once('.').unwrap_or((digits, ""));
+    if !whole.bytes().all(|digit| digit.is_ascii_digit()) {
+        return digits.to_owned();
+    }
+    let up = rest
+        .as_bytes()
+        .get(decimals)
+        .is_some_and(|digit| *digit >= b'5');
+    let kept = rest.bytes().chain(std::iter::repeat(b'0')).take(decimals);
+    let mut kept: Vec<u8> = whole.bytes().chain(kept).collect();
+    if up {
+        let nines = kept
+            .iter()
+            .rev()
+            .take_while(|digit| **digit == b'9')
+            .count();
+        let at = kept.len() - nines;
+        let (before, nines) = kept.split_at_mut(at);
+        nines.fill(b'0');
+        match before.last_mut() {
+            Some(digit) => *digit += 1,
+            None => kept.insert(0, b'1'),
+        }
+    }
+    let point = kept.len() - decimals;
+    let mut text: String = kept.into_iter().map(char::from).collect();
+    if decimals > 0 {
+        text.insert(point, '.');
+    }
+    text
 }
 
 fn grouped(whole: &str) -> String {

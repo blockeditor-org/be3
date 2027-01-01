@@ -29,6 +29,8 @@ mod cells;
 
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
 use crate::sort::{BlockLabels, column_width};
+use be_sdk_ui_database::DatabaseValueChange;
+use be_type_database::style::StylePart;
 use cells::SetCell;
 
 /// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
@@ -689,6 +691,27 @@ impl TableView {
         }
     }
 
+    /// Sets the row's value as `change` says, and how the cell writes it.
+    pub fn change_value(&self, row: ObjectId, change: DatabaseValueChange) {
+        let own = self.inverses.with_untracked(|inverses| {
+            let mut inverses = inverses.iter();
+            !inverses.any(|inverse| inverse.id == change.field_id)
+        });
+        let format = change.format.clone().filter(|_| own);
+        let Some(format) = format.filter(|_| !untrack(|| self.is_locked(row, change.field_id)))
+        else {
+            self.set_value(row, change.field_id, change.value);
+            return;
+        };
+        let Some(mut edit) = self.value_edit(row, change.field_id, change.value) else {
+            return;
+        };
+        let parts = [StylePart::Number(format)];
+        edit.0
+            .extend(self.style_edit([(row, change.field_id, parts)]).0);
+        self.database.operate(edit);
+    }
+
     fn value_edit(&self, row: ObjectId, field: Uuid, value: Option<CellValue>) -> Option<Edit> {
         let held = self
             .database
@@ -746,6 +769,11 @@ impl TableView {
     /// as the letters of a word are.
     pub fn set_cell(&self, line: Line, field: Uuid, value: Option<CellValue>) {
         self.change_cells(vec![SetCell::holding(line, field, value)], false);
+    }
+
+    /// Sets the cell as `change` says, and how it writes its number.
+    pub fn change_cell(&self, line: Line, change: DatabaseValueChange) {
+        self.change_cells(vec![self.changed(line, change)], false);
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {
