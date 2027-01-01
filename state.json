@@ -503,14 +503,14 @@
       "body": "Step 3 as the plan has it, with its tests. Remove the step from the plan.",
       "plan": "app_commands",
       "branch": "b/79-be-s-own-verbs-know",
-      "builder": null,
+      "builder": "canvas",
       "after": [
         55
       ],
       "hold": null,
       "no_review": false,
-      "stage": "queued",
-      "since": 1798816313,
+      "stage": "working",
+      "since": 1798821865,
       "review": null,
       "commit": null,
       "report": "",
