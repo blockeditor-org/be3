@@ -4,8 +4,8 @@ use be_sdk_beui::beui::ClipItem;
 use be_sdk_beui::beui::clipboard::Blocks;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_CLIPBOARD_PASTE, ICON_COPY, ICON_ELLIPSIS, ICON_FILE_PLUS_CORNER, ICON_FOLDER_OPEN,
-    ICON_INFO, ICON_LOG_OUT, ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK, ICON_SCISSORS,
-    ICON_SETTINGS, ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK,
+    ICON_INFO, ICON_LIST_TREE, ICON_LOG_OUT, ICON_PALETTE, ICON_PENCIL_LINE, ICON_ROTATE_CCW_CLOCK,
+    ICON_SCISSORS, ICON_SETTINGS, ICON_SHARE_2, ICON_SQUARE_PLUS, ICON_TRASH, ICON_UNLINK,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -419,6 +419,11 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let RowTools { editor, picker, .. } = tools;
     let holds = is(row, |row| row.is_container() && row.access.can_edit());
     let addable = is(row, |row| row.can_add);
+    let container = is(row, Row::is_container);
+    let zoom = move || {
+        let id = row.get_untracked().and_then(|row| row.id);
+        tools.tree.zoomed().set(id);
+    };
     let add = move || {
         if let Some(shown) = row.get_untracked()
             && let Some(id) = shown.id
@@ -439,6 +444,14 @@ fn OpenItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
             glyph=ICON_FOLDER_OPEN
             row_test_id="file-tree.open-page"
         />
+        <Show value={move || container.get() && tools.tree.sidebar()}>
+            <MenuItem
+                label="Show only this in sidebar"
+                glyph=ICON_LIST_TREE
+                @test_id={"file-tree.zoom".to_owned()}
+                on_click={zoom}
+            />
+        </Show>
         <OpenWith editor={editor} row={row} />
         <Show value={move || holds.get() || addable.get()}>
             <MenuItem

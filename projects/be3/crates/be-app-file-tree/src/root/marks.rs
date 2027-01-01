@@ -56,7 +56,8 @@ impl Mark {
         let access = shown_section(editor, row).is_none().then_some(row.access);
         let access = access.filter(|_| row.id.is_some());
         let access = access.filter(|access| access.can_join() && access_marker(*access).is_some());
-        let shares = row.sets_access && row.access.can_manage();
+        // A place on Home has those on its page and in its menu.
+        let shares = row.sets_access && row.access.can_manage() && !row.is_place();
         let tags = match &row.tags[..] {
             [] => None,
             [tag] => Some(Self::Tag(tag.clone())),
@@ -73,7 +74,7 @@ impl Mark {
             access.map(Self::Access),
             (row.is_reference && !row.marked_deleted).then_some(Self::Link),
             row.id.filter(|_| shares).map(Self::Share),
-            row.settings.map(Self::Settings),
+            row.settings.filter(|_| !row.is_place()).map(Self::Settings),
             tags,
             row.sorted.map(Self::Sorted),
             row.dynamic_artifact.then_some(Self::Generated),
@@ -220,12 +221,13 @@ fn MarkFace(
     }
 }
 
-/// A button on a row, which Tab reaches while the keyboard is on that row. It is its `glyph` where it
-/// has one, else its `label`.
+/// A button on a row, which Tab reaches while the keyboard is on that row. It is its `glyph` or
+/// `leading` where it has one, else its `label`.
 #[component]
-fn MarkButton(
+pub(crate) fn MarkButton(
     row_focused: ReadSignal<bool>,
-    glyph: Option<Glyph>,
+    #[prop(default = None)] glyph: Option<Glyph>,
+    leading: Option<Child>,
     label: &'static str,
     named: Memo<String>,
     on_click: be_sdk_beui::beui::reactive::Callback<()>,
@@ -234,8 +236,9 @@ fn MarkButton(
     view! {
         <Button
             @test_id={named}
-            icon_only={glyph.is_some()}
+            icon_only={glyph.is_some() || leading.is_some()}
             glyph
+            leading
             label
             tab_stop={move || row_focused.get() || focused.get()}
             on_focus_change={focused}

@@ -38,7 +38,7 @@ const OUT_OF_STEP_WAIT: Duration = Duration::from_secs(5);
 const FILES: &str = "Pane \"Files\"";
 const DESKTOP: &str = "Pane \"Desktop\"";
 const SHOW_A_CODE: &str = "Button \"Show a code\"";
-const FILE_TREE: &str = "#file-tree.filter";
+const FILE_TREE: &str = "#file-tree.search";
 /// What a host running a root shows once it runs: the drawing of what the root shows
 /// (projects/be3/crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";

@@ -11,7 +11,7 @@ fn a_new_workspace_is_made_at_the_top_and_named_in_place() {
     my_files(&mut fixture, Vec::new());
     fixture.settle();
 
-    fixture.test.pick_menu("file-tree.new-workspace");
+    fixture.test.click("file-tree.new-workspace.row");
     fixture.settle();
     let store = fixture.test.store();
     let created: Vec<Uuid> = store

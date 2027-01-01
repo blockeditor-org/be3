@@ -7,7 +7,7 @@ fn on_a_phone_a_sheet_covers_the_toast_that_stood_before_it() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     host.pause(600);
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     open_settings(&mut host);
     host.pause(600);
     host.click("#settings.display");

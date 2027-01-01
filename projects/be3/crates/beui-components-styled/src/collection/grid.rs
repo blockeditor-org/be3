@@ -132,11 +132,7 @@ where
                         <List spacing=Space::None>{leading.call(handle)}</List>
                     </Frame>
                     <Frame padding=FOOT_PADDING>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Xs
-                        >
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                             <ListItem grow=1.0>
                                 <Show value={editing} fallback={move || content.call(handle)}>
                                     <Frame width=Length::FILL>

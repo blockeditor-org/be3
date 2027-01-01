@@ -139,6 +139,7 @@ impl DockRequest {
             Self::Fullscreen(fullscreen) => {
                 Self::Fullscreen(fullscreen.clone().map(|tab| tab.through(child)))
             }
+            Self::Switch => Self::Switch,
             Self::PlaceBar(place) => Self::PlaceBar(crate::DockBarPlace {
                 bar: place.bar.clone().through(child),
                 placement: place.placement,

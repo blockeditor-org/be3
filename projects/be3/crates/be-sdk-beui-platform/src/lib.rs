@@ -830,6 +830,7 @@ impl ModuleRunner {
                 enabled: action.enabled,
                 why: action.why.clone(),
                 checked: action.checked,
+                marked: action.marked,
                 live: action.live,
             });
         }

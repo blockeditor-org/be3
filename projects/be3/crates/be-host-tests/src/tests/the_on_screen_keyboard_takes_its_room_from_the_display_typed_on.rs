@@ -1,6 +1,6 @@
 use super::*;
 
-const NAME: &str = "TextInput \"Name\"";
+const SEARCH: &str = "#file-tree.search";
 
 /// Where the Apps button is on each display's bar, the first's first.
 fn bars(host: &mut HostTest) -> [String; 2] {
@@ -35,7 +35,7 @@ fn the_on_screen_keyboard_takes_its_room_from_the_display_typed_on() {
     host.run(&["tap", "52,700"]);
     host.run(&["settle"]);
     host.run(&["tap", "#desktop.apps.sessions.new"]);
-    host.wait("#file-tree.new");
+    host.wait(SEARCH);
     host.run(&["settle"]);
     let grip = host
         .tree()
@@ -48,17 +48,21 @@ fn the_on_screen_keyboard_takes_its_room_from_the_display_typed_on() {
     host.run(&["move", "100,100", "in", &second]);
     host.run(&["up", "in", &second]);
     host.run(&["settle"]);
-    let tap = |host: &mut HostTest, target| {
-        let (x, y, width, height) = host.place(target);
+
+    let before = bars(&mut host);
+    // The window is as wide as that display, which has the files behind a button.
+    let tree = host.tree();
+    let files = tree
+        .split_whitespace()
+        .find(|word| word.starts_with("#dock.") && word.ends_with(".beside"))
+        .expect("the window's bar has a button for the files")
+        .to_owned();
+    for pressed in [files.as_str(), SEARCH, "#picker.search"] {
+        let (x, y, width, height) = host.place(pressed);
         let at = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
         host.run(&["tap", &at, "in", &second]);
         host.run(&["settle"]);
-    };
-    tap(&mut host, "#file-tree.new");
-    host.wait(NAME);
-
-    let before = bars(&mut host);
-    tap(&mut host, NAME);
+    }
     let after = bars(&mut host);
     assert_ne!(
         after[1], before[1],

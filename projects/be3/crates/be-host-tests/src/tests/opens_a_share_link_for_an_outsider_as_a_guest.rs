@@ -56,13 +56,13 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     host.wait("TreeItem \"Shared with me\"");
     host.wait("TreeItem \"Showcase\"");
     let tree = host.tree();
-    for section in ["My files", "Unfiled", "Recently Deleted", "System"] {
+    for section in ["My files", "Unfiled", "Recently deleted", "New workspace"] {
         assert!(
             !tree.contains(&format!("TreeItem \"{section}\"")),
             "a guest's files pane has no {section}: {tree}"
         );
     }
-    host.gone("#file-tree.tools.pin.file-tree.new");
+    host.gone("#file-tree.new");
     host.synced();
     // be-host names its dock's panes; under the root the workspace's own dock names none, so
     // the files' own area is what is cropped.

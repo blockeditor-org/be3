@@ -37,7 +37,7 @@ fn a_devices_first_profile_keeps_its_name_once_another_profile_and_session_are_m
     host.wait("Button \"Profile 2 (this device)\"");
     host.click("Button \"New Workspace UI session\"");
     host.gone("#sessions.keep");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     files_does(&mut host, "host-menu");
     host.click("#host.menu.switch-session");
     host.wait("Button \"Session 2 (last used)\"");

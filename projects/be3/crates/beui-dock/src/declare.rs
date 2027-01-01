@@ -13,7 +13,6 @@ use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Image, Vec2};
 
-
 #[derive(Clone)]
 pub(crate) struct DialogParts {
     /// What declares it: gone, so is the dialog, though a memo it was passed may not be.

@@ -4,7 +4,7 @@ use super::*;
 fn carries_out(host: &mut HostTest, finger: bool, name: &str, to: (f32, f32)) {
     host.click("#dock.editors.beside");
     host.wait("#dock.over");
-    host.wait("#file-tree.tools.menu");
+    host.wait("#file-tree.host-menu");
     host.pause(600);
     let (left, top, _, height) = host.place(&format!("#file-tree.files > TreeItem \"{name}\""));
     let (x, y) = (left + 90.0, top + height / 2.0);

@@ -26,6 +26,7 @@ fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
     host.gone("Pane \"Text\"");
     leaves(&mut host);
 
+    goes_into(&mut host, "My files");
     host.run(&["tap", "TreeItem \"Text\""]);
     host.wait("Pane \"Text\"");
     host.pause(1000);
@@ -47,6 +48,8 @@ fn on_a_phone_the_files_are_under_whatever_the_app_opens_on() {
     host.pause(600);
     host.gone("Pane \"Text\"");
     host.wait("TreeItem \"Text\"");
+    host.run(&["back"]);
+    host.pause(600);
     leaves(&mut host);
     host.close();
 }

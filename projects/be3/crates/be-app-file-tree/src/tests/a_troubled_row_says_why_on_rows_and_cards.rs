@@ -13,7 +13,11 @@ const TEXT: Uuid = Uuid::from_u128(0x73);
 /// and what else there is to say of one is its marks, which a small card has no room for: a deleted link's target can be brought back.
 #[test]
 fn a_troubled_row_says_why_on_rows_and_cards() {
-    let (tags, urgent, later) = (Uuid::from_u128(30), Uuid::from_u128(31), Uuid::from_u128(32));
+    let (tags, urgent, later) = (
+        Uuid::from_u128(30),
+        Uuid::from_u128(31),
+        Uuid::from_u128(32),
+    );
     let mut folder = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "House move");
     let flat = named_block(15, FolderContent::CONTENT_TYPE, MY_FILES, "Old flat");
     let inside = |id, name| named_block(id, TEXT, folder.id, name);
@@ -68,7 +72,7 @@ fn a_troubled_row_says_why_on_rows_and_cards() {
     });
     let home = BlockQuery::Block(flat.id);
     fixture.host.set_blocks(home, vec![flat]);
-    fixture.test.catalog(a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon::kinds());
+    fixture.test.catalog(kinds());
     let mut defined = TagsContent::default();
     defined.apply(&Tags::add(urgent));
     defined.apply(&Tags::add(later));
@@ -106,7 +110,9 @@ fn a_troubled_row_says_why_on_rows_and_cards() {
 
     fixture.show_as("large");
     fixture.asked();
-    fixture.test.click(format!("file-tree.{}.restore", deleted.id));
+    fixture
+        .test
+        .click(format!("file-tree.{}.restore", deleted.id));
     fixture.settle();
     let change = Uuid::nil();
     assert_eq!(

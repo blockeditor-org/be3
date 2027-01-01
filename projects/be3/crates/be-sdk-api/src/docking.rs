@@ -4,9 +4,9 @@ use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
-    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRenamed, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate,
-    DockWindowPlace, Rect, collection, string,
+    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRenamed, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate, DockWindowPlace,
+    Rect, collection, string,
 };
 
 mod children;
@@ -359,6 +359,7 @@ impl DockRequest {
                 open.from.as_ref().map_or(Ok(()), DockTabPath::validate)
             }
             Self::Arrange(arranged) => arranged.validate(),
+            Self::Switch => Ok(()),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;

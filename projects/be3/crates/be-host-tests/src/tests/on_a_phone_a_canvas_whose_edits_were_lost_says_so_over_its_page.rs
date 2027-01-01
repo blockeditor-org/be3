@@ -11,10 +11,14 @@ fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     lose_a_canvas_edits(&server, &mut one);
 
     other.synced();
+    goes_into(&mut other, "My files");
+    other.synced();
+    // Its picture in the files was made of the edits, which the server loses only now.
+    server.lose_edits();
     other.click("TreeItem \"Canvas\"");
-    other.wait(EDITS_LOST);
     // The page and the notice slide in.
     other.pause(1000);
+    other.wait(EDITS_LOST);
     other.wait("#infinite-canvas.dock");
     other.snapshot("on_a_phone_a_canvas_whose_edits_were_lost_says_so");
     let (_, bar, _, height) = other.place("#dock.back");
@@ -25,7 +29,7 @@ fn on_a_phone_a_canvas_whose_edits_were_lost_says_so_over_its_page() {
     );
     other.click("#dock.back");
     other.pause(1000);
-    other.wait("#file-tree.filter");
+    other.wait("#file-tree.search");
     other.close();
     one.close();
 }

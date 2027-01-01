@@ -28,6 +28,7 @@ fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
 
     host.become_a_phone("390x844");
     host.pause(600);
+    goes_into(&mut host, "My files");
     let row = file_row(&mut host, "Recipes");
     host.click(&row);
     host.wait("#text.surface");

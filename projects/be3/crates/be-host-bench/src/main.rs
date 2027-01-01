@@ -455,7 +455,7 @@ impl Host {
     fn goes_into(&mut self, folder: &str) -> Result<(), String> {
         let row = self.row_button(folder, "row")?;
         self.click(&row)?;
-        self.wait(&format!("SearchInput \"Search {folder}\""))
+        self.wait(&format!("Button \"New in {folder}\""))
     }
 
     /// Has the files list what the folder `folder` among My files holds under its row.
@@ -467,24 +467,15 @@ impl Host {
     /// The button that does `action` for the files: on them, pinned in the bar of the page on show or
     /// else the sidebar's, or in More, which this opens.
     fn files_button(&mut self, action: &str) -> Result<String, String> {
-        self.wait("#file-tree.filter")?;
+        self.wait("#file-tree.search")?;
         let on_page = format!("#file-tree.{action}");
         if self.shown(&format!("{on_page} "))? {
             return Ok(on_page);
         }
-        let (bar, within) = if self.shown("#dock.switch")? {
-            ("#dock", "child.")
-        } else if self.shown("#dock.editors.pin.child.file-tree.new")? {
-            ("#dock.editors", "child.")
-        } else {
-            ("#file-tree.tools", "")
-        };
-        let pinned = format!("{bar}.pin.{within}file-tree.{action}");
-        if self.shown(&format!("{pinned} "))? {
-            return Ok(pinned);
+        if action == "new" {
+            return self.row_button("TreeItem \"My files\"", ".add");
         }
-        self.click(&format!("{bar}.menu"))?;
-        Ok(format!("{bar}.menu.{within}file-tree.{action}"))
+        Ok(format!("#dock.pin.child.file-tree.{action}"))
     }
 
     fn files_does(&mut self, action: &str) -> Result<(), String> {

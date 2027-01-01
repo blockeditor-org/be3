@@ -13,7 +13,7 @@ fn a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start() {
         if glass {
             turn_glass_on(&mut host);
             host.restart_on_a_phone("#display.glass");
-            for page in ["#settings.display", "#file-tree.filter"] {
+            for page in ["#settings.display", "#file-tree.search"] {
                 host.pause(600);
                 host.click("#dock.back");
                 host.wait(page);
@@ -21,7 +21,7 @@ fn a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start() {
             host.pause(600);
             host.synced();
         }
-        host.restart_on_a_phone("#file-tree.filter");
+        host.restart_on_a_phone("#file-tree.search");
         host.pause(500);
         let before = pipelines(&mut host);
         host.run(&["step", "on"]);

@@ -892,6 +892,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         let request = be_sdk_api::blocks::OpenRequest {
             // What the person chose in the palette or a menu, or pressed a notification of.
             keyboard: true,
+            editor: block.contents.then_some(be_block::FILES_EDITOR),
+            page: block
+                .contents
+                .then_some(be_sdk_api::blocks::PagePlace::Over),
             ..be_sdk_api::blocks::OpenRequest::of(block.block, block.block_type)
         };
         self.show_block(None, request, showing);

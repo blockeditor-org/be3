@@ -1,7 +1,6 @@
 use super::*;
 use beui::dock::{
-    DockAlign, DockBarPlacement, DockEdge, DockHostedArea, DockMode, DockSnap,
-    DockWindowPlace,
+    DockAlign, DockBarPlacement, DockEdge, DockHostedArea, DockMode, DockSnap, DockWindowPlace,
 };
 
 fn pictured(title: &str, picture: &Image) -> DockDeclaration {

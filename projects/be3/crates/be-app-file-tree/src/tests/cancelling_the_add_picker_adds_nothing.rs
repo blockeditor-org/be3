@@ -9,7 +9,7 @@ fn cancelling_the_add_picker_adds_nothing() {
     my_files(&mut fixture, Vec::new());
     fixture.settle();
 
-    fixture.new();
+    fixture.add();
     let picker = fixture.test.placed_picker().expect("New opens a picker");
     assert!(matches!(picker.content, ChildContent::Picker { .. }));
 

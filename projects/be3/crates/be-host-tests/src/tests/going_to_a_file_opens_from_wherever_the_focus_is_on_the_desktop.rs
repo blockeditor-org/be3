@@ -28,8 +28,6 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
     host.wait("MultilineTextInput value=\"kept\" focused");
     host.click("TreeItem \"kept\"");
     ask_and_close(&mut host);
-    host.click("#file-tree.filter");
-    ask_and_close(&mut host);
 
     // The other session is the workspace app's as well, and its key is its own.
     new_session(&mut host);
