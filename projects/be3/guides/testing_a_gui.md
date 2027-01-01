@@ -257,7 +257,9 @@ A page rendered as HTML (projects/be3/crates/be-server-portal-ui's portal) is sn
         .snapshot("sign_in_phone.browser");
 
 The `.browser` name makes the painting a text file of the viewport, the document and every
-resource it loads (beui's fonts excepted), one token per JSON line so Git diffs read well. Tests
+resource it loads (beui's fonts excepted), one token per JSON line so Git diffs read well. Of the
+document's `<style>`s it holds only the rules, fonts, animations and beui colours that the page uses
+(browser/used.rs in beui-paint-snapshot), so a change to others leaves it as it was. Tests
 compare them without a browser; projects/be3/crates/be-tool-browser-rasterizer renders them to
 look at (`be-tool-local rasterize` and `changed`) in the browser tests' pinned headless Chromium,
 which it starts and drives itself over the DevTools protocol on `--remote-debugging-pipe`, with
