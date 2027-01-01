@@ -116,6 +116,11 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             block,
             metadata: vec![8],
             references: Vec::new(),
+            from: some.then(|| DefinedIn {
+                account: Uuid::new_v4(),
+                organization: Uuid::new_v4(),
+                version: 4,
+            }),
         };
         for op in [
             Op::Publish(pending.clone()),

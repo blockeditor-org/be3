@@ -75,6 +75,7 @@ fn what_a_newer_build_kept_stays_whatever_is_had_again() {
         block,
         metadata: Vec::new(),
         references: Vec::new(),
+        from: None,
     });
     let refs = opened(&[&kept[..], &[damaged, outbox_row(1, &waiting)]].concat());
     assert_eq!(refs.unread(block), Some(Misread::Newer));
