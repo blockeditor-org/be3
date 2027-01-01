@@ -13,7 +13,7 @@ use be_sdk_beui::{
 use uuid::Uuid;
 
 use super::model::{Importing, Panel, Pick, PickAction, PickError, PickOutcome};
-use super::rows::{IMPORT, UNFILED, goes_in, made_here, tile_key};
+use super::rows::{IMPORT, UNFILED, goes_in, made_here, template_of, tile_key};
 use be_type_workspace::FolderContent;
 
 /// How far up a block's folder is looked for.
@@ -45,7 +45,11 @@ impl Picker {
             sheet_stands_at(height as f32);
         }
         let sheet = request.sheet.is_some();
-        Self {
+        let asked = match (&request.filter.purpose, &request.filter.block_types[..]) {
+            (PickPurpose::New(_), [kind]) => Some(*kind),
+            _ => None,
+        };
+        let picker = Self {
             state: store(State {
                 next_ask: Cell::new(0),
                 file: RefCell::new(None),
@@ -56,7 +60,18 @@ impl Picker {
             query: create_signal(String::new()),
             sheet,
             makes: NodeRef::new(),
-        }
+        };
+        // New of one kind has nothing left to choose, so it is made as soon as the kinds are known.
+        let making = StoredCell::new(false);
+        create_effect(move || {
+            let kind = asked.filter(|_| !making.get());
+            let types = editor.block_types().get();
+            if let Some(template) = kind.and_then(|kind| template_of(&types, kind)) {
+                making.set(true);
+                untrack(|| picker.act(PickAction::Make(template)));
+            }
+        });
+        picker
     }
 
     pub(crate) fn editor(&self) -> Editor {

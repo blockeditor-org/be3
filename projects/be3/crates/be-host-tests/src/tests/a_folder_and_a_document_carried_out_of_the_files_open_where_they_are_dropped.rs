@@ -76,14 +76,14 @@ fn a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped(
     let beneath = (left + width * 0.75, 714.0);
     let plans = drops(&mut host, "Plans", beneath);
     assert!(plans.1 > top + height * 0.4, "it is beneath Second");
-    host.wait("SearchInput \"Search Plans\"");
+    host.wait(&title_of("Plans"));
 
     let along = (second.0 + second.2 + 40.0, second.1 + second.3 / 2.0);
     let trips = drops(&mut host, "Trips", along);
     assert_eq!(trips.1, second.1);
     assert!(trips.0 > second.0, "in the row of Second");
-    host.wait("SearchInput \"Search Trips\"");
-    host.wait("SearchInput \"Search Plans\"");
+    host.wait(&title_of("Trips"));
+    host.wait(&title_of("Plans"));
     host.snapshot("a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped");
 
     // One that is open moves there, and a tab that opened where it was dropped moves on as any other.

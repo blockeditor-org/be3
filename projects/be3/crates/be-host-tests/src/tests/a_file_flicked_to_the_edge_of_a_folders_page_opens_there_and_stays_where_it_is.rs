@@ -40,7 +40,7 @@ fn a_file_flicked_to_the_edge_of_a_folders_page_opens_there_and_stays_where_it_i
     host.synced();
     let notes = host.place("Tab \"Notes\"");
     assert!(notes.0 > 600.0, "it opens beside Plans");
-    host.wait("SearchInput \"Search Plans\"");
+    host.wait(&title_of("Plans"));
     file_row(&mut host, "Notes");
     host.close();
 }

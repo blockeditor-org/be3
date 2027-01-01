@@ -1767,6 +1767,14 @@ fn PeriodSegments() -> NodeId {
                 selected={period}
             />
             <Text style=TextStyle::CAPTION>{period_text}</Text>
+            <SegmentedControl
+                label="Shown as"
+                options={view! {
+                    <ChoiceItem value="list" label="List" glyph={beui::icons::ICON_LIST} />
+                    <ChoiceItem value="grid" label="Grid" glyph=ICON_LAYOUT_GRID />
+                }}
+                selected="grid"
+            />
         </List>
     }
 }
@@ -4177,17 +4185,20 @@ fn DiskFiles() -> NodeId {
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     leading={move |tile: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
-                                            <Text
-                                                size={size.icon()}
-                                                color=TextColor::Muted
-                                                align=TextAlign::Center
-                                            >
-                                                <Icon glyph={move || glyph(tile.key.get())} />
-                                            </Text>
+                                            <ListItem grow=1.0>
+                                                <Frame align={beui::Align2::CENTER}>
+                                                    <Text
+                                                        size={size.icon()}
+                                                        color=TextColor::Muted
+                                                    >
+                                                        <Icon glyph={move || glyph(tile.key.get())} />
+                                                    </Text>
+                                                </Frame>
+                                            </ListItem>
                                         })])
                                     }}
                                 >|tile: CollectionEntryHandle<usize>|
-                                    <Text align=TextAlign::Center>{name(tile.key)}</Text>
+                                    <Text overflow={beui::Overflow::Ellipsis}>{name(tile.key)}</Text>
                                 </CollectionGrid>
                             },
                         }
@@ -5990,17 +6001,7 @@ fn folder_name(folder: u64) -> &'static str {
     PAGE_FOLDERS[folder as usize].1
 }
 
-/// The folders `folder` is in, the outermost first.
-fn folders_above(folder: u64) -> Vec<u64> {
-    let mut above: Vec<u64> = std::iter::successors(PAGE_FOLDERS[folder as usize].0, |at| {
-        PAGE_FOLDERS[*at as usize].0
-    })
-    .collect();
-    above.reverse();
-    above
-}
-
-/// Folders that open over one another in their tab, each naming the ones it is in.
+/// Folders that open over one another in their tab.
 #[component]
 pub(crate) fn DockPagesPage() -> NodeId {
     let layout = DockingLayout::<u64>::new();
@@ -6023,19 +6024,12 @@ pub(crate) fn DockPagesPage() -> NodeId {
                         <FolderPage folder=0 go />
                     </DockTab>
                     <ForEach value={open}>|(folder, beneath): (u64, u64)| {
-                        let above = folders_above(folder);
-                        let place = |folder: &u64| DockPathPlace {
-                            title: folder_name(*folder).to_owned(),
-                            icon: Some(beui::icons::ICON_FOLDER),
-                        };
                         view! {
                             <DockTab
                                 id=folder
                                 title={folder_name(folder)}
                                 icon=beui::icons::ICON_FOLDER
                                 opens_in={DockOpensIn::Over(DockId::of(&beneath))}
-                                path={above.iter().map(place).collect::<Vec<_>>()}
-                                on_path={move |at: usize| if let Some(folder) = above.get(at) { go.call(*folder) }}
                                 on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
                             >
                                 <FolderPage folder go />
@@ -6045,7 +6039,7 @@ pub(crate) fn DockPagesPage() -> NodeId {
                     <DockTab id=BUDGET title="Budget" icon=beui::icons::ICON_STICKY_NOTE>
                         <Frame padding=PAGE_PADDING>
                             <Text color=TextColor::Muted>
-                                "The folders beside this lie in a tab of their own, which has their path while it is shown."
+                                "The folders beside this lie in a tab of their own, whose Back closes the one on top."
                             </Text>
                         </Frame>
                     </DockTab>
@@ -6055,7 +6049,7 @@ pub(crate) fn DockPagesPage() -> NodeId {
                         <Frame padding=PAGE_PADDING>
                             <List spacing=SECTION_SPACING>
                                 <Text color=TextColor::Muted>
-                                    "What a letter links to opens over the folder shown. Its path names the folders it is in all the same, and Back returns to that folder."
+                                    "What a letter links to opens over the folder shown. Back returns to that folder."
                                 </Text>
                                 <Button
                                     @test_id="pages.link"

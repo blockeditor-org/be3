@@ -22,7 +22,7 @@ fn focused(stack: &Stack) -> Option<u64> {
 
 /// It lies in the tab of the other, which has its name and is closed whole.
 #[test]
-fn a_page_over_another_goes_back_to_it_by_the_row_a_key_the_mouse_and_its_path() {
+fn a_page_over_another_goes_back_to_it_by_the_row_a_key_and_the_mouse() {
     let mut stack = pages(WIDE);
     stack.presses("field.1");
     stack.over_the_files();
@@ -50,8 +50,4 @@ fn a_page_over_another_goes_back_to_it_by_the_row_a_key_the_mouse_and_its_path()
     stack.back_button(10);
     assert_eq!(stack.stands(), (vec![FILES], vec![10], None));
     assert_eq!(focused(&stack), Some(FILES));
-
-    stack.over_the_files();
-    stack.presses("dock.tabs.place.1");
-    assert_eq!(stack.stands(), (vec![10], vec![12, 11], back_to("Files")));
 }

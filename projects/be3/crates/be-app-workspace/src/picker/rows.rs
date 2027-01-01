@@ -282,6 +282,14 @@ pub(crate) fn made_here(template: &TemplateEntry) -> bool {
     template.editor.is_nil()
 }
 
+/// The one template to make a block of `block_type` from: the common one where there are several.
+pub(crate) fn template_of(catalog: &BlockCatalog, block_type: Uuid) -> Option<TemplateEntry> {
+    let templates = catalog.templates().iter().cloned().chain(folder(catalog));
+    templates
+        .filter(|template| template.block_type == block_type)
+        .min_by_key(|template| (template.common.is_none(), template.common))
+}
+
 /// A folder, which no editor makes: it is only a container (projects/be3/guides/blocks/workspaces.md), so the
 /// picker makes it itself, empty (`made_here`), and nothing opens it.
 fn folder(catalog: &BlockCatalog) -> Option<TemplateEntry> {

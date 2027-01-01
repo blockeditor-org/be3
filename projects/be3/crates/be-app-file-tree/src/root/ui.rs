@@ -6,15 +6,12 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::account::Account;
-use be_sdk_beui::be_block::{FilesSection, WORKSPACE_TYPE, settings::Settings};
-use be_sdk_beui::be_block_content::Root;
+use be_sdk_beui::be_block::{FilesSection, WORKSPACE_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
 use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::drag::Carry;
-use be_sdk_beui::beui::icons::{
-    Glyph, ICON_MOVE, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES,
-};
+use be_sdk_beui::beui::icons::ICON_MOVE;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
@@ -24,18 +21,19 @@ use be_sdk_beui::{
     OpenRequest, PagePlace, PickPurpose, Press, block_icon_color, phone_layout, utc_offset,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
-use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
-use super::arrange::{Arrangements, Display, Sort};
-use super::bar::{PageHead, SidebarHead, page_menu};
+use super::arrange::{Arrangements, Extent};
+use super::bar::{HomeHead, SidebarHead, page_menu};
 use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
-use super::icons::IconGrid;
+use super::icons::{BlockPicture, PictureAt};
+use super::marks::Marks;
 use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
+use super::page::FolderPage;
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, nothing_in, size_label,
+    Inspection, Row, RowKey, Tree as FileTree, size_label,
 };
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;
@@ -44,9 +42,9 @@ use be_sdk_beui::moving::{CANNOT_TELL, Done, Gaining, called, moved_to, use_gain
 use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
+pub(crate) const SEARCH_FILES: &str = "Search files";
 const ROW_SPACING: Space = Space::Sm;
 const FIELD_SPACING: Space = Space::Xs2;
-const SETTINGS_TYPE: Uuid = <Settings as Root>::CONTENT_TYPE;
 
 #[component]
 pub fn FileTreeEditor(editor: Editor) -> NodeId {
@@ -114,7 +112,14 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                 <SidebarHead menu />
             </Show>
             <ListItem grow=1.0>
-                <FilesPage tools found query selected selecting content_node />
+                {match tree.root() {
+                    Some(_) => view! {
+                        <FolderPage tools menu selected selecting content_node />
+                    },
+                    None => view! {
+                        <HomePage tools found query selected selecting content_node />
+                    },
+                }}
             </ListItem>
             <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
         </List>
@@ -146,9 +151,9 @@ fn focus_first(
     });
 }
 
-/// A page of the files: the filter, then the rows of its tree or its container's icons.
+/// The files themselves: the filter, then the rows of the tree.
 #[component]
-fn FilesPage(
+fn HomePage(
     tools: RowTools,
     found: Memo<Found>,
     query: Signal<String>,
@@ -159,138 +164,14 @@ fn FilesPage(
     let RowTools {
         editor,
         tree,
-        renaming,
         collection,
         arrangements,
-        selection,
         ..
     } = tools;
-    // On the page above every workspace, one of the two trees.
-    let display = create_memo(move || arrangements.display(editor.block_id()));
-    let tiles = create_memo(move || display.get().tiles());
-    let rows = create_memo(move || match display.get() {
-        Display::ComfortableTree => TreeSize::Comfortable,
-        _ => TreeSize::Compact,
+    let rows = create_memo(move || match arrangements.extent(editor.block_id(), false) {
+        Extent::Small => TreeSize::Compact,
+        Extent::Large => TreeSize::Comfortable,
     });
-    let focused = tree.focused();
-
-    let item = move |key: RowKey| {
-        let row = tree.find(&key);
-        CollectionItem {
-            label: row
-                .as_ref()
-                .map(|row| row.label.clone())
-                .unwrap_or_default(),
-            description: row
-                .as_ref()
-                .filter(|row| row.id.is_some())
-                .map(|row| row_kind(editor, row))
-                .unwrap_or_default(),
-            heading: row
-                .as_ref()
-                .is_some_and(|row| row.section || row.id.is_none()),
-            expandable: row.as_ref().is_some_and(|row| row.expandable),
-            expanded: row.as_ref().is_some_and(|row| row.expanded),
-            ..CollectionItem::default()
-        }
-    };
-
-    let open = move |CollectionOpen {
-                         key,
-                         clicks,
-                         beside,
-                     }: CollectionOpen<RowKey>| {
-        let Some(row) = tree.find(&key) else {
-            return;
-        };
-        if let RowKey::Offer(id) = key {
-            editor.share(id);
-            return;
-        }
-        let place = match beside {
-            true => PagePlace::Tab,
-            false => PagePlace::Over,
-        };
-        let goes_on = clicks != 1;
-        // One click folds a section, as it does any heading, and two take that back.
-        if let RowKey::Section(section) = key
-            && (beside || goes_on)
-        {
-            if clicks == 2 && !beside {
-                tree.toggle(&key, row.expanded);
-            }
-            open_section(editor, section, place, beside && goes_on);
-            return;
-        }
-        if row.is_container() && !matches!(key, RowKey::RecentTab(_)) {
-            open_page(editor, &row, place, beside && goes_on);
-            return;
-        }
-        if row.section || key == RowKey::RecentMore {
-            tree.toggle(&key, row.expanded);
-            return;
-        }
-        // One click shows a block and leaves the keyboard in the files, to go through them; two, or
-        // Enter, go on in it.
-        if let Some(open) = tab_of(editor, &row) {
-            editor.open(OpenRequest {
-                keyboard: goes_on,
-                ..open
-            });
-        }
-    };
-
-    let drag: RowDrag<RowKey> = Func::new(move |keys: Vec<RowKey>| {
-        let rows = each_once(topmost(tree, &keys));
-        let named = match &rows[..] {
-            [] => return None,
-            [row] => row.label.clone(),
-            rows => format!("{} blocks", rows.len()),
-        };
-        let blocks = rows.iter().filter_map(|row| {
-            Some(ClipBlock {
-                id: row.id?,
-                organization: None,
-                block_type: row.block_type,
-                title: row.label.clone(),
-                listed_in: row.source.block().map(|container| ListedIn {
-                    container,
-                    linked: row.is_reference,
-                }),
-            })
-        });
-        let blocks = Blocks {
-            blocks: blocks.collect(),
-        };
-        let opens = match &rows[..] {
-            [row] => tab_of(editor, row),
-            _ => None,
-        };
-        let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
-        let carry = Carry::new(carried.clone()).noted(move || {
-            view! {
-                <CarriedNote tools carried={carried.clone()} />
-            }
-        });
-        let items = vec![blocks.to_item()];
-        Some(match opens {
-            Some(open) => {
-                let (number, _) = Uuid::new_v4().as_u64_pair();
-                carry.leaves_or_opens(items, named, number, move |carried| {
-                    let lifted = Some(match carried {
-                        true => Lifted::As(number),
-                        false => Lifted::LetGo(number),
-                    });
-                    editor.open(OpenRequest {
-                        lifted,
-                        ..open.clone()
-                    });
-                })
-            }
-            None => carry.leaves_as(items, named),
-        })
-    });
-
     let filter = create_memo(move || query.with(|query| filter_of(query)));
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let shown_keys = create_memo(move || found.get().keys);
@@ -345,26 +226,22 @@ fn FilesPage(
         highlighted.set(row);
     };
     let choose = move |answer: Answer| match answer {
-        Answer::Row(key) => open(CollectionOpen {
-            key,
-            clicks: 0,
-            beside: false,
-        }),
+        Answer::Row(key) => open_row(
+            tools,
+            CollectionOpen {
+                key,
+                clicks: 0,
+                beside: false,
+            },
+        ),
         Answer::Hit(key) => open_hit(editor, content, &key),
     };
-    let label = create_memo(move || {
-        let container = tree.root().and_then(|root| tree.find(&root));
-        container.map_or_else(
-            || "Search files".to_owned(),
-            |row| format!("Search {}", row.label),
-        )
-    });
     // It scrolls away with the rows.
     let above = BuildFn::new(move || {
         view! {
             <List spacing=Space::None>
                 <Frame padding={Padding::ZERO.bottom(PADDING)}>
-                    <PageHead tools label query />
+                    <HomeHead tools query />
                 </Frame>
                 <Show value={filtering}>
                     <Frame padding={Padding::ZERO.bottom(PADDING)}>
@@ -372,11 +249,6 @@ fn FilesPage(
                     </Frame>
                     <ContentHits editor hits={content} />
                 </Show>
-                {tree.section().map(|section| view! {
-                    <Show value={tree.empty()}>
-                        <EmptySection section />
-                    </Show>
-                })}
             </List>
         }
     });
@@ -384,142 +256,267 @@ fn FilesPage(
         <SearchResults
             query
             results={answers}
-            label
+            label=SEARCH_FILES
             said
             on_highlight={highlight}
             on_select={choose}
         >||
-            <Frame
-                @node_ref={&content_node}
-                @test_id={match tree.root() {
-                    Some(_) => "file-tree.page".to_owned(),
-                    None => "file-tree.files".to_owned(),
-                }}
-                fill_insets=true
-                border={move || {
-                    let into = tree.root().map(RowDrop::Into);
-                    let takes = into.is_some() && collection.get().over() == into;
-                    takes.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
-                }}
-            >
-                <PointerOver over={tree.under_pointer()}>
-                    <Collection
-                        api=collection
-                        item={item}
-                        current={focused}
-                        highlighted
-                        menu={move |key: RowKey| {
-                            has_menu(tree, &key).then(|| {
-                                ItemMenu::new(move || view! {
-                                    <RowMenu tools key={key.clone()} />
-                                })
-                            })
-                        }}
-                        editing={renaming.editing()}
-                        drag={drag}
-                        drops={row_drops(tools)}
-                        pastes={move |key: RowKey| {
-                            match tree.find(&key).is_some_and(|row| row.can_add) {
-                                true => vec![formats::BLOCKS.to_owned()],
-                                false => Vec::new(),
-                            }
-                        }}
-                        on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                            paste_into(tools, tree.find(&key), pasted)
-                        }}
-                        on_open={open}
-                        selected={selection}
-                        on_select={selected}
-                        selecting
-                        on_edit={move |key: RowKey| renaming.start(key)}
-                        on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                        on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                    >||
-                        <Dynamic value={tiles}>|tiles: Option<TileSize>| {
-                            match tiles {
-                                None => view! {
-                                    <RowTree
-                                        tools
-                                        size={rows}
-                                        shown={shown_keys}
-                                        filter
-                                        above={move || above.call()}
-                                    />
-                                },
-                                Some(size) => view! {
-                                    <IconGrid
-                                        tools
-                                        size
-                                        shown={shown_keys}
-                                        above={move || above.call()}
-                                    />
-                                },
-                            }
-                        }</Dynamic>
-                    </Collection>
-                </PointerOver>
-            </Frame>
+            <FilesCollection
+                tools
+                highlighted
+                selected
+                selecting
+                content_node
+                @test_id={"file-tree.files"}
+            >||
+                <RowTree
+                    tools
+                    size={rows}
+                    shown={shown_keys}
+                    filter
+                    padding={Padding::all(PADDING)}
+                    folds=true
+                    above={move || above.call()}
+                />
+            </FilesCollection>
         </SearchResults>
     }
 }
 
-/// What the page of a section that lists nothing says in the place of its rows.
+/// What the rows of a page of the files do, whatever they look like: they open, are selected, named,
+/// carried and dropped on, and hold a menu each.
 #[component]
-fn EmptySection(section: FilesSection) -> NodeId {
-    let message = match section {
-        FilesSection::Unfiled => "What is made without a place chosen for it is listed here.",
-        FilesSection::Shared => "What others share with you is listed here.",
-        FilesSection::Deleted => "What you delete is listed here, and can be restored.",
+pub(crate) fn FilesCollection(
+    tools: RowTools,
+    highlighted: Signal<Option<RowKey>>,
+    selected: Signal<Vec<RowKey>>,
+    selecting: Signal<bool>,
+    content_node: NodeRef,
+    children: Build<NodeId>,
+) -> NodeId {
+    let RowTools {
+        editor,
+        tree,
+        renaming,
+        collection,
+        selection,
+        ..
+    } = tools;
+    let item = move |key: RowKey| {
+        let row = tree.find(&key);
+        CollectionItem {
+            label: row
+                .as_ref()
+                .map(|row| row.label.clone())
+                .unwrap_or_default(),
+            description: row
+                .as_ref()
+                .filter(|row| row.id.is_some())
+                .map(|row| row_kind(editor, row))
+                .unwrap_or_default(),
+            heading: row
+                .as_ref()
+                .is_some_and(|row| row.section || row.id.is_none()),
+            expandable: row.as_ref().is_some_and(|row| row.expandable),
+            expanded: row.as_ref().is_some_and(|row| row.expanded),
+            ..CollectionItem::default()
+        }
     };
+
     view! {
-        <EmptyState title={nothing_in(section)} message @test_id={"file-tree.empty"} />
+        <Frame
+            @node_ref={&content_node}
+            fill_insets=true
+            border={move || {
+                let into = tree.root().map(RowDrop::Into);
+                let takes = into.is_some() && collection.get().over() == into;
+                takes.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
+            }}
+        >
+            <PointerOver over={tree.under_pointer()}>
+                <Collection
+                    api=collection
+                    item={item}
+                    current={tree.focused()}
+                    highlighted
+                    menu={move |key: RowKey| {
+                        has_menu(tree, &key).then(|| {
+                            ItemMenu::new(move || view! {
+                                <RowMenu tools key={key.clone()} />
+                            })
+                        })
+                    }}
+                    editing={renaming.editing()}
+                    drag={Func::new(move |keys: Vec<RowKey>| carried(tools, &keys))}
+                    drops={row_drops(tools)}
+                    pastes={move |key: RowKey| {
+                        match tree.find(&key).is_some_and(|row| row.can_add) {
+                            true => vec![formats::BLOCKS.to_owned()],
+                            false => Vec::new(),
+                        }
+                    }}
+                    on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                        paste_into(tools, tree.find(&key), pasted)
+                    }}
+                    on_open={move |open: CollectionOpen<RowKey>| open_row(tools, open)}
+                    selected={selection}
+                    on_select={selected}
+                    selecting
+                    on_edit={move |key: RowKey| renaming.start(key)}
+                    on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                    on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                >||
+                    {children.call()}
+                </Collection>
+            </PointerOver>
+        </Frame>
     }
 }
 
+/// Opens what a row shows, as it was pressed.
+fn open_row(tools: RowTools, open: CollectionOpen<RowKey>) {
+    let RowTools { editor, tree, .. } = tools;
+    let CollectionOpen {
+        key,
+        clicks,
+        beside,
+    } = open;
+    let Some(row) = tree.find(&key) else {
+        return;
+    };
+    if let RowKey::Offer(id) = key {
+        editor.share(id);
+        return;
+    }
+    let place = match beside {
+        true => PagePlace::Tab,
+        false => PagePlace::Over,
+    };
+    let goes_on = clicks != 1;
+    // One click folds a section, as it does any heading, and two take that back.
+    if let RowKey::Section(section) = key
+        && (beside || goes_on)
+    {
+        if clicks == 2 && !beside {
+            tree.toggle(&key, row.expanded);
+        }
+        open_section(editor, section, place, beside && goes_on);
+        return;
+    }
+    if row.is_container() && !matches!(key, RowKey::RecentTab(_)) {
+        open_page(editor, &row, place, beside && goes_on);
+        return;
+    }
+    if row.section || key == RowKey::RecentMore {
+        tree.toggle(&key, row.expanded);
+        return;
+    }
+    // One click shows a block and leaves the keyboard in the files, to go through them; two, or
+    // Enter, go on in it.
+    if let Some(open) = tab_of(editor, &row) {
+        editor.open(OpenRequest {
+            keyboard: goes_on,
+            ..open
+        });
+    }
+}
+
+/// What carries the rows of `keys`, if any shows a block.
+fn carried(tools: RowTools, keys: &[RowKey]) -> Option<Carry> {
+    let RowTools { editor, tree, .. } = tools;
+    let rows = each_once(topmost(tree, keys));
+    let named = match &rows[..] {
+        [] => return None,
+        [row] => row.label.clone(),
+        rows => format!("{} blocks", rows.len()),
+    };
+    let blocks = rows.iter().filter_map(|row| {
+        Some(ClipBlock {
+            id: row.id?,
+            organization: None,
+            block_type: row.block_type,
+            title: row.label.clone(),
+            listed_in: row.source.block().map(|container| ListedIn {
+                container,
+                linked: row.is_reference,
+            }),
+        })
+    });
+    let blocks = Blocks {
+        blocks: blocks.collect(),
+    };
+    let opens = match &rows[..] {
+        [row] => tab_of(editor, row),
+        _ => None,
+    };
+    let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
+    let carry = Carry::new(carried.clone()).noted(move || {
+        view! {
+            <CarriedNote tools carried={carried.clone()} />
+        }
+    });
+    let items = vec![blocks.to_item()];
+    Some(match opens {
+        Some(open) => {
+            let (number, _) = Uuid::new_v4().as_u64_pair();
+            carry.leaves_or_opens(items, named, number, move |carried| {
+                let lifted = Some(match carried {
+                    true => Lifted::As(number),
+                    false => Lifted::LetGo(number),
+                });
+                editor.open(OpenRequest {
+                    lifted,
+                    ..open.clone()
+                });
+            })
+        }
+        None => carry.leaves_as(items, named),
+    })
+}
+
+/// The rows of a page, below `above`. Only `folds` has those of what holds others open below it.
 #[component]
-fn RowTree(
+pub(crate) fn RowTree(
     tools: RowTools,
     size: Memo<TreeSize>,
     shown: Memo<Vec<RowKey>>,
     filter: Memo<String>,
+    padding: Prop<Padding>,
+    #[prop(default = false)] folds: bool,
     above: BuildFn<NodeId>,
 ) -> NodeId {
-    let RowTools { editor, tree, .. } = tools;
+    let tree = tools.tree;
     view! {
         <CollectionTree
             keys={shown}
             depth={move |key: RowKey| tree.find(&key).map_or(0, |row| row.depth)}
             ancestors={move |key: RowKey| ancestors(&key)}
             size
-            padding=PADDING
+            padding
             entry_test_id={move |key: RowKey| row_test_id(&key)}
             reveal_test_id={"file-tree.reveal".to_owned()}
-            on_expand={move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded)}
+            on_expand={match folds {
+                true => Callback::new(move |(key, expanded): (RowKey, bool)| {
+                    tree.toggle(&key, !expanded);
+                }),
+                false => Callback::empty(),
+            }}
             on_reveal={move |key: RowKey| {
                 if let RowKey::Block(path) = &key {
                     tree.open_to(path);
                 }
             }}
             above={move || above.call()}
-            leading={move |item: CollectionEntryHandle<RowKey>| view! {
-                <RowGlyph row={tree.row(move || item.key.get())} />
+            leading={move |item: CollectionEntryHandle<RowKey>| {
+                let row = tree.row(move || item.key.get());
+                view! {
+                    <RowLead tools row size />
+                }
             }}
         >|item: CollectionEntryHandle<RowKey>| {
             let row = tree.row(move || item.key.get());
-            let workspace = create_memo(move || row.with(|row| row.as_ref().is_some_and(|row| row.is_workspace())));
             view! {
-                <Frame>
-                    <Dynamic value={workspace}>|workspace: bool| {
-                        match workspace {
-                            true => view! {
-                                <SectionRow editor={editor} row={row} item filter={filter} />
-                            },
-                            false => view! {
-                                <TreeRow editor={editor} row={row} item filter={filter} />
-                            },
-                        }
-                    }</Dynamic>
-                </Frame>
+                <TreeRow tools row item filter />
             }
         }</CollectionTree>
     }
@@ -674,58 +671,25 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
 
 #[component]
 fn TreeRow(
-    editor: Editor,
+    tools: RowTools,
     row: Memo<Option<Row>>,
     item: CollectionEntryHandle<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
-    let row_focused = item.focused;
     let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
     let (before, hit, after) = highlighted(label, filter);
-    let tag_keys = create_memo(move || {
-        row.get()
-            .map(|row| row.tags.iter().map(|tag| tag.id).collect::<Vec<_>>())
-            .unwrap_or_default()
-    });
-    let access = create_memo(move || {
-        row.get()
-            .filter(|row| row.id.is_some() && shown_section(editor, row).is_none())
-            .and_then(|row| access_marker(row.access))
-    });
-    let access_label = create_memo(move || {
-        row.get()
-            .map(|row| access_hint(row.access))
-            .unwrap_or_default()
-            .to_owned()
-    });
-    let glyph_size = glyph_size();
-    let (detail, detailed, inline) = detail(editor, row);
+    let (detail, detailed, inline) = detail(tools.editor, row);
     let beside = create_memo(move || match inline.get() {
         true => format!("  {}", detail.get()),
         false => String::new(),
     });
-    let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let generated_color = TextColor::Muted;
-    let access_color = TextColor::Muted;
-    let muted = move || {
-        row.with(|row| {
-            row.as_ref()
-                .is_none_or(|row| row.automatic || row.id.is_none() || row.marked_deleted)
-        })
-    };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
             <ListItem grow=1.0>
                 <List spacing=Space::None>
                     <Text
-                        color={move || match muted() {
-                            true => TextColor::Muted,
-                            false => TextColor::Default,
-                        }}
-                        weight={move || match row.with(|row| row.as_ref().is_some_and(|row| row.section || row.unread > 0)) {
-                            true => Weight::Semibold,
-                            false => Weight::Regular,
-                        }}
+                        color={name_color(row)}
+                        weight={name_weight(row)}
                         overflow=Overflow::Ellipsis
                     >
                         {before}
@@ -738,63 +702,53 @@ fn TreeRow(
                     </Show>
                 </List>
             </ListItem>
-            <ForEach value={tag_keys}>|tag: Uuid| {
-                let shown = create_memo(move || {
-                    row.get()
-                        .and_then(|row| row.tags.into_iter().find(|held| held.id == tag))
-                        .unwrap_or(ShownTag { id: tag, name: String::new(), color: Default::default() })
-                });
-                view! {
-                    <TagChip tag={shown} size=TextSize::Small />
-                }
-            }</ForEach>
-            <Show
-                value={move || row.with(|row| row.as_ref().is_some_and(|row| row.dynamic_artifact))}
-            >
-                <Tooltip label="Generated from another block">
-                    <Text size={glyph_size} color={generated_color} align=TextAlign::Center>
-                        <Icon glyph=ICON_SPARKLES />
-                    </Text>
-                </Tooltip>
-            </Show>
-            <SortMark row />
-            <Show value={move || row.with(|row| row.as_ref().is_some_and(|row| row.failed))}>
-                <RowButton
-                    row_focused={row_focused}
-                    glyph=ICON_REFRESH_CW
-                    label="Try again"
-                    named={move || format!("{}.try-again", item.key.with(row_test_id))}
-                    on_click={move || editor.try_again()}
-                />
-            </Show>
-            <Show value={move || unread.get() > 0}>
-                <Tooltip
-                    label={move || format!("{} unread", unread.get())}
-                    @test_id={move || format!("{}.unread", item.key.with(row_test_id))}
-                >
-                    <CountBadge count={unread} />
-                </Tooltip>
-            </Show>
-            <Show value={move || access.with(Option::is_some)}>
-                <Tooltip label={access_label}>
-                    <Text size={glyph_size} color={access_color} align=TextAlign::Center>
-                        <Icon glyph={access} />
-                    </Text>
-                </Tooltip>
-            </Show>
-            <Show value={move || row.with(|row| row.as_ref().is_some_and(has_actions))}>
-                <RowActions editor={editor} row={row} key={item.key} row_focused={row_focused} />
-            </Show>
+            <Marks tools row item />
         </List>
     }
 }
 
+/// A name nobody gave is muted, as what can't be reached is.
+pub(crate) fn name_color(row: Memo<Option<Row>>) -> Memo<TextColor> {
+    create_memo(move || {
+        let named = row.with(|row| {
+            let row = row.as_ref()?;
+            let itself = !row.automatic && row.id.is_some() && !row.marked_deleted;
+            (row.section || itself).then_some(())
+        });
+        match named {
+            Some(()) => TextColor::Default,
+            None => TextColor::Muted,
+        }
+    })
+}
+
+pub(crate) fn name_weight(row: Memo<Option<Row>>) -> Memo<Weight> {
+    create_memo(move || {
+        let stands_out = row.with(|row| {
+            row.as_ref()
+                .is_some_and(|row| row.section || row.unread > 0)
+        });
+        match stands_out {
+            true => Weight::Semibold,
+            false => Weight::Regular,
+        }
+    })
+}
+
+/// What a row starts with: its block's picture where there is room for one, else its icon.
 #[component]
-fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
-    let glyph = create_memo(move || row.get().and_then(|row| row.glyph));
+fn RowLead(tools: RowTools, row: Memo<Option<Row>>, size: Memo<TreeSize>) -> Children<ListItem> {
+    let pictured = create_memo(move || size.get() == TreeSize::Pictured);
+    let glyph = create_memo(move || {
+        row.with(|row| row.as_ref()?.glyph)
+            .filter(|_| !pictured.get())
+    });
     let glyph_size = glyph_size();
     let theme = use_theme();
-    Children::from([into_segment(view! {
+    view! {
+        <Show value={pictured}>
+            <BlockPicture editor={tools.editor} row at=PictureAt::Row />
+        </Show>
         <Show value={move || glyph.with(Option::is_some)}>
             <Text
                 size={glyph_size}
@@ -807,61 +761,12 @@ fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
                 <Icon glyph={glyph} />
             </Text>
         </Show>
-    })])
-}
-
-#[component]
-fn SectionRow(
-    editor: Editor,
-    row: Memo<Option<Row>>,
-    item: CollectionEntryHandle<RowKey>,
-    filter: Memo<String>,
-) -> NodeId {
-    let row_focused = item.focused;
-    let label = create_memo(move || row.get().map(|row| row.label).unwrap_or_default());
-    let (before, hit, after) = highlighted(label, filter);
-    let (detail, detailed, _) = detail(editor, row);
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-            <ListItem grow=1.0>
-                <List spacing=Space::None>
-                    <Text weight=Weight::Semibold overflow=Overflow::Ellipsis>
-                        {before}
-                        <Mark>{hit}</Mark>
-                        {after}
-                    </Text>
-                    <Show value={detailed}>
-                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{detail}</Text>
-                    </Show>
-                </List>
-            </ListItem>
-            <SortMark row />
-            <Show value={move || row.with(|row| row.as_ref().is_some_and(has_actions))}>
-                <RowActions editor={editor} row={row} key={item.key} row_focused={row_focused} />
-            </Show>
-        </List>
     }
-}
-
-/// On a container listed sorted, the order it is sorted in: its rows are not in its own order.
-#[component]
-fn SortMark(row: Memo<Option<Row>>) -> Children<ListItem> {
-    let sorted = create_memo(move || row.get().and_then(|row| row.sorted));
-    let glyph_size = glyph_size();
-    Children::from([into_segment(view! {
-        <Show value={sorted}>|sorted: ReadSignal<Sort>|
-            <Tooltip label={move || format!("Sorted: {}", sorted.get().label())}>
-                <Text size={glyph_size} color=TextColor::Muted align=TextAlign::Center>
-                    <Icon glyph={move || sorted.get().glyph()} />
-                </Text>
-            </Tooltip>
-        </Show>
-    })])
 }
 
 /// The line under a row's name, and whether it shows there (comfortable) or, for a
 /// row with a detail of its own such as Unfiled's, after the name on one line (compact).
-fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, Memo<bool>) {
+pub(crate) fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, Memo<bool>) {
     let size = use_tree_size();
     let detail = create_memo(move || {
         let Some(row) = row.get().filter(|row| row.id.is_some()) else {
@@ -871,6 +776,10 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
             return detail;
         }
         let kind = row_kind(editor, &row);
+        let kind = match row.sorted {
+            Some(sort) => format!("{kind}, {}", sort.said()),
+            None => kind,
+        };
         match row.size {
             None | Some(0) => kind,
             Some(bytes) => format!("{kind} · {}", bytes_label(bytes)),
@@ -879,7 +788,7 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
     let own =
         create_memo(move || row.with(|row| row.as_ref().is_some_and(|row| row.detail.is_some())));
     let detailed =
-        create_memo(move || size.get() == TreeSize::Comfortable && !detail.with(String::is_empty));
+        create_memo(move || size.get() != TreeSize::Compact && !detail.with(String::is_empty));
     let inline = create_memo(move || {
         own.get() && size.get() == TreeSize::Compact && !detail.with(String::is_empty)
     });
@@ -915,7 +824,7 @@ fn glyph_size() -> Memo<TextSize> {
     let size = use_tree_size();
     create_memo(move || match size.get() {
         TreeSize::Compact => TextSize::Small,
-        TreeSize::Comfortable => TextSize::Name,
+        TreeSize::Comfortable | TreeSize::Pictured => TextSize::Name,
     })
 }
 
@@ -967,82 +876,6 @@ pub(crate) fn OpenWith(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                 />
             </ForEach>
         </MenuItem>
-    }
-}
-
-#[component]
-fn RowButton(
-    row_focused: ReadSignal<bool>,
-    glyph: Glyph,
-    label: &'static str,
-    named: Prop<String>,
-    on_click: be_sdk_beui::beui::reactive::Callback<()>,
-) -> NodeId {
-    let focused = create_signal(false);
-    view! {
-        <Button
-            @test_id={named}
-            icon_only=true
-            glyph={glyph}
-            label={label}
-            tab_stop={move || row_focused.get() || focused.get()}
-            on_focus_change={focused}
-            on_click={on_click}
-        />
-    }
-}
-
-fn has_actions(row: &Row) -> bool {
-    (row.sets_access && row.access.can_manage()) || row.settings.is_some()
-}
-
-#[component]
-fn RowActions(
-    editor: Editor,
-    row: Memo<Option<Row>>,
-    key: Memo<RowKey>,
-    row_focused: ReadSignal<bool>,
-) -> NodeId {
-    let named = move |part: &'static str| move || format!("{}.{part}", key.with(row_test_id));
-    let settings = create_memo(move || row.get().and_then(|row| row.settings));
-    let share = move || {
-        if let Some(id) = row.get_untracked().and_then(|row| row.id) {
-            editor.share(id);
-        }
-    };
-    let open_settings = move || {
-        if let Some(settings) = settings.get_untracked() {
-            editor.open(OpenRequest::of(settings, SETTINGS_TYPE));
-        }
-    };
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-            <Show
-                value={move || {
-                    row.with(|row| {
-                        row.as_ref()
-                            .is_some_and(|row| row.sets_access && row.access.can_manage())
-                    })
-                }}
-            >
-                <RowButton
-                    row_focused={row_focused}
-                    glyph=ICON_SHARE_2
-                    label="Share: access is set here"
-                    named={named("share")}
-                    on_click={share}
-                />
-            </Show>
-            <Show value={move || settings.with(Option::is_some)}>
-                <RowButton
-                    row_focused={row_focused}
-                    glyph=ICON_SETTINGS
-                    label="Settings"
-                    named={named("settings")}
-                    on_click={open_settings}
-                />
-            </Show>
-        </List>
     }
 }
 
@@ -1607,15 +1440,34 @@ impl Picker {
         place: BlockParent,
         anchor: impl Into<be_sdk_beui::PickAnchor>,
     ) {
+        self.ask(editor, place, Vec::new(), anchor);
+    }
+
+    /// Makes a block of `block_type` in `place`, as New does.
+    pub(crate) fn make(
+        &self,
+        editor: Editor,
+        place: BlockParent,
+        block_type: Uuid,
+        anchor: impl Into<be_sdk_beui::PickAnchor>,
+    ) {
+        self.ask(editor, place, vec![block_type], anchor);
+    }
+
+    fn ask(
+        &self,
+        editor: Editor,
+        place: BlockParent,
+        block_types: Vec<Uuid>,
+        anchor: impl Into<be_sdk_beui::PickAnchor>,
+    ) {
         let picked = std::rc::Rc::clone(&self.inner.value().picked);
-        editor.pick_block(
-            BlockFilter {
-                purpose: PickPurpose::New(place),
-                ..BlockFilter::default()
-            },
-            anchor,
-            move |block| picked(block, place),
-        );
+        let filter = BlockFilter {
+            purpose: PickPurpose::New(place),
+            block_types,
+            ..BlockFilter::default()
+        };
+        editor.pick_block(filter, anchor, move |block| picked(block, place));
     }
 
     pub(crate) fn row_anchor(&self, key: &RowKey) -> Option<Rect> {
