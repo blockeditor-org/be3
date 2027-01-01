@@ -63,7 +63,8 @@ struct Row {
     /// Its parent's content names it, as last heard (`Graph::is_put_by`).
     listed: bool,
     can_edit: bool,
-    /// `BlockSummary::changed`: the larger, the newer its last change.
+    /// The larger, the newer its last change (`BlockSummary::changed`); the newest for a block the
+    /// server has yet to take.
     changed: u64,
 }
 
@@ -79,7 +80,10 @@ impl Row {
             held: summary.held || summary.unplaced.is_some(),
             listed: summary.held,
             can_edit: summary.access.can_edit(),
-            changed: summary.changed,
+            changed: match summary.changed {
+                0 => u64::MAX,
+                counted => counted,
+            },
         }
     }
 
