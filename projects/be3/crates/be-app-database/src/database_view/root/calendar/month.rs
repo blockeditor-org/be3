@@ -40,7 +40,7 @@ pub(super) fn MonthGrid(
                     <List direction=Direction::Horizontal spacing=CELL_SPACING>
                         <ForEach value={names}>|name: &'static str|
                             <ListItem grow=1.0>
-                                <Text align=TextAlign::Center>{name}</Text>
+                                <Text style=TextStyle::CAPTION align=TextAlign::Center>{name}</Text>
                             </ListItem>
                         </ForEach>
                     </List>
@@ -95,6 +95,7 @@ fn MonthCell(
     on_pick_day: Callback<i64>,
     on_pick_event: Callback<ObjectId>,
 ) -> NodeId {
+    let theme = use_theme();
     let date = Date::from_days(day);
     let in_month = create_memo(move || Date::from_days(anchor.get()).same_month(date));
     let today = create_memo(move || day == today());
@@ -128,11 +129,12 @@ fn MonthCell(
     view! {
         <Frame
             fill={fill}
-            border={move || match today.get() {
-                true => Border::new(ColorRole::Accent).width(Stroke::Focus),
-                false => Border::DEFAULT,
+            border={move || match (theme.lined.get(), today.get()) {
+                (false, _) => None,
+                (true, true) => Some(Border::FOCUS),
+                (true, false) => Some(Border::DEFAULT),
             }}
-            radius=Radius::Inner
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Xs2, Space::Xs)}
         >
             <List spacing=Space::Xs2>

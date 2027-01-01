@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::icons::{ICON_FILE_HEADPHONE, ICON_PAUSE, ICON_PLAY};
+use be_sdk_beui::beui::icons::{ICON_PAUSE, ICON_PLAY};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -8,7 +8,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::{ContentFileReplace, Editor, EditorExt};
+use be_sdk_beui::{ContentFileReplace, Editor, EditorExt, KindTile};
 
 use super::{decode, filter, format_micros};
 use be_type_audio::AudioContent;
@@ -141,12 +141,12 @@ fn Track(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Frame padding=PADDING>
+        <Frame align=Align::Center padding=PADDING>
             <List spacing=SPACING>
-                <Text size=TextSize::Hero align=TextAlign::Center>
-                    <Icon glyph=ICON_FILE_HEADPHONE />
-                </Text>
-                <Text align=TextAlign::Center>{source}</Text>
+                <ListItem align=Align::Center>
+                    <KindTile editor />
+                </ListItem>
+                <Text style=TextStyle::HEADING align=TextAlign::Center>{source}</Text>
                 <ListItem align=Align::Center>
                     <Button
                         icon_only=true

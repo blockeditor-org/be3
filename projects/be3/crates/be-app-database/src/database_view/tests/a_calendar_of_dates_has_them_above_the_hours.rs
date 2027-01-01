@@ -49,4 +49,7 @@ fn a_calendar_of_dates_has_them_above_the_hours() {
     fixture
         .harness
         .snapshot("a_calendar_of_dates_has_them_above_the_hours");
+    fixture
+        .harness
+        .snapshot_light_and_on_e_paper("a_week_of_a_calendar");
 }

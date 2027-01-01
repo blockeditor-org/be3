@@ -1,8 +1,11 @@
 use be_sdk_beui::Editor;
+use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::beui::icons::ICON_FILE_HEADPHONE;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
+use be_type_audio::AudioContent;
 use uuid::Uuid;
 
 use crate::root::AudioRoot;
@@ -51,7 +54,7 @@ fn editor() -> (BeuiTest<AudioRoot>, Editor) {
     editor_of(AudioFile::from_file("song.wav", wav(1000, 1000)))
 }
 
-fn editor_of(track: be_type_audio::AudioContent) -> (BeuiTest<AudioRoot>, Editor) {
+fn editor_of(track: AudioContent) -> (BeuiTest<AudioRoot>, Editor) {
     let block = Uuid::new_v4();
     let host = Host::default();
     host.set_editable(true);
@@ -59,6 +62,11 @@ fn editor_of(track: be_type_audio::AudioContent) -> (BeuiTest<AudioRoot>, Editor
     let editor = *owner;
     let mut test = BeuiTest::new(owner);
     test.hold(None, track);
+    test.of_kind(
+        AudioContent::CONTENT_TYPE,
+        ICON_FILE_HEADPHONE,
+        [65, 145, 210],
+    );
     test.run();
     (test, editor)
 }

@@ -10,8 +10,6 @@ use super::{filter, imported};
 use be_type_image::ImageContent;
 use beui::Align;
 
-const PANEL_SPACING: Space = Space::Md;
-
 /// How long the picture's longer side is in the world it is looked at in, however many pixels it
 /// has: where its tab was left reads the same before they are known.
 const LENGTH: f32 = 1000.0;
@@ -90,15 +88,13 @@ pub fn ImageEditor(editor: Editor) -> NodeId {
                 </DockPane>
                 <DockPane>
                     <DockTab title="Image">
-                        <List spacing=PANEL_SPACING>
-                            <ContentFileReplace
-                                editor
-                                label="Replace image…"
-                                id_prefix="image"
-                                filter={filter()}
-                                import={imported}
-                            />
-                        </List>
+                        <ContentFileReplace
+                            editor
+                            label="Replace image…"
+                            id_prefix="image"
+                            filter={filter()}
+                            import={imported}
+                        />
                     </DockTab>
                 </DockPane>
             </DockSplit>
