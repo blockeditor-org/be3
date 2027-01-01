@@ -15,7 +15,7 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
 
 ## Each task
 
-1. `./scripts/factory next` prints your task and how to begin its branch. If there is none, end your turn; you
+1. `./scripts/factory next` prints your task, what it shares with the others of its plan, and how to begin its branch. If there is none, end your turn; you
    are woken when there is one, by a message that names the command to run. After a compaction it prints the task you are on again.
 2. Do it. Commit as AGENTS.md says, and push after every commit, not only at the end.
 3. Unless `next` said that it takes no review, have it reviewed by a new subagent, with the prompt `next` gave

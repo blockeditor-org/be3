@@ -297,6 +297,8 @@ mod a_files_name_is_no_report;
 mod a_flake_costs_no_second_review;
 mod a_hand_in_wakes_an_orchestrator_with_nothing_to_land;
 mod a_landing_cut_short_after_its_push_is_recorded_by_the_next_run;
+mod a_plan_goes_with_its_last_task;
+mod a_plans_tasks_share_its_note;
 mod a_rebase_cures_nothing;
 mod a_review_is_of_what_the_task_said;
 mod a_sheet_changes_many_tasks_at_once;

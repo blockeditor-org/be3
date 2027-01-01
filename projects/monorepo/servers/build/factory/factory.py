@@ -113,6 +113,7 @@ class Factory:
         main = git("commits.git", "rev-parse", "main").strip()
         return {
             "members": state["members"],
+            "plans": state["plans"],
             "tasks": [{**task, "stage": stage(state, task)} for task in state["tasks"]],
             "batch": batch,
             "search": state["search"],
