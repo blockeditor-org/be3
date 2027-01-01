@@ -16,11 +16,13 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         misread: None,
     }
 }
+mod a_choice_since_deleted_is_shown_as_such_and_marked;
 mod color_datetime_and_boolean_text_round_trip;
 mod enum_value_formats_as_option_name;
 mod invalid_typed_values_do_not_produce_replacements;
 mod number_parsing_accepts_valid_and_rejects_invalid_and_empty;
 mod string_empty_is_stored;
+mod text_that_does_not_parse_is_kept_and_marked;
 mod typed_numbers_clamp_to_configured_boundaries;
 
 use be_type_database::{
