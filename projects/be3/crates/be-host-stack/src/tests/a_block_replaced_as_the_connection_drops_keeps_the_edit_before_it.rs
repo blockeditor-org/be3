@@ -1,9 +1,8 @@
 use super::*;
 
-use be_block_type_host::UNANSWERED;
-
-/// Content put in place of a block's own would lose an edit the server was sent and never
-/// answered, so it is refused, which the person is told, and done once the server is back.
+/// Content put in place of a block's own while the server has yet to answer an edit, the
+/// connection gone, replaces that edit too, which its history keeps: online again, the edit does
+/// not come on top.
 #[test]
 fn a_block_replaced_as_the_connection_drops_keeps_the_edit_before_it() {
     let harness = Harness::relayed().on_manual_clock();
@@ -11,27 +10,21 @@ fn a_block_replaced_as_the_connection_drops_keeps_the_edit_before_it() {
     let block = Uuid::new_v4();
     make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
-    add(block, 5);
-    wait_for_count(block, 5);
-    flush_and_send();
+    for (unanswered, edit) in Unanswered::EACH.into_iter().zip([10, 200, 3000]) {
+        add(block, 5);
+        wait_for_count(block, 5);
+        flush_and_send();
 
-    send_unanswered(&harness, || add(block, 2));
-    wait_for_count(block, 7);
-    harness.relay().offline(true);
-    wait_until("noticed the server was gone", |shared| !shared.connected);
-    let put = || {
+        unanswered.cut_off(&harness, || add(block, edit));
+        wait_for_count(block, 5 + edit);
         let blank = CounterContent::default().written();
         replace(block, CounterContent::CONTENT_TYPE, blank);
-    };
-    put();
-    assert!(noticed("was not changed").ends_with(UNANSWERED));
-    wait_for_count(block, 7);
+        wait_for_count(block, 0);
 
-    harness.relay().offline(false);
-    retry_now();
-    wait_until("reached the server again", |shared| shared.connected);
-    flush_and_send();
-    wait_for_count(block, 7);
-    put();
-    wait_for_count(block, 0);
+        unanswered.back(&harness);
+        wait_for_count(block, 0);
+        assert!(a_version_holds(block, 5 + edit), "{unanswered:?}");
+        assert_eq!(notices_about("changed"), [""; 0], "{unanswered:?}");
+        assert_eq!(count_elsewhere(&harness, block), Some(0), "{unanswered:?}");
+    }
 }

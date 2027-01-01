@@ -48,7 +48,7 @@ use reach::Reach;
 
 use crate::{
     Host,
-    merge_base::{Base, Replay},
+    merge_base::{Base, Found, Making},
     modules::{self as types, Heard, Modules},
     shown::Shown,
 };
@@ -335,11 +335,19 @@ enum Moved {
 /// block closed for good, or the replicas were dropped as the host stops.
 struct SealFetch {
     id: u64,
-    commit: CommitId,
+    seal: HeardSeal,
     first_part: bool,
     /// The latest seal heard while it was in flight, fetched once it is done.
-    next: Option<CommitId>,
+    next: Option<HeardSeal>,
     abort: futures_util::future::AbortHandle,
+}
+
+/// A head the session's holder sealed, as this device hears of it.
+struct HeardSeal {
+    commit: CommitId,
+    /// Where the server's journal starts from a merge: this device's does too once it holds the
+    /// commit, or opened again offline it would be without what the merge brought in.
+    starts: Option<(be_block_commit::Run, be_block_protocol::JournalBase)>,
 }
 
 impl Drop for SealFetch {
@@ -682,9 +690,9 @@ impl Answered {
 /// What a replica's `resume-session` comes to (`Replicas::resume_later`).
 pub enum Resumed {
     As(Resume),
-    /// A merge whose base is replayed first.
-    Replaying {
-        replay: Replay,
+    /// A merge whose base its module makes first.
+    Making {
+        making: Making,
         scope: types::Scope,
         ours: CommitId,
         theirs: CommitId,
@@ -692,9 +700,9 @@ pub enum Resumed {
     },
 }
 
-/// A replayed base of the merge of `ours` and `theirs` a replica asked to resume with, as its
-/// module answered.
-pub struct ReplayedBase {
+/// A base of the merge of `ours` and `theirs` a replica asked to resume with, as its module
+/// answered.
+pub struct MadeBase {
     replica: ReplicaId,
     generation: u64,
     asked: (usize, OpId),
@@ -970,8 +978,8 @@ pub enum Io {
         reply: Reply<Result<Resume, String>>,
         resumed: Box<Result<Resumed, String>>,
     },
-    /// The base of a merge such a replica makes was replayed (`Base::replay`).
-    Replayed(Box<ReplayedBase>),
+    /// The base of a merge such a replica makes was made (`Making`).
+    MadeBase(Box<MadeBase>),
     /// A merge the replica resumed with could not be made, and the commits that waited for it
     /// were set aside (`Peer::set_uncombined_aside`).
     Uncombined {
@@ -1219,12 +1227,6 @@ pub(crate) enum Replayed {
         /// The serial its answer waits under in `Open::withheld_answers`, made while its
         /// replica was `withheld`, until it is given.
         withheld: Option<u64>,
-        /// A replacement (`is_replacement`) made while the replica's session is made up for a
-        /// join on its way, or for a block the server lacks yet: kept here and not given until
-        /// the replica opens on the session it joins (`reopen_joined`), since its stash and
-        /// reload need a server that holds the block, and an order that takes them. Neither sent
-        /// nor taken meanwhile, and never cut.
-        deferred: bool,
         /// As `Message::seq`.
         seq: u64,
     },
@@ -1245,17 +1247,6 @@ impl Replayed {
     /// Whether a tentative gesture holds it (`Replayed::Message::held`).
     fn held(&self) -> bool {
         matches!(self, Replayed::Message { held: Some(_), .. })
-    }
-
-    /// Whether it waits for its replica to join before it is given (`Change::deferred`).
-    fn deferred(&self) -> bool {
-        matches!(self, Replayed::Change { deferred: true, .. })
-    }
-
-    /// A local edit its replica was given, or will be as it is opened again: one deferred is
-    /// neither, until the join gives it.
-    fn given_edit(&self) -> bool {
-        self.local_edit() && !self.deferred()
     }
 
     fn send(&self, replica: Replica, connection: &mut Connection) -> Option<OpId> {
@@ -1313,7 +1304,7 @@ fn resend(
     for (editor, editable) in departed {
         handle.attach(connection, *editor, *editable, 0);
     }
-    for replayed in replay.iter_mut().filter(|replayed| !replayed.deferred()) {
+    for replayed in replay {
         let sent = replayed.send(handle, connection);
         if let (Replayed::Change { op, .. }, Some(sent)) = (replayed, sent) {
             if let Some(answer) = op.and_then(|op| waiting.remove(&op)) {
@@ -1334,11 +1325,8 @@ fn resend(
     }
 }
 
-/// Why what a block holds isn't written over while it is `Replicas::in_doubt`.
-pub const UNANSWERED: &str = "The connection dropped while your last edit was being sent. Try again once you're back online.";
-
-/// Whether `change` replaces the content whole, which its replica does by a stash and a reload
-/// (`Replayed::Change::deferred`), not as an edit of the order.
+/// Whether `change` replaces the content whole, which its replica does by a stash and a reload,
+/// not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
     matches!(change, Change::Replace { .. } | Change::FromFile(_))
 }
@@ -1806,17 +1794,10 @@ impl Open {
             .filter(move |carried| carried.through > gone)
     }
 
-    /// Whether an operation holding the local edits through `through` went to the server, which
-    /// may hold them, though it may have refused them: this device numbers them in no order of its
-    /// own, and the join, which says, has them given again.
-    fn went(&self, through: u64) -> bool {
-        through <= self.submitted_through
-    }
-
     /// Whether it holds a local edit its replica has not taken: one sent and not yet in a
-    /// status, or a replacement waiting for the join (`Replayed::deferred`).
+    /// status.
     fn unreported(&self) -> bool {
-        self.sent > self.status.taken || self.replay.iter().any(Replayed::deferred)
+        self.sent > self.status.taken
     }
 
     /// Whether it may hold edits that no commit this device keeps or the server has holds.
@@ -1824,21 +1805,9 @@ impl Open {
         !self.status.clean || self.unreported() || self.leaving
     }
 
-    /// Whether it is cut off from the server while that has yet to answer an edit it was given
-    /// (`went`): a seal made now leaves that edit out.
-    fn in_doubt(&self, attached: bool) -> bool {
-        let dropped = self.sent.saturating_sub(self.kept_edits());
-        let next = self.journaled_taken.saturating_sub(dropped) + 1;
-        // For a moment after the connection went the session is not made up yet.
-        (self.made_up || !attached)
-            && !self.joining
-            && self.sent > self.journaled_taken
-            && self.went(self.numbering.number(next))
-    }
-
     /// How many local edits `replay` holds, the last ones sent: those before them were dropped.
     fn kept_edits(&self) -> u64 {
-        let kept = self.replay.iter().filter(|replayed| replayed.given_edit());
+        let kept = self.replay.iter().filter(|replayed| replayed.local_edit());
         kept.count() as u64
     }
 
@@ -1862,10 +1831,8 @@ impl Open {
         self.edits_changed |= covered > 0 && local > 0;
         if covered >= local {
             self.numbering.give_up(local);
-            // What tentative gestures hold stays, where it arrived, until they end, and so does
-            // a replacement waiting for the join.
-            self.replay
-                .retain(|replayed| replayed.held() || replayed.deferred());
+            // What tentative gestures hold stays, where it arrived, until they end.
+            self.replay.retain(Replayed::held);
             if self.replay.is_empty() {
                 self.departed.clear();
             }
@@ -1879,7 +1846,7 @@ impl Open {
                 .replay
                 .iter()
                 .position(|replayed| {
-                    seen += u64::from(replayed.given_edit());
+                    seen += u64::from(replayed.local_edit());
                     seen == covered
                 })
                 .map_or(0, |at| at + 1),
@@ -1887,7 +1854,7 @@ impl Open {
         let mut at = 0;
         self.replay.retain(|replayed| {
             at += 1;
-            at > cut || replayed.held() || replayed.deferred()
+            at > cut || replayed.held()
         });
     }
 
@@ -2038,9 +2005,6 @@ fn unjournaled(held: &be_sdk_type_api::Unjournaled, now: u64) -> String {
     }
     if held.unsent > 0 {
         what.push(format!("{} not yet submitted", held.unsent));
-    }
-    if held.doubtful > 0 {
-        what.push(format!("{} held until it joins", held.doubtful));
     }
     if held.putting {
         what.push("a part being put".to_owned());
@@ -2491,8 +2455,8 @@ impl<H: Host> Replicas<H> {
 
     /// Fetches a seal of `block`'s holder: the commit and its content, or for a type that loads
     /// its first part alone (`be_block_content::Loads::FirstPart`) the commit, whose manifest
-    /// names the parts, since its content may be far larger than what it reads. A merge on such
-    /// a seal pruned before its parts were read has no base (`Peer::reconcile`).
+    /// names the parts, since its content may be far larger than what it reads. A merge on a seal
+    /// pruned before its parts were read starts from what it sealed (`Peer::at_hand`).
     ///
     /// One that fails, offline or refused, is not tried again: what needs the commit is an
     /// offline edit's merge, and `Peer::reconcile` fetches its base itself (`Peer::try_hold`)
@@ -2501,9 +2465,10 @@ impl<H: Host> Replicas<H> {
         &mut self,
         (peer, shared): Ctx<'_, H>,
         block: Uuid,
-        commit: CommitId,
+        seal: HeardSeal,
         first_part: bool,
     ) {
+        let commit = seal.commit;
         self.seal_fetch_ids += 1;
         let id = self.seal_fetch_ids;
         let holding = Arc::clone(peer);
@@ -2535,7 +2500,7 @@ impl<H: Host> Replicas<H> {
         });
         let fetch = SealFetch {
             id,
-            commit,
+            seal,
             first_part,
             next: None,
             abort,
@@ -3828,8 +3793,7 @@ impl<H: Host> Replicas<H> {
         }
         let kept = kept_commits(peer, block);
         // Local edits no journal held when the host last stopped: given again under the same
-        // origin, so those the server's order holds are found there. Before joining, those it
-        // may hold only show (`opening.doubtful-through`).
+        // origin, so those the server's order holds are found there.
         let (recovered, recovered_edits, carried) = match peer.open_edits(block) {
             Some((recovered, Ok((edits, carried)))) => (Some(recovered), Some(edits), carried),
             // They stopped opening since `open` looked: it opens again once they do.
@@ -3853,8 +3817,7 @@ impl<H: Host> Replicas<H> {
         );
         // Made up while joining or offline: not yet in the server's order.
         let made_up = joining || offline;
-        // Before a join that will settle them: a local account's peer never joins, so what it
-        // submitted is in its own order and nothing it holds is doubtful.
+        // A local account's peer never joins.
         let before_join = joining || (offline && !peer.is_local());
         let opening_journal = journal.clone().filter(|_| !before_join);
         let replay: Vec<Replayed> = recovered_edits
@@ -3868,17 +3831,12 @@ impl<H: Host> Replicas<H> {
                     held: None,
                     seq: 0,
                 },
-                be_block_client::KeptEdit::Change(change) => {
-                    let change = api_change(change);
-                    Replayed::Change {
-                        deferred: (joining || self.uncreated.contains(&block))
-                            && is_replacement(&change),
-                        change,
-                        op: None,
-                        withheld: None,
-                        seq: 0,
-                    }
-                }
+                be_block_client::KeptEdit::Change(change) => Replayed::Change {
+                    change: api_change(change),
+                    op: None,
+                    withheld: None,
+                    seq: 0,
+                },
             })
             .collect();
         // Numbered afresh: the first keep since it opened writes them all again.
@@ -3917,10 +3875,6 @@ impl<H: Host> Replicas<H> {
             tag,
             origin,
             numbering: numbering.clone(),
-            doubtful_through: match before_join {
-                true => submitted_through,
-                false => 0,
-            },
             kept_on: (sent > 0).then_some(positions),
             kept_submitted: submitted_through,
             carried: carried
@@ -3931,6 +3885,7 @@ impl<H: Host> Replicas<H> {
                 })
                 .collect(),
             head,
+            unanswered: unanswered_on(peer, head),
             session: session.clone(),
             journal,
             starts_over,
@@ -4396,12 +4351,6 @@ impl<H: Host> Replicas<H> {
         open.status.head = head;
         open.replay
             .retain(|replayed| replayed.local_edit() || replayed.held());
-        // Opened on the session it joined: what waited for the join is given now, in its place.
-        for replayed in &mut open.replay {
-            if let Replayed::Change { deferred, .. } = replayed {
-                *deferred = false;
-            }
-        }
         open.resent();
         let (module, handle) = (open.module, open.handle);
         let opening = Opening {
@@ -4412,11 +4361,11 @@ impl<H: Host> Replicas<H> {
             tag,
             origin: open.origin,
             numbering: open.numbering.clone(),
-            doubtful_through: 0,
             kept_on: open.kept_on(),
             kept_submitted: open.submitted_through,
             carried: open.carried(),
             head,
+            unanswered: unanswered_on(peer, head),
             session,
             journal,
             starts_over,
@@ -5100,33 +5049,11 @@ impl<H: Host> Replicas<H> {
     fn change_now(&mut self, block: Uuid, change: Change) -> Option<ChangeSent> {
         let (replica, open) = self.replica_of(block)?;
         let (module, handle, withheld) = (open.module, open.handle, open.withheld);
-        // A replacement made while the session is made up for a join on its way, or for a
-        // block the server lacks yet, waits for the join, which gives it to the replica opened
-        // on the session: its stash and reload reach a server that holds the block, and the
-        // order, then. It is done as far as its caller goes, kept on the device as any edit is.
-        // Offline, a replacement stashes on the device as it would online.
-        if open.made_up
-            && (open.joining || self.uncreated.contains(&block))
-            && is_replacement(&change)
-        {
-            let open = self.open.get_mut(&replica)?;
-            open.edits_changed = true;
-            let replayed = open.numbered(Replayed::Change {
-                change,
-                op: None,
-                withheld: None,
-                deferred: true,
-                seq: 0,
-            });
-            open.replay.push(replayed);
-            return Some(ChangeSent::Spent);
-        }
         let undo = matches!(change, Change::Undo);
         let replayed = Replayed::Change {
             change,
             op: None,
             withheld: None,
-            deferred: false,
             seq: 0,
         };
         let op = match withheld {
@@ -5166,7 +5093,6 @@ impl<H: Host> Replicas<H> {
                 change,
                 op,
                 withheld: serial,
-                deferred: false,
                 seq: 0,
             },
             replayed => replayed,
@@ -5267,25 +5193,20 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Replaces all `block` holds with `bytes`, an older version of it when it `restores`
-    /// (`Change::Replace`), and answers what that came to once the server has it; or why not: what
-    /// is replaced while `in_doubt` would lose the edit in doubt.
+    /// (`Change::Replace`), and answers what that came to once the server has it.
     pub fn replace(
         &mut self,
-        peer: &Peer<H::Store>,
         block: Uuid,
         bytes: Vec<u8>,
         restores: bool,
-    ) -> Result<impl Future<Output = Changed> + use<H>, &'static str> {
-        if self.in_doubt(peer, block) {
-            return Err(UNANSWERED);
-        }
+    ) -> impl Future<Output = Changed> + use<H> {
         let replaced = self.change_answered(block, Change::Replace { bytes, restores });
-        Ok(async move {
+        async move {
             match replaced {
                 Some(replaced) => replaced.await.unwrap_or(Changed::Unsure),
                 None => Changed::Not,
             }
-        })
+        }
     }
 
     /// `seal_later`, driving the replicas until that is done: for a caller with nothing else to do
@@ -5452,13 +5373,6 @@ impl<H: Host> Replicas<H> {
                 && !self.not_yet(open.block)
                 && !open.status.incompatible
                 && !open.status.diverged)
-    }
-
-    /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to
-    /// answer it when the connection went.
-    pub fn in_doubt(&self, peer: &Peer<H::Store>, block: Uuid) -> bool {
-        self.replica_of(block)
-            .is_some_and(|(_, open)| open.in_doubt(peer.is_attached()))
     }
 
     pub fn reported(&self) -> bool {
@@ -6182,6 +6096,11 @@ impl<H: Host> Replicas<H> {
             };
             let (base, entries, ours, theirs) = match reconciled {
                 Reconciled::Done => return Ok(peer.known_remote_head(block)),
+                Reconciled::Uncombined => {
+                    peer.set_uncombined_aside(block).await?;
+                    self.uncombined((peer, shared), block);
+                    return Ok(None);
+                }
                 Reconciled::Merge {
                     base,
                     shared: entries,
@@ -6201,7 +6120,7 @@ impl<H: Host> Replicas<H> {
                         return Ok(None);
                     };
                     let replayed = self
-                        .replayed((peer, shared), replays, base, (ours, theirs), &entries)
+                        .base_of((peer, shared), replays, base, (ours, theirs), &entries)
                         .await;
                     match replayed {
                         Ok(Some(base)) => Some(base),
@@ -6300,22 +6219,26 @@ impl<H: Host> Replicas<H> {
         Some((kind, module, self.tag_of(content_type)?))
     }
 
-    /// `base` with the entries `shared` replayed on it for a merge of `ours`; none where this
-    /// device cannot replay them all.
-    async fn replayed(
+    /// The base of a merge of `sides`, which both hold `base` and `shared`; none where this device
+    /// cannot tell it.
+    async fn base_of(
         &mut self,
         ctx: Ctx<'_, H>,
         (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
         base: Base,
-        (ours, theirs): (CommitId, CommitId),
+        sides: (CommitId, CommitId),
         shared: &be_block_store::SharedEntries,
     ) -> Result<Option<CommitId>, ClientError> {
         let peer = ctx.0;
-        let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
-            return base.holding_unanswered(peer, (ours, theirs), shared).await;
+        let (making, scope) = match base.found(peer, &kind, tag, sides, shared).await? {
+            Found::Made(making, scope) => (making, scope),
+            Found::Held(base) => return Ok(Some(base)),
+            Found::Unknown => return Ok(None),
         };
+        // Edits go on from the last commit that holds just the ones before them.
+        let base = making.base;
         let (answer, scope) = self
-            .ask_reading(ctx, module, scope, |connection| replay.ask(connection))
+            .ask_reading(ctx, module, scope, |connection| making.ask(connection))
             .await;
         base.keep(peer, answer, scope).await
     }
@@ -6679,6 +6602,7 @@ impl<H: Host> Replicas<H> {
                 if open.made_up && !open.joining {
                     return;
                 }
+                let sealed_state = state;
                 let state = match state.as_ref().filter(|state| !state.is_empty()) {
                     Some(state) => match peer.open_for(*block, state) {
                         Ok(state) => Some(state),
@@ -6708,13 +6632,31 @@ impl<H: Host> Replicas<H> {
                     || self.seals_held.get(block) == Some(commit)
                     || peer.pending_commits(*block).contains(commit);
                 if !own {
+                    let parts = state
+                        .as_ref()
+                        .and_then(|state| be_sdk_type_guest::wire::BaseState::decode(state)?.part);
+                    let seal = HeardSeal {
+                        commit: *commit,
+                        starts: sealed_state
+                            .as_ref()
+                            .zip(peer.part_objects(&Vec::from_iter(parts)).ok())
+                            .map(|(state, parts)| {
+                                let base = be_block_protocol::JournalBase {
+                                    commit: Some(*commit),
+                                    sequence: *through,
+                                    state: state.clone(),
+                                    parts,
+                                };
+                                (*run, base)
+                            }),
+                    };
                     match self.seal_fetches.get_mut(block) {
-                        Some(fetch) if fetch.commit != *commit => fetch.next = Some(*commit),
+                        Some(fetch) if fetch.seal.commit != *commit => fetch.next = Some(seal),
                         Some(_) => {}
                         None => {
                             let first_part = crate::modules::kind_of(open.content_type)
                                 .is_some_and(|kind| kind.first_part);
-                            self.fetch_seal((peer, shared), *block, *commit, first_part);
+                            self.fetch_seal((peer, shared), *block, seal, first_part);
                         }
                     }
                 }
@@ -7192,7 +7134,7 @@ impl<H: Host> Replicas<H> {
                     self.resumed((replica, module), reply, *resumed);
                 }
             }
-            Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
+            Io::MadeBase(made) => self.made_base(peer, *made),
             Io::Uncombined { replica, epoch } => {
                 if let Some(open) = self.open.get(&replica).filter(|open| open.epoch == epoch) {
                     self.uncombined((peer, shared), open.block);
@@ -7399,14 +7341,25 @@ impl<H: Host> Replicas<H> {
                 {
                     return;
                 }
-                let Some(fetch) = self.seal_fetches.remove(&block) else {
+                let Some(mut fetch) = self.seal_fetches.remove(&block) else {
                     return;
                 };
                 if let Some(held) = held {
                     self.seals_held.insert(block, held);
+                    let (_, open) = self.replica_of(block).unzip();
+                    if let Some(open) = open.filter(|open| !open.made_up)
+                        && let Some((run, base)) = fetch.seal.starts.take()
+                        && !fetch.first_part
+                    {
+                        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
+                        if let Err(error) = peer.follow_journal(block, tag, run, base) {
+                            H::record(shared, error);
+                        }
+                    }
                 }
-                if let Some(next) = fetch.next.filter(|next| Some(*next) != held) {
-                    self.fetch_seal((peer, shared), block, next, fetch.first_part);
+                let (next, first_part) = (fetch.next.take(), fetch.first_part);
+                if let Some(next) = next.filter(|next| Some(next.commit) != held) {
+                    self.fetch_seal((peer, shared), block, next, first_part);
                 }
             }
             Io::Left(block) => {
@@ -8152,15 +8105,11 @@ impl<H: Host> Replicas<H> {
                 tag,
                 origin: open.origin,
                 numbering: open.numbering.clone(),
-                // Offline, what it submitted online may be in the order: it only shows.
-                doubtful_through: match !open.made_up && !open.joining {
-                    true => 0,
-                    false => open.submitted_through,
-                },
                 kept_on: open.kept_on(),
                 kept_submitted: open.submitted_through,
                 carried: open.carried(),
                 head,
+                unanswered: unanswered_on(peer, head),
                 session: open.session.clone(),
                 // A module restarted offline replays this device's journal, nothing lost.
                 journal: journal.map(|journal| be_block_protocol::Journal {
@@ -8615,8 +8564,11 @@ impl<H: Host> Replicas<H> {
         // Its writers end with it (the connection cancels them as its children too).
         self.writers.retain(|_, writing| writing.replica != replica);
         self.blocks.remove(&open.block);
+        // Wanted again, or since it was told to close, which it is once however soon its join
+        // began (`open_beside`).
+        let again = open.reopen || !open.closing;
         // Ended for good, it waits on no load; one opened in its place keeps what it missed.
-        if !open.reopen {
+        if !again {
             self.not_yet.remove(&open.block);
             self.retried.remove(&open.block);
             self.load_retries.remove(&open.block);
@@ -8628,7 +8580,7 @@ impl<H: Host> Replicas<H> {
         if !open.joining {
             self.leave(shared, peer, open.block);
         }
-        if open.reopen {
+        if again {
             let block = open.block;
             self.showing.insert(block, open.shown);
             // The editors it had follow the replica opened in its place, or hear why none did.
@@ -8692,7 +8644,7 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Answers a `resume-session` with what `task` ends with: at once, or for a merge whose base
-    /// is replayed first, once its module replayed it (`Io::Resumed`).
+    /// its module makes first, once it did (`Io::Resumed`).
     fn resume_later(
         &self,
         replica: ReplicaId,
@@ -8720,14 +8672,14 @@ impl<H: Host> Replicas<H> {
         reply: Reply<Result<Resume, String>>,
         resumed: Result<Resumed, String>,
     ) {
-        let (replay, scope, ours, theirs, unanswered) = match resumed {
-            Ok(Resumed::Replaying {
-                replay,
+        let (making, scope, ours, theirs, unanswered) = match resumed {
+            Ok(Resumed::Making {
+                making,
                 scope,
                 ours,
                 theirs,
                 unanswered,
-            }) => (replay, scope, ours, theirs, unanswered),
+            }) => (making, scope, ours, theirs, unanswered),
             Ok(Resumed::As(resume)) => {
                 let answer = Answered::Resume(reply, Ok(resume));
                 return self.answer_later(replica, module, async move { (answer, None) });
@@ -8737,8 +8689,8 @@ impl<H: Host> Replicas<H> {
                 return self.answer_later(replica, module, async move { (answer, None) });
             }
         };
-        let base = replay.base;
-        let Some((ticket, answered)) = self.ask_later(module, |connection| replay.ask(connection))
+        let base = making.base;
+        let Some((ticket, answered)) = self.ask_later(module, |connection| making.ask(connection))
         else {
             return;
         };
@@ -8751,7 +8703,7 @@ impl<H: Host> Replicas<H> {
                 Ok(outcome) => ticket.decode(outcome),
                 Err(_) => Err(OpError::Canceled),
             };
-            let _ = io.send(Io::Replayed(Box::new(ReplayedBase {
+            let _ = io.send(Io::MadeBase(Box::new(MadeBase {
                 replica,
                 generation,
                 asked,
@@ -8766,9 +8718,9 @@ impl<H: Host> Replicas<H> {
         });
     }
 
-    /// The base of a merge a replica resumes with was replayed: keeps it, and answers the merge.
-    fn replayed_base(&mut self, peer: &Arc<Peer<H::Store>>, replayed: ReplayedBase) {
-        let ReplayedBase {
+    /// The base of a merge a replica resumes with was made: keeps it, and answers the merge.
+    fn made_base(&mut self, peer: &Arc<Peer<H::Store>>, made: MadeBase) {
+        let MadeBase {
             replica,
             generation,
             asked,
@@ -8778,7 +8730,7 @@ impl<H: Host> Replicas<H> {
             ours,
             theirs,
             unanswered,
-        } = replayed;
+        } = made;
         let scope = self.scopes.remove(&asked).unwrap_or_default();
         if self.modules.generation(asked.0) != generation {
             return;
@@ -8817,8 +8769,8 @@ impl<H: Host> Replicas<H> {
     /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
     ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
-    ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
-    ///   unless the order it joins holds them.
+    ///   (`Open::submitted_through`), or the block's edits were discarded): the opening the next
+    ///   join makes, unless the order it joins holds them.
     /// - None, as its replica opened again since: that opening, which was given its edits.
     ///
     /// One refused as this account may not edit the block is numbered here and answered `Kept`
@@ -8849,12 +8801,6 @@ impl<H: Host> Replicas<H> {
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
         let submitted = be_sdk_type_guest::wire::Submitted::decode(&submission.payload);
-        let operation = submitted.as_ref().is_some_and(|submitted| {
-            matches!(
-                submitted.entry,
-                be_sdk_type_guest::wire::Entry::Operation(_)
-            )
-        });
         let through = submitted.map_or(0, |submitted| submitted.through);
         let sent_before = self
             .open
@@ -8866,20 +8812,6 @@ impl<H: Host> Replicas<H> {
         {
             open.submitted_through = through;
             open.edits_changed |= through > open.kept_submitted_through;
-        }
-        if !online
-            && operation
-            && self
-                .open
-                .get(&replica)
-                .is_some_and(|open| open.went(through))
-        {
-            let unanswered = be_sdk_type_api::host::Submitted::Unanswered(
-                "it went to the server, which this device is not connected to".to_owned(),
-            );
-            self.modules
-                .call(module, |connection| reply.send(connection, &unanswered));
-            return;
         }
         let mut kept = Ok(());
         if let Some(open) = self.open.get_mut(&replica)
@@ -8901,7 +8833,7 @@ impl<H: Host> Replicas<H> {
             Ok(()) => peer.submit(block, tag, submission.clone(), online).await,
             Err(error) => Err(error),
         };
-        // It never went (`Open::went`): should the device go offline, it numbers these edits.
+        // It never went: opened again, the replica is not told that it may have.
         if submitted.is_err()
             && let Some(open) = self.open.get_mut(&replica)
             && open.submitted_through != sent_before
@@ -9046,7 +8978,7 @@ impl<H: Host> Replicas<H> {
         else {
             return;
         };
-        // The server's word is that its order lacks it (`Open::went`).
+        // The server's word is that its order lacks it (`Open::submitted_through`).
         if let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload) {
             let before = submitted.first.saturating_sub(1);
             open.submitted_through = open.submitted_through.min(before);
@@ -9308,7 +9240,11 @@ impl<H: Host> Replicas<H> {
                             true => peer.load_first_part(&loaded.manifest).await,
                             false => peer.load_manifest(&loaded.manifest).await,
                         };
-                        if read.is_ok() && !first_part {
+                        // A replacement's commit, or a stash, is no head of the block.
+                        let head = loaded.sealed_through.is_some()
+                            || loaded.kind == be_block_commit::CommitKind::Merge
+                            || peer.is_known_head(block, commit);
+                        if read.is_ok() && !first_part && head {
                             peer.read_whole(block, commit);
                         }
                         read
@@ -9534,6 +9470,7 @@ impl<H: Host> Replicas<H> {
                 journal,
                 numbered,
                 counts,
+                unanswered,
             } => {
                 let Some(open) = self.open.get_mut(&replica) else {
                     return false;
@@ -9550,6 +9487,7 @@ impl<H: Host> Replicas<H> {
                 }
                 // A base must never name a part without its objects: the server would let them go.
                 let (run, through) = (journal.run, journal.sequence);
+                let expected = held_under(peer, block, expected, run);
                 let listed = |journal: be_sdk_type_api::JournalStart| {
                     Ok::<_, ClientError>((journal.run, journal_base(peer, journal)?))
                 };
@@ -9632,6 +9570,7 @@ impl<H: Host> Replicas<H> {
                     )
                     .described(content.references, content.derived)
                     .sealed_through(seals)
+                    .unanswered(unanswered)
                     .journaled(journaled)
                     .seals_journal(seals_journal);
                     if let Some(merging) = merging {
@@ -9751,12 +9690,14 @@ impl<H: Host> Replicas<H> {
                 before_restoring,
                 sealed_through,
                 run,
+                unanswered,
             } => {
                 if let Some(open) = self.open.get_mut(&replica) {
                     open.publishing += 1;
                 }
                 let sealed =
                     sealed_through.map(|through| sealed_in(peer, block, made_up, through, run));
+                let parent = held_under(peer, block, parent, run);
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
                     let stashed =
@@ -9768,7 +9709,8 @@ impl<H: Host> Replicas<H> {
                                     parent,
                                 )
                                 .described(content.references, content.derived)
-                                .sealed_through(sealed);
+                                .sealed_through(sealed)
+                                .unanswered(unanswered);
                                 if before_restoring {
                                     write = write.bookmark("Before restoring");
                                 }
@@ -9787,6 +9729,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 local,
                 on,
+                replaced,
                 sealed,
                 run,
                 remote: named,
@@ -9796,6 +9739,12 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
                 self.resume_later(replica, module, reply, async move {
+                    let uncombined = async |theirs| {
+                        if peer.set_uncombined_aside(block).await? {
+                            let _ = io.send(Io::Uncombined { replica, epoch });
+                        }
+                        Ok(Resumed::As(Resume::Uncombined { theirs }))
+                    };
                     let resumed = async {
                         // Commits this device kept that the server has yet to take (a definition
                         // the worker wrote beside the replica) go on top of the server's head:
@@ -9809,8 +9758,16 @@ impl<H: Host> Replicas<H> {
                                 None => peer.remote_head(block).await?,
                             },
                         };
+                        let first_part = kind.as_ref().is_some_and(|kind| kind.first_part);
+                        let order = Order {
+                            local,
+                            on,
+                            replaced,
+                            run,
+                        };
                         let (resumed, shared) =
-                            relates(&peer, block, (local, on), remote, named.is_some()).await?;
+                            relates(&peer, block, order, remote, named.is_some(), first_part)
+                                .await?;
                         if let Resume::Merge {
                             base,
                             ours,
@@ -9826,32 +9783,32 @@ impl<H: Host> Replicas<H> {
                                 on: base,
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
-                            if let Some((replay, scope)) =
-                                base.replay(&peer, &kind, tag, ours, &shared).await?
-                            {
-                                return Ok(Resumed::Replaying {
-                                    replay,
+                            let sides = (ours, theirs);
+                            let found = match base.found(&peer, &kind, tag, sides, &shared).await {
+                                Err(ClientError::Contended) => {
+                                    return Ok(Resumed::As(Resume::Moved));
+                                }
+                                found => found?,
+                            };
+                            return match found {
+                                Found::Made(making, scope) => Ok(Resumed::Making {
+                                    making,
                                     scope,
                                     ours,
                                     theirs,
                                     unanswered,
-                                });
-                            }
-                            let held = base.holding_unanswered(&peer, (ours, theirs), &shared);
-                            return match held.await? {
-                                Some(base) => Ok(Resumed::As(Resume::Merge {
+                                }),
+                                Found::Held(base) => Ok(Resumed::As(Resume::Merge {
                                     base: Some(base),
                                     ours,
                                     theirs,
                                     unanswered,
                                 })),
-                                None => {
-                                    if peer.set_uncombined_aside(block).await? {
-                                        let _ = io.send(Io::Uncombined { replica, epoch });
-                                    }
-                                    Ok(Resumed::As(Resume::Uncombined { theirs }))
-                                }
+                                Found::Unknown => uncombined(theirs).await,
                             };
+                        }
+                        if let Resume::Uncombined { theirs } = resumed {
+                            return uncombined(theirs).await;
                         }
                         let resumed = match named {
                             // A seal named is one the replica asks about.
@@ -9992,6 +9949,17 @@ fn numbered_here<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) ->
         .is_some_and(|journal| journal.entries.iter().any(|entry| entry.received.is_none()))
 }
 
+/// How far `head`, which this device holds as a replica opens on it, holds edits the server never
+/// answered, by their origin.
+fn unanswered_on<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    head: Option<CommitId>,
+) -> Vec<(u64, u64)> {
+    let held = head.and_then(|head| peer.commits().unanswered(head).ok());
+    let held = held.into_iter().flatten();
+    held.map(|edits| (edits.origin, edits.through)).collect()
+}
+
 /// Where a seal of `block` through `sequence` stands in its order, made in a session the host
 /// made up (`made_up`) or in the server's. A made-up session numbers on
 /// from the server's order its device kept: a seal of only what the server numbered counts the
@@ -10016,6 +9984,28 @@ pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
         sequence,
         offline,
     }
+}
+
+/// The commit a seal or a stash of `run` made on `on` goes on from: where this device heard of `on`
+/// and the connection dropped before it was read, nothing tells how it defines the block, so the
+/// one this device's journal goes on from. `on` is then a seal past it of that run, which holds
+/// nothing but entries of the journal.
+fn held_under<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    on: Option<CommitId>,
+    run: be_block_commit::Run,
+) -> Option<CommitId> {
+    let lacks = |commit| matches!(peer.commits().has(commit), Ok(false));
+    if peer.is_attached() || !on.is_some_and(lacks) {
+        return on;
+    }
+    let journal = peer
+        .sealed_journal(block)
+        .filter(|journal| journal.run == run);
+    (journal.and_then(|journal| journal.base.commit))
+        .filter(|base| !lacks(*base))
+        .or(on)
 }
 
 /// Whether this device's journal of `block` holds every entry of its order past its base through
@@ -10325,12 +10315,13 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     };
     // Numbered offline: the server lacks what it holds.
     let kept = !from_server && journal.entries.iter().any(|entry| entry.received.is_none());
+    let stays = from_server || kept || !online && peer.keeps_submitted(block);
     let base = journal.base.commit;
     if base == head {
         return Ok((Some(journal), kept, head, None));
     }
     let Some(ahead) = head else {
-        return Ok(match from_server || kept {
+        return Ok(match stays {
             true => (Some(journal), kept, base, None),
             false => (None, false, head, None),
         });
@@ -10362,8 +10353,8 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
                 .map(|(seal, held)| (seal, held.sequence))
         }
     }
-    .filter(|(seal, _)| from_server || kept || *seal == ahead);
-    if sealed.is_none() && !from_server && !kept {
+    .filter(|(seal, _)| stays || *seal == ahead);
+    if sealed.is_none() && !stays {
         return Ok((None, false, head, None));
     }
     let sealed = sealed.map(|(commit, through)| be_sdk_type_api::SealedHead { commit, through });
@@ -10508,29 +10499,115 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
     }
 }
 
+/// Where a replica is that asks how its order relates to a head (`host.resume-session`).
+#[derive(Clone, Copy)]
+pub(crate) struct Order {
+    pub(crate) local: Option<CommitId>,
+    pub(crate) on: Option<CommitId>,
+    pub(crate) replaced: Option<(CommitId, u64)>,
+    pub(crate) run: be_block_commit::Run,
+}
+
 /// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
 /// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
-/// only whether that holds the commit it is on, and merges nothing: there are none.
+/// only whether that holds the commit it is on, and merges nothing: there are none. Of a type that
+/// loads by its `first_part`, what a base lacks is fetched as it is read.
 pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    (local, on): (Option<CommitId>, Option<CommitId>),
+    Order {
+        local,
+        on,
+        replaced,
+        run,
+    }: Order,
     remote: Option<CommitId>,
     named: bool,
+    first_part: bool,
 ) -> Result<(Resume, Option<be_block_store::SharedEntries>), ClientError> {
+    use be_block_store::{Descent, MergeBase};
     for head in [remote, local].into_iter().flatten() {
         peer.fetch_history(head).await?;
     }
     // Of a stash the server took no more than of what it was made on.
-    let left = on.and_then(|on| peer.left_head(block, on));
-    let (resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
-    Ok((resume, shared.filter(|_| !named)))
+    let mut left = on.and_then(|on| peer.left_head(block, on));
+    // And of a head that waits here itself, of what it was made on, which `on` may have come
+    // after: not where `local` is known to lack that, as it is older.
+    if let (Some(remote), Some(local)) = (remote, local)
+        && let Some(under) = peer
+            .left_head(block, remote)
+            .filter(|under| *under != remote)
+        && peer.commits().is_ancestor(under, local)? != Descent::No
+    {
+        left = Some(under);
+    }
+    let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    // A replacement may have been made on a later head than the order goes on from, which what the
+    // order holds past it holds too: merged with that one, it is the base.
+    if let (Some((by, at)), Some(theirs)) = (replaced, remote)
+        && matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. })
+        && let Some(ours) = local
+    {
+        let commits = peer.commits();
+        let counted = commits.counted(theirs, run.order)?;
+        peer.fetch_history(by).await?;
+        if counted.is_none_or(|counted| counted < (run.number, at))
+            && let Some((base, entries)) = match commits.common_ancestor(by, theirs, left)? {
+                MergeBase::Base(base) => Some((base, None)),
+                MergeBase::Behind => Some((theirs, None)),
+                MergeBase::Replayed {
+                    on: Some(on),
+                    shared,
+                } => Some((on, Some(shared))),
+                _ => None,
+            }
+            && (entries.is_some()
+                || !matches!(on, Some(on) if commits.is_ancestor(base, on)? == Descent::Yes))
+        {
+            resume = Resume::Merge {
+                base: Some(base),
+                ours,
+                theirs,
+                unanswered: crate::resume::unanswered(commits, [local, remote])?,
+            };
+            shared = entries;
+        }
+    }
+    if named {
+        return Ok((resume, None));
+    }
+    // The content of a base held here only in part may be gone.
+    if let (
+        Resume::Merge {
+            base: base @ Some(_),
+            theirs,
+            ..
+        },
+        None,
+    ) = (&mut resume, &shared)
+        && !first_part
+        && let Some(on) = *base
+    {
+        match peer.at_hand(MergeBase::Base(on)).await? {
+            Some(MergeBase::Replayed { on, shared }) => {
+                *base = on;
+                return Ok((resume, Some(shared)));
+            }
+            Some(MergeBase::Base(_)) => {}
+            Some(_) => *base = left.filter(|left| *left != on),
+            None => {
+                let theirs = *theirs;
+                return Ok((Resume::Uncombined { theirs }, None));
+            }
+        }
+    }
+    Ok((resume, shared))
 }
 
 /// What the replica of `block` on `local`, which holds its order through `sealed` in its run
-/// `run`, is told of a head that holds all of `local`: of the seals of that
-/// order in the head's history past `sealed`, the one that holds the most (`Resume::Sealed`), which it takes
-/// once it applied as far. It then asks again, and merges what the head holds past the seal from
+/// `run`, is told of a head that holds all of `local`: of the seals of that order in the head's
+/// history past `sealed`, the one that holds the most (`Resume::Sealed`), which it takes once it
+/// applied as far. It then asks again, and merges what the head holds past the seal from
 /// there: merged from `local`, what both hold would count twice.
 ///
 /// In a session made up here, `made_up`, the server's numbers end where this device's begin:

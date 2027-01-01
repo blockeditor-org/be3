@@ -2,7 +2,8 @@ use super::*;
 
 /// The holder takes a head made elsewhere, and the server lets go of that as another replaces it,
 /// before a peer could read it: once the peer hears of the next it holds what the others do, what
-/// was typed since too, and closes.
+/// was typed since too, and closes. Until it is opened again there it shows nothing past the head
+/// it lacks.
 #[test]
 fn a_seal_the_server_let_go_of_leaves_its_replica_on_the_next() {
     let mut sim = Sim::<CounterContent>::new(2, counter_module);
@@ -26,7 +27,16 @@ fn a_seal_the_server_let_go_of_leaves_its_replica_on_the_next() {
     // Numbered on that head, both wait for it.
     sim.operate(0, 1, Counter::add(100));
     sim.operate(1, 1, Counter::add(1_000));
+    sim.stalled_rejoins = true;
     sim.advance(crate::QUIET_INTERVAL);
+    assert_eq!(sim.rejoins, [1], "the holder's seal replaced that head");
+    assert_eq!(
+        count(sim.mirror(1, 1)),
+        1_001,
+        "it shows the entry before it"
+    );
+    sim.stalled_rejoins = false;
+    sim.settle();
 
     elsewhere(&mut sim, 10_000);
     sim.tell_late_seals();

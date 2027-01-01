@@ -1161,27 +1161,14 @@ impl<S: ObjectStore> Peer<S> {
             if let Some(theirs) = remote
                 && self.commits.is_ancestor(theirs, ours)? != Descent::Yes
             {
-                // A common ancestor named by both sides' parents may not load: the server
-                // prunes the head a publish replaces, with the parts no other commit holds, and
-                // this device may have built on it as a head it heard of and could not fetch (a
-                // holder's seal, followed while offline). Nor can one be walked to past what the
-                // server thinned away of the new head's history: then too the merge is based on
-                // the head the waiting commits left, as a merge base walk falls back; but a seal
-                // that does not load is made again from what it sealed. One that entries are
-                // replayed on is no base by itself: whoever replays them loads it, and merges
-                // nothing where it does not load.
+                // None can be walked to past what the server thinned away of the new head's
+                // history: the merge is based on the head the waiting commits left then, as a
+                // merge base walk falls back.
                 let left = self.left_head(block, ours);
-                let mut meets = self.commits.common_ancestor(ours, theirs, left)?;
-                if let MergeBase::Base(base) = meets
-                    && !self.try_hold(base).await?
-                {
-                    meets = (self.commits.resealed(base)?).unwrap_or(MergeBase::Unreached);
-                    if let MergeBase::Replayed { on: Some(on), .. } = meets
-                        && !self.try_hold(on).await?
-                    {
-                        meets = MergeBase::Unreached;
-                    }
-                }
+                let meets = self.commits.common_ancestor(ours, theirs, left)?;
+                let Some(meets) = self.at_hand(meets).await? else {
+                    return Ok(Reconciled::Uncombined);
+                };
                 let (base, shared) = match meets {
                     MergeBase::Base(base) => (Some(base), None),
                     MergeBase::Replayed { on, shared } => (on, Some(shared)),
@@ -1214,6 +1201,28 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         Err(ClientError::Contended)
+    }
+
+    /// What a merge whose sides meet at `meets` starts from, with that commit's content held here.
+    /// It may be gone: the server prunes the head a publish replaces, with the parts no other commit
+    /// holds, and this device may have built on it as a head it heard of and could not fetch. A seal
+    /// is made again from what it sealed then, and where nothing says what it held there is none.
+    /// One that entries are replayed on is no base by itself: whoever replays them loads it, and
+    /// merges nothing where it does not load.
+    pub async fn at_hand(&self, meets: MergeBase) -> Result<Option<MergeBase>, ClientError> {
+        let MergeBase::Base(base) = meets else {
+            return Ok(Some(meets));
+        };
+        if self.try_hold(base).await? {
+            return Ok(Some(meets));
+        }
+        let meets = self.commits.without_content(base)?;
+        if let Some(MergeBase::Replayed { on: Some(on), .. }) = meets
+            && !self.try_hold(on).await?
+        {
+            return Ok(None);
+        }
+        Ok(meets)
     }
 
     /// The remote head the waiting commits were built on, which this device holds: the base of

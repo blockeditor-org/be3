@@ -21,6 +21,11 @@ earlier one): it reads the commit the entry names before it replays (`journal_re
 and builds what the entries after T were made on from that commit and the state the entry
 carries (`replay_restart`).
 
+A restart with a replacement in (T, S) starts nothing over, as one a later seal came before
+(`superseded`): the replacement took all of the content's place, and the seal's commit lacks it.
+Nor is one made while an edit the server was sent and never answered lies past T
+(`restart_due`): carried, it would no longer be sealed by itself (`Commit::unanswered`).
+
 ## Why
 
 - A restart that waits for a seal holding everything never comes while others write (an agent

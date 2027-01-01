@@ -45,7 +45,9 @@ fn a_reader_outside_the_session_passes_over_a_copy_of_an_edit_the_order_holds() 
     let mut state = crate::wire::BaseState::decode(&held.base.state).expect("the base decodes");
     let at = held.base.sequence;
     state.origins.retain(|(origin, ..)| *origin != entry.origin);
-    state.origins.push((entry.origin, sent.through, at));
+    state
+        .origins
+        .push((entry.origin, sent.through, (held.run.number, at)));
     held.base.state = state.encode();
     assert_eq!(read(held), "start\n");
 }

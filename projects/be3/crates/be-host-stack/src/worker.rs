@@ -4534,20 +4534,18 @@ async fn apply(
                 )),
                 true => {
                     let named = named_block(peer, block);
-                    match replicas.replace(peer, block, content.bytes, false) {
-                        Ok(replaced) => tasks.spawn(async move {
-                            match replaced.await {
-                                Changed::Not | Changed::Locked(_) => {
-                                    refused(format!("{named} was not changed."));
-                                }
-                                Changed::Unsure => {
-                                    refused(format!("{named} may not have been changed."));
-                                }
-                                _ => {}
+                    let replaced = replicas.replace(block, content.bytes, false);
+                    tasks.spawn(async move {
+                        match replaced.await {
+                            Changed::Not | Changed::Locked(_) => {
+                                refused(format!("{named} was not changed."));
                             }
-                        }),
-                        Err(why) => refused(format!("{named} was not changed. {why}")),
-                    }
+                            Changed::Unsure => {
+                                refused(format!("{named} may not have been changed."));
+                            }
+                            _ => {}
+                        }
+                    });
                     Ok(())
                 }
                 false => match peer.find(block, content_type).await {

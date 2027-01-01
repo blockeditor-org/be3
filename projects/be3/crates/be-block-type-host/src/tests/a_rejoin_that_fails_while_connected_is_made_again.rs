@@ -1,7 +1,8 @@
 use super::*;
 
-/// An edit is on its way as the connection goes. Connected again, the device fails to join the
-/// block's session (a read times out, say) and stays connected, so no reconnect comes: its replica
+/// An edit is on its way as the connection goes, so this device seals it. Connected again and that
+/// sent, the device fails to join the block's session (a read times out, say) and stays connected,
+/// so no reconnect comes: its replica
 /// asks for the join again, each time after twice the wait, and once one succeeds the edit lands
 /// once, with what was typed behind it. The next join to fail is made again after the shortest
 /// wait.
@@ -26,6 +27,7 @@ fn a_rejoin_that_fails_while_connected_is_made_again() {
             .expect("the device is connected again");
         replicas.failing_joins = Some(|| ClientError::TimedOut("a test"));
         replicas.reconnect((&peer, &shared));
+        joins_once_sent(&peer, &shared, &mut replicas, block).await;
         join_failed(&peer, &shared, &mut replicas).await;
         for wait in [5, 10] {
             joins_again_after(&peer, &shared, &mut replicas, &clock, wait).await;
@@ -33,6 +35,7 @@ fn a_rejoin_that_fails_while_connected_is_made_again() {
         }
         replicas.failing_joins = None;
         joins_again_after(&peer, &shared, &mut replicas, &clock, 20).await;
+        joined(&peer, &shared, &mut replicas).await;
         journaled_counting(&peer, &shared, &mut replicas, block, 15).await;
         drain_all(&peer, &shared, &mut replicas, block).await;
 
@@ -41,6 +44,7 @@ fn a_rejoin_that_fails_while_connected_is_made_again() {
         join_failed(&peer, &shared, &mut replicas).await;
         replicas.failing_joins = None;
         joins_again_after(&peer, &shared, &mut replicas, &clock, 5).await;
+        joined(&peer, &shared, &mut replicas).await;
         journaled_counting(&peer, &shared, &mut replicas, block, 15).await;
     });
 }
