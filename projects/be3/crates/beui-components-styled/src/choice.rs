@@ -13,8 +13,9 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
-use crate::text::{Text, TextColor, Weight, use_text_room};
+use crate::text::{Icon, Text, TextColor, Weight, use_text_room};
 use crate::theme::{mark_border, use_tap_height, use_theme};
+use crate::tooltip::Tooltip;
 use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
@@ -54,7 +55,7 @@ where
         Direction::Vertical => 0.0,
     };
     let buttons = options.build_keyed(move |option, _| {
-        let label = option.label();
+        let (label, glyph) = (option.label(), option.glyph());
         let button = view! {
             <ChoiceOption
                 value={option.value().clone()}
@@ -62,6 +63,7 @@ where
                     true => label.get(),
                     false => String::new(),
                 }}
+                glyph
             >|handle: ChoiceOptionHandle| {
                 face.call(handle)
             }</ChoiceOption>
@@ -161,6 +163,7 @@ fn background(active: bool, hovered: bool) -> ColorRole {
 pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
         label,
+        glyph,
         selected,
         hovered,
         focused,
@@ -180,14 +183,25 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >
-            <Text
-                weight=Weight::Medium
-                overflow=Overflow::Ellipsis
-                color={label_color}
-                align=TextAlign::Center
-            >
-                {label}
-            </Text>
+            {match glyph {
+                Some(glyph) => view! {
+                    <Tooltip label>
+                        <Text color={label_color} align=TextAlign::Center>
+                            <Icon glyph />
+                        </Text>
+                    </Tooltip>
+                },
+                None => view! {
+                    <Text
+                        weight=Weight::Medium
+                        overflow=Overflow::Ellipsis
+                        color={label_color}
+                        align=TextAlign::Center
+                    >
+                        {label}
+                    </Text>
+                },
+            }}
         </Frame>
     }
 }

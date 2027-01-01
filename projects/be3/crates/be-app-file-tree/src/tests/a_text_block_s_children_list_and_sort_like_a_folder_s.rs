@@ -57,6 +57,6 @@ fn a_text_block_s_children_list_and_sort_like_a_folder_s() {
     );
 
     let row = fixture.row(chart.id);
-    fixture.show_as("large-icons");
+    fixture.show_as("large");
     assert_ne!(fixture.row(chart.id), row, "and shown as icons");
 }

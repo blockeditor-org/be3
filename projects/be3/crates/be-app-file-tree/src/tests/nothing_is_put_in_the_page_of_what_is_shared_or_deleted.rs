@@ -40,7 +40,7 @@ fn nothing_is_put_in_the_page_of_what_is_shared_or_deleted() {
         for action in [DropAction::Move, DropAction::Copy, DropAction::Reference] {
             assert!(!page.arrive_from(carried, None, beneath, false, action));
         }
-        page.show_as("large-icons");
+        page.show_as("large");
         assert!(page.test.shown(&format!("file-tree.{}.row", ids[0])));
         if section == FilesSection::Deleted {
             page.choose(ids[0], "Restore");

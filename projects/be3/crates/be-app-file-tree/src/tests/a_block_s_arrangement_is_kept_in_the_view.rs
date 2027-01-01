@@ -11,7 +11,7 @@ fn a_block_s_arrangement_is_kept_in_the_view() {
     let plans = inside[0].id;
     let mut fixture = page(folder.clone(), inside.clone());
     let tree_row = fixture.row(plans);
-    fixture.show_as("large-icons");
+    fixture.show_as("large");
     let tile = fixture.row(plans);
     assert_ne!(tile, tree_row);
     let saved = fixture.test.kept_view(Some(PAGE_VIEW));

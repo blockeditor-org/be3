@@ -35,6 +35,8 @@ const PADDING_HORIZONTAL: Space = Space::Xs;
 const REVEAL_PADDING: Space = Space::Md;
 /// Two lines of text, and what a finger hits among rows that touch.
 const COMFORTABLE_ROW: Size = Size::Custom(44.0);
+/// A picture as high as a finger needs, clear of those of the rows around it.
+const PICTURED_ROW: Size = Size::Custom(60.0);
 
 /// How much room the rows of a [`CollectionTree`] take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub enum TreeSize {
     Compact,
     /// Tall enough to tap, with room for a second line, and no gap between them.
     Comfortable,
+    /// Taller yet, each led by a picture (an `IconTile` is as large as one) in place of an icon.
+    Pictured,
 }
 
 impl From<MainPointer> for TreeSize {
@@ -115,6 +119,10 @@ fn metrics(size: TreeSize) -> Metrics {
             chevron: Size::Lg.px(),
             glyph: TextSize::Name,
         },
+        TreeSize::Pictured => Metrics {
+            row: PICTURED_ROW,
+            ..metrics(TreeSize::Comfortable)
+        },
     }
 }
 
@@ -133,7 +141,7 @@ pub fn CollectionTree<K>(
     depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     size: Option<Prop<TreeSize>>,
-    #[prop(default = Space::None)] padding: Prop<Space>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
     on_expand: Callback<(K, bool)>,
@@ -151,7 +159,7 @@ where
     let sized = create_memo(move || metrics(size.get()));
     let spacing = create_memo(move || match size.get() {
         TreeSize::Compact => GAP,
-        TreeSize::Comfortable => Space::None,
+        TreeSize::Comfortable | TreeSize::Pictured => Space::None,
     });
     let height = use_text_room(create_memo(move || sized.get().row));
     provide_context(Within { size, row: height });

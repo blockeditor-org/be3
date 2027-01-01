@@ -15,7 +15,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
     let listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Outer");
     let copied = named_block(9, PLAIN, MY_FILES, "Copied");
     let mut fixture = page(listed, vec![note.clone(), inbox.clone()]);
-    fixture.show_as("large-icons");
+    fixture.show_as("large");
     fixture.test.take_requests();
     fixture.asked();
 

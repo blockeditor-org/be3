@@ -26,8 +26,8 @@ fn the_first_page_offers_new_and_a_new_workspace() {
                 "file-tree.new",
                 "file-tree.new-workspace",
                 "file-tree.view",
-                "file-tree.display.compact-tree",
-                "file-tree.display.comfortable-tree"
+                "file-tree.size.compact",
+                "file-tree.size.comfortable"
             ]
         );
 
