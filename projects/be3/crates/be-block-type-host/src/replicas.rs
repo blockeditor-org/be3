@@ -1219,12 +1219,6 @@ pub(crate) enum Replayed {
         /// The serial its answer waits under in `Open::withheld_answers`, made while its
         /// replica was `withheld`, until it is given.
         withheld: Option<u64>,
-        /// A replacement (`is_replacement`) made while the replica's session is made up for a
-        /// join on its way, or for a block the server lacks yet: kept here and not given until
-        /// the replica opens on the session it joins (`reopen_joined`), since its stash and
-        /// reload need a server that holds the block, and an order that takes them. Neither sent
-        /// nor taken meanwhile, and never cut.
-        deferred: bool,
         /// As `Message::seq`.
         seq: u64,
     },
@@ -1245,17 +1239,6 @@ impl Replayed {
     /// Whether a tentative gesture holds it (`Replayed::Message::held`).
     fn held(&self) -> bool {
         matches!(self, Replayed::Message { held: Some(_), .. })
-    }
-
-    /// Whether it waits for its replica to join before it is given (`Change::deferred`).
-    fn deferred(&self) -> bool {
-        matches!(self, Replayed::Change { deferred: true, .. })
-    }
-
-    /// A local edit its replica was given, or will be as it is opened again: one deferred is
-    /// neither, until the join gives it.
-    fn given_edit(&self) -> bool {
-        self.local_edit() && !self.deferred()
     }
 
     fn send(&self, replica: Replica, connection: &mut Connection) -> Option<OpId> {
@@ -1313,7 +1296,7 @@ fn resend(
     for (editor, editable) in departed {
         handle.attach(connection, *editor, *editable, 0);
     }
-    for replayed in replay.iter_mut().filter(|replayed| !replayed.deferred()) {
+    for replayed in replay {
         let sent = replayed.send(handle, connection);
         if let (Replayed::Change { op, .. }, Some(sent)) = (replayed, sent) {
             if let Some(answer) = op.and_then(|op| waiting.remove(&op)) {
@@ -1334,8 +1317,8 @@ fn resend(
     }
 }
 
-/// Whether `change` replaces the content whole, which its replica does by a stash and a reload
-/// (`Replayed::Change::deferred`), not as an edit of the order.
+/// Whether `change` replaces the content whole, which its replica does by a stash and a reload,
+/// not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
     matches!(change, Change::Replace { .. } | Change::FromFile(_))
 }
@@ -1805,9 +1788,9 @@ impl Open {
     }
 
     /// Whether it holds a local edit its replica has not taken: one sent and not yet in a
-    /// status, or a replacement waiting for the join (`Replayed::deferred`).
+    /// status.
     fn unreported(&self) -> bool {
-        self.sent > self.status.taken || self.replay.iter().any(Replayed::deferred)
+        self.sent > self.status.taken
     }
 
     /// Whether it may hold edits that no commit this device keeps or the server has holds.
@@ -1817,7 +1800,7 @@ impl Open {
 
     /// How many local edits `replay` holds, the last ones sent: those before them were dropped.
     fn kept_edits(&self) -> u64 {
-        let kept = self.replay.iter().filter(|replayed| replayed.given_edit());
+        let kept = self.replay.iter().filter(|replayed| replayed.local_edit());
         kept.count() as u64
     }
 
@@ -1841,10 +1824,8 @@ impl Open {
         self.edits_changed |= covered > 0 && local > 0;
         if covered >= local {
             self.numbering.give_up(local);
-            // What tentative gestures hold stays, where it arrived, until they end, and so does
-            // a replacement waiting for the join.
-            self.replay
-                .retain(|replayed| replayed.held() || replayed.deferred());
+            // What tentative gestures hold stays, where it arrived, until they end.
+            self.replay.retain(Replayed::held);
             if self.replay.is_empty() {
                 self.departed.clear();
             }
@@ -1858,7 +1839,7 @@ impl Open {
                 .replay
                 .iter()
                 .position(|replayed| {
-                    seen += u64::from(replayed.given_edit());
+                    seen += u64::from(replayed.local_edit());
                     seen == covered
                 })
                 .map_or(0, |at| at + 1),
@@ -1866,7 +1847,7 @@ impl Open {
         let mut at = 0;
         self.replay.retain(|replayed| {
             at += 1;
-            at > cut || replayed.held() || replayed.deferred()
+            at > cut || replayed.held()
         });
     }
 
@@ -3844,11 +3825,8 @@ impl<H: Host> Replicas<H> {
                     seq: 0,
                 },
                 be_block_client::KeptEdit::Change(change) => {
-                    let change = api_change(change);
                     Replayed::Change {
-                        deferred: (joining || self.uncreated.contains(&block))
-                            && is_replacement(&change),
-                        change,
+                        change: api_change(change),
                         op: None,
                         withheld: None,
                         seq: 0,
@@ -4370,12 +4348,6 @@ impl<H: Host> Replicas<H> {
         open.status.head = head;
         open.replay
             .retain(|replayed| replayed.local_edit() || replayed.held());
-        // Opened on the session it joined: what waited for the join is given now, in its place.
-        for replayed in &mut open.replay {
-            if let Replayed::Change { deferred, .. } = replayed {
-                *deferred = false;
-            }
-        }
         open.resent();
         let (module, handle) = (open.module, open.handle);
         let opening = Opening {
@@ -5075,33 +5047,11 @@ impl<H: Host> Replicas<H> {
     fn change_now(&mut self, block: Uuid, change: Change) -> Option<ChangeSent> {
         let (replica, open) = self.replica_of(block)?;
         let (module, handle, withheld) = (open.module, open.handle, open.withheld);
-        // A replacement made while the session is made up for a join on its way, or for a
-        // block the server lacks yet, waits for the join, which gives it to the replica opened
-        // on the session: its stash and reload reach a server that holds the block, and the
-        // order, then. It is done as far as its caller goes, kept on the device as any edit is.
-        // Offline, a replacement stashes on the device as it would online.
-        if open.made_up
-            && (open.joining || self.uncreated.contains(&block))
-            && is_replacement(&change)
-        {
-            let open = self.open.get_mut(&replica)?;
-            open.edits_changed = true;
-            let replayed = open.numbered(Replayed::Change {
-                change,
-                op: None,
-                withheld: None,
-                deferred: true,
-                seq: 0,
-            });
-            open.replay.push(replayed);
-            return Some(ChangeSent::Spent);
-        }
         let undo = matches!(change, Change::Undo);
         let replayed = Replayed::Change {
             change,
             op: None,
             withheld: None,
-            deferred: false,
             seq: 0,
         };
         let op = match withheld {
@@ -5141,7 +5091,6 @@ impl<H: Host> Replicas<H> {
                 change,
                 op,
                 withheld: serial,
-                deferred: false,
                 seq: 0,
             },
             replayed => replayed,
