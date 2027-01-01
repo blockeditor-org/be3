@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{DockJoin, TabId, dock_menu};
@@ -221,9 +222,11 @@ pub(crate) fn BlockPanel(
         true => TopBar::Hidden,
         false => TopBar::Shown,
     });
+    // There is as little to say of a section of the files.
     let session = untrack(|| workspace.tab(tab)).is_some_and(|item| {
         item.block_type
             == <be_sdk_beui::be_block_content::EditorViewContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE
+            || files_section(editor, item.id).is_some()
     });
     let previewing = create_memo(move || preview.with(Option::is_some));
     let child_menu = create_signal(Vec::<MenuNode>::new());

@@ -1,7 +1,14 @@
+use be_block::FilesSection;
 use be_sdk_ui::BlockTypes;
 use uuid::Uuid;
 
-use crate::{BlockInfo, BlockParent};
+use crate::{BlockInfo, BlockParent, Editor};
+
+/// The section of the account's files that `block` opens as a page of, if any: no block a person
+/// made, so nothing is done to it.
+pub fn files_section(editor: Editor, block: Uuid) -> Option<FilesSection> {
+    FilesSection::of(editor.organization_id(), editor.account_id(), block)
+}
 
 pub fn is_workspace(block: &BlockInfo) -> bool {
     block.parent == Some(BlockParent::Root) && !is_system(block.block_type)

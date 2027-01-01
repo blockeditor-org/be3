@@ -1,5 +1,5 @@
 use be_block::{
-    FilesPage, OrganizationPolicies, OrganizationPoliciesContent, SettingsContent, WORKSPACE_TYPE,
+    FilesSection, OrganizationPolicies, OrganizationPoliciesContent, SettingsContent, WORKSPACE_TYPE,
     WhoMay,
 };
 use be_block_commit::CommitId;
@@ -478,13 +478,13 @@ impl ServerStore {
             return Ok(());
         }
         let organization = identity.organization;
-        let pages = FilesPage::ALL.map(|page| (page.account_of(organization, block), page.name()));
+        let sections = FilesSection::ALL
+            .map(|section| (section.account_of(organization, block), section.name()));
         let kept = [
             (be_block::my_files_of(organization, block), "My files"),
-            (be_block::unfiled_of(organization, block), "Unfiled"),
             (be_block::account_block_of(organization, block), "own block"),
         ];
-        for (claimed, name) in kept.into_iter().chain(pages) {
+        for (claimed, name) in kept.into_iter().chain(sections) {
             if claimed != identity.account && account_exists(connection, claimed)? {
                 return Err(ServerError::Refused(
                     ErrorCode::PermissionDenied,

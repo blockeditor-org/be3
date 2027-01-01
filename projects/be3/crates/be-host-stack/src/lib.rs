@@ -2613,6 +2613,14 @@ pub fn unfiled() -> Option<Uuid> {
     identity().map(|(account, organization)| be_block::unfiled(organization, account))
 }
 
+/// The blocks that the signed-in account's sections of the files open by
+/// (`be_block::FilesSection`). An editor finds one by its id alone, never in a list, and no one
+/// edits, shares, moves or deletes it (`access`).
+pub(crate) fn files_sections() -> Option<[Uuid; 3]> {
+    let (account, organization) = identity()?;
+    Some(be_block::FilesSection::ALL.map(|section| section.block(organization, account)))
+}
+
 /// Whether `block` is one an app made, `app_id` by its `CREATED_BY`, that still sits where it
 /// was made: directly in the signed-in account's own Unfiled, authored by that account, with
 /// nothing below it. `CREATED_BY` alone proves nothing: anyone who may edit a block can set
@@ -2765,11 +2773,14 @@ pub fn may_load(block: Uuid) -> bool {
 
 /// What this account may do with `block`'s content now: the graph's access, but at most `View`
 /// while its editors are attached read-only because its local edits were discarded
-/// (`Seen::marked`). Editors are attached, and told whether they may edit, by this.
+/// (`Seen::marked`), and for a section of the files (`files_sections`). Editors are attached, and
+/// told whether they may edit, by this.
 pub fn access(block: Uuid) -> be_block_graph::Access {
     let access = node(block).map_or(be_block_graph::Access::None, |node| node.access);
     let access = simulated_access(block).map_or(access, |simulated| access.min(simulated));
-    match with_seen(|seen| seen.marked.contains(&block)).unwrap_or_default() {
+    let fixed = with_seen(|seen| seen.marked.contains(&block)).unwrap_or_default()
+        || files_sections().is_some_and(|sections| sections.contains(&block));
+    match fixed {
         true => access.min(be_block_graph::Access::View),
         false => access,
     }

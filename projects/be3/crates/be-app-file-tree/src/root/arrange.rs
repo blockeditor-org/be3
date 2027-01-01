@@ -14,6 +14,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{BlockInfo, Editor};
 use uuid::Uuid;
 
@@ -171,7 +172,8 @@ pub(crate) enum SortKey {
 pub(crate) struct Arrangement {
     /// By the main pointer until one is chosen.
     pub(crate) display: Option<Display>,
-    pub(crate) sort: Sort,
+    /// As it lists them itself (`Arrangements::unsorted`) until one is chosen.
+    pub(crate) sort: Option<Sort>,
 }
 
 impl ViewStateKind for Arrangement {
@@ -180,6 +182,7 @@ impl ViewStateKind for Arrangement {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Arrangements {
+    editor: Editor,
     kept: KeptByContainer<Arrangement>,
     pointed: Memo<TreeSize>,
 }
@@ -187,6 +190,7 @@ pub(crate) struct Arrangements {
 impl Arrangements {
     pub(crate) fn new(editor: Editor) -> Self {
         Self {
+            editor,
             kept: KeptByContainer::new(editor),
             pointed: use_tree_size(),
         }
@@ -205,9 +209,23 @@ impl Arrangements {
         })
     }
 
+    /// The order container `id` lists its children in by itself: its block's, and in a section of the
+    /// files, which has none, newest first.
+    pub(crate) fn unsorted(&self, id: Uuid) -> Sort {
+        match files_section(self.editor, id) {
+            Some(_) => Sort::Created,
+            None => Sort::BlockOrder,
+        }
+    }
+
+    /// The order container `id`'s children are sorted in, where that is not its own.
+    pub(crate) fn sorted(&self, id: Uuid) -> Option<Sort> {
+        Some(self.sort(id)).filter(|sort| *sort != self.unsorted(id))
+    }
+
     /// The order container `id`'s children are listed in, as it changes.
     pub(crate) fn sort(&self, id: Uuid) -> Sort {
-        self.of(id).sort
+        self.of(id).sort.unwrap_or_else(|| self.unsorted(id))
     }
 
     pub(crate) fn show_as(&self, id: Uuid, display: Display) {
@@ -215,7 +233,7 @@ impl Arrangements {
     }
 
     pub(crate) fn sort_by(&self, id: Uuid, sort: Sort) {
-        self.change(id, |arrangement| arrangement.sort = sort);
+        self.change(id, |arrangement| arrangement.sort = Some(sort));
     }
 
     fn change(&self, id: Uuid, change: impl FnOnce(&mut Arrangement)) {

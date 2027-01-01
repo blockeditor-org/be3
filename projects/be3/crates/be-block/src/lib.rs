@@ -23,9 +23,8 @@ pub use organization::{
     Allowance, LinkSharing, LostAccess, OfflineChoice, OfflinePolicy, OfflineSettings,
     OfflineSettingsContent, OrganizationPolicies, OrganizationPoliciesContent, SYSTEM_TYPES,
     UNFILED_TYPE, WhoMay, is_workspace_type, my_files, my_files_of, organization_settings, unfiled,
-    unfiled_of,
 };
-pub use profile::{FILES_EDITOR, FilesPage};
+pub use profile::{FILES_EDITOR, FilesSection};
 pub use settings::{
     Resolution, ResolutionLayers, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, SettingsSource, holds_owner_only,

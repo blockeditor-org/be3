@@ -24,7 +24,7 @@ pub struct Settings {
     pub kinds: Map<Uuid, BlockRef>,
     pub profiles: Map<BlockRef, ()>,
     pub sessions: Map<BlockRef, ()>,
-    /// The pages of the files that are no block's own (`FilesPage`).
+    /// The pages of the files that are no block's own (`FilesSection`).
     pub pages: Map<BlockRef, ()>,
     pub device_profiles: Map<Uuid, BlockRef>,
     pub device_sessions: Map<(Uuid, Uuid), BlockRef>,

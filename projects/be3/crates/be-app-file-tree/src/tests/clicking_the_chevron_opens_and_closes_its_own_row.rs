@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn clicking_the_chevron_opens_and_closes_its_own_row() {
     let mut fixture = editor();
-    let row = fixture.test.rect_of("file-tree.orphans.row");
+    let row = fixture.test.rect_of("file-tree.deleted.row");
     assert_eq!(
         chevron(&fixture),
         (
@@ -15,7 +15,7 @@ fn clicking_the_chevron_opens_and_closes_its_own_row() {
         "a closed row shows a chevron that says what it does"
     );
 
-    fixture.test.click("file-tree.orphans.chevron");
+    fixture.test.click("file-tree.deleted.chevron");
     fixture.settle();
 
     assert_eq!(
@@ -31,12 +31,12 @@ fn clicking_the_chevron_opens_and_closes_its_own_row() {
         "expanding a row must not open anything"
     );
     assert_eq!(
-        fixture.test.rect_of("file-tree.orphans.row").height(),
+        fixture.test.rect_of("file-tree.deleted.row").height(),
         row.height(),
         "expanding must leave the row it was asked of the height it was"
     );
 
-    fixture.test.click("file-tree.orphans.chevron");
+    fixture.test.click("file-tree.deleted.chevron");
     fixture.settle();
 
     assert_eq!(
@@ -50,6 +50,6 @@ fn clicking_the_chevron_opens_and_closes_its_own_row() {
 }
 
 fn chevron(fixture: &Fixture) -> (String, Option<String>) {
-    let id = "file-tree.orphans.chevron";
+    let id = "file-tree.deleted.chevron";
     (fixture.test.label(id), fixture.test.accessible_label(id))
 }
