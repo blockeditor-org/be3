@@ -314,7 +314,8 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
 - Tests that draw (beui-renderer-wgpu, be-host-wayland, beui-platform-drm, ...) use lavapipe from
   `third-party/sysroot:amd64-test` (`amd64-xr` adds Monado). The workers replace `LD_LIBRARY_PATH`, so a
   test's `env` that names it reaches the test through the launcher's `--library-path`.
-- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl) run on a worker like any
+- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl, the groups of the page in
+  projects/citygame/defs.bzl; `BROWSER_ENV` in projects/monorepo/buck/node/defs.bzl) run on a worker like any
   test, with Node, Playwright and Playwright's headless Chromium as pinned downloads (projects/monorepo/buck/tools) and the
   libraries Chromium and Node load from `third-party/sysroot:amd64-browser`
   (projects/be3/guides/testing_a_gui.md, 7). Nothing is installed on the machine that builds. be3's paint
@@ -398,6 +399,10 @@ as unused. They are:
   45 CPU seconds. `:test` keeps the named runs and the sweep that go with it (13).
 - cvl's long random edits (projects/cvl/BUCK), as `//projects/cvl:edits-*`, seeded, each comparing 500 builds with
   one from nothing. `:edits` keeps a short run (projects/cvl/guides/compiler.md).
+- the city game's checks of the page (`//projects/citygame:page-*`), of the player (`:player-*`) and of every room
+  (`:days-inside`), in groups (projects/citygame/AGENTS.md): about 4,300, 3,800 and 220 CPU
+  seconds after an edit beneath them, and a page takes 3 to 4.5 GB, so those are four tests of several pages in
+  turn. `:city-checks`, `:days-checks` and `:life-checks`, 60 to 90 CPU seconds each, stay in verify.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//projects/be3/crates/beui-demo:web-html-test` and
   `//projects/be3/crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component
