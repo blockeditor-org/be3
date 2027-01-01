@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -227,27 +227,6 @@
       "returned": null
     },
     {
-      "id": 24,
-      "title": "Two ways the factory could land or blame the wrong thing",
-      "body": "In projects/monorepo/crates/be-tool-factory:\n1. `State::land` takes whatever batch is under way, so two runs at once could record a newer batch as landed. It should check the batch's number.\n2. `check` looks at every `ci` check run on a commit, so a fork's pull request holding a batch's commit could add one that fails, which sends a task back at once. Take only the run of the batch's own pull request.\nb/factory-in-ci (515309f4), which is put off, holds a cure of both.\n3. `Landed` keeps nothing of a task's report, so what builders note there for the backlog is easily missed. Have `run` print the reports of what it lands, and nothing more: no new state.\n4. `tasks add` followed by `ready` prints a wake-up for a builder who then finds nothing, and marks the builder awake, who stays so for good when the message isn't sent. A task added with a branch and meant to land as it is should wake nobody: let the sheet say so when it is added (one field, replacing the separate `ready` where that is all it was for), and have `status` name builders called awake who have no task.",
-      "branch": "b/24-two-ways-the-factory-could",
-      "builder": "one",
-      "after": [
-        23
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798766398,
-      "review": {
-        "commit": "619f14e347594c1f390c946f8044ccc40faf2b5b",
-        "passed": true,
-        "notes": "The new commit 619f14e347 is right, and nothing is left that must be fixed. A batch's run is told from a fork's by the repository's id, and the query is narrowed to the batch's branch. An empty ready: is refused, with a test; the heading of what landed fits when another run recorded it first; the guide is right and wrapped. Read only, no tests run. Left as it was, not blocking: tasks says 'Now run: ./scripts/factory run' even when the ready task is held or waits for another by after:."
-      },
-      "commit": "619f14e347594c1f390c946f8044ccc40faf2b5b",
-      "report": "All four points are done. (1) State::land checks the batch's number. (2) check reads only the CI run of the batch's own branch in this repository, told from a fork's by the repository's id. (3) run prints the reports of what it lands. (4) A new task in a sheet may have 'ready: WHY': its branch lands as it is and no builder is woken; 'ready ID' stays for tasks that are there already. status marks a builder who is awake without a task NO TASK.\n\nTests: be-tool-factory, all 23 passed. The GitHub queries of the new check were also made by hand for real batches, one that failed and one that passed, and gave the right run and job; the new command itself was not run on a batch.\n\nLeft undone: 'tasks add' says to run the factory even when its ready task is held or waits for another, where run then does nothing.",
-      "returned": null
-    },
-    {
       "id": 25,
       "title": "The rest of step 3 of attaching an account",
       "body": "First, two faults found by reading b/attach-6, each with a test:\n1. Loose files can go into the trash without a word. The folder \"Unfiled\" of \"Files from NAME\" is moved into another workspace W2, W2 is deleted, and the account is attached again with a loose file: `deleted` (be-block-type-host/src/attach.rs) looks one level up only, so the folder counts as alive, the files go into it, the page says \"My files, in a workspace of their own\", and `finish` lets the local account go. One rule in place of `deleted`: a place is kept only where attaching would make it, the workspace at Root and the folder with that workspace as its parent and listed by it; otherwise the next id. That also ends the folder being listed twice and only one of two places being named as seen by others.\n2. A new name can be lost: `carry` clears the local \"defined\" mark as it queues (carry.rs, `defined_elsewhere`), not once the name is sent; signing out of the server account in between and attaching once more leaves it behind. Your report on task 13 says why it isn't small: say here what you choose.\n\nThen what is left of step 3 in projects/be3/plans/attaching_an_account.md: links whose words still name the old account, \"You\" and names in histories, where a workspace came from, and Share's offer to attach. With it, from the reviews of the first part: the search for a free id of \"Files from NAME\" ends after a fixed number of tries with a plain message; the page's tests for unsent edits dropping the comparison, and for the order in which an account is closed and marked.",
@@ -282,27 +261,13 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 17,
-    "pull": 1066,
-    "branch": "factory/batch/17",
-    "base": "10e022381f0c7475bebdc26da8d5a96f0e57169a",
-    "built": "d1943cc4ca8a6dc2b2c4b02dd97d94508fcbd648",
-    "tasks": [
-      24
-    ],
-    "approved": null,
-    "since": 1798767365,
-    "looked": 1798767365
-  },
+  "batch": null,
   "search": {
     "suspects": [
       13,
       24
     ],
-    "next": [
-      24
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -367,6 +332,13 @@
       "batch": 14,
       "commit": "10e022381f0c7475bebdc26da8d5a96f0e57169a",
       "at": 1798766097
+    },
+    {
+      "id": 24,
+      "title": "Two ways the factory could land or blame the wrong thing",
+      "batch": 17,
+      "commit": "d1943cc4ca8a6dc2b2c4b02dd97d94508fcbd648",
+      "at": 1798767529
     }
   ]
 }
