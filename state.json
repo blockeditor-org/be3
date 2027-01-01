@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 43,
+  "next_task": 44,
   "next_batch": 44,
   "inbox": 1048,
   "members": {
@@ -246,6 +246,21 @@
       "hold": null,
       "stage": "working",
       "since": 1798796994,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 43,
+      "title": "The factory: a report is text, and a cured task is no suspect",
+      "body": "Two things seen in use, in be-tool-factory:\n- Tasks 7 and 33 were handed in with the name of a file as their report (\"/tmp/…/report.md\"), and nobody could read it. Pick one way to hand in a report and have the command refuse what is plainly the other, saying what to type; protocol.md says the same.\n- After batch 40 failed, its tasks 7, 33 and 41 were suspects. 33 was cured on its branch and made ready again, 7 and 33 then passed in batch 42, yet 41 was still verified alone in batch 43 while three ready tasks waited. Once the tasks that were sent back and cured (a new commit) or landed leave only some suspects, and the failed batch held one of those cured ones, the rest are no longer suspects: they go into the next batch with everything that is ready. A failed batch is still never verified again unchanged.\nTests for both.",
+      "branch": "b/43-the-factory-a-report-is",
+      "builder": "glass",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798799656,
       "review": null,
       "commit": null,
       "report": "",
