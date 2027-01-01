@@ -11,8 +11,8 @@ use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
 
-use crate::table::{Line, TableView};
 use crate::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, next_sort};
+use crate::table::{Line, TableView};
 use beui::{Align, Direction};
 
 const CELL_PADDING: Space = Space::Sm;

@@ -27,9 +27,10 @@ only its cell in an older build, a new field of `SchemaField` leaves the column 
 
 Depends on: none.
 
-The grid is in `projects/be3/crates/be-sdk-database-view`, which the database app shows its tables with. It gets selecting a range, typing straight into a cell, the clipboard (also to and from other
-programs), fill, resizing fields and undo. A click on a header selects the field; sorting moves to its menu. It works by
-the keyboard alone, by touch and with a screen reader, and stays quick with thousands of rows.
+The grid is in `projects/be3/crates/be-sdk-database-view`, which the database app shows its tables with. It gets
+selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing fields
+and undo. A click on a header selects the field; sorting moves to its menu. It works by the keyboard alone, by touch
+and with a screen reader, and stays quick with thousands of rows.
 
 - It sets widths (`DatabaseView::widths`).
 - Text typed where it does not parse is kept as a `String` and marked. The mark is worked out, never stored. `be`

@@ -18,7 +18,7 @@ pub fn Spreadsheet(data: Data, heading: Memo<Heading>) -> NodeId {
                     value={empty}
                     fallback={move || view! {
                         <ListItem grow=1.0>
-                            <Grid data={data.table_view()} />
+                            <Grid data={*data} />
                         </ListItem>
                     }}
                 >
