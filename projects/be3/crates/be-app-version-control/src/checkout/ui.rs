@@ -380,7 +380,7 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
                 </GroupedRow>
             },
             false => view! {
-                <SettingsRow label={called}>{controls}</SettingsRow>
+                <SettingsRow label={called}>{controls()}</SettingsRow>
             },
         }
     });

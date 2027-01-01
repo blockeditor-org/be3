@@ -8,8 +8,8 @@ use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 use be_sdk_beui::narrow_chrome;
 
 use super::{
-    CELL_SPACING, DAY, DayFace, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
-    weekday_abbreviation,
+    CELL_SPACING, DAY, DayFace, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward,
+    today, weekday_abbreviation,
 };
 use crate::database_view::root::header::{Heading, Part};
 use beui::{Direction, Overflow, WrapAt};
@@ -117,12 +117,7 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
     view! {
         <List spacing=Space::Xs2>
             <Frame height={move || Length::AtLeast(height.get())}>
-                <Text
-                    size
-                    weight=Weight::Medium
-                    align=TextAlign::Center
-                    color={color}
-                >
+                <Text size weight=Weight::Medium align=TextAlign::Center color={color}>
                     {label}
                 </Text>
             </Frame>
