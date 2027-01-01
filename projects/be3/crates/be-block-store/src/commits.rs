@@ -152,8 +152,13 @@ impl<S: ObjectStore> CommitStore<S> {
                 from,
             }));
         }
+        // A stash a seal keeps adds nothing to what that holds.
+        let holds = match commit.sealed_through {
+            Some(_) => 1,
+            None => usize::MAX,
+        };
         let mut held = commit.ordered;
-        for parent in &commit.parents {
+        for parent in commit.parents.iter().take(holds) {
             if let Some(ordered) = self.known(*parent)?.and_then(|parent| parent.ordered)
                 && held.is_none_or(|held| held.count() < ordered.count())
             {
@@ -517,9 +522,6 @@ impl<S: ObjectStore> CommitStore<S> {
                     return Ok(None);
                 }
                 if before < held && held <= taken {
-                    if commit.sealed_through.is_none() {
-                        return Ok(None);
-                    }
                     stack.push((id, true));
                 }
             }
@@ -700,19 +702,12 @@ impl<S: ObjectStore> CommitStore<S> {
                 .as_ref()
                 .is_some_and(|commit| commit.sealed_through.is_some());
             let parents = commit.map(|commit| commit.parents).unwrap_or_default();
-            let order = ordered.map(|ordered| ordered.count());
-            if let Some(ordered) = ordered {
-                history.holds_through(ordered.run.order, ordered.count());
-            }
-            history
-                .below
-                .extend(ordered.and_then(|ordered| ordered.from));
             queue.extend(parents.iter().map(|parent| (*parent, depth + 1)));
             history.commits.insert(
                 id,
                 Reached {
                     depth,
-                    order,
+                    ordered,
                     sealed,
                     merge,
                     marked,
@@ -723,7 +718,12 @@ impl<S: ObjectStore> CommitStore<S> {
         let mut queue = vec![head];
         while let Some(id) = queue.pop() {
             if history.content.insert(id) {
-                queue.extend(history.commits[&id].goes_on());
+                let reached = &history.commits[&id];
+                queue.extend(reached.goes_on());
+                if let Some(ordered) = reached.ordered {
+                    history.holds_through(ordered.run.order, ordered.count());
+                    history.below.extend(ordered.from);
+                }
             }
         }
         Ok(history)
@@ -752,8 +752,8 @@ struct History {
 struct Reached {
     /// How far from the head it is.
     depth: usize,
-    /// The most it and what is below it hold of the server's order.
-    order: Option<(u64, u64)>,
+    /// The most it and what it goes on from hold of the server's order.
+    ordered: Option<Ordered>,
     /// What it holds of that order itself, for a seal of it.
     sealed: Option<Ordered>,
     /// Whether it holds what its parents do and nothing else.
@@ -765,6 +765,11 @@ struct Reached {
 }
 
 impl Reached {
+    /// How much of the server's order it counts.
+    fn order(&self) -> Option<(u64, u64)> {
+        self.ordered.map(|ordered| ordered.count())
+    }
+
     /// The parents whose content it holds.
     fn goes_on(&self) -> &[CommitId] {
         match self.marked {
@@ -802,7 +807,7 @@ impl History {
             other.nearest_in(self, numbered),
         ) {
             (Some(ours), Some(theirs))
-                if other.commits[&theirs].order > self.commits[&ours].order
+                if other.commits[&theirs].order() > self.commits[&ours].order()
                     || other.under([theirs]).contains(&ours) =>
             {
                 Some(theirs)
@@ -859,7 +864,7 @@ impl History {
             .filter(|id| !below.contains(id))
             .min_by_key(|id| {
                 let reached = &self.commits[id];
-                (std::cmp::Reverse(reached.order), reached.depth, *id)
+                (std::cmp::Reverse(reached.order()), reached.depth, *id)
             })
     }
 }

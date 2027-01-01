@@ -52,14 +52,9 @@ fn the_edits_an_order_took_are_found_each_where_it_was_sealed() {
     }
     // The order took a part of what one adds.
     assert_eq!(found(head, 4), None);
-    // One that holds more than an edit says nothing of that alone.
-    let mixed = holding(first, 6, false);
-    let last = holding(mixed, 9, true);
-    for head in [mixed, last] {
-        assert_eq!(found(head, 3), Some(vec![first]));
-        assert_eq!(found(head, 6), None);
-    }
-    assert_eq!(found(last, 9), None);
+    // One stashed before the order heard of it.
+    let stashed = holding(first, 6, false);
+    assert_eq!(found(stashed, 6), Some(vec![first, stashed]));
     // One kept as a stash beside a seal of the same edit is that edit again.
     let stash = holding(first, 6, false);
     let mut keeping = store.get(second).unwrap();

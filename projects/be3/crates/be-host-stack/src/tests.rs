@@ -1285,7 +1285,10 @@ impl Unanswered {
             let sent = sent.wait_for(|sent| *sent > 0);
             tokio::time::timeout(crate::WAIT_LIMIT, sent).await.is_ok()
         };
-        assert!(runtime().block_on(went), "the edit never went to the server");
+        assert!(
+            runtime().block_on(went),
+            "the edit never went to the server"
+        );
         match self {
             Self::Lost => relay.offline(true),
             Self::Taken => {
