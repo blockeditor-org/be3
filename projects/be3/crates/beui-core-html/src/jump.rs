@@ -57,6 +57,17 @@ mod web {
 
     /// How near the place someone asked to see is there.
     const THERE: f32 = 0.5;
+    /// How many pictures may be in one another where jumps come one on the other.
+    const DEEPEST: u8 = 3;
+    /// Of a box that lies over another and takes nothing of its room.
+    const OVER: [(&str, &str); 6] = [
+        ("position", "absolute"),
+        ("inset", "0"),
+        ("width", "100%"),
+        ("height", "100%"),
+        ("margin", "0"),
+        ("overflow", "hidden"),
+    ];
 
     thread_local! {
         static KEEPS_UP: Cell<KeepsUp> = const { Cell::new(KeepsUp::No) };
@@ -82,10 +93,10 @@ mod web {
         over: web_sys::HtmlElement,
         old: web_sys::HtmlElement,
         new: web_sys::HtmlElement,
+        /// How many pictures are in the old one.
+        depth: u8,
         live: web_sys::Element,
         copied: Copied,
-        /// Whether the box made the scroll what it is placed in.
-        placed: bool,
         shown: String,
     }
 
@@ -156,8 +167,8 @@ mod web {
                     .filter(|held| !held.jump.fades())
                     .and_then(|held| held.jump.at(elapsed(held)))
                     .map_or(0.0, |shows| shows.new);
-                drop(held);
-                Running::start(scroll, horizontal, from - off, from, now)
+                let shown = held.map(|held| (held.over.clone(), held.depth));
+                Running::start(scroll, horizontal, (from, off), shown, now)
             }
         };
         let Some(mut running) = started else {
@@ -209,57 +220,57 @@ mod web {
         for name in ["id", "data-testid", "data-beui-lent", "tabindex", "role"] {
             let _ = copied.remove_attribute(name);
         }
-        style(
-            &copied,
-            &[
-                ("position", "absolute"),
-                ("inset", "0"),
-                ("width", "100%"),
-                ("height", "100%"),
-                ("max-width", "none"),
-                ("max-height", "none"),
-                ("margin", "0"),
-                ("overflow", "hidden"),
-                ("overflow-anchor", "none"),
-            ],
-        );
+        style(&copied, &OVER);
+        style(&copied, &[("max-width", "none"), ("max-height", "none")]);
         Some(copied)
     }
 
     impl Running {
-        /// With the old picture, of what `scroll` holds as it was at the offset `shown`.
+        /// With the old picture of what `scroll` held at the offset `from`, or of what it shows
+        /// instead: the pictures of the jump under way, which moved that `off` from its place.
         fn start(
             scroll: &web_sys::Element,
             horizontal: bool,
-            from: f32,
-            shown: f32,
+            (from, off): (f32, f32),
+            shows: Option<(web_sys::HtmlElement, u8)>,
             now: Instant,
         ) -> Option<Self> {
             let document = crate::dom::document()?;
             let live = scroll.first_element_child()?;
-            let (over, old, new) = (div(&document)?, view(scroll)?, view(scroll)?);
+            let (over, new) = (div(&document)?, view(scroll)?);
+            let (old, depth) = match &shows {
+                Some((pictures, depth)) => {
+                    if *depth >= DEEPEST && let Some(oldest) = pictures.first_element_child() {
+                        oldest.remove();
+                    }
+                    style(pictures, &OVER);
+                    (pictures.clone(), depth + 1)
+                }
+                None => (view(scroll)?, 0),
+            };
             for (name, value) in [("inert", ""), ("aria-hidden", "true")] {
                 let _ = over.set_attribute(name, value);
             }
             style(
                 &over,
                 &[
-                    ("position", "absolute"),
+                    ("position", "sticky"),
+                    ("top", "0"),
+                    ("left", "0"),
+                    ("grid-area", "1 / 1"),
+                    ("place-self", "start"),
                     ("overflow", "hidden"),
+                    ("overflow-anchor", "none"),
                     ("pointer-events", "none"),
                 ],
             );
-            let placed = crate::dom::computed_style(scroll)
-                .and_then(|style| style.get_property_value("position").ok())
-                .is_some_and(|position| position == "static");
-            if placed && let Some(scroll) = scroll.dyn_ref::<web_sys::HtmlElement>() {
-                style(scroll, &[("position", "relative")]);
-            }
             let _ = over.append_child(&old);
             let _ = over.append_child(&new);
             let _ = scroll.append_child(&over);
-            crate::replica::copy(&old, &live);
-            set_offset(&old, horizontal, shown);
+            if shows.is_none() {
+                crate::replica::copy(&old, &live);
+                set_offset(&old, horizontal, from);
+            }
             let _ = live.set_attribute("data-beui-lent", "");
             let copied = Copied::new(&new, &live);
             Some(Self {
@@ -267,14 +278,14 @@ mod web {
                 horizontal,
                 jump: Jump::new(0.0, 0.0),
                 began: now,
-                from,
-                to: shown,
+                from: from - off,
+                to: from,
                 over,
                 old,
                 new,
+                depth,
                 live,
                 copied,
-                placed,
                 shown: String::new(),
             })
         }
@@ -287,12 +298,11 @@ mod web {
                 return false;
             };
             self.copied.follow();
-            let (across, down) = (self.scroll.scroll_left(), self.scroll.scroll_top());
             let (wide, high) = (self.scroll.client_width(), self.scroll.client_height());
             let at = offset(&self.scroll, self.horizontal);
             let view = if self.horizontal { wide } else { high } as f32;
             let old = shows.old - (at - self.to);
-            let shown = format!("{across} {down} {wide} {high} {old} {shows:?}");
+            let shown = format!("{wide} {high} {old} {shows:?}");
             if offset(&self.new, self.horizontal) != at {
                 set_offset(&self.new, self.horizontal, at);
             }
@@ -302,10 +312,11 @@ mod web {
             }
             let pixels = |length: f32| format!("{length}px");
             let box_at = [
-                ("left", pixels(across as f32)),
-                ("top", pixels(down as f32)),
                 ("width", pixels(wide as f32)),
                 ("height", pixels(high as f32)),
+                // It takes no room from what the scroll holds.
+                ("margin-right", pixels(-wide as f32)),
+                ("margin-bottom", pixels(-high as f32)),
             ];
             for (property, value) in &box_at {
                 style(&self.over, &[(property, value)]);
@@ -349,11 +360,6 @@ mod web {
         fn drop(&mut self) {
             self.over.remove();
             let _ = self.live.remove_attribute("data-beui-lent");
-            if self.placed
-                && let Some(scroll) = self.scroll.dyn_ref::<web_sys::HtmlElement>()
-            {
-                let _ = scroll.style().remove_property("position");
-            }
         }
     }
 
