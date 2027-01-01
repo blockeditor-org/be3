@@ -2319,8 +2319,8 @@ pub use types::{
     SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings,
     SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown,
     ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn,
-    StackStateShown, StackStopped, StoredThumbnail, SyncState, There, ThumbnailRead, Tries, UnlockArea,
-    UnsentEdit, WaitingLink,
+    StackStateShown, StackStopped, StoredThumbnail, SyncState, There, ThumbnailRead, Tries,
+    UnlockArea, UnsentEdit, WaitingLink,
 };
 
 impl Refusal {
