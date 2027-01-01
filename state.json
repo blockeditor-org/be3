@@ -233,25 +233,6 @@
       "returned": null
     },
     {
-      "id": 31,
-      "title": "A conflict in snapshots alone sends no task back",
-      "body": "`run` sends a task back when its commits conflict with what lands before it, also where only accepted snapshots do (batch 26: task 15, in paintings that task 11 had remade; after the look nearly every branch with a painting will). CI makes those again anyway. So: where a commit conflicts in nothing but files CI accepts by itself (`snapshots/` of a package: say it where the crate knows such paths already, be-lib-snapshot-accept), take what is there already and go on; a snapshot deleted on one side stays deleted. What CI then accepts in those files is the task's change and no reason to ask the orchestrator to look (\"accepted snapshots that no branch did\"): only others are. Test with the crate's fakes: paintings alone, paintings beside code (still sent back), a deleted one. Update parallel_agents.md and protocol.md.",
-      "branch": "b/31-a-conflict-in-snapshots-alone",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798777976,
-      "review": {
-        "commit": "180e36ba0dbf3b3a463d910185bc3311ba1f5a99",
-        "passed": true,
-        "notes": "Reviewed 180e36ba0d, the new commit on 3541bddce5, by reading it; no builds run. Nothing left that must be fixed.\n\nWhat failed it is fixed: Git::has fetches a commit the checkout lacks, and Factory::commit uses it for pick, left_out and failed alike. snapshots_that_conflict_are_left_to_ci now lands its batch from a fresh checkout that lacks the tasks' commits. The suggestions were taken too: left_out runs only when CI accepted a snapshot, the message to a task left with nothing says what to do and has a test, and the guide is rewrapped.\n\nSuggestions, which don't block:\n- In pick, a commit that cannot be fetched now ends the whole `run` with an error, where one missing after a force-push used to send only its task back. It should be rare, and the error names the task, so the orchestrator can `return` it; pushing it onto built.back would let the other tasks land meanwhile.\n- \"is gone\" is also what a failed fetch says, as when the network is down; passing git's own error on would tell them apart.\n- Still open and rare: a conflicting painting that one task also renamed probably still asks the orchestrator."
-      },
-      "commit": "180e36ba0dbf3b3a463d910185bc3311ba1f5a99",
-      "report": "Task 31: a conflict in nothing but a package's accepted snapshots no longer sends a task back. The batch keeps what is there already (one that either side deleted stays deleted) and CI makes them again; what CI accepts in them is that task's change, so `run` asks only about other snapshots. A `snapshots/` outside a package (be-tool-frozen's) now counts as code; a conflict there was settled silently before. Landing or searching a batch now also works from a checkout that did not make it.\n\nTests: be-tool-factory 27 passed (conflicting paintings beside clean code, paintings beside conflicting code, a deleted one, a task of nothing but conflicting paintings, landing from a fresh checkout; the last fails without its fix), be-lib-snapshot-accept 1 passed. Not run: verify; the factory itself against GitHub.\n\nA task whose whole change is conflicting paintings still goes back, as nothing of it is left to land; its message says to have the orchestrator drop it.\n\nBacklog (from the review, all rare):\n- A handed-in commit that can't be fetched ends the whole `run` with an error naming its task; sending only that task back would let the others land.\n- That error says the commit \"is gone\" also when the network failed; it could pass on git's own words.\n- A conflicting painting that a task also renamed probably still asks the orchestrator.\n- On a restarted VM fs.inotify.max_user_watches is back at 128402, and buck2's daemon then can't start over a large buck-out (\"OS file watch limit reached\"); `sysctl -w fs.inotify.max_user_watches=1000000` cures it. The bootstrap could say so.",
-      "returned": null
-    },
-    {
       "id": 32,
       "title": "What the new look's pictures showed",
       "body": "1. beui-demo `a_collection_as_a_list`: the last row, Readme, lies over the heading below it. Rows with a detail line have grown, and something still counts with the old height. Find out whether that is the demo's own fixed height or the collection's (then lists in the app are cut or overlap too), and cure it where it lies. Look through the paintings for other rows or texts that lie over each other for the same reason.\n2. What is cut from a shown tab's round top corners is filled with the line's colour: on e-paper two black wedges on each tab (be-host-tests `an_e_paper_tablet_types_on_the_on_screen_keyboard`, around 51,13 and 51,86), fainter in the other themes. They should show what lies behind the strip.\n3. From task 11's report: a disabled TextInput looks enabled on e-paper; a disabled date field is half drawn and fainter than a Select; controls on a hovered or pressed row of a panel blend into it.",
@@ -269,19 +250,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 27,
-    "pull": 1076,
-    "branch": "factory/batch/27",
-    "base": "e99bd09e835d9db0477715fd94d00401acaa5edf",
-    "built": "9950ed6c23aa2b7d3611cfca0c58e82ed95f5027",
-    "tasks": [
-      31
-    ],
-    "approved": null,
-    "since": 1798777976,
-    "looked": 1798777976
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -395,6 +364,13 @@
       "batch": 26,
       "commit": "e99bd09e835d9db0477715fd94d00401acaa5edf",
       "at": 1798777976
+    },
+    {
+      "id": 31,
+      "title": "A conflict in snapshots alone sends no task back",
+      "batch": 27,
+      "commit": "2289e26c0f69b2b197f8bfa891f27ab48fd39c97",
+      "at": 1798778386
     }
   ]
 }
