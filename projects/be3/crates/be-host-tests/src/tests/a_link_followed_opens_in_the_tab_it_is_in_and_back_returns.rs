@@ -30,11 +30,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
     }
-    let menu = row_menu(&mut host, "Source");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied.split_whitespace().last().expect("a URL").to_owned();
+    let url = link_of(&mut host, "Source");
     host.click("TreeItem \"Notes\"");
     host.click("#text.surface");
     host.type_text(&format!(" {url}"));

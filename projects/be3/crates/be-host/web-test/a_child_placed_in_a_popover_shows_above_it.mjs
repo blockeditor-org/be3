@@ -33,6 +33,7 @@ export default async function (test) {
     await drive("wait", "not", 'Tab "Canvas"');
     // The files' own row, not the one of what was closed.
     await press('TreeItem "Canvas" description="1 item"', "right");
+    await press("#file-tree.more");
     await press("#file-tree.open-with");
     await press("#file-tree.open-with.777b1dfa-5369-402e-b22d-7eb56877ad4d");
     await drive("wait", "#block-debug.preview");

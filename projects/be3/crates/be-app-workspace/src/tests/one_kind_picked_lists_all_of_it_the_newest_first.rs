@@ -41,6 +41,7 @@ fn one_kind_picked_lists_all_of_it_the_newest_first() {
                 name: format!("Note {at}"),
                 parent: Some(BlockParent::Unfiled),
                 folders: vec!["Unfiled".to_owned()],
+                can_edit: true,
             })
             .collect(),
         more: shown < all,

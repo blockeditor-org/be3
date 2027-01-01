@@ -15,7 +15,7 @@ fn asks_before_opening_a_block_someone_shared_by_a_link() {
     host.key("Enter");
     host.wait("TreeItem \"Team\"");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.click("#file-tree.share");
     host.click("#share.links.make");
     host.wait("#share.links.url");
     let link = share_link(&mut host);

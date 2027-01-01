@@ -73,7 +73,7 @@ pub use be_sdk_api::{
     HostPanel, HostProgram, HostTrayItem, HostWindow, HostWindowId, ImeArea, ImportedBlock,
     IncomingNotification, Input, InputCapture, InputReach, Key, KeyChord, KeyboardLayout,
     KeyboardLayouts, LinkAdmits, MediaLevel, MediaLevels, MediaRequest, MenuAction, MenuEntry,
-    MenuPin, MenuSubmenu, Modifiers, NotificationCloseReason, NotificationInbox,
+    MenuPin, MenuSubmenu, Modifiers, MovedBlock, NotificationCloseReason, NotificationInbox,
     NotificationReport, NotificationRequest, NotificationSignal, NotificationUrgency, NotifyMode,
     Occluder, OfferedLevel, OpenArtifact, OpenExport, OpenPicker, OpenProgram, OpenRename,
     PastedBlock, PenPhase, PickPurpose, PickableWindow, PickedBlock, Picture, PlayerCommand,

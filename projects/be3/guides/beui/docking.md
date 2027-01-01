@@ -92,7 +92,9 @@ a pane or window whose every tab has one gets a close button on its bar too, eve
 and the tab goes only when the caller stops declaring it. A tab's `unread` shows beside its title as
 a `CountBadge`, labelled "N unread", when it is not zero (what is unread in a block tab's block), and
 `notice` stands in for the title while there is one. `group` names the tabs whose windows are
-stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. All of it travels
+stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. `may_rename` has a
+double click on the tab, or F2 while the focus is in its row, edit its title in its place, where that
+shows; `on_rename` hears the name typed, and the tab's page has the keyboard again. All of it travels
 across apps with the title (`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new

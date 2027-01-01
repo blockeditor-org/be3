@@ -267,6 +267,8 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         on_add: Option<Callback<()>>,
+        may_rename: Memo<bool>,
+        on_rename: Callback<String>,
         back_closes: Memo<bool>,
         opens_in: Option<DockOpensIn<DockId>>,
         path: Memo<Vec<DockPathPlace>>,
@@ -509,7 +511,8 @@ where
 /// until then, however long it takes. A tab whose caller may refuse says `back_closes=false`, also only
 /// once it was asked, and then stands beside. `on_add` has a stacked dock offer to add
 /// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
-/// one.
+/// one. `on_rename` is told the name typed in the tab, where `may_rename`: a double click on it, or F2
+/// while it has the focus, edits its title there.
 ///
 /// `id` is any `DockKey`; left out, it is derived from the tab's title and its place among its
 /// pane's tabs of that title. Give one to a tab the code shows, reads or saves by key.
@@ -541,6 +544,8 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     on_add: Option<Callback<()>>,
+    #[prop(default = false)] may_rename: Prop<bool>,
+    on_rename: Callback<String>,
     #[prop(default = true)] back_closes: Prop<bool>,
     opens_in: Option<DockOpensIn<DockId>>,
     #[prop(default = Vec::new())] path: Prop<Vec<DockPathPlace>>,
@@ -563,6 +568,8 @@ pub fn DockTab(
             unread: unread.memo(),
             on_close,
             on_add,
+            may_rename: may_rename.memo(),
+            on_rename,
             back_closes: back_closes.memo(),
             opens_in,
             path: path.memo(),

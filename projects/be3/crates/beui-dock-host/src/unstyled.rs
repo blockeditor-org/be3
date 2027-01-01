@@ -36,6 +36,7 @@ use beui_components_unstyled::ChoiceKind;
 use beui_components_unstyled::ChoiceOption;
 use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
+use beui_components_unstyled::NameEnd;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
 use beui_components_unstyled::back_slide::{
@@ -61,6 +62,7 @@ use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::DragGesture;
 use beui_view::types::Image;
+use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
 use beui_view::types::pixel_grid::PixelGrid;
@@ -167,6 +169,9 @@ pub struct DockTabHandle {
     pub close: Callback<()>,
     /// What `close` closes: "Close tab", or "Close document" inside a tab of several.
     pub close_label: &'static str,
+    /// Whether its name is edited in it, which then places a `NameField` that ends in `on_named`.
+    pub naming: Memo<bool>,
+    pub on_named: Callback<NameEnd>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -443,6 +448,7 @@ struct State {
     carried: Memo<Option<DockDragged>>,
     on_close: Callback<TabId>,
     on_add: Callback<TabId>,
+    on_rename: Callback<(TabId, String)>,
     on_open: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
@@ -463,6 +469,9 @@ struct State {
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
     adds: Func<TabId, bool>,
+    may_rename: Func<TabId, bool>,
+    /// The entry of a bar whose name is edited in its tab.
+    naming: Signal<Option<Entry>>,
     /// `None` of a tab that isn't declared, as one in a layout just restored may not be yet.
     back_closes: Func<TabId, Option<bool>>,
     closed: Memo<Vec<DockDeclaredClosed>>,
@@ -1882,6 +1891,48 @@ impl State {
         }
     }
 
+    /// The tab of `entry` whose name its title is, if that may be edited in it.
+    fn named_in(&self, entry: Entry) -> Option<TabId> {
+        let [document] = self.documents(entry)[..] else {
+            return None;
+        };
+        let tab = self.document_tab(document)?;
+        self.may_rename.call(tab).then_some(tab)
+    }
+
+    /// Has the name of `entry` edited in its tab, where that shows more than its icon.
+    fn name_in(&self, entry: Entry, icons_only: Memo<bool>) -> bool {
+        // A notice stands in the place of the name.
+        let named = untrack(|| {
+            let tab = self.named_in(entry).filter(|_| !icons_only.get());
+            tab.is_some_and(|tab| self.notice(tab).is_none())
+        });
+        let naming = self.naming;
+        if named {
+            // The press that asks for it gives the keyboard to what the tab shows, as any does.
+            after_input(move || {
+                if naming.is_alive() {
+                    naming.set(Some(entry));
+                }
+            });
+        }
+        named
+    }
+
+    /// Ends the edit of the name of `entry`, called `title`.
+    fn named(&self, entry: Entry, title: &str, end: NameEnd) {
+        let left = matches!(end, NameEnd::Left(_));
+        self.naming.set(None);
+        let tab = untrack(|| self.named_in(entry));
+        if let Some((tab, name)) = tab.zip(end.renames(title)) {
+            self.on_rename.call((tab, name));
+        }
+        let shown = self.state.with_untracked(|state| state.shown_tab(entry));
+        if let Some(shown) = shown.filter(|_| !left) {
+            self.give_keyboard(shown);
+        }
+    }
+
     /// The document `tab` is of, if another may be added beside it.
     fn adds_beside(&self, tab: TabId) -> Option<TabId> {
         let shown = self
@@ -2487,6 +2538,7 @@ pub(crate) struct DockConfig {
     pub(crate) state: Binding<DockState>,
     pub(crate) on_close: Callback<TabId>,
     pub(crate) on_add: Callback<TabId>,
+    pub(crate) on_rename: Callback<(TabId, String)>,
     pub(crate) on_open: Callback<TabId>,
     pub(crate) title: Func<TabId, String>,
     pub(crate) group_title: Func<GroupId, Option<String>>,
@@ -2499,6 +2551,7 @@ pub(crate) struct DockConfig {
     pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) adds: Func<TabId, bool>,
+    pub(crate) may_rename: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, Option<bool>>,
     pub(crate) path: Func<TabId, Vec<DockPathPlace>>,
     pub(crate) on_path: Callback<(TabId, usize)>,
@@ -2566,6 +2619,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         state,
         on_close,
         on_add,
+        on_rename,
         on_open,
         title,
         group_title,
@@ -2578,6 +2632,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         adds,
+        may_rename,
         back_closes,
         path,
         on_path,
@@ -2712,6 +2767,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         owner: store(owner_scope()),
         on_close,
         on_add,
+        on_rename,
         on_open,
         id,
         place_now: create_signal(None),
@@ -2724,6 +2780,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         adds,
+        may_rename,
+        naming: create_signal(None),
         back_closes,
         path,
         on_path,
@@ -4597,9 +4655,11 @@ fn DockTabBar(
             let pick = Callback::new(move |entry: Entry| {
                 dock.edit(|state| state.show_entry(entry));
                 dock.release_dialog_focus();
-                let picked = tab_list
-                    .try_get()
-                    .is_some_and(|tabs| tabs.focus_is_within());
+                // Its arrows picked it, rather than a press as another's name was typed there.
+                let picked = dock.naming.get_untracked().is_none()
+                    && tab_list
+                        .try_get()
+                        .is_some_and(|tabs| tabs.focus_is_within());
                 let shown = dock.state.with_untracked(|state| state.shown_tab(entry));
                 if let Some(tab) = shown.filter(|_| !picked) {
                     dock.give_keyboard(tab);
@@ -4637,6 +4697,17 @@ fn DockTabBar(
             let icons_only = dock.icons_only(Some(leaf));
             let last = create_selector(move || entries.with(|entries| entries.last().copied()));
             let lone = create_memo(move || entries.with(Vec::len) == 1);
+            on_key(
+                KeyAt::Node(tab_list),
+                KeyPhase::Bubble,
+                KeyReveal::Focus,
+                move |event| {
+                    let press = event.press();
+                    let asks = press.is_some_and(|press| press.pressed && press.key == Key::F2);
+                    let shown = selected.get_untracked().filter(|_| asks);
+                    shown.is_some_and(|entry| dock.name_in(entry, icons_only))
+                },
+            );
             let tabs = view! {
                 <Choice
                     @node_ref=&tab_list
@@ -4775,6 +4846,8 @@ fn DockTabView(
     let waiting = create_memo(move || tabs.with(|tabs| dock.waiting(tabs)));
     let notice =
         create_memo(move || tabs.with(|tabs| tabs.iter().find_map(|tab| dock.notice(*tab))));
+    let naming =
+        create_memo(move || dock.naming.get() == Some(entry) && dock.named_in(entry).is_some());
     let face = dock.tab.call(DockTabHandle {
         entry,
         leaf,
@@ -4802,6 +4875,8 @@ fn DockTabView(
         notice,
         close,
         close_label: dock.close_label(leaf),
+        naming,
+        on_named: Callback::new(move |end: NameEnd| dock.named(entry, &title.get_untracked(), end)),
     });
     let tab_test_id = match entry {
         Entry::Tab(tab) => format!("dock.tab.{}", dock.test_key(tab)),
@@ -4829,11 +4904,17 @@ fn DockTabView(
             handles.update(|handles| handles.retain(|_, (held, _)| *held != handle));
         }
     });
-    let press = beui_components_unstyled::Press::new().on_middle_click(move || {
-        if closable.get_untracked() {
-            close.call(());
-        }
-    });
+    let press = beui_components_unstyled::Press::new()
+        .on_click_at(move |press: PointerPress| {
+            if press.clicks == 2 {
+                dock.name_in(entry, icons_only);
+            }
+        })
+        .on_middle_click(move || {
+            if closable.get_untracked() {
+                close.call(());
+            }
+        });
     view! {
         <ContextMenu
             @node_ref=&handle

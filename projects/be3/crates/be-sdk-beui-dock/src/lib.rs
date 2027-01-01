@@ -315,6 +315,9 @@ pub fn host_child(
                 DockHostEvent::Close(tab) => paths.path(tab).map(api::DockTabEvent::Close),
                 DockHostEvent::Add(tab) => paths.path(tab).map(api::DockTabEvent::Add),
                 DockHostEvent::Open(tab) => paths.path(tab).map(api::DockTabEvent::Open),
+                DockHostEvent::Rename(tab, name) => paths
+                    .path(tab)
+                    .map(|tab| api::DockTabEvent::Rename(api::DockRenamed { tab, name })),
                 DockHostEvent::GoTo(tab, place) => paths.path(tab).map(|tab| {
                     api::DockTabEvent::GoTo(api::DockGoTo {
                         tab,

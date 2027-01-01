@@ -15,6 +15,7 @@ fn pictured(title: &str, picture: &Image) -> DockDeclaration {
         may_fullscreen: true,
         may_hide: true,
         adds: true,
+        may_rename: true,
         ..declared(5, title)
     };
     declaration(main, vec![tab])

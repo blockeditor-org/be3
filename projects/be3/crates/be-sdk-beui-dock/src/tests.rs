@@ -46,6 +46,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
         picture: None,
         closable: true,
         adds: false,
+        may_rename: false,
         back_closes: true,
         path: Vec::new(),
         unread: 0,

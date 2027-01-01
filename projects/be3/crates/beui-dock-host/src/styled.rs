@@ -1,7 +1,7 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::{BEAK, Pane};
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
-use beui_components_unstyled::{Action, Beside, MenuNode};
+use beui_components_unstyled::{Action, Beside, MenuNode, NameEnd};
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
@@ -21,6 +21,7 @@ use crate::unstyled::{
     DockPathHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle, DockSplitterHandle,
     DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
+use beui_components_styled::NameField;
 use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -82,6 +83,10 @@ const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
+/// The width a name is edited in.
+const NAME_ROOM: Size = Size::Custom(160.0);
+/// How high it is.
+const NAME_HEIGHT: Size = Size::Md;
 /// How many of the places above a page its tab names, each with at least so much room.
 const PLACES_NAMED: usize = 2;
 const PLACE_ROOM: Size = Size::Custom(64.0);
@@ -294,6 +299,8 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         vertical,
         icons_only,
         test_key,
+        naming,
+        on_named,
         ..
     } = handle;
     let noticed = create_memo(move || notice.with(Option::is_some));
@@ -327,6 +334,8 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         close_test_id
                         close={close}
                         close_label
+                        naming
+                        on_named
                     />
                 }}
             >
@@ -525,7 +534,7 @@ fn TabIcons(
 
 #[component]
 fn DockTabChrome(
-    title: Prop<String>,
+    title: Memo<String>,
     icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
     unread: Memo<u32>,
@@ -545,6 +554,8 @@ fn DockTabChrome(
     close_test_id: Memo<String>,
     close: Callback<()>,
     close_label: &'static str,
+    naming: Memo<bool>,
+    on_named: Callback<NameEnd>,
 ) -> NodeId {
     provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
@@ -570,6 +581,7 @@ fn DockTabChrome(
         });
         (path, room, shown)
     });
+    let (name_room, name_height) = (use_text_room(NAME_ROOM), use_text_room(NAME_HEIGHT));
     let title_grow = if vertical { 1.0 } else { 0.0 };
     // The places give way before it does.
     let title_shrink = move || match above {
@@ -605,7 +617,24 @@ fn DockTabChrome(
                                 </Dynamic>
                             })}
                             <ListItem grow=title_grow shrink={title_shrink}>
-                                <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                                <Show
+                                    value={naming}
+                                    fallback={move || view! {
+                                        <Text color={label} overflow=Overflow::Ellipsis>
+                                            {title}
+                                        </Text>
+                                    }}
+                                >
+                                    <Frame width={name_room} height={name_height}>
+                                        <NameField
+                                            @test_id="dock.tab.name"
+                                            name={title.get_untracked()}
+                                            height={name_height}
+                                            padding=Space::Xs2
+                                            on_end={on_named}
+                                        />
+                                    </Frame>
+                                </Show>
                             </ListItem>
                         </List>
                     </ListItem>

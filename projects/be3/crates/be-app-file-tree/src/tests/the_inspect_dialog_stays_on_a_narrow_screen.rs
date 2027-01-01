@@ -14,7 +14,7 @@ fn the_inspect_dialog_stays_on_a_narrow_screen() {
     my_files(&mut fixture, vec![listed]);
     fixture.settle();
 
-    fixture.choose(block, "Inspect");
+    fixture.choose_more(block, "Inspect");
     for _ in 0..30 {
         fixture.test.advance(std::time::Duration::from_millis(16));
         fixture.test.run();

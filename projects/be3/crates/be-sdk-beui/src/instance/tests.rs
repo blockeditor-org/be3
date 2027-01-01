@@ -227,6 +227,7 @@ fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
         glyph: String::new(),
         closable: false,
         adds: false,
+        may_rename: false,
         back_closes: true,
         path: Vec::new(),
         unread: 0,

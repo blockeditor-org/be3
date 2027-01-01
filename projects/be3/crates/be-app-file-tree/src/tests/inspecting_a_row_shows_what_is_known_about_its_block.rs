@@ -19,7 +19,7 @@ fn inspecting_a_row_shows_what_is_known_about_its_block() {
 
     let query = be_sdk_beui::BlockQuery::Block(block);
     fixture.test.store().leave_listing(query);
-    fixture.choose(block, "Inspect");
+    fixture.choose_more(block, "Inspect");
     assert_eq!(
         fixture.host.watched_sizes(),
         [query],

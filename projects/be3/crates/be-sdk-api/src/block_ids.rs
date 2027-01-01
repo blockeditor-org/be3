@@ -120,6 +120,12 @@ fn picked(filter: &mut BlockFilter, visit: &mut impl FnMut(&mut Uuid)) {
             location(place, visit);
             recent.iter_mut().for_each(visit);
         }
+        PickPurpose::Move(moved) => {
+            for block in moved {
+                visit(&mut block.block_id);
+                location(&mut block.from, visit);
+            }
+        }
     }
 }
 
@@ -152,6 +158,10 @@ impl crate::host_services::embed::Call {
                 blocks.iter_mut().for_each(&mut *visit);
                 visit(holder);
             }
+            Self::CountGaining { blocks, place, .. } => {
+                blocks.iter_mut().for_each(&mut *visit);
+                visit(place);
+            }
             Self::PasteBlocks { blocks, parent, .. } => {
                 blocks.iter_mut().for_each(&mut *visit);
                 location(parent, visit);
@@ -162,6 +172,7 @@ impl crate::host_services::embed::Call {
             }
             Self::PickFile { .. }
             | Self::StepChanges { .. }
+            | Self::ChangesMade { .. }
             | Self::RevisionPreviewOpened { .. }
             | Self::SaveFile { .. }
             | Self::FileOfContent { .. }

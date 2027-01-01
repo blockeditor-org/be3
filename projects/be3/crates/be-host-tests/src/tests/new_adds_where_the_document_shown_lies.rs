@@ -12,7 +12,8 @@ fn new_adds_where_the_document_shown_lies() {
     host.wait("TreeItem \"Team\"");
     let team = file_row(&mut host, "Team");
     host.run(&["click", &team, "right"]);
-    host.click("#file-tree.section.add");
+    host.click("#file-tree.more");
+    host.click("#file-tree.add");
     host.wait("Heading \"New in Team\"");
     choose_type(&mut host, "Text");
     host.wait("Pane \"Text\"");

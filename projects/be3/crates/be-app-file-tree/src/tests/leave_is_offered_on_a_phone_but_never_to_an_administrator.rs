@@ -39,7 +39,7 @@ fn leave_is_offered_on_a_phone_but_never_to_an_administrator() {
     fixture.settle();
     fixture.test.click(&more);
     fixture.settle();
-    assert!(fixture.offers("Delete"), "the row's menu is open");
+    assert!(fixture.offers("More"), "the row's menu is open");
     assert!(
         !fixture.offers("Leave"),
         "an administrator keeps every block whatever it leaves, so it is not offered"

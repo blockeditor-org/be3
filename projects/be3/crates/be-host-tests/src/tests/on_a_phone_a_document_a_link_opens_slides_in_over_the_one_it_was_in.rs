@@ -19,11 +19,7 @@ fn on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in() {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
         if name != "Notes" {
-            let menu = row_menu(&mut host, name);
-            host.click(&menu);
-            host.click("MenuItem \"Copy\"");
-            let copied = host.run(&["clipboard"]);
-            urls.extend(copied.split_whitespace().last().map(str::to_owned));
+            urls.push(link_of(&mut host, name));
         }
     }
     host.click("TreeItem \"Notes\"");

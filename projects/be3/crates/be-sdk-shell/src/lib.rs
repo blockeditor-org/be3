@@ -16,7 +16,7 @@ mod window_picker;
 mod workspace;
 
 pub use dialogs::WorkspaceDialogs;
-pub use menu::{BlockAction, Permissions, apply, permissions};
+pub use menu::{menu_block, unlink_permission};
 pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{
     END_PROGRAM, ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,

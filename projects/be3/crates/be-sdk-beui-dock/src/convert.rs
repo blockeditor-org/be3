@@ -120,6 +120,7 @@ pub fn declaration_to_api(
                         .unwrap_or_default(),
                     closable: tab.closable,
                     adds: tab.adds,
+                    may_rename: tab.may_rename,
                     back_closes: tab.back_closes,
                     path: (tab.path.iter())
                         .map(|place| api::DockPathPlace {
@@ -225,6 +226,7 @@ pub(crate) fn declaration_from_api(
             picture: paths.picture(&tab.tab, tab.picture.as_ref()),
             closable: tab.closable,
             adds: tab.adds,
+            may_rename: tab.may_rename,
             back_closes: tab.back_closes,
             path: (tab.path.iter())
                 .map(|place| DockPathPlace {

@@ -6,22 +6,21 @@ use std::hash::Hash;
 use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::name_field::NameField;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
-use crate::text_area::{FieldText, text_area_geometry};
-use crate::text_input::FieldFace;
 use crate::theme::use_tap_room;
-use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::tokens::{Movement, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntryHandle, CollectionItem, CollectionSelectionHandle, ItemMenu,
-    PopupHandle, TextInputHandle, TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, CollectionRenameHandle,
+    CollectionSelectionHandle, ItemMenu, PopupHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::TextAlign;
 use beui_view::types::icons::ICON_ELLIPSIS;
-use beui_view::types::{Align, Direction, TextAlign};
 
 mod grid;
 mod groups;
@@ -116,30 +115,16 @@ where
 #[component]
 fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
     view! {
-        <unstyled::CollectionEntryRename
-            geometry={text_area_geometry(TextSize::Body, Padding::horizontal(padding))}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
-            }}
-            face={move |handle: TextInputHandle| view! {
-                <FieldFace handle>
-                    <Frame
-                        height={height}
-                        fill=ColorRole::Control
-                        border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
-                        radius=Radius::Row
-                    >
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::None
-                        >
-                            <ListItem grow=1.0>{handle.field}</ListItem>
-                        </List>
-                    </Frame>
-                </FieldFace>
-            }}
-        />
+        <unstyled::CollectionEntryRename>|handle: CollectionRenameHandle| {
+            let CollectionRenameHandle {
+                name,
+                on_focus,
+                on_end,
+            } = handle;
+            view! {
+                <NameField name height padding on_focus on_end />
+            }
+        }</unstyled::CollectionEntryRename>
     }
 }
 

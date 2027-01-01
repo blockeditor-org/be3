@@ -30,7 +30,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.choose(notes, "Export as");
+    fixture.choose_more(notes, "Export as");
     fixture.click_item("Text file");
     let reads: Vec<_> = fixture
         .test
@@ -76,7 +76,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
         "a save that failed has the host say why"
     );
 
-    fixture.choose(notes, "Export as");
+    fixture.choose_more(notes, "Export as");
     fixture.click_item("Text file");
     let request = fixture
         .test

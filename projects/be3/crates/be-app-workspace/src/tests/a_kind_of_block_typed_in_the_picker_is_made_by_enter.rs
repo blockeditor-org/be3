@@ -29,6 +29,7 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
                 name: "Sonata".to_owned(),
                 parent: Some(BlockParent::Root),
                 folders: Vec::new(),
+                can_edit: true,
             }],
             ..SearchResults::default()
         },

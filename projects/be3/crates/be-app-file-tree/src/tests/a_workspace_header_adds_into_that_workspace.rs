@@ -25,7 +25,7 @@ fn a_workspace_header_adds_into_that_workspace() {
         .set_blocks(BlockQuery::References(team), Vec::new());
     fixture.settle();
 
-    fixture.choose(files, "Add");
+    fixture.choose_more(files, "Add");
     let picker = fixture
         .test
         .placed_picker()

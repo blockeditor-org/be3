@@ -42,4 +42,12 @@ fn a_new_block_whose_row_shows_before_the_picker_gives_the_keyboard_back_is_name
         fixture.test.shown(&format!("file-tree.{made}.rename")),
         "its name is asked for once the keyboard is back"
     );
+    fixture.test.type_text("Plans");
+    fixture.test.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    assert!(!fixture.test.shown(&format!("file-tree.{made}.rename")));
+    assert!(
+        fixture.test.take_offers().is_empty(),
+        "its first name is not told"
+    );
 }

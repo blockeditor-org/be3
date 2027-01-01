@@ -20,7 +20,7 @@ fn exporting_any_block_as_a_block_file_asks_the_host_for_it() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.choose(folder, "Export as");
+    fixture.choose_more(folder, "Export as");
     fixture
         .test
         .snapshot("exporting_any_block_as_a_block_file_asks_the_host_for_it");

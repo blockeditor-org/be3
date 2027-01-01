@@ -33,6 +33,7 @@ fn a_found_file_shows_its_own_icon_and_what_is_unread_in_it() {
         name: name.to_owned(),
         parent: Some(folder),
         folders: vec!["Team space".to_owned()],
+        can_edit: true,
     };
     fixture.host.set_search(
         typing("l"),

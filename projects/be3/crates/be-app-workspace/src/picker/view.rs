@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use super::model::{Panel, Pick, PickAction, PickError};
 use super::picking::Picker;
+use super::places::{PLACES_SIZE, PlacesPage};
 use super::rows::{Kind, LOST, MORE, Row, RowKey, Section, Words, made_here};
 
 const MAKES_WIDTH: f32 = 400.0;
@@ -29,7 +30,7 @@ const PADDING: Space = Space::Md;
 const TILES_ACROSS: usize = 3;
 const LISTED_WITHIN: Duration = Duration::from_millis(50);
 
-type Act = Callback<PickAction>;
+pub(crate) type Act = Callback<PickAction>;
 
 #[component]
 pub fn PickerView(picker: Picker) -> NodeId {
@@ -140,6 +141,7 @@ fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: N
             Some(held) if surface => match held.page.panel {
                 Panel::New => Fit::Node(picker.makes),
                 Panel::Kinds => Fit::Size(KINDS_SIZE),
+                Panel::Places => Fit::Size(PLACES_SIZE),
                 Panel::Search | Panel::Link => Fit::Size(FINDS_SIZE),
             },
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
@@ -386,6 +388,11 @@ fn PickerPage(
                             <NewPage picker held field act back={(nth > 0).then_some(back)} />
                         </Frame>
                     },
+                    Some((_, Panel::Places)) => view! {
+                        <Frame padding=PADDING @test_id="picker.page">
+                            <PlacesPage picker held act />
+                        </Frame>
+                    },
                     Some((_, panel)) => view! {
                         <Frame padding=PADDING @test_id="picker.page">
                             <ListPage picker held panel field act back />
@@ -407,7 +414,7 @@ fn title(picker: Picker, held: Memo<Option<Pick>>) -> Memo<String> {
 
 /// What the page is for, between the buttons that leave it.
 #[component]
-fn Head(title: Memo<String>, back: Option<Callback<()>>, act: Act) -> NodeId {
+pub(crate) fn Head(title: Memo<String>, back: Option<Callback<()>>, act: Act) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
             {back.map(|back| view! {
@@ -790,7 +797,7 @@ fn Filters(
     }
 }
 
-const LISTING: &str = "Your files are still being listed, so more may be found.";
+pub(crate) const LISTING: &str = "Your files are still being listed, so more may be found.";
 
 const UNREAD: &str = "Not every file that says so was looked at. Type more to find one.";
 

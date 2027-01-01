@@ -16,7 +16,8 @@ fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     host.gone("TextInput \"Name\" value=\"Folder\"");
     let menu = row_menu(&mut host, "Folder");
     host.click(&menu);
-    host.click("MenuItem \"Add\"");
+    host.click("#file-tree.more");
+    host.click("#file-tree.add");
     choose_type(&mut host, "Text");
     host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.key("Enter");

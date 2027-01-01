@@ -83,6 +83,8 @@ pub struct DockDeclaredTab {
     pub closable: bool,
     /// Another document may be added beside it (`DockTab`'s `on_add`).
     pub adds: bool,
+    /// Its title may be edited in it (`DockTab`'s `may_rename`).
+    pub may_rename: bool,
     pub back_closes: bool,
     /// The places above the tab's page (`DockTab`'s `path`).
     pub path: Vec<DockPathPlace>,
@@ -305,11 +307,13 @@ pub struct DockDeclaredLifted {
     pub icon: Option<Glyph>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum DockHostEvent {
     Close(TabId),
     /// The person asks to add a document beside this one (`DockDeclaredTab::adds`).
     Add(TabId),
+    /// The person typed a name in the tab (`DockDeclaredTab::may_rename`).
+    Rename(TabId, String),
     /// The person goes from this tab's page to that place of its path (`DockDeclaredTab::path`).
     GoTo(TabId, usize),
     /// The person opens a tab the dock does not have: one closed before (`DockDeclaration::closed`), or

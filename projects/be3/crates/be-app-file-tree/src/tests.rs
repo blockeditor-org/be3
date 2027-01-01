@@ -129,7 +129,9 @@ mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
+mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
 mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
+mod what_was_done_to_the_files_is_told_with_undo_beside_it;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -199,14 +201,14 @@ impl Fixture {
 
     fn choose(&mut self, block: Uuid, label: &str) {
         self.open_menu(block);
-        let document = self.test.document();
-        let item = document
-            .root()
-            .and_then(|root| open_item(&document, root, label, false))
-            .unwrap_or_else(|| panic!("right clicking a row opens a menu that offers {label}"));
-        drop(document);
-        self.test.click(item);
-        self.settle();
+        self.click_item(label);
+    }
+
+    /// Chooses `label` under the menu's More.
+    fn choose_more(&mut self, block: Uuid, label: &str) {
+        self.open_menu(block);
+        self.click_item("More");
+        self.click_item(label);
     }
 
     fn open_menu(&mut self, block: Uuid) {
@@ -403,7 +405,7 @@ fn paste_into_folder(
     cut_from: Option<Uuid>,
     moved: bool,
 ) {
-    fixture.choose(folder, "Paste");
+    fixture.choose_more(folder, "Paste");
     let copied = Blocks {
         blocks: vec![ClipBlock {
             id: block,
