@@ -2783,8 +2783,7 @@ struct CloseWait {
     stops: Closing,
 }
 
-/// How long closing the host waits before the root says what for, and starting it again for an
-/// update at most.
+/// How long closing the host waits before the root says what for.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
 /// Rung once, as a dialog closes, waking whatever waits for it.
@@ -2853,19 +2852,24 @@ fn run_update(update: Update) {
     }
 }
 
+thread_local! {
+    /// Rung to end the wait of the `reload` under way.
+    static RELOADING: RefCell<Option<Closing>> = const { RefCell::new(None) };
+}
+
 /// Starts the host again once this device holds what was edited, as when the app goes to the
-/// background. A browser may ask the person first: one who stays goes on as before.
+/// background, however long a slow device takes to. Pressed again meanwhile, for what can't be
+/// written or an app that does not answer, it waits no more, and a browser asks the person about
+/// what is unsaved: one who stays goes on as before.
 async fn reload() {
     use be_wasm_host_types::Lifecycle;
+    if let Some(waits) = RELOADING.take() {
+        waits.close();
+        return;
+    }
     if let Some(stack) = be_sdk_root::stack::reach() {
-        // What is unsaved after this long, such as an upload or what can't be written, the browser
-        // asks about.
-        let late = Closing::default();
-        let ends = late.clone();
-        be_wasm_ops::guest::spawn(async move {
-            be_sdk_root::frame_after(CLOSE_WAIT).await;
-            ends.close();
-        });
+        let waits = Closing::default();
+        RELOADING.set(Some(waits.clone()));
         let saved = async {
             be_sdk_root::input_taken().await;
             stack.taken_in().await;
@@ -2877,7 +2881,8 @@ async fn reload() {
                 seen = saving.generation;
             }
         };
-        late.unless_closed(saved).await;
+        waits.unless_closed(saved).await;
+        RELOADING.take();
         // Its host hears so with a frame.
         be_sdk_root::next_frame().await;
     }
