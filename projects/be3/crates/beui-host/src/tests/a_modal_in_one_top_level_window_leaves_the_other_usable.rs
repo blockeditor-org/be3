@@ -2,7 +2,7 @@ use super::*;
 use crate::native::testing::{Showing, Stepped};
 use crate::reactive::*;
 use crate::top_level_placement;
-use crate::unstyled::Window;
+use crate::unstyled::{Button, ButtonHandle, Window};
 use crate::{WindowHandle, WindowId, WindowPlacement};
 use be_lib_window_system::window::WindowSize;
 
@@ -17,24 +17,24 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
         let top_level = top_level_placement();
         view! {
             <List spacing=0.0>
-                <crate::unstyled::Button
+                <Button
                     @test_id="main"
                     on_click={move || presses.update(|presses| presses.0 += 1)}
-                >|_: crate::unstyled::ButtonHandle|
+                >|_: ButtonHandle|
                     <Frame width={100.0} height={100.0} />
-                </crate::unstyled::Button>
+                </Button>
                 <Window
                     id={window}
                     size={vec2(10.0, 10.0)}
                     placement={move || top_level.get().unwrap_or(WindowPlacement::AtPointer)}
                 >|_: WindowHandle|
                     <List spacing=0.0>
-                        <crate::unstyled::Button
+                        <Button
                             @test_id="blocked"
                             on_click={move || presses.update(|presses| presses.1 += 1)}
-                        >|_: crate::unstyled::ButtonHandle|
+                        >|_: ButtonHandle|
                             <Frame width={100.0} height={100.0} />
-                        </crate::unstyled::Button>
+                        </Button>
                         <Window size={vec2(40.0, 40.0)} blocks=true at={pos2(200.0, 120.0)}>
                             |_: WindowHandle|
                             <Frame width={40.0} height={40.0} />

@@ -75,7 +75,7 @@ fn each_top_level_window_is_raised_and_described_by_itself() {
                     size={vec2(10.0, 10.0)}
                     placement={move || top_level.get().unwrap_or(WindowPlacement::AtPointer)}
                 >|_: WindowHandle|
-                    <Text>{move || format!("In the other, {}", counted.get())}</Text>
+                    <Text>{create_memo(move || format!("In the other, {}", counted.get()))}</Text>
                 </Window>
             </List>
         }
