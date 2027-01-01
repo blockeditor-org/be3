@@ -22,6 +22,8 @@ pub struct Slide {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Notes {
+    /// The deck has no slide that could have any.
+    NoSlide,
     None,
     Loading,
     Missing,

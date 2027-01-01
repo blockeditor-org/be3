@@ -403,7 +403,7 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     on_preview={height_preview}
                 />
             </Grid>
-            <PanelRow label="Rotation">
+            <Form>||<Field label="Rotation">
                 <NumberInput
                     on_scrub={move |scrubbing| state.drag_value(scrubbing)}
                     label="Rotation"
@@ -413,7 +413,7 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     @test_id={"infinite-canvas.transform.rotation"}
                     on_preview={rotation_preview}
                 />
-            </PanelRow>
+            </Field></Form>
         </List>
     }
 }
@@ -457,7 +457,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                         }
                     }</ForEach>
                 </Toolbar>
-                <Toolbar label="Order" wrap=true>||
+                <Toolbar label="Distribute and order" wrap=true>||
                     <Button
                         icon_only=true
                         glyph=ICON_ALIGN_HORIZONTAL_SPACE_BETWEEN
@@ -489,22 +489,11 @@ fn ArrangeButtons(actions: Vec<Action>) -> DynamicSegment<ListItem> {
     view! {
         <ForEach value={(0..actions.len()).collect::<Vec<usize>>()}>|index: usize| {
             let action = actions[index].clone();
-            let id = action.id().replace("canvas.", "infinite-canvas.arrange.");
+            let id = format!("infinite-canvas.arrange.{}", action.id());
             view! {
                 <Button icon_only=true @test_id={id} action />
             }
         }</ForEach>
-    }
-}
-
-/// A value's name beside what sets it.
-#[component]
-pub(crate) fn PanelRow(label: &'static str, children: Child) -> NodeId {
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>{label}</Text>
-            <ListItem grow=1.0>{children}</ListItem>
-        </List>
     }
 }
 
@@ -993,7 +982,7 @@ fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
     view! {
             <Show value={shown}>
     <Section title="Text">
-                <PanelRow label="Font size">
+                <Form>||<Field label="Font size">
                     <NumberInput
                         on_scrub={move |scrubbing| state.drag_value(scrubbing)}
                         label="Font size"
@@ -1003,8 +992,8 @@ fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                         decimals={Some(2)}
                         @test_id={"infinite-canvas.font-size"}
                     />
-                </PanelRow>
-                <PanelRow label="Line height">
+                </Field>
+                <Field label="Line height">
                     <NumberInput
                         on_scrub={move |scrubbing| state.drag_value(scrubbing)}
                         label="Line height"
@@ -1015,7 +1004,7 @@ fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                         drag={NumberDrag::Linear { speed: 0.05 }}
                         @test_id={"infinite-canvas.line-height"}
                     />
-                </PanelRow>
+                </Field></Form>
                 <Checkbox
                     label="Bold"
                     checked={Binding::new(bold, weighted)}

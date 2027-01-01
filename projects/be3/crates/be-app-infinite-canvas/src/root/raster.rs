@@ -26,7 +26,7 @@ use crate::raster::{
 
 use super::actions::CanvasActions;
 use super::export::DIALOG_SPACING;
-use super::sidebar::{OpacityRow, PanelRow, ShortcutsSection};
+use super::sidebar::{OpacityRow, ShortcutsSection};
 use super::state::{CanvasState, Gesture, Tool};
 use beui::{Align, Direction};
 
@@ -570,7 +570,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
     view! {
         <Disclosure title="Brush" open={open}>
             <List spacing=Space::Sm>
-                <PanelRow label="Brush size">
+                <Form>||<Field label="Brush size">
                 <NumberInput
                     value={Binding::new(size_value, move |value: f64| {
                         size.set(value.round().clamp(1.0, f64::from(MAX_BRUSH_SIZE)) as u16)
@@ -581,7 +581,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
                     label="Brush size"
                     @test_id={"infinite-canvas.raster.brush-size"}
                 />
-                </PanelRow>
+                </Field></Form>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <ToggleButton
                         glyph=ICON_SQUARE
