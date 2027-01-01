@@ -1,6 +1,6 @@
 //! The page's pushes under a root: what `bePush` asks of the root (`web_push`: the server's key,
 //! registering and forgetting the browser's subscription, opening a push the service worker
-//! received, a pressed notification) goes to it (`RootShell::ask_push`, `host.push-asks`), as
+//! received) goes to it (`RootShell::ask_push`, `host.push-asks`), as
 //! Android's receiver does (`android_push::serve`); what the root says to do of the subscription
 //! (`host.sync-push`) the page does. The asks wait here, where `web_push`'s page entries reach
 //! them, until the root's shell takes them in its next frame (`serve`).
