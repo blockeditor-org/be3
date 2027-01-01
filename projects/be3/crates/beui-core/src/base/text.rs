@@ -181,7 +181,9 @@ impl Shaped {
             },
             ..self.key
         };
-        rewrapped == *key && self.entries == entries && (laid == wrap || self.layout.fits(wrap))
+        rewrapped == *key
+            && self.entries == entries
+            && (laid == wrap || self.layout.wraps().contains(wrap))
     }
 }
 

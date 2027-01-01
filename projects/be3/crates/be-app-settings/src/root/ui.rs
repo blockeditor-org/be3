@@ -193,19 +193,11 @@ impl Link {
     }
 }
 
-/// What a link says: its name, and what is behind it.
-#[derive(Default)]
-struct Said {
-    label: String,
-    detail: String,
-    disabled: bool,
-}
-
 /// The rows of the links of one section.
 #[component]
 fn Links(
     links: Prop<Vec<Link>>,
-    said: Func<Link, Said>,
+    said: Func<Link, CollectionItem>,
     on_open: Callback<(Link, PagePlace)>,
 ) -> DynamicSegment<ListItem> {
     view! {
@@ -223,7 +215,7 @@ fn Links(
                     >
                         <ActionRow
                             label={move || said.call(link).label}
-                            detail={move || said.call(link).detail}
+                            detail={move || said.call(link).description}
                             glyph={link.glyph()}
                             trailing=RowTrailing::Chevron
                             disabled
@@ -247,10 +239,11 @@ fn Yours(editor: Editor) -> DynamicSegment<ListItem> {
             Link::Tags => ("Your tags", "Only you see them"),
             _ => ("Storage", "What your blocks take on the server"),
         };
-        Said {
+        CollectionItem {
             label: label.to_owned(),
-            detail: description.to_owned(),
+            description: description.to_owned(),
             disabled: false,
+            ..CollectionItem::default()
         }
     };
     view! {
@@ -417,20 +410,20 @@ fn Workspaces(editor: Editor) -> DynamicSegment<ListItem> {
     });
     let said = move |link: Link| {
         let Link::Workspace(workspace) = link else {
-            return Said::default();
+            return CollectionItem::default();
         };
         let set = editor.settings_block(workspace).is_some();
         let manages = editor.access(workspace).get().can_manage();
-        Said {
+        CollectionItem {
             label: block::name_of(editor, workspace),
-            detail: match (set, manages) {
+            description: match (set, manages) {
                 (true, _) => "Has settings of its own",
                 (false, true) => "Nothing set yet",
                 (false, false) => "Nothing set, and only its managers set them",
             }
             .to_owned(),
             disabled: !set && !manages,
-            ..Said::default()
+            ..CollectionItem::default()
         }
     };
     view! {
@@ -469,10 +462,10 @@ fn Devices(
     });
     let said = move |link: Link| {
         let Link::Profile(profile) = link else {
-            return Said {
+            return CollectionItem {
                 label: "Compare devices".to_owned(),
-                detail: "Where each device differs".to_owned(),
-                ..Said::default()
+                description: "Where each device differs".to_owned(),
+                ..CollectionItem::default()
             };
         };
         let kind = editor
@@ -481,7 +474,7 @@ fn Devices(
             .ok()
             .flatten()
             .map(|class| class.name().to_owned());
-        Said {
+        CollectionItem {
             label: children
                 .get()
                 .into_iter()
@@ -489,12 +482,12 @@ fn Devices(
                 .find(|info| info.id == profile)
                 .and_then(|info| info.name())
                 .unwrap_or_else(|| "Profile".to_owned()),
-            detail: match (used.get() == Some(profile), kind) {
+            description: match (used.get() == Some(profile), kind) {
                 (true, Some(kind)) => format!("This device · {kind}"),
                 (true, None) => "This device".to_owned(),
                 (false, kind) => kind.unwrap_or_default(),
             },
-            ..Said::default()
+            ..CollectionItem::default()
         }
     };
     view! {
@@ -540,14 +533,14 @@ fn Organization(editor: Editor) -> DynamicSegment<ListItem> {
             <Section grouped=true title="Organization">
                 <Links
                     links={vec![Link::Policies]}
-                    said={move |_| Said {
+                    said={move |_| CollectionItem {
                         label: "Policies".to_owned(),
-                        detail: match editor.access(settings.get()).get().can_manage() {
+                        description: match editor.access(settings.get()).get().can_manage() {
                             true => "You administer them",
                             false => "Set by its administrators",
                         }
                         .to_owned(),
-                        ..Said::default()
+                        ..CollectionItem::default()
                     }}
                     on_open={move |(_, place): (Link, PagePlace)| {
                         open_page(editor, place, OpenRequest {
@@ -683,11 +676,11 @@ fn Kinds<C: Layer>(
             Link::Offline => ("Offline", "Workspaces kept on this device"),
             _ => ("Display", "Theme, scale, screens, sleep and lock"),
         };
-        Said {
+        CollectionItem {
             label: label.to_owned(),
-            detail: summary.call(link).unwrap_or_else(|| description.to_owned()),
+            description: summary.call(link).unwrap_or_else(|| description.to_owned()),
             disabled: blocked.get(),
-            ..Said::default()
+            ..CollectionItem::default()
         }
     };
     // Asked for ahead of a click: one that is gone is made anew.
