@@ -425,6 +425,27 @@ impl TextInputApi {
         self.0.state.caret_indices().first().copied().unwrap_or(0)
     }
 
+    /// The text and the caret in it, as [`Self::caret`] has it. Tracked, but for where the caret
+    /// goes in the browser's own field as the text stays.
+    pub fn typed(&self) -> (String, usize) {
+        self.0.state.content().track();
+        self.0.state.cursors().track();
+        (self.value(), self.caret())
+    }
+
+    /// Puts `text` in the place of the byte range `range` of the value, and the caret after it.
+    pub fn replace(&self, range: Range<usize>, text: &str) {
+        let caret = range.start + text.len();
+        self.0.state.select(range);
+        self.0
+            .state
+            .execute(EditorCommand::InsertText(text.as_bytes()));
+        if self.0.browser {
+            let input = *self;
+            after_input(move || input.set_selection(caret..caret));
+        }
+    }
+
     pub fn state(&self) -> TextAreaState {
         self.0.state
     }

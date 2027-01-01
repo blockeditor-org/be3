@@ -3,22 +3,25 @@ use std::fmt::Display;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     DataGridHandle, DataGridItems, GridCellHandle, GridColumn, GridFace, GridFieldHandle,
-    GridHeadHandle, GridKey, GridMetrics, GridRowHeadHandle, GridSelection, GridSort, GridSource,
-    GridValue, GridWidthItems, MenuItem,
+    GridHeadHandle, GridKey, GridMetrics, GridReference, GridRowHeadHandle, GridSelection,
+    GridSort, GridSource, GridSuggestionHandle, GridSuggestionsHandle, GridTotalHandle, GridValue,
+    GridWidthItems, MenuItem,
 };
 use beui_view::reactive::*;
 use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_SQUARE,
     ICON_SQUARE_CHECK, ICON_TRIANGLE_ALERT,
 };
-use beui_view::types::{Align, Color, Direction, Overflow, TextAlign, TextLayout};
+use beui_view::types::{Align, Color, Direction, Overflow, TextAlign, TextLayout, TextMark};
 
 use crate::button::Button;
 use crate::context_menu::{MenuAnchor, MenuPopup};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::material::PanelFace;
 use crate::name_field::NameField;
 use crate::scroll::Scroll;
+use crate::search_list::highlight;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size};
 use crate::theme::{Theme, use_tap_room, use_theme};
 use crate::tokens::{Padding, Size, Space, Stroke};
@@ -35,19 +38,25 @@ const MARK_WIDTH: f32 = 28.0;
 const FILL_MARK: Size = Size::Custom(8.0);
 const HANDLE: Size = Size::Custom(16.0);
 const MENU_WIDTH: Size = Size::Md;
+/// What says that there is something to say of a cell.
+const NOTE: Size = Size::Custom(6.0);
+/// What the head of a column says whose cells are worked out from a formula.
+const WORKED_OUT: &str = "fx";
 const SWATCH_WIDTH: f32 = 18.0;
 const SWATCH_HEIGHT: Size = Size::Custom(14.0);
 
 /// A grid of cells that are selected, typed in, filled, copied and pasted where they are, as in a
 /// spreadsheet, in a scroll of its own across; the one down is around it. `source` says what the
 /// cells hold and hears what is done to them, and `selection` is shared with what stands beside the
-/// grid. A column's menu has `column_items` and, below them, its width.
+/// grid. A column's menu has `column_items` and, below them, its width, and that of what stands
+/// below the column `total_items`.
 #[component]
 pub fn DataGrid<R, C>(
     selection: GridSelection<R, C>,
     source: GridSource<R, C>,
     label: Prop<String>,
     column_items: Option<RenderFn<ReadSignal<C>, Children<MenuItem>>>,
+    total_items: Option<RenderFn<ReadSignal<C>, Children<MenuItem>>>,
     #[prop(default = String::from("grid"))] parts_test_id: String,
 ) -> NodeId
 where
@@ -63,6 +72,7 @@ where
         let laid = lay_out_text(text, font, TextLayout::DEFAULT, pixels.get());
         laid.map_or(0.0, |laid| laid.size().x)
     };
+    let across = NodeRef::new();
     let metrics = GridMetrics {
         row: create_memo(move || row.get().px()),
         row_head: GRID_ROW_HEAD_WIDTH.px(),
@@ -70,7 +80,12 @@ where
         mark: MARK_WIDTH,
         head_width: Func::new(move |column: GridColumn| {
             let button = menu_width.get().px();
+            let worked_out = match column.worked_out {
+                true => text_width(WORKED_OUT, TextStyle::CAPTION) + Space::Xs.px(),
+                false => 0.0,
+            };
             text_width(&column.label, TextStyle::BODY)
+                + worked_out
                 + button
                 + (CELL_PADDING.px() + 2.0 * Space::Xs.px())
         }),
@@ -79,11 +94,13 @@ where
                 value.ticked.is_some().then(|| icon.get().px()),
                 value.wrong.is_some().then(|| icon.get().px()),
                 value.swatch.is_some().then_some(SWATCH_WIDTH),
+                value.note.is_some().then(|| NOTE.px()),
             ];
             let marks = marks.into_iter().flatten();
             let marks = marks.map(|mark| mark + CELL_PADDING.px()).sum::<f32>();
             text_width(&in_one_line(&value), cell_style(&value)) + marks + 2.0 * CELL_PADDING.px()
         }),
+        view: across,
     };
     let items_test_id = parts_test_id.clone();
     view! {
@@ -95,24 +112,40 @@ where
             face={face(metrics, menu_width)}
             parts_test_id={parts_test_id.clone()}
         >|handle: DataGridHandle<C>| {
-            let DataGridHandle { cells, column_menu, fit, column_button, cells_menu, body } = handle;
+            let DataGridHandle {
+                cells, column_menu, fit, column_button, total_menu, total_button, cells_menu, body
+            } = handle;
             // Each is kept while its menu closes.
-            let of = create_memo(move |was: Option<&Option<C>>| {
-                column_menu.get().or_else(|| was.copied().flatten())
-            });
+            let kept = |menu: Signal<Option<C>>| {
+                create_memo(move |was: Option<&Option<C>>| {
+                    menu.get().or_else(|| was.copied().flatten())
+                })
+            };
+            let (of, total_of) = (kept(column_menu), kept(total_menu));
             let at = create_memo(move |was: Option<&MenuAnchor>| match cells_menu.get() {
                 Some(at) => MenuAnchor::Point(body, at),
                 None => was.copied().unwrap_or_default(),
             });
-            let button = create_memo(move || match column_button.get() {
-                Some(button) => MenuAnchor::Node(button),
-                None => MenuAnchor::Window,
-            });
-            let column_open = create_memo(move || column_menu.get().is_some());
+            let beside = |button: Memo<Option<NodeRef>>| {
+                create_memo(move || match button.get() {
+                    Some(button) => MenuAnchor::Node(button),
+                    None => MenuAnchor::Window,
+                })
+            };
+            let open = |menu: Signal<Option<C>>| {
+                Binding::new(
+                    create_memo(move || menu.get().is_some()),
+                    move |open: bool| {
+                        if !open {
+                            menu.set(None);
+                        }
+                    },
+                )
+            };
             let cells_open = create_memo(move || cells_menu.get().is_some());
             view! {
                 <List spacing=Space::None>
-                    <Scroll direction=Direction::Horizontal>{cells}</Scroll>
+                    <Scroll @node_ref=&across direction=Direction::Horizontal>{cells}</Scroll>
                     <MenuPopup
                         items={view! {
                             <Show value={of}>|of: ReadSignal<C>| {
@@ -124,12 +157,17 @@ where
                                 }
                             }</Show>
                         }}
-                        anchor={button}
-                        open={Binding::new(column_open, move |open: bool| {
-                            if !open {
-                                column_menu.set(None);
-                            }
-                        })}
+                        anchor={beside(column_button)}
+                        open={open(column_menu)}
+                    />
+                    <MenuPopup
+                        items={view! {
+                            <Show value={total_of}>|of: ReadSignal<C>| {
+                                total_items.map(|items| items.call(of)).unwrap_or_default()
+                            }</Show>
+                        }}
+                        anchor={beside(total_button)}
+                        open={open(total_menu)}
                     />
                     <MenuPopup
                         items={view! {
@@ -261,16 +299,28 @@ fn face(metrics: GridMetrics, menu_width: Memo<Size>) -> GridFace {
         handle: mark(HANDLE, Radius::Full),
         field: RenderFn::new(move |handle: GridFieldHandle| {
             let GridFieldHandle {
+                api,
                 test_id: id,
                 text,
                 select,
                 label,
                 height,
+                references,
                 on_end,
             } = handle;
+            let theme = use_theme();
+            let marks = create_memo(move || {
+                let mark = |reference: &GridReference| {
+                    let color = reference_color(reference.color).resolve(&theme);
+                    TextMark::new(reference.range.clone(), color.scale_alpha(MARKED))
+                };
+                references.with(|references| references.iter().map(mark).collect::<Vec<_>>())
+            });
             view! {
                 <NameField
                     @test_id={id}
+                    api
+                    marks
                     name={text}
                     label={label}
                     select={select}
@@ -280,6 +330,157 @@ fn face(metrics: GridMetrics, menu_width: Memo<Size>) -> GridFace {
                 />
             }
         }),
+        reference: RenderFn::new(move |color: usize| {
+            let color = reference_color(color);
+            view! {
+                <Frame border={Border::new(color).width(Stroke::Focus)} />
+            }
+        }),
+        suggestions: RenderFn::new(move |handle: GridSuggestionsHandle| {
+            view! {
+                <SuggestionsFace handle />
+            }
+        }),
+        suggestion: RenderFn::new(move |handle: GridSuggestionHandle| {
+            view! {
+                <SuggestionFace handle />
+            }
+        }),
+        total: RenderFn::new(move |handle: GridTotalHandle| {
+            view! {
+                <TotalFace handle height />
+            }
+        }),
+    }
+}
+
+/// How much of a name's colour lies behind it in a formula.
+const MARKED: f32 = 0.3;
+
+/// The first of a chart comes last, as what is selected is outlined in a blue too.
+fn reference_color(at: usize) -> ColorRole {
+    ColorRole::CHART[(at + 1) % ColorRole::CHART.len()]
+}
+
+const SUGGESTIONS_WIDTH: Size = Size::Custom(280.0);
+
+/// What may stand in a formula, and below it what that comes to.
+#[component]
+fn SuggestionsFace(handle: GridSuggestionsHandle) -> NodeId {
+    let GridSuggestionsHandle {
+        names,
+        any,
+        note,
+        wrong,
+    } = handle;
+    let width = crate::text::use_text_room(SUGGESTIONS_WIDTH);
+    let style = move || match wrong.get() {
+        true => TextStyle::BODY.color(TextColor::Muted),
+        false => TextStyle::BODY.weight(Weight::Bold),
+    };
+    let least = create_memo(move || match any.get() {
+        true => width.get().px(),
+        false => 0.0,
+    });
+    view! {
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <ListItem min={least} max={move || width.get().px()}>
+                <PanelFace radius=Radius::Card padding=Space::Xs>
+                    <List spacing=Space::Xs>
+                        <Show value={any}>{names}</Show>
+                        <Show value={move || note.with(|note| !note.is_empty())}>
+                            <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
+                                <Text style>{note}</Text>
+                            </Frame>
+                        </Show>
+                    </List>
+                </PanelFace>
+            </ListItem>
+        </List>
+    }
+}
+
+#[component]
+fn SuggestionFace(handle: GridSuggestionHandle) -> NodeId {
+    let GridSuggestionHandle {
+        suggestion,
+        highlighted,
+    } = handle;
+    let height = use_tap_room(GRID_ROW_HEIGHT);
+    view! {
+        <Frame
+            height
+            fill={move || highlight(highlighted.get())}
+            radius=Radius::Row
+            padding={Padding::horizontal(Space::Md)}
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <ListItem grow=1.0>
+                    <Text overflow=Overflow::Ellipsis>{suggestion.name}</Text>
+                </ListItem>
+                <ListItem shrink=1.0>
+                    <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
+                        {suggestion.about}
+                    </Text>
+                </ListItem>
+            </List>
+        </Frame>
+    }
+}
+
+#[component]
+fn TotalFace(handle: GridTotalHandle, height: Memo<Size>) -> NodeId {
+    let GridTotalHandle {
+        test_id: id,
+        total,
+        width,
+        ..
+    } = handle;
+    let name = create_memo(move || {
+        total.with(|total| {
+            let total = total.as_ref().filter(|total| !total.is_usual);
+            total.map(|total| total.name.clone())
+        })
+    });
+    let text = create_memo(move || {
+        total.with(|total| {
+            total
+                .as_ref()
+                .map_or_else(String::new, |total| total.text.clone())
+        })
+    });
+    let style = move || {
+        let wrong = total.with(|total| total.as_ref().is_some_and(|total| total.wrong.is_some()));
+        let style = TextStyle::BODY.weight(Weight::Bold);
+        if wrong {
+            style.color(TextColor::Danger)
+        } else {
+            style
+        }
+    };
+    view! {
+        <Frame
+            width={create_memo(move || Size::Custom(width.get()))}
+            height
+            fill=ColorRole::Surface
+            padding={Padding::horizontal(CELL_PADDING)}
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=CELL_PADDING>
+                <Show value={name}>|name: ReadSignal<String>|
+                    <Text style=TextStyle::CAPTION>{name}</Text>
+                </Show>
+                <ListItem grow=1.0>
+                    <Text
+                        style
+                        align=TextAlign::End
+                        overflow=Overflow::Ellipsis
+                        @test_id={id}
+                    >
+                        {text}
+                    </Text>
+                </ListItem>
+            </List>
+        </Frame>
     }
 }
 
@@ -301,6 +502,7 @@ fn ColumnFace(handle: GridHeadHandle, height: Memo<Size>) -> NodeId {
         ..
     } = handle;
     let label = create_memo(move || column.with(|column| column.label.clone()));
+    let worked_out = create_memo(move || column.with(|column| column.worked_out));
     view! {
         <Frame
             width={create_memo(move || Size::Custom(width.get()))}
@@ -312,6 +514,9 @@ fn ColumnFace(handle: GridHeadHandle, height: Memo<Size>) -> NodeId {
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis @test_id={id}>{label}</Text>
                 </ListItem>
+                <Show value={worked_out}>
+                    <Text style={TextStyle::CAPTION.italic(true)}>{WORKED_OUT}</Text>
+                </Show>
                 {button}
             </List>
         </Frame>
@@ -358,7 +563,10 @@ struct Look {
 impl Look {
     fn of(value: &GridValue) -> Self {
         Self {
-            marked: value.wrong.is_some() || value.ticked.is_some() || value.swatch.is_some(),
+            marked: value.wrong.is_some()
+                || value.ticked.is_some()
+                || value.swatch.is_some()
+                || value.note.is_some(),
             style: cell_style(value),
             align: value.look.align,
             highlight: value.look.highlight,
@@ -425,12 +633,14 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
     }
 }
 
-/// What a cell shows before its text: its box, that something is wrong with it, and its colour.
+/// What a cell shows before its text: its box, that something is wrong with it or there is something
+/// to say of it, and its colour.
 #[component]
 fn Marks(cell_id: Memo<String>, value: Memo<GridValue>) -> NodeId {
     let boxed = create_memo(move || value.with(|value| value.ticked.is_some()));
     let wrong = create_memo(move || value.with(|value| value.wrong.is_some()));
     let swatch = create_memo(move || value.with(|value| value.swatch));
+    let noted = create_memo(move || value.with(|value| value.note.is_some()));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=CELL_PADDING>
             <Show value={boxed}>
@@ -447,6 +657,9 @@ fn Marks(cell_id: Memo<String>, value: Memo<GridValue>) -> NodeId {
                 <Text color=TextColor::Danger align=TextAlign::Center>
                     <Icon glyph=ICON_TRIANGLE_ALERT />
                 </Text>
+            </Show>
+            <Show value={noted}>
+                <Frame width=NOTE height=NOTE fill=ColorRole::Accent radius=Radius::Full />
             </Show>
             <Show value={swatch}>|color: ReadSignal<Color>|
                 <ListItem length=SWATCH_WIDTH>

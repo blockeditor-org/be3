@@ -26,7 +26,6 @@ use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
 use crate::database_view::root::spreadsheet::Spreadsheet;
-use be_sdk_database_view::sort::column_name;
 use beui::styled::on_back;
 use beui::{Align, Direction};
 
@@ -267,11 +266,7 @@ fn CellEditor(data: Data) -> NodeId {
         let (Some(selection), Some(field)) = (data.cells.picked.get(), field.get()) else {
             return String::new();
         };
-        let column = data.position(field.id);
-        match column {
-            Some(column) => format!("{}{}", column_name(column), data.index(selection.row) + 1),
-            None => String::new(),
-        }
+        data.cell_name(selection.row, field.id).unwrap_or_default()
     });
     let values =
         create_memo(
