@@ -39,13 +39,15 @@ pub struct BlockTypeDescriptor {
     pub early: bool,
 }
 
-/// Where a picker lists a template: among the kinds, among the games, or as a
-/// template to start from.
+/// Where a picker lists a template: among the kinds, as one of the ways a block
+/// of its type begins, under the type's name, among the games, or as a template
+/// to start from.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum TemplateCategory {
     #[default]
     Regular,
+    Beginning,
     Game,
     Template,
 }

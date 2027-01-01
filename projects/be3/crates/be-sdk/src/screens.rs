@@ -927,6 +927,7 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                     be_sdk_ui::TemplateCategory::Debug
                 }
                 TemplateCategory::Regular => be_sdk_ui::TemplateCategory::Regular,
+                TemplateCategory::Beginning => be_sdk_ui::TemplateCategory::Beginning,
                 TemplateCategory::Game => be_sdk_ui::TemplateCategory::Game,
                 TemplateCategory::Template => be_sdk_ui::TemplateCategory::Template,
             },
