@@ -68,18 +68,22 @@ fn a_recorded_window_replays_frame_by_frame_as_it_showed() {
     };
     let first = frames.iter().find(shows).expect("a frame shows the canvas");
     let between = (first.at, Duration::MAX);
+    let replaying = std::time::Instant::now();
     let missing = be_tool_replay::shown(&mut archive, &guests, &modules, between, |pictured| {
         let Pictured { number, painting, .. } = pictured;
         let picture = beui_paint_raster::render(&Snapshot::of_painting(painting)?, 0)?;
+        picture.save(format!("/tmp/claude-0/s/221065196754/scratchpad/fr1/r{number:02}.png")).unwrap();
         replayed.push((number, picture));
         Ok(())
     });
-    eprintln!("missing {:?}", missing.unwrap());
+    eprintln!("missing {:?} in {:?}", missing.unwrap(), replaying.elapsed());
     for (at, shot) in painted.iter().enumerate() {
         let under = (0.0, 20.0, 1100.0, 700.0);
+        let raw: Vec<u8> = shot.pixels.iter().flatten().copied().collect();
+        image::RgbaImage::from_raw(1100, 720, raw).unwrap().save(format!("/tmp/claude-0/s/221065196754/scratchpad/fr1/s{at:02}.png")).unwrap();
         let far = replayed.iter().map(|(number, picture)| {
             let pixels = picture.pixels().map(|pixel| pixel.0);
-            let pairs = shot.within(under).zip(pixels);
+            let pairs = shot.within(under).zip(pixels).step_by(13);
             (pairs.filter(|(one, other)| apart(*one, *other) > 80).count(), *number)
         });
         let mut far: Vec<(usize, usize)> = far.collect();

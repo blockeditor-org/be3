@@ -124,16 +124,19 @@ pub(crate) fn put_together(
     for picture in &root.pictures {
         let painted = app(Of::Pictures(picture.instance));
         let painting = painted.and_then(|painted| screen(&painted, picture.screen));
-        pictured.extend(painting.map(|painting| (picture.image, painting)));
+        pictured.extend(painting.map(|painting| (picture.by, painting)));
     }
     let own = ScreenPaintings::decode(&root.painted)?;
     let own: BTreeMap<u64, Painting> = own.screens.into_iter().collect();
     let placed = layers.into_iter().filter_map(|layer| {
         let painting = match layer.surface {
             Surface::Root(surface) => own.get(&u64::from(surface)).cloned(),
-            Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+            Surface::Screen { instance, .. } | Surface::Anchored { instance, .. } => {
                 match app(Of::Layer(instance, layer.id)) {
-                    Some(painted) => screen(&painted, surface.into()),
+                    Some(painted) => {
+                        let shown = root.screens.iter().find(|shown| shown.by == layer.id.0);
+                        shown.and_then(|shown| screen(&painted, shown.screen))
+                    }
                     None => Some(empty(layer.size)),
                 }
             }

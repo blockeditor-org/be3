@@ -1393,16 +1393,17 @@ pub mod paintings {
         pub accessibility: Vec<u8>,
         /// What `paintings` answers of the root's own surfaces alone, which waits for no app.
         pub painted: Vec<u8>,
-        /// The pictures the surfaces draw of an app's screens.
-        pub pictures: Vec<Picture>,
+        /// What shows the apps' screens: each layer that does, by its id.
+        pub screens: Vec<AppScreen>,
+        /// The pictures the surfaces draw of apps' screens, as a preview's, by their images.
+        pub pictures: Vec<AppScreen>,
     }
 
-    /// A picture of an app's screen, as a preview shows it.
+    /// An app's screen and what shows it.
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct Picture {
-        /// What the surfaces draw it by.
-        pub image: u64,
+    pub struct AppScreen {
+        pub by: u64,
         pub instance: u64,
         pub screen: u64,
     }

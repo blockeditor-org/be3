@@ -3799,17 +3799,30 @@ impl paintings::exports::Guest for Root {
                 overflows: Vec::new(),
             }
             .encode(),
+            screens: self
+                .session_screens()
+                .iter()
+                .map(|(app, screen, layer)| app_screen(layer.0, app, *screen))
+                .collect(),
             pictures: self
                 .session_pictures()
                 .iter()
-                .map(|(app, screen, image)| paintings::Picture {
-                    image: *image,
-                    instance: app.instance(),
-                    screen: screen.0,
-                })
+                .map(|(app, screen, image)| app_screen(*image, app, *screen))
                 .collect(),
         });
         Box::pin(async move { whole })
+    }
+}
+
+fn app_screen(
+    by: u64,
+    app: &be_sdk_root::Embedded,
+    screen: be_sdk_api::ScreenId,
+) -> paintings::AppScreen {
+    paintings::AppScreen {
+        by,
+        instance: app.instance(),
+        screen: screen.0,
     }
 }
 
