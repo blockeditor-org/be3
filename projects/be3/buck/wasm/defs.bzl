@@ -636,7 +636,7 @@ def _wasm_test_harness_impl(ctx: AnalysisContext) -> list[Provider]:
         module = _planned(ctx, "tests.wasm", module, closure)
     libraries = [cmd_args("--library", wasm) for wasm in closure]
     return [
-        DefaultInfo(default_output = module),
+        DefaultInfo(default_output = module, sub_targets = {"check": [ctx.attrs.module[DefaultInfo].sub_targets["check"][DefaultInfo]]}),
         RunInfo(args = cmd_args(ctx.attrs.runner[RunInfo], libraries, module)),
     ]
 
