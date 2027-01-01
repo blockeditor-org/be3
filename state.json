@@ -688,15 +688,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798823679,
+      "stage": "submitted",
+      "since": 1798824319,
       "review": {
         "commit": "ec42fc2b0d3c3d66fc862ee12bbdbda5b6845bf0",
         "passed": true,
         "notes": "Reviewed ec42fc2b0d. All six points of the last review are settled in projects/be3/plans/book_reader.md, and so are its suggestions: a picture or rule counts as one byte of text, <br> and pictures in cells, the cover's path in Open, the single page at the book's beginning and the heading before a place, the bar filled in the turn's own frame with settles_at_once in step 7, and popovers that are sheets where a finger opened them. The tests of steps 1, 3, 5 and 7 cover them. The Gutenberg and WordNet figures were not checked. Not blocking: the steps are not on the board yet; put them there with tasks apply (plan: book_reader) before handing in, and keep step 8 from running beside the steps of a_smaller_app_protocol.md there too."
       },
-      "commit": null,
-      "report": "",
+      "commit": "ec42fc2b0d3c3d66fc862ee12bbdbda5b6845bf0",
+      "report": "projects/be3/plans/book_reader.md, reviewed twice (the first review's six points and its notes on the plan's text are in it). Only a document changed, so no tests ran. Its steps are on the board as tasks 87 to 95, plan book_reader, the last one the comparison with the user's list.\n\nWhat it settles:\n- The block is the EPUB file as it is. A worker converts one chapter at a time as it is read, and nothing converted is kept.\n- The place is a chapter and a byte of its text. Pages are laid out from it both ways. There are no page numbers but a share of the book, by its chapters' sizes.\n- beui's styled Text draws the pages, not the text editor.\n- Right-to-left books turn the right way, but their lines are only as good as beui's, which has no bidi (plans/deferred/i18n.md, not started).\n- The dictionary is ours: Open English WordNet 2025, CC BY 4.0, English alone, about 3.8 MB, the same on every platform and offline. The platform's own is not asked. It needs one new call of the app protocol, look-up.\n- What was read is an owner-only settings kind, as where chats were read is. Of a turned page's time a third of a usual reader's counts.\n\nMeasured here with scripts: the Gutenberg books' sizes, and the dictionary's from its release. Nothing was timed: steps 1, 3 and 9 do that.\n\nFor the orchestrator: task 94 must not run beside a step of a_smaller_app_protocol.md (none is on the board now). Task 90 gives beui links within a text, which chats and others could use too.\n\nFor the user, if they want it otherwise: lookups in other languages than English and search in a book are left out.",
       "returned": null
     },
     {
