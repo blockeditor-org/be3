@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -188,25 +188,6 @@
       "returned": "Two tests don't compile in batch 20: be-app-example-triangle/src/tests.rs:27 and be-sdk-beui-platform/src/tests.rs:83 still set ShownView's field spec (FrameSpec::default()), which this branch removes. Take the lines and their imports out, and search the whole tree once more for users of every type and field the branch removes, tests, examples and benches too; build the test harnesses of both crates."
     },
     {
-      "id": 17,
-      "title": "Two tests of the block stack once waited for good on a loaded server",
-      "body": "In a full verify of 31 December two tests ended with \"it made no progress for 60 s\": `a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass` (be-host-stack) waiting to be told that the merge was refused, and `a_publish_after_a_revoke_lands_on_an_open_block` (be-host-blocks) waiting for the server to hold what the flush kept. In both the stack was connected and had nothing owed and nothing under way. Each passes alone in 3 s. Find out whether a wake or an announcement can be lost for good, which a person would meet as an edit that never syncs, or whether the test asks too early. Loop them under load within one run (be-tool-local's `stress` does it for host tests; for these run the harness itself), and with the fault relay's delays. Cure the cause, not the wait.",
-      "branch": "b/17-two-tests-of-the-block",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798775947,
-      "review": {
-        "commit": "78e407884c45c6abbd32aacf78292df2feec1376",
-        "passed": true,
-        "notes": "Pass at 78e407884c. Read, not run. The three things asked for are done: settle now drops from State::rejected, in the same step as the outbox, every rejected commit that a taken waiting commit holds, so left_head, left_aside and the filter in outbox.rs see the seal as the server's once its merge is taken; a seal still waiting as the merge settles is settled with it, so a late withdraw does nothing. a_rejected_seal_is_the_servers_once_it_takes_a_merge_that_holds_it covers that ending, with the merge thinned away and the count checked; the stray doc line is gone and client.md says it.\n\nNot blocking:\n- The builder's report predates the last two commits (it still describes brought_to_withdrawn and lists the sibling race as unchecked backlog, which 6535972ef1 cures): bring it up to date, with which suites and load runs were made on the last commit.\n- keys.rs: note_log, answered and sent each drop the lock and then tell; a small helper would say it once.\n- Still no deterministic test of a parked submission going again after a revoke, only of the KeyBook telling."
-      },
-      "commit": "78e407884c45c6abbd32aacf78292df2feec1376",
-      "report": "Task 17: both tests had found edits lost or left unsent, not tests that ask too early. Rebased onto main; reviewed at 78e407884c: pass.\n\n1. a_publish_after_a_revoke_lands_on_an_open_block: an edit made while the access log was behind a lowering this device had just sent was refused as Locked and parked until KeysChanged, which nothing sent as that wait ended. KeyBook now tells when the log catches up or the lowering's write ends. Under load: 30 of 1,277 runs failed before, 0 of 1,639 on the fix.\n2. a_merge_of_an_open_block_the_server_refuses...: the outbox's drain merged a replica's rejected seal with the server's head, the replica counted its edit as sealed, and once the server refused that merge (or rejected it for a newer head, found by reading) the next merge could drop the edit. Every commit withdrawn from the outbox is now known not to be the server's, until a merge that holds it is taken. Under load with the relay's delays (a temporary variant of the test, not committed): 4 of 2,159 failed before; 0 of 7,699 on the first version of the fix, 0 of 2,545 on 6535972ef1. No load run was made on the last commit, 78e407884c.\n\nTests: new what_a_lowering_holds_back_is_told_as_it_may_go_on (be-block-client; not run without its fix), a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_sent (be-block-type-host; its refused case failed without the fix, its rejected case was not run without it) and a_rejected_seal_is_the_servers_once_it_takes_a_merge_that_holds_it (its direct checks guard the fix; the count came out right without it too). only_a_seal_the_servers_journal_holds_is_taken_back extended.\nWhole suites of be-block-client, be-block-type-host, be-host-blocks and be-host-stack passed on the last commit's product code; after a tidying of test code only be-block-type-host's 35 tests named \"seal\" ran again. Not run: verify, be-host-tests.\nAlso: a stack test that times out now names the blocks not in step.\n\nBacklog:\n- No deterministic test shows a parked submission going again after a revoke; only the KeyBook's telling is tested so.\n- keys.rs: note_log, answered and sent each drop the lock and then tell; a small helper would say it once.",
-      "returned": null
-    },
-    {
       "id": 25,
       "title": "The rest of step 3 of attaching an account",
       "body": "First, two faults found by reading b/attach-6, each with a test:\n1. Loose files can go into the trash without a word. The folder \"Unfiled\" of \"Files from NAME\" is moved into another workspace W2, W2 is deleted, and the account is attached again with a loose file: `deleted` (be-block-type-host/src/attach.rs) looks one level up only, so the folder counts as alive, the files go into it, the page says \"My files, in a workspace of their own\", and `finish` lets the local account go. One rule in place of `deleted`: a place is kept only where attaching would make it, the workspace at Root and the folder with that workspace as its parent and listed by it; otherwise the next id. That also ends the folder being listed twice and only one of two places being named as seen by others.\n2. A new name can be lost: `carry` clears the local \"defined\" mark as it queues (carry.rs, `defined_elsewhere`), not once the name is sent; signing out of the server account in between and attaching once more leaves it behind. It isn't small: the sending is the other account's, long after `carry`; clearing the mark in a later comparison would count a name that only waits as sent, and could bring an old name over one given there since. Say in the report what you choose. The builder `accounts` (session_01UbiTY1VZotTv4vC6DztuJ4) wrote what this builds on and can answer a question.\n\nThen what is left of step 3 in projects/be3/plans/attaching_an_account.md: links whose words still name the old account, \"You\" and names in histories, where a workspace came from, and Share's offer to attach. With it, from the reviews of the first part: the search for a free id of \"Files from NAME\" ends after a fixed number of tries with a plain message; the page's tests for unsent edits dropping the comparison, and for the order in which an account is closed and marked.",
@@ -292,19 +273,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 24,
-    "pull": 1073,
-    "branch": "factory/batch/24",
-    "base": "d993a82746660948258f0861d7131a8a72618427",
-    "built": "fa0fff1bbfa15f702de002457c7d08462c95e6e6",
-    "tasks": [
-      17
-    ],
-    "approved": null,
-    "since": 1798776309,
-    "looked": 1798776480
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -397,6 +366,13 @@
       "batch": 22,
       "commit": "d993a82746660948258f0861d7131a8a72618427",
       "at": 1798774185
+    },
+    {
+      "id": 17,
+      "title": "Two tests of the block stack once waited for good on a loaded server",
+      "batch": 24,
+      "commit": "fa0fff1bbfa15f702de002457c7d08462c95e6e6",
+      "at": 1798776800
     }
   ]
 }
