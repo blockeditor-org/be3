@@ -178,6 +178,12 @@ pub fn wall_clock() -> Duration {
     core::wall_clock()
 }
 
+/// How far the local time is ahead of UTC, in seconds, read tracked: what is drawn by
+/// it is drawn again as the device goes to another time zone.
+pub fn utc_offset() -> i32 {
+    core::utc_offset()
+}
+
 pub fn pin_wall_clock(at: Option<(Instant, Duration)>) {
     core::pin_wall_clock(at);
 }
@@ -255,6 +261,21 @@ pub fn copy_used() {
 /// Does nothing where `use_share_sheet` says the platform has none.
 pub fn share(clip: be_lib_window_system::clip::Clip) {
     core::share(clip);
+}
+
+/// Opens `url`, a page of the web, in the person's browser, from the press that asks for it: a
+/// browser opens a tab only within a user gesture.
+pub fn open_link(url: impl Into<String>) {
+    let url = url.into();
+    let asked = url.clone();
+    core::open_link(be_lib_window_system::links::LinkOpen::new(
+        url,
+        move |opened| {
+            if let Err(why) = opened {
+                eprintln!("beui: {asked} did not open: {why}");
+            }
+        },
+    ));
 }
 
 /// Whether the platform has a share sheet for `share`: show a Share control only while it does.

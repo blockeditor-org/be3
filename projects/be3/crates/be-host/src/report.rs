@@ -296,11 +296,6 @@ impl Report {
         self.refresh = refresh;
     }
 
-    /// How often the display refreshes, if the platform says.
-    pub(crate) fn refresh(&self) -> Option<Duration> {
-        self.refresh
-    }
-
     /// The runner's times of the frame the host drew last, which is kept with them.
     pub(crate) fn framed(&mut self, timing: &FrameTiming) {
         let mut frame = self.now;
@@ -566,6 +561,22 @@ fn median_and_longest(times: &mut [u32]) -> String {
         0..50 => "0".to_owned(),
         _ => format!("{}/{}", milliseconds(median), milliseconds(longest)),
     }
+}
+
+/// How the threads a frame works on stand.
+pub(crate) fn threads_line(of: &beui::native::FrameThreads) -> String {
+    let nice: Vec<String> = (of.threads.iter())
+        .filter_map(|thread| be_wasm_thread_priority::nice(*thread))
+        .map(|nice| nice.to_string())
+        .collect();
+    if nice.is_empty() {
+        return String::new();
+    }
+    let session = match of.told {
+        true => "a performance hint session names them",
+        false => "no performance hint session",
+    };
+    format!("frame threads at nice {}, {session}\n", nice.join(" "))
 }
 
 #[cfg(test)]

@@ -67,12 +67,14 @@ use be_lib_ui_types::{
     ScrollDelta, TouchId, TouchPhase,
 };
 use be_lib_ui_types::{DroppedFile, FileSource};
+use be_lib_window_services::stopping::Stopping;
 use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::{Event, FileDrag};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::NativeWindow;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
 use be_lib_window_system::window::{Readiness, WindowState};
@@ -127,6 +129,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
     #[cfg(all(unix, not(target_os = "macos")))]
     let program_id = app.app_id();
     let outcome = Outcome::default();
+    let proxy = event_loop.create_proxy();
+    let waker = proxy.clone();
     let runner = Runner {
         app,
         size,
@@ -146,7 +150,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
         presents: presents::Presents::default(),
         clipboard: Clipboard::new(),
         preferences: SystemPreferences::default(),
-        proxy: event_loop.create_proxy(),
+        proxy,
+        stopping: Stopping::listen(Waker::new(move || waker.wake_up())),
         outcome: outcome.clone(),
         #[cfg(all(
             unix,
@@ -193,6 +198,7 @@ struct Runner {
     clipboard: Clipboard,
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
+    stopping: Stopping,
     outcome: Outcome,
     #[cfg(all(
         unix,
@@ -225,6 +231,10 @@ impl PlatformHandle for WinitPlatform<'_> {
 
     fn paste(&mut self, formats: &[String], answer: PasteAnswer) {
         self.clipboard.paste(formats, answer);
+    }
+
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        be_lib_window_services::links::open(url)
     }
 
     fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
@@ -446,6 +456,9 @@ impl Runner {
         };
         let began = Instant::now();
         self.presents.started(began);
+        self.app.windows()[0]
+            .reports
+            .utc_offset(be_lib_window_services::time_zone::utc_offset());
         let Some(frame) = self.app.frame(&mut platform, SafeArea::default()) else {
             self.next_update = None;
             if self.app.exited() {
@@ -810,7 +823,13 @@ impl ApplicationHandler for Runner {
         self.app.suspended();
     }
 
-    fn proxy_wake_up(&mut self, _event_loop: &dyn ActiveEventLoop) {
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Some(left) = self.stopping.take() {
+            self.app.stopped(left);
+            if self.app.exited() {
+                return event_loop.exit();
+            }
+        }
         self.app.windows()[0]
             .reports
             .system_preferences(self.preferences.layer());

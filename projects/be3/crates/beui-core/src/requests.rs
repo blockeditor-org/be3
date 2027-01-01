@@ -1,11 +1,12 @@
 //! What a document asks of the platform it runs on and waits on: the clipboard, the share
-//! sheet, a paste, and file dialogs. The document queues them during a frame and hands them to
+//! sheet, a paste, links and file dialogs. The document queues them during a frame and hands them to
 //! its `Context` at the end of it; answers come back through the `Context` in a later frame.
 
 use crate::context::Context;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
+use be_lib_window_system::links::LinkOpen;
 use beui_reactive::{OwnedSignal, ReadSignal};
 use beui_types::{FileFilter, FilePick, FileSave, SavedFile};
 
@@ -16,6 +17,7 @@ type SavedCallback = Box<dyn FnOnce(FileSave)>;
 pub struct DocumentRequests {
     copied: Option<Clip>,
     shared: Option<Clip>,
+    links: Vec<LinkOpen>,
     paste: bool,
     unsent_picks: Vec<(FileFilter, PickedCallback)>,
     waiting_picks: Vec<(FilePickId, PickedCallback)>,
@@ -29,6 +31,7 @@ impl DocumentRequests {
         Self {
             copied: None,
             shared: None,
+            links: Vec::new(),
             paste: false,
             unsent_picks: Vec::new(),
             waiting_picks: Vec::new(),
@@ -46,6 +49,11 @@ impl DocumentRequests {
     /// Hands `clip` to the platform's share sheet at the end of the frame.
     pub fn share(&mut self, clip: Clip) {
         self.shared = Some(clip);
+    }
+
+    /// Opens `link` in the person's browser at the end of the frame, and answers it.
+    pub fn open_link(&mut self, link: LinkOpen) {
+        self.links.push(link);
     }
 
     /// Whether the platform has a share sheet for `share`.
@@ -76,13 +84,17 @@ impl DocumentRequests {
         self.unsent_saves.push((file, Box::new(saved)));
     }
 
-    /// Hands the frame's clipboard, share and paste requests to `ctx`. Whether one is a paste.
-    pub(crate) fn send_clipboard(&mut self, ctx: &Context) -> bool {
+    /// Hands the frame's clipboard, share, link and paste requests to `ctx`. Whether one is a
+    /// paste.
+    pub(crate) fn send_asked(&mut self, ctx: &Context) -> bool {
         if let Some(clip) = self.copied.take() {
             ctx.requests().copy(clip);
         }
         if let Some(clip) = self.shared.take() {
             ctx.requests().share(clip);
+        }
+        for link in std::mem::take(&mut self.links) {
+            ctx.requests().open_link(link);
         }
         let pastes = std::mem::take(&mut self.paste);
         if pastes {

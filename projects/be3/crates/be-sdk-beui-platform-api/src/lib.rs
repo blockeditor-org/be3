@@ -10,7 +10,6 @@ use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 
-pub use beui::clock::{set_utc_offset, utc_offset};
 pub use views::{Report, View, Views, anchored_layer, anchored_view, window_view};
 
 pub trait AppRuntime {

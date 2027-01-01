@@ -1,3 +1,5 @@
+use be_lib_window_system::links::Unopened;
+
 use super::*;
 
 const PAGE: &str = "https://downloads.test/";
@@ -54,6 +56,16 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
     host.snapshot("a_server_of_another_build_is_said_in_the_menu");
     host.click("#host.menu.update");
     assert_eq!(host.run(&["opened"]), format!("{PAGE}\n{PAGE}\n"));
+
+    // A browser that blocks the tab has it opened from a press of its own.
+    host.open_no_link(Some(Unopened::Blocked));
+    files_does(&mut host, "host-menu");
+    host.click("#host.menu.update");
+    host.wait_still("Button \"Open\"");
+    host.open_no_link(None);
+    host.click("Button \"Open\"");
+    host.gone("Button \"Open\"");
+    assert_eq!(host.run(&["opened"]).lines().count(), 4);
 
     // Adding an account there says so too, in a window of either width.
     ways_to_an_account(&mut host);

@@ -11,12 +11,17 @@ use std::time::{Duration, Instant};
 
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::{ImeEvent, Input, Key, PointerButton, ScrollDelta, WindowId};
-use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea};
+use be_lib_window_system::app::{
+    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea, Waker,
+};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 
 /// The main window's size, in logical pixels, as every case starts.
 pub const WINDOW: Vec2 = Vec2::new(200.0, 150.0);
+
+#[cfg(all(unix, not(target_os = "android")))]
+pub mod unix;
 
 /// How long a case waits for what it expects before it fails.
 pub const PATIENCE: Duration = Duration::from_secs(10);
@@ -42,9 +47,18 @@ pub enum Step {
     /// The window is resized to this many logical pixels from outside, as a person or a window
     /// manager would.
     Resize(i32, i32),
+    /// The app opens `LINK`.
+    OpenLink,
+    /// The device goes to the time zone `name`, where the time is always `seconds` ahead of UTC.
+    TimeZone { name: &'static str, seconds: i32 },
+    /// The system stops the program.
+    Stop,
     /// The window is asked to close from outside.
     Close,
 }
+
+/// The page `Step::OpenLink` opens.
+pub const LINK: &str = "https://example.com/?a=1&b=2#c";
 
 /// What came out of the contract, with what differs between platforms but means the same left
 /// out: positions in logical pixels, rounded, and a move to where the pointer already was not
@@ -67,6 +81,11 @@ pub enum Seen {
     },
     Scrolled(Direction),
     Resized(i32, i32),
+    /// The page the system was asked to open in the person's browser (`Record::opened`).
+    Opened(Cow<'static, str>),
+    /// How many seconds ahead of UTC the time is where the device went.
+    TimeZone(i32),
+    Stopped,
     CloseRequested,
 }
 
@@ -96,8 +115,8 @@ const ESCAPE: Step = Step::Key {
     text: None,
 };
 
-/// Every case, in the order a platform's test runs them in one window: the close request last,
-/// as it ends the run.
+/// Every case, in the order a platform's test runs them in one window: the last two are last, as
+/// the system ends the program soon after it stopped it, and the close request ends the run.
 pub const CASES: &[Case] = &[
     Case {
         name: "a key types its letter as it goes down",
@@ -152,6 +171,24 @@ pub const CASES: &[Case] = &[
         name: "a resize from outside reports the new size",
         steps: &[Step::Resize(240, 180)],
         expected: &[Seen::Resized(240, 180)],
+    },
+    Case {
+        name: "a link opens in the person's browser",
+        steps: &[Step::OpenLink],
+        expected: &[Seen::Opened(Cow::Borrowed(LINK))],
+    },
+    Case {
+        name: "the app hears where the device goes",
+        steps: &[Step::TimeZone {
+            name: "Pacific/Marquesas",
+            seconds: -34_200,
+        }],
+        expected: &[Seen::TimeZone(-34_200)],
+    },
+    Case {
+        name: "the system stops the app",
+        steps: &[Step::Stop],
+        expected: &[Seen::Stopped],
     },
     Case {
         name: "a close from outside asks the app",
@@ -234,6 +271,9 @@ struct State {
     ready: bool,
     seen: Vec<Seen>,
     exited: bool,
+    /// Whether the app is to open `LINK` in its next frame.
+    opens: bool,
+    waker: Option<Waker>,
 }
 
 /// What a `Recorder` saw, for the test putting steps in, which may be on another thread.
@@ -306,6 +346,25 @@ impl Record {
         Some(check(case, &seen))
     }
 
+    /// Has the app open `LINK` in a frame of its own.
+    pub fn open_link(&self) {
+        self.change(|state| state.opens = true);
+        self.wake();
+    }
+
+    /// The system was asked to open `url`, as the test sees at its OS side.
+    pub fn opened(&self, url: String) {
+        self.change(|state| state.seen.push(Seen::Opened(Cow::Owned(url))));
+    }
+
+    /// Has the app run a frame, in which a platform hears what no event tells it.
+    pub fn wake(&self) {
+        let waker = self.state().waker.clone();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
     /// Forgets what was seen and says what it was: a case that waited in vain leaves it.
     pub fn forget(&self) -> Vec<Seen> {
         self.state().seen.drain(..).collect()
@@ -323,8 +382,8 @@ impl Record {
 }
 
 /// An app that draws nothing and records what the contract hands it: its input as `Seen`, a
-/// change of the window's size from the size it was made at, and close requests, which it
-/// agrees to.
+/// change of the window's size from the size it was made at and of its time zone, that the system
+/// stops it, which it leaves at that, and close requests, which it agrees to.
 pub struct Recorder {
     record: Record,
     /// Its one window, the main window, `WINDOW` across.
@@ -333,6 +392,8 @@ pub struct Recorder {
     size: Option<(u32, u32)>,
     /// Where the pointer was last seen, so a move to where it already is is not seen again.
     pointer: Option<(i32, i32)>,
+    /// How far ahead of UTC the time is, once it was told.
+    zone: Option<i32>,
     exited: bool,
 }
 
@@ -348,6 +409,7 @@ impl Recorder {
             scale: 1.0,
             size: None,
             pointer: None,
+            zone: None,
             exited: false,
         }
     }
@@ -359,6 +421,11 @@ impl Recorder {
     fn take_reports(&mut self) {
         if let Some(scale) = self.windows[0].reports.take_scale() {
             self.scale = scale;
+        }
+        if let Some(seconds) = self.windows[0].reports.take_utc_offset()
+            && self.zone.replace(seconds).is_some()
+        {
+            self.push(Seen::TimeZone(seconds));
         }
         let Some(size) = self.windows[0].reports.take_size() else {
             return;
@@ -400,6 +467,7 @@ impl App for Recorder {
         self.size = self.size.or(platform.window_size(WindowId::MAIN));
         self.record.change(|state| {
             state.window = window;
+            state.waker = platform.waker();
             state.ready = true;
         });
         Ok(())
@@ -428,11 +496,16 @@ impl App for Recorder {
         self.windows[0].reports.pending()
     }
 
-    fn frame(&mut self, _platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
+    fn frame(&mut self, platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
         if self.exited {
             return None;
         }
         self.take_reports();
+        if std::mem::take(&mut self.record.state().opens)
+            && let Err(why) = platform.open_link(LINK)
+        {
+            self.record.opened(format!("nothing: {why}"));
+        }
         Some(Frame {
             pending: false,
             deferred: false,
@@ -453,6 +526,10 @@ impl App for Recorder {
         self.push(Seen::CloseRequested);
         self.exit();
         true
+    }
+
+    fn stopped(&mut self, _left: Duration) {
+        self.push(Seen::Stopped);
     }
 
     fn accessibility(&mut self, _request: AccessibilityRequest) {}

@@ -6,6 +6,8 @@ buck2 build and checked by one `./scripts/verify`:
 - `projects/be3`: be3 (projects/be3/AGENTS.md).
 - `projects/cvl`: a small language and its bootstrap compiler, in TypeScript
   (projects/cvl/AGENTS.md).
+- `projects/citygame`: a first-person city game that runs as a web page, in plain JavaScript
+  (projects/citygame/AGENTS.md).
 - `projects/monorepo`: the build every project uses.
 
 ## Layout
@@ -96,4 +98,6 @@ third-party lockfile and generated rules in `third-party/LANGUAGE/`, one for the
 repository.
 
 TypeScript and JavaScript, which Node runs as they are, need only `node_binary` and `node_test`
-(projects/monorepo/buck/node/defs.bzl), as projects/cvl/BUCK uses them.
+(projects/monorepo/buck/node/defs.bzl), as projects/cvl/BUCK uses them: no project runs Node by rules
+of its own. A genrule runs a `node_binary` for what a build makes with it, and a test that drives
+Chromium has `BROWSER_ENV`, as in projects/citygame.

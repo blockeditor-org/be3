@@ -336,7 +336,7 @@ device, the build and the apps, never what the person works on: keep it so when 
 
 - Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
   (Android), the nice values of the threads a frame waits on and whether a performance hint session
-  names them (Android, crates/be-host/src/frame_threads.rs) and, for each guest, how many of its modules came from V8's code cache and how much
+  names them (Android, projects/be3/guides/beui/platforms.md) and, for each guest, how many of its modules came from V8's code cache and how much
   optimised code is kept of them. The GPU, its driver, the pipelines this start had it make and in
   how long and, on Android, the bytes of them an earlier start kept, how long reading those took
   and the bytes there are now: a first start after an install, which found none, against the

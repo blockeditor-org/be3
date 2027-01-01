@@ -12,8 +12,6 @@ pub(crate) trait Device: Send + Sync {
     fn install(&self, apk: &Path, package: &str, certificate: &str) -> Result<(), String>;
 
     fn open(&self, package: &str) -> Result<(), String>;
-
-    fn open_url(&self, url: &str);
 }
 
 /// A machine that runs the launcher only for it to be looked at and driven.
@@ -35,9 +33,5 @@ impl Device for Desktop {
 
     fn open(&self, _package: &str) -> Result<(), String> {
         Err(ONLY_ON_ANDROID.to_owned())
-    }
-
-    fn open_url(&self, url: &str) {
-        println!("{url}");
     }
 }

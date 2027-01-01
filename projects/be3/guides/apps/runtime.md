@@ -369,9 +369,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   saved. After a second (`CLOSE_WAIT`) it has the window raised (`host-command.raise`), as it may
   be minimised, and asks the person to discard what is not: it closes the host all the same, as
   its menu's Close does, or says the person stays (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
-  system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; be-host's `stopping`), nobody is
+  system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; `Program::stopped`), nobody is
   left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
-  saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
+  saved, and the host closes by itself once the time the system leaves it is over (`left`), whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
@@ -743,7 +743,8 @@ What a frame waits on runs before the rest (be-wasm-thread-priority): the window
 the root, and the threads of guests that draw keep what the system gave the app, and each other
 thread says as it starts that it is `normal`, or `background` where nobody waits for it. A new
 thread takes after the one that starts it, so one that says nothing runs beside the frames. Android
-is told which the first are and how long each frame worked (crates/be-host/src/frame_threads.rs).
+is told which the first are and how long each frame worked (projects/be3/guides/beui/platforms.md,
+The threads a frame works on).
 
 ### When the host asks
 

@@ -19,11 +19,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
@@ -31,11 +34,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -43,11 +49,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "macos-arm64": {
@@ -55,11 +64,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -67,11 +79,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "wasi": {
@@ -79,6 +94,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
@@ -91,6 +107,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
@@ -103,11 +120,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -115,11 +135,14 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
     },

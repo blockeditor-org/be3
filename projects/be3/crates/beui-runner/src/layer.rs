@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use accesskit::TreeUpdate;
 
@@ -8,6 +8,7 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::window::{Resize, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
@@ -126,6 +127,10 @@ pub trait Layer {
         below.share(clip);
     }
 
+    fn open_link(&mut self, url: &str, below: &mut dyn PlatformHandle) -> Result<(), Unopened> {
+        below.open_link(url)
+    }
+
     fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformHandle) {
         below.paste(formats, answer);
     }
@@ -192,6 +197,16 @@ pub trait Layer {
     ) {
         below.publish_accessibility(tree);
     }
+
+    fn frame_worked(
+        &mut self,
+        threads: &[i32],
+        worked: Duration,
+        refresh: Duration,
+        below: &mut dyn PlatformHandle,
+    ) -> bool {
+        below.frame_worked(threads, worked, refresh)
+    }
 }
 
 pub struct Below<'a> {
@@ -244,6 +259,13 @@ impl PlatformHandle for Below<'_> {
         match self.split() {
             Some((top, mut below)) => top.share(clip, &mut below),
             None => self.platform.share(clip),
+        }
+    }
+
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        match self.split() {
+            Some((top, mut below)) => top.open_link(url, &mut below),
+            None => self.platform.open_link(url),
         }
     }
 
@@ -316,6 +338,13 @@ impl PlatformHandle for Below<'_> {
         match self.split() {
             Some((top, mut below)) => top.publish_accessibility(tree, &mut below),
             None => self.platform.publish_accessibility(tree),
+        }
+    }
+
+    fn frame_worked(&mut self, threads: &[i32], worked: Duration, refresh: Duration) -> bool {
+        match self.split() {
+            Some((top, mut below)) => top.frame_worked(threads, worked, refresh, &mut below),
+            None => self.platform.frame_worked(threads, worked, refresh),
         }
     }
 }
@@ -475,6 +504,10 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         self.borrow_mut().share(clip, below);
     }
 
+    fn open_link(&mut self, url: &str, below: &mut dyn PlatformHandle) -> Result<(), Unopened> {
+        self.borrow_mut().open_link(url, below)
+    }
+
     fn paste(&mut self, formats: &[String], answer: PasteAnswer, below: &mut dyn PlatformHandle) {
         self.borrow_mut().paste(formats, answer, below);
     }
@@ -540,5 +573,16 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         below: &mut dyn PlatformHandle,
     ) {
         self.borrow_mut().publish_accessibility(tree, below);
+    }
+
+    fn frame_worked(
+        &mut self,
+        threads: &[i32],
+        worked: Duration,
+        refresh: Duration,
+        below: &mut dyn PlatformHandle,
+    ) -> bool {
+        self.borrow_mut()
+            .frame_worked(threads, worked, refresh, below)
     }
 }

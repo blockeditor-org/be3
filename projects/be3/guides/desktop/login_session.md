@@ -98,7 +98,7 @@ from when on the ending cannot be cancelled; a refusal ends it as Cancel does. `
 the console) and the seat, in that order.
 
 A shutdown be-host did not ask for (`systemctl poweroff`, another session's) comes as SIGTERM: it
-closes as the system stopping it does (projects/be3/guides/apps/runtime.md, `stopping`), with no
+closes as the system stopping it does (projects/be3/guides/beui/platforms.md, Being stopped), with no
 question. The programs may be stopped with it, so it publishes an ending that is too late to cancel
 (`Power::stop`), and the shell keeps their places.
 

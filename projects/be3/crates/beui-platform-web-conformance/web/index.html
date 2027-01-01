@@ -41,6 +41,11 @@
             const wasm = await init({ module_or_path: module });
             bindMemory(wasm.memory);
             bindThreads(module, wasm.memory);
+            // A tab would be blocked without a press, and opened nowhere.
+            globalThis.open = (url) => {
+                suite.opened(url);
+                return globalThis;
+            };
             suite.start("app");
             await until(() => suite.ready(), "the window");
             const failures = [];
@@ -54,7 +59,11 @@
                     continue;
                 }
                 for (const step of steps.split("|")) {
-                    await putInput(step);
+                    if (step === "open-link") {
+                        suite.open_link();
+                    } else {
+                        await putInput(step);
+                    }
                 }
                 let failure;
                 try {

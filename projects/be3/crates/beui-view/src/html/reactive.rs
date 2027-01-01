@@ -15,7 +15,7 @@ pub(crate) use beui_core_html::frame::{
 pub(crate) use beui_core_html::keys::held_modifiers;
 pub(crate) use beui_core_html::page::{
     pixels_per_point, use_font_changes, use_preference_layers, use_preferences, use_viewport_size,
-    watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
+    utc_offset, watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
 };
 
 pub(crate) fn use_preference_layer(
@@ -36,6 +36,10 @@ pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     beui_core_html::page::share(&clip);
+}
+
+pub(crate) fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    beui_core_html::page::open_link(link);
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {

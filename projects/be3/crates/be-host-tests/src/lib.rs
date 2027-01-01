@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::links::Unopened;
 use be_tool_drive::Driven;
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
@@ -245,6 +246,13 @@ impl Host {
         }
     }
 
+    fn open_no_link(&mut self, why: Option<Unopened>) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own has its own window".to_owned()),
+            Self::InProcess(host) => host.open_no_link(why),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -393,6 +401,20 @@ impl HostTest {
             true => DESKTOP,
             false => FILES,
         });
+    }
+
+    /// Has the host's window open no link, answering `why`, as a browser that blocks the tab does, or
+    /// open each again.
+    pub fn open_no_link(&mut self, why: Option<Unopened>) {
+        self.steps.push(format!("# links open: {}", why.is_none()));
+        let told = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .open_no_link(why);
+        if let Err(error) = told {
+            self.fail(&format!("its links open as before: {error}"));
+        }
     }
 
     /// Has the host's window be a phone's of `size` (`WIDTHxHEIGHT`) from now on, pointed at by

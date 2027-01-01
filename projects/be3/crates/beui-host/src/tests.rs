@@ -476,6 +476,7 @@ mod a_letter_wakes_only_what_its_own_line_shows;
 mod a_lifted_document_goes_to_a_stacked_docks_halves_by_their_edges_alone;
 mod a_lifted_item_floats_as_itself_or_as_its_preview;
 mod a_line_just_wide_enough_for_its_words_hangs_its_trailing_space_and_newline;
+mod a_link_opens_its_page_in_the_persons_browser;
 mod a_link_reads_as_a_link_with_its_url;
 mod a_link_to_what_a_page_came_from_goes_there_while_the_page_still_slides_in;
 mod a_list_in_a_plain_page_scrolls_before_the_page_both_ways;
@@ -637,6 +638,8 @@ mod a_placed_window_focused_again_with_its_focus_gone_gives_its_first_focusable_
 mod a_placed_window_forgotten_while_focused_and_opened_again_gives_its_first_the_keyboard;
 mod a_placed_window_given_the_keyboard_again_shows_its_caret_at_once;
 mod a_platform_event_reaches_a_program_in_pixels_by_its_scale_at_its_own_time;
+#[cfg(target_os = "linux")]
+mod a_platform_hears_which_threads_a_frame_works_on;
 mod a_platform_keystroke_types_only_without_a_shortcut_held;
 mod a_platform_without_system_cursors_is_handed_each_icon_drawn_once;
 mod a_pointer_lock_lets_go_when_the_platform_drops_it;
@@ -686,6 +689,7 @@ mod a_program_hears_that_a_driver_waits_for_it_only_while_a_command_does;
 mod a_program_reads_the_clipboard_outside_any_focus;
 mod a_program_takes_the_platforms_input_before_its_document_hears_it;
 mod a_program_that_closes_its_window_in_a_later_frame_answers_close_as_closed;
+mod a_program_that_closes_nothing_itself_exits_as_the_system_stops_it;
 mod a_program_that_inhibits_shortcuts_gets_every_chord_but_the_escape_hatch;
 mod a_program_that_takes_its_input_leaves_the_on_screen_keyboard_its_own;
 mod a_progress_reads_as_busy_until_it_has_a_value_and_then_holds_still;
@@ -727,6 +731,7 @@ mod a_row_handed_on_begins_what_is_its_own_anew;
 mod a_row_handed_on_ends_what_its_last_item_had_going_as_that_items;
 mod a_row_handed_on_is_another_one_to_accessibility;
 mod a_row_handed_on_shows_its_item_at_once_whatever_the_list_goes_through;
+mod a_row_held_over_a_bar_at_the_edge_of_its_scroll_scrolls_it;
 mod a_row_held_where_the_selection_bar_comes_up_scrolls_clear_of_it;
 mod a_row_in_use_stays_its_items_however_far_its_list_scrolls;
 mod a_row_let_go_away_from_every_list_glides_home_without_the_list_jumping;
@@ -734,6 +739,7 @@ mod a_row_moved_into_another_list_by_ctrl_shift_is_announced_where_it_lands;
 mod a_row_moved_to_the_same_place_in_another_list_is_still_told_of;
 mod a_row_named_in_the_place_of_a_focused_one_keeps_its_field;
 mod a_row_no_other_list_takes_stays_in_its_list_and_settles_in_its_slot;
+mod a_row_over_a_bar_in_a_window_of_its_own_keeps_its_place;
 mod a_row_pulled_out_of_its_list_shows_its_preview_under_the_pointer;
 mod a_row_pushed_down_by_the_row_above_it_is_neither_laid_out_nor_painted_again;
 mod a_row_read_between_two_lists_is_told_of_in_the_one_it_went_to;
@@ -1163,6 +1169,7 @@ mod an_intercepted_press_keeps_its_physical_key_repeats_and_release_from_the_pro
 mod an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it;
 mod an_isolated_span_marks_its_bytes_for_the_bidi_step;
 mod an_item_a_finger_carries_is_put_back_by_a_second_finger_or_back;
+mod an_item_brought_back_to_the_bar_it_was_lifted_from_is_over_no_place;
 mod an_item_carried_is_put_back_by_escape;
 mod an_item_carried_to_the_edge_scrolls_the_text_and_lands_further_on;
 mod an_item_disabled_while_selected_is_selected_no_more;
@@ -2114,6 +2121,21 @@ impl Harness {
 
     pub(crate) fn hosting_windows(document: Document, viewport: Vec2) -> Self {
         Self::start(document, viewport, true)
+    }
+
+    /// Lays `window` with its corner at `origin` of what all of them are on, so that the points of one
+    /// relate to those of another.
+    pub(crate) fn place_window(&mut self, window: crate::WindowId, origin: Pos2) {
+        let space = crate::LayerSpace {
+            to_host: crate::HostTransform {
+                origin,
+                scale: Vec2::splat(1.0),
+            },
+            ..LAYER_SPACE
+        };
+        self.context()
+            .windows()
+            .set_layer_space(window, Some(space));
     }
 
     /// Has the system say what its main pointer is.
@@ -4291,9 +4313,24 @@ impl ReorderLists {
 pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
     use crate::primitives::*;
     use crate::reactive::*;
+    let count = state.lists.with_untracked(Vec::len);
+    build_node(move || {
+        view! {
+            <List direction=Direction::Horizontal spacing=20.0>
+                <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
+                    reorder_list(state, index)
+                }</ForEach>
+            </List>
+        }
+    })
+}
+
+/// The list `column` of `state`, which another of them may take a row from.
+pub(crate) fn reorder_list(state: ReorderLists, column: usize) -> NodeId {
+    use crate::primitives::*;
+    use crate::reactive::*;
     use crate::styled::Reorder;
     use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
-    let count = state.lists.with_untracked(Vec::len);
     let ReorderLists {
         lists,
         moves,
@@ -4301,69 +4338,58 @@ pub(crate) fn reorder_lists(state: ReorderLists) -> Document {
         refuses,
         declines,
     } = state;
-    build_node(move || {
-        let column = move |column: usize| {
-            let keys = create_memo(move || lists.with(|lists| lists[column].clone()));
-            view! {
-                <Frame @test_id={format!("list.{column}")} width=REORDER_COLUMN>
-                    <Reorder
-                        value={keys}
-                        payload={Func::new(|key: u32| Some(key))}
-                        accepts={Func::new(move |_: u32| refuses != Some(column))}
-                        disabled={disabled}
-                        lifts_on_long_press=true
-                        text={|key: u32| format!("Row {key}")}
-                        preview={|key: u32| view! {
-                            <Frame
-                                @test_id={format!("preview.{key}")}
-                                width=REORDER_COLUMN
-                                height=REORDER_ROW
-                                fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
-                            />
-                        }}
-                        on_move={move |moved: ReorderMove<u32, u32>| {
-                            moves.update(|moves| moves.push((column, moved.clone())));
-                            if declines == Some(column) {
-                                return;
-                            }
-                            lists.update(|lists| {
-                                for list in lists.iter_mut() {
-                                    list.retain(|key| *key != moved.payload);
-                                }
-                                let list = &mut lists[column];
-                                let at = moved
-                                    .after
-                                    .and_then(|after| list.iter().position(|key| *key == after))
-                                    .map_or(0, |at| at + 1);
-                                list.insert(at, moved.payload);
-                            });
-                        }}
-                    >|reorder: ReorderHandle<u32, u32>|
-                        <List spacing=0.0>
-                            <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
-                                <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
-                                    <Interactive focusable=true>
-                                        <Frame
-                                            @test_id={format!("row.{key}")}
-                                            height=REORDER_ROW
-                                            fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
-                                        />
-                                    </Interactive>
-                                </ReorderEntry>
-                            </ForEach>
-                        </List>
-                    </Reorder>
-                </Frame>
-            }
-        };
-        view! {
-            <List direction=Direction::Horizontal spacing=20.0>
-                <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
-                    column(index)
-                }</ForEach>
-            </List>
-        }
-    })
+    let keys = create_memo(move || lists.with(|lists| lists[column].clone()));
+    view! {
+        <Frame @test_id={format!("list.{column}")} width=REORDER_COLUMN>
+            <Reorder
+                value={keys}
+                payload={Func::new(|key: u32| Some(key))}
+                accepts={Func::new(move |_: u32| refuses != Some(column))}
+                disabled={disabled}
+                lifts_on_long_press=true
+                text={|key: u32| format!("Row {key}")}
+                preview={|key: u32| view! {
+                    <Frame
+                        @test_id={format!("preview.{key}")}
+                        width=REORDER_COLUMN
+                        height=REORDER_ROW
+                        fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
+                    />
+                }}
+                on_move={move |moved: ReorderMove<u32, u32>| {
+                    moves.update(|moves| moves.push((column, moved.clone())));
+                    if declines == Some(column) {
+                        return;
+                    }
+                    lists.update(|lists| {
+                        for list in lists.iter_mut() {
+                            list.retain(|key| *key != moved.payload);
+                        }
+                        let list = &mut lists[column];
+                        let at = moved
+                            .after
+                            .and_then(|after| list.iter().position(|key| *key == after))
+                            .map_or(0, |at| at + 1);
+                        list.insert(at, moved.payload);
+                    });
+                }}
+            >|reorder: ReorderHandle<u32, u32>|
+                <List spacing=0.0>
+                    <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
+                        <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
+                            <Interactive focusable=true>
+                                <Frame
+                                    @test_id={format!("row.{key}")}
+                                    height=REORDER_ROW
+                                    fill={Color32::from_rgb((key * 40 % 256) as u8, 90, 160)}
+                                />
+                            </Interactive>
+                        </ReorderEntry>
+                    </ForEach>
+                </List>
+            </Reorder>
+        </Frame>
+    }
 }
 
 #[derive(Clone, Copy)]

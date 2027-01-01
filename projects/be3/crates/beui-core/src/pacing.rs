@@ -2,8 +2,18 @@
 //! refresh interval, and when the next present and the last prepared frame are. What a driver
 //! holds back is `Context::drive`'s.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
+
+/// The threads the last frame worked on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameThreads {
+    /// By the system's ids: the window's own, then those the program said its frames wait for. None
+    /// before a frame was presented, or where the system has no such ids.
+    pub threads: Vec<i32>,
+    /// Whether the system is told of them, so that it gives them the processor they take.
+    pub told: bool,
+}
 
 /// A context's pacing (`Context::pacing`).
 pub(crate) struct PacingState {
@@ -11,6 +21,8 @@ pub(crate) struct PacingState {
     pub(crate) refresh_interval: Cell<Option<Duration>>,
     pub(crate) next_present: Cell<Option<Instant>>,
     pub(crate) prepared: Cell<Option<Instant>>,
+    pub(crate) waited_for: RefCell<Vec<(i32, Duration)>>,
+    pub(crate) frame_threads: RefCell<FrameThreads>,
 }
 
 impl Default for PacingState {
@@ -20,6 +32,8 @@ impl Default for PacingState {
             refresh_interval: Cell::new(None),
             next_present: Cell::new(None),
             prepared: Cell::new(None),
+            waited_for: RefCell::default(),
+            frame_threads: RefCell::default(),
         }
     }
 }

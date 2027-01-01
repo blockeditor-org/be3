@@ -713,7 +713,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   edit names a field by its place in the source) and the journal's own entries. A build replays the journals
   of its own tag, whatever code wrote them, so an update that leaves those formats alone keeps
   every unsealed edit, the server's and a device's own; one that changes any of them loses the
-  edits no seal holds yet
+  edits no seal holds yet, which projects/be3/guides/frozen_formats.md says the extent of
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md). The descriptors name types and
   fields, so renaming one or moving its module is such a change too, though no byte differs.
   **A change of what an operation means needs a change of its format**: a new build that applies

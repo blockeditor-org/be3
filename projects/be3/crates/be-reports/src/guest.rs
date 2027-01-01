@@ -52,7 +52,6 @@ struct State {
     /// The accessibility tree its host holds of its window.
     tree: RefCell<be_sdk_api::SentTree>,
     ime: RefCell<Option<ImeShown>>,
-    utc_offset: Cell<i32>,
 }
 
 struct Document {
@@ -65,8 +64,6 @@ struct Document {
 #[derive(Clone, Copy)]
 struct Shown {
     reporting: Signal<Reporting>,
-    /// Seconds east of UTC.
-    utc_offset: Signal<i32>,
     /// The pictures that came so far, by their reports.
     pictures: Signal<HashMap<u64, Image>>,
     save: Signal<Save>,
@@ -93,7 +90,6 @@ impl Root {
             document: RefCell::default(),
             tree: RefCell::default(),
             ime: RefCell::default(),
-            utc_offset: Cell::default(),
         }))
     }
 
@@ -135,7 +131,6 @@ impl Root {
             move || {
                 let shown = Shown {
                     reporting: create_signal(first.clone()),
-                    utc_offset: create_signal(0),
                     pictures: create_signal(HashMap::default()),
                     save: create_signal(Save::None),
                 };
@@ -221,12 +216,11 @@ impl Root {
         beui.set_clock(
             Duration::from_nanos(request.time),
             Duration::from_nanos(request.wall_clock),
+            request.utc_offset,
         );
-        let shown = *shown;
         let preferences = be_sdk_root::settings::preferences(request.device);
-        let offset = request.utc_offset;
-        if beui.set_preferences(preferences) || self.0.utc_offset.replace(offset) != offset {
-            surface.enter(|| shown.utc_offset.set(offset));
+        if beui.set_preferences(preferences) {
+            surface.enter(|| ());
         }
         let window = &request.windows[0];
         let raster = window.size.pixels_per_point;

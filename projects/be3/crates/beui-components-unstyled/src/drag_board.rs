@@ -362,8 +362,10 @@ impl Driver for Board {
                 self.place(away.by(PointerId::Relayed), false);
                 return;
             }
-            self.place(point, false);
-            self.edge_scroll(point);
+            match self.place(point, false) {
+                Some(read) => self.edge_scroll(read),
+                None => self.stop_edge_of(point.pointer),
+            }
         }
     }
 

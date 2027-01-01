@@ -27,6 +27,7 @@ use be_lib_window_system::event::Event;
 use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
 use be_lib_window_system::window::{Appearance, Readiness, WindowReports, WindowState};
 
@@ -518,6 +519,10 @@ impl PlatformHandle for WebPlatform {
         beui_web_input::share::share(&clip);
     }
 
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        beui_web_input::links::open(url)
+    }
+
     fn has_share_sheet(&self) -> bool {
         beui_web_input::share::has_share_sheet()
     }
@@ -688,6 +693,7 @@ impl Runner {
             self.ratio = ratio;
             reports.scaled(ratio);
         }
+        reports.utc_offset(beui_web_input::time_zone::utc_offset());
         for input in INPUT.with(|pending| pending.inputs.take()) {
             self.app.event(input);
         }

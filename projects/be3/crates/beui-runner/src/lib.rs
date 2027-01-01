@@ -13,6 +13,7 @@ use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
+use be_lib_window_system::links;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::Readiness;
 use beui_core::context::Context;
@@ -29,6 +30,7 @@ use beui_types::{Pos2, Rect, Sides, Vec2};
 use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 
 pub mod environment;
+mod frame_threads;
 mod intake;
 mod layer;
 mod missed;
@@ -116,11 +118,16 @@ pub struct Runner {
     missed: missed::Missed,
     /// How its last frame went, which the program hears as the next begins (`Program::framed`).
     timed: Option<FrameTiming>,
+    /// How the last one that presented went, until the platform is told of it.
+    worked: Option<FrameTiming>,
+    threads: frame_threads::FrameThreads,
     last_physical: Option<Vec2>,
     platform_keyboard: Option<bool>,
     keyboard_attached: Option<bool>,
     output: Option<FrameOutput>,
     exited: bool,
+    /// When it exits whatever the program does, once the system stopped it.
+    stops_at: Option<Instant>,
     failure: Option<String>,
 }
 
@@ -190,11 +197,14 @@ impl Runner {
             last: None,
             missed: missed::Missed::default(),
             timed: None,
+            worked: None,
+            threads: frame_threads::FrameThreads::default(),
             last_physical: None,
             platform_keyboard: None,
             keyboard_attached: None,
             output: None,
             exited: false,
+            stops_at: None,
             failure: None,
         }
     }
@@ -333,6 +343,22 @@ impl Runner {
         accepted
     }
 
+    /// The system stops the program: it exits at once, or within `left` where the program closes
+    /// itself (`Program::stopped`).
+    pub fn stopped(&mut self, left: Duration) {
+        if self.exited || self.stops_at.is_some() {
+            return;
+        }
+        let closes_itself = self.contain(|runner| runner.program.stopped(left));
+        match closes_itself {
+            Some(true) => {
+                self.stops_at = Some(self.context.clock().frame_time() + left);
+                self.context.request_repaint();
+            }
+            _ => self.exit(),
+        }
+    }
+
     pub fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         if !self.exited {
             for window in self.windows.iter().map(|window| window.id) {
@@ -340,6 +366,10 @@ impl Runner {
                     let let_go = Incoming::from(input).in_window(window);
                     self.intake.incoming.push(let_go);
                 }
+            }
+            if matches!(change, Lifecycle::Background { .. }) {
+                self.worked = None;
+                self.threads.rest(&self.context);
             }
             self.contain(|runner| runner.program.lifecycle(change));
         }
@@ -421,6 +451,9 @@ impl Runner {
         if let Some(timed) = self.timed.take() {
             self.program.framed(&timed);
         }
+        let mut below = services(&mut self.layers, platform);
+        self.threads
+            .framed(&self.context, self.worked.take(), &mut below);
         let started = std::time::Instant::now();
         self.tasks.poll_woken();
         let rendering = self.rendering.as_mut()?;
@@ -506,6 +539,9 @@ impl Runner {
                 beui_types::preferences::PreferenceSource::System,
                 preferences,
             );
+        }
+        if let Some(seconds) = self.windows[0].reports.take_utc_offset() {
+            beui_core::timer::set_utc_offset(seconds);
         }
         let refreshed = self.windows[0].reports.take_refreshed();
         let pixels_per_point = self.native;
@@ -684,6 +720,10 @@ impl Runner {
         {
             below.share(clip);
         }
+        for link in std::mem::take(&mut output.links) {
+            let opened = links::check(&link.url).and_then(|()| below.open_link(&link.url));
+            link.answer(opened);
+        }
         // Asked of the platform once a driver no longer holds them (`drive pastes hold`).
         self.held_reads.append(&mut output.clipboard_reads);
         if !self.context.drive().pastes_held() {
@@ -852,7 +892,10 @@ impl Runner {
             missed,
             moves,
         });
-        let closing = output.close_requested || self.closing;
+        let stops_in = self.stops_at.map(|at| at.saturating_duration_since(now));
+        frame.repaint_after = frame.repaint_after.min(stops_in.unwrap_or(Duration::MAX));
+        let closing =
+            output.close_requested || self.closing || stops_in.is_some_and(|left| left.is_zero());
         self.shown = layered;
         self.output = Some(output);
         if closing {
@@ -874,6 +917,7 @@ impl Runner {
             }
             if !again && let Some(timed) = runner.timed.take() {
                 runner.program.framed(&timed);
+                runner.worked = Some(timed);
             }
             again
         })
@@ -1104,6 +1148,10 @@ impl App for Runner {
 
     fn close_requested(&mut self) -> bool {
         self.os_close()
+    }
+
+    fn stopped(&mut self, left: Duration) {
+        Runner::stopped(self, left);
     }
 
     fn accessibility(&mut self, request: AccessibilityRequest) {

@@ -1,5 +1,5 @@
 //! What a context does for its documents through the platform: the clipboard, the share
-//! sheet, pastes, and file dialogs, queued for the runner each frame and answered later.
+//! sheet, pastes, links and file dialogs, queued for the runner each frame and answered later.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -10,6 +10,7 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::{ClipboardRead, PasteRequest};
 use be_lib_window_system::file_picker::{FilePickId, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveId, FileSaveRequest};
+use be_lib_window_system::links::LinkOpen;
 
 pub(crate) type CopyWatcher = Rc<dyn Fn(&Clip)>;
 
@@ -21,6 +22,7 @@ pub(crate) struct RequestsState {
     pub(crate) share_sheet: Cell<bool>,
     pub(crate) paste: Cell<Option<PasteRequest>>,
     pub(crate) clipboard_reads: RefCell<Vec<ClipboardRead>>,
+    pub(crate) links: RefCell<Vec<LinkOpen>>,
     pub(crate) copy_watchers: RefCell<Vec<CopyWatcher>>,
     pub(crate) file_pick_requests: RefCell<Vec<FilePickRequest>>,
     pub(crate) file_picks: RefCell<Vec<(FilePickId, FilePick)>>,
@@ -40,6 +42,11 @@ impl RequestsState {
     /// `has_share_sheet` says it has one.
     pub(crate) fn share(&self, clip: Clip) {
         *self.shared.borrow_mut() = Some(clip);
+    }
+
+    /// Opens `link` in the person's browser at the end of the frame.
+    pub(crate) fn open_link(&self, link: LinkOpen) {
+        self.links.borrow_mut().push(link);
     }
 
     /// Whether the platform has a share sheet, as its runner last said.
@@ -139,6 +146,7 @@ impl RequestsState {
             share_sheet: Cell::new(false),
             paste: Cell::new(None),
             clipboard_reads: RefCell::new(Vec::new()),
+            links: RefCell::new(Vec::new()),
             copy_watchers: RefCell::new(Vec::new()),
             file_pick_requests: RefCell::new(Vec::new()),
             file_picks: RefCell::new(Vec::new()),

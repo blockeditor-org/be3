@@ -655,7 +655,7 @@ impl RootShell {
             fault,
             performance: self.report.text(
                 Instant::now(),
-                &(self.threads.line() + &reports.keeper.cost()),
+                &(crate::report::threads_line(&self.threads) + &reports.keeper.cost()),
             ),
             device: self.device(),
         });
