@@ -10,6 +10,7 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use uuid::Uuid;
 
 use crate::root::FileTreeRoot;
+use crate::root::rows::section_query;
 use be_sdk_beui::Stepped;
 use be_sdk_beui::be_block::FilesSection;
 use be_sdk_beui::beui::Key;
@@ -636,12 +637,7 @@ fn section_page(section: FilesSection, listed: Vec<BlockInfo>, phone: bool) -> F
         let used = BlockQuery::Backrefs(block.id);
         fixture.host.set_blocks(used, Vec::new());
     }
-    let query = match section {
-        FilesSection::Unfiled => BlockQuery::Unfiled,
-        FilesSection::Shared => BlockQuery::Shared,
-        FilesSection::Deleted => BlockQuery::Detached,
-    };
-    fixture.host.set_blocks(query, listed);
+    fixture.host.set_blocks(section_query(section), listed);
     fixture.settle();
     fixture
 }
