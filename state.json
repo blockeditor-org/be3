@@ -190,7 +190,7 @@
       "title": "CI: one verify at a time",
       "body": "The user: part of the point of the factory is to run one verify at a time. In the 15 hours to 1 January 13:30 two ran at once for 82 of 607 minutes:\n\n- **main verifies again what its batch just passed** (29 of 30 commits), beside the next batch, about a minute each time. The `ci` job of .github/workflows/ci.yml runs on pull requests and by hand, not on a push to main; the Android and Firefox jobs still do. See whether anything needs what it left behind on main (the comment on caches at the top of the file, be-launcher, the deploy), and keep what the other jobs' caches need.\n- **A batch given up before its CI ended goes on beside the next** (45 beside 46 for 18 minutes, 38 beside 39 for 13). All `factory/batch/` branches share one `concurrency` group, so a new batch's run cancels the old one's.\n- The Tracker workflow runs for every factory pull request and has nothing to do there (96 of 200 runs): skip branches that begin with `factory/`.\n\nLeave the deploy's own verify, and the checks on other people's pull requests. Mind AGENTS.md's rule on workflows, which also run on open pull requests from before the change. Say in parallel_agents.md, Landing, what runs when.",
       "branch": "b/66-ci-one-verify-at-a",
-      "builder": null,
+      "builder": "helper",
       "after": [],
       "hold": null,
       "no_review": false,
