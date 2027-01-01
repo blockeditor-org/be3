@@ -692,9 +692,6 @@ impl EditorState {
         let placement = record.slot.placement()?;
         let content = record.content.get_untracked()?;
         let unscale = self.toolkit.ratio().recip();
-        let shown = document
-            .window_rect(document.window_of(node))
-            .unwrap_or_else(|| document.viewport_rect());
         let escaped = document.escaped_layer_of(node);
         let to_placed = |rect: Rect| match escaped {
             Some((_, to_host)) => to_host.rect(rect),
@@ -739,10 +736,7 @@ impl EditorState {
                 intrinsic,
                 fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
                 opacity: record.opacity.get_untracked(),
-                dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
-                    bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
-                    ..dialog
-                }),
+                dialog: record.dialog.get_untracked(),
                 docks: record.dock_tab.filter(|_| record.docks),
                 anchor,
                 fullscreen: record.fullscreen.get_untracked(),

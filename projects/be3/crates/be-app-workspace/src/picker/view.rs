@@ -252,7 +252,6 @@ fn PickerSheet(
     provide_context(DialogLayout {
         narrow: sheeted,
         sheet: sheeted,
-        bottom_inset: create_memo(|| 0.0),
     });
     view! {
         <Layers>

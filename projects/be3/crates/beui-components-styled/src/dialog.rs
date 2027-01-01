@@ -159,7 +159,6 @@ pub fn DialogBody(
     let id = id.memo();
     let layout = use_context::<DialogLayout>();
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
-    let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
     view! {
         <unstyled::DialogContent
             kind
@@ -167,7 +166,7 @@ pub fn DialogBody(
             narrow
             on_dismiss={on_dismiss}
         >|handle: DialogContentHandle|
-            <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>
+            <DialogBodyFace handle title id scrolls>{content.call()}</DialogBodyFace>
         </unstyled::DialogContent>
     }
 }
@@ -185,7 +184,6 @@ fn DialogBodyFace(
     title: Prop<Phrase>,
     id: Memo<String>,
     scrolls: bool,
-    inset: Memo<f32>,
     children: Children<ListItem>,
 ) -> NodeId {
     let title = title.memo();
@@ -217,41 +215,38 @@ fn DialogBodyFace(
             <ListItem grow=1.0>{body}</ListItem>
         },
     };
-    let below = create_memo(move || Padding::ZERO.bottom(Space::Custom(inset.get())));
     view! {
-        <Frame padding={below} @test_id={id}>
-            <Frame padding=PADDING>
-                <List spacing=Space::None>
-                    <Show value={titled}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <ListItem grow=1.0>
-                                <unstyled::DialogTitle text={title}>|title: Memo<Phrase>|
-                                    <Text style=TextStyle::TITLE>{title}</Text>
-                                </unstyled::DialogTitle>
-                            </ListItem>
-                            {closable.then(|| view! {
-                                <AtPlace place=Place::Row>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_X
-                                        label="Close"
-                                        @test_id={named(id, "close")}
-                                        on_click={dismiss}
-                                    />
-                                </AtPlace>
-                            })}
-                        </List>
+        <Frame padding=PADDING @test_id={id}>
+            <List spacing=Space::None>
+                <Show value={titled}>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <ListItem grow=1.0>
+                            <unstyled::DialogTitle text={title}>|title: Memo<Phrase>|
+                                <Text style=TextStyle::TITLE>{title}</Text>
+                            </unstyled::DialogTitle>
+                        </ListItem>
+                        {closable.then(|| view! {
+                            <AtPlace place=Place::Row>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Close"
+                                    @test_id={named(id, "close")}
+                                    on_click={dismiss}
+                                />
+                            </AtPlace>
+                        })}
+                    </List>
+                </Show>
+                {content}
+                <KeepAlive>
+                    <Show value={footed}>
+                        <Kept>
+                            <DialogFooter handle id />
+                        </Kept>
                     </Show>
-                    {content}
-                    <KeepAlive>
-                        <Show value={footed}>
-                            <Kept>
-                                <DialogFooter handle id />
-                            </Kept>
-                        </Show>
-                    </KeepAlive>
-                </List>
-            </Frame>
+                </KeepAlive>
+            </List>
         </Frame>
     }
 }

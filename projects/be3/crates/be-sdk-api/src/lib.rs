@@ -204,19 +204,16 @@ pub mod types {
         Shown,
     }
 
-    /// How a frame shown as a dialog is laid out. The editor draws the
-    /// dialog's whole inside, its title, content and actions, with nothing of
-    /// the host's around it but the card or sheet.
+    /// How an editor shown as a dialog lays it out. It draws the dialog's whole
+    /// inside, its title, content and actions, with nothing of the host's
+    /// around it but the card or sheet, which keeps clear of an on-screen
+    /// keyboard and a phone's gesture bar.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DialogFrame {
         /// Laid out for a narrow screen or for touch: the footer's buttons
         /// stretch across it, the primary one first.
         pub narrow: bool,
-        /// How much of the frame's bottom is covered, by an on-screen keyboard
-        /// or a phone's gesture bar, which a footer pinned to the bottom stays
-        /// above.
-        pub bottom_inset: f32,
         /// The dialog blocks everything else its host shows, so assistive
         /// technology reads it as modal. A dialog that blocks only part of
         /// the host, as one hanging from a tab does, is not.
@@ -227,8 +224,6 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct FrameSpec {
         pub top_bar: TopBar,
-        /// Set when the frame is shown as a dialog.
-        pub dialog: Option<DialogFrame>,
         /// What the frame shows as to the user, in the view's points: the
         /// tab that shows it, or the rect its parent placed it at when it
         /// has no tab (`child-placement.anchor`); `none` when nothing of it
@@ -323,6 +318,9 @@ pub mod types {
         /// it hears what is new, but nothing of them moves and none is painted until it is
         /// shown again.
         pub hidden: bool,
+        /// Set while it is shown as a dialog, by what places it
+        /// (`child-placement.dialog`).
+        pub dialog: Option<DialogFrame>,
     }
 
     /// Maps a view's logical points to the host window's (host
@@ -642,7 +640,7 @@ pub mod types {
         /// At 0 what the child anchors outside its views is out of sight too.
         pub opacity: f32,
         /// Set when the editor shows the child as a dialog, which the host
-        /// passes on to the child's frame.
+        /// tells the child (`editor-shown.dialog`).
         pub dialog: Option<DialogFrame>,
         /// The editor's own dock tab whose body the child is placed in: the
         /// child's frame is requested `docked`, and the host splices the

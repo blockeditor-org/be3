@@ -89,6 +89,7 @@ impl Toolkit {
             shown.editable.set(host.editable());
             shown.presenting.set(host.presenting());
             shown.on_phone.set(host.on_phone());
+            shown.dialog.set(host.dialog());
             shown.visible.set(host.visible());
         }
         let pixels_per_point = inner.scale.get().pixels_per_point;

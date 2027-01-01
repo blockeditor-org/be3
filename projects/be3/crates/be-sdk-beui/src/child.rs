@@ -116,7 +116,6 @@ pub fn Subregion(
         true => Prop::dynamic(move || {
             Some(DialogFrame {
                 narrow: layout.is_some_and(|layout| layout.narrow.get()),
-                bottom_inset: layout.map_or(0.0, |layout| layout.bottom_inset.get()),
                 modal: modal.get(),
             })
         }),

@@ -34,18 +34,21 @@ const ON_PHONE: EditorShown = EditorShown {
     presenting: false,
     on_phone: true,
     hidden: false,
+    dialog: None,
 };
 
 const PRESENTING: EditorShown = EditorShown {
     presenting: true,
     on_phone: false,
     hidden: false,
+    dialog: None,
 };
 
 const HIDDEN: EditorShown = EditorShown {
     presenting: false,
     on_phone: false,
     hidden: true,
+    dialog: None,
 };
 
 /// An editor's view is handed once as it changes (`screen-request.shown`): the same view
