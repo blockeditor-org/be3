@@ -1394,11 +1394,11 @@ where
                 if let Some(head) = self.head_kept.take_if(|head| commits.contains(head))
                     && !refused
                     && self.base == Some(head)
-                {
                     // The server's order is on it now. What this device numbered past it is not.
-                    if !self.state.is_made_up() {
-                        self.boundaries.clear();
-                    }
+                    && self.loaded
+                    && !self.state.is_made_up()
+                {
+                    self.boundaries.clear();
                     if self.is_holder() {
                         self.head_beside = None;
                         self.rebase_journal();
