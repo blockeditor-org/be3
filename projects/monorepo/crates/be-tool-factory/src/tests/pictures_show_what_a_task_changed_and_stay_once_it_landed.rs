@@ -39,7 +39,14 @@ fn pictures_show_what_a_task_changed_and_stay_once_it_landed() {
     let task = world.state().tasks[0].clone();
     let git = world.git("ada");
     git.run(&["fetch", "--quiet", "origin"]).unwrap();
-    let start = ["switch", "-q", "--no-track", "-C", &task.branch, "origin/main"];
+    let start = [
+        "switch",
+        "-q",
+        "--no-track",
+        "-C",
+        &task.branch,
+        "origin/main",
+    ];
     git.run(&start).unwrap();
     world.write("ada", A, "a2\n");
     world.commit("ada", &task.branch, "fix: a");
@@ -49,13 +56,19 @@ fn pictures_show_what_a_task_changed_and_stay_once_it_landed() {
     world.ok("ada", &["pictures", &painting, &screenshot]);
     let built = std::fs::read_to_string(world.directory.join("built")).unwrap();
     let base = git.needed_tip("main").unwrap();
-    assert!(built.contains(&format!("run //projects/p:changed -- --base {base} --images ")));
+    assert!(built.contains(&format!(
+        "run //projects/p:changed -- --base {base} --images "
+    )));
     assert!(built.trim_end().ends_with(PAINTING), "{built}");
 
     let pictures = world.state().tasks[0].pictures.clone().unwrap();
     let sizes = pictures.shown.iter().map(|picture| {
         let width = |image: &state::Image| image.width;
-        (&*picture.says, picture.before.as_ref().map(width), width(&picture.after))
+        (
+            &*picture.says,
+            picture.before.as_ref().map(width),
+            width(&picture.after),
+        )
     });
     // The first frame that was drawn is the third.
     assert_eq!(
@@ -66,7 +79,10 @@ fn pictures_show_what_a_task_changed_and_stay_once_it_landed() {
     let kept = image::load_from_memory(&world.gallery.kept.borrow()[2]).unwrap();
     assert_eq!(kept.to_rgba8().get_pixel(0, 0), &Rgba([5, 0, 0, 255]));
     let shown = world.ok("ada", &["show", "1"]);
-    assert!(shown.contains("the corner is round\n  before https://pictures/1"), "{shown}");
+    assert!(
+        shown.contains("the corner is round\n  before https://pictures/1"),
+        "{shown}"
+    );
 
     world.ok("ada", &["review", "1", "pass"]);
     world.ok("ada", &["submit", "done"]);
