@@ -73,7 +73,7 @@ const POST_HEADER: HeaderName = HeaderName::from_static("be3-post");
 /// Longest a post with no frames waits for something to be said.
 pub(crate) const HOLD: Duration = Duration::from_secs(20);
 /// Where a test holds a post that is held (`be_lib_test_pause`, keyed by its number): once it let go
-/// of the session's lock.
+/// of the session's lock. What others do while it is held there may wake it unnoticed: release it first.
 #[cfg(test)]
 pub(crate) const HELD_PAUSE: &str = "http::held";
 /// A request's head, its request line and headers, and how many headers it may have.
@@ -814,27 +814,12 @@ async fn answer(
     let Some(number) = number else {
         return Ok(Answer::refused(400, "the post says no number", false));
     };
-    let gone = || Ok(Answer::refused(404, "no such session", true));
+    let no_session = || Ok(Answer::refused(404, "no such session", true));
     let Some(session) = services.http.get(id) else {
-        return gone();
+        return no_session();
     };
     let mut held = session.lock().await;
-    if held.lapsed() {
-        held.end().await;
-    }
-    let Some(client) = held.client.as_mut() else {
-        return gone();
-    };
-    if client.connection.header_token != crate::bearer(authorization) {
-        return Ok(Answer::refused(401, "account authorization changed", false));
-    }
-    if client.connection.signed_in().await.is_err() {
-        held.end().await;
-        return gone();
-    }
-    link.signed_in();
     let heard = Arc::clone(&held.heard);
-    *heard.lock().unwrap() = Instant::now();
     let answered = |frames: &[Vec<u8>]| Answer {
         status: 200,
         session: None,
@@ -842,6 +827,27 @@ async fn answer(
         keep: true,
         heard: Some(Arc::clone(&heard)),
     };
+    // Where a later post ended the session, a logout among them, its answer says so and this one
+    // has nothing to add.
+    let gone = |newest: u64| match number < newest {
+        true => Ok(answered(&[])),
+        false => no_session(),
+    };
+    if held.lapsed() {
+        held.end().await;
+    }
+    let Some(client) = held.client.as_mut() else {
+        return gone(held.newest);
+    };
+    if client.connection.header_token != crate::bearer(authorization) {
+        return Ok(Answer::refused(401, "account authorization changed", false));
+    }
+    if client.connection.signed_in().await.is_err() {
+        held.end().await;
+        return gone(held.newest);
+    }
+    link.signed_in();
+    *heard.lock().unwrap() = Instant::now();
     if number < held.newest {
         // One held that a later post overtook on its way: what there is to say is in the answer
         // to that, or to the next.
@@ -896,16 +902,16 @@ async fn answer(
             () = woken() => false,
         };
         held = session.lock().await;
+        if held.client.is_some() && (overtaken || turns.has_changed().unwrap_or(true)) {
+            return Ok(answered(&[]));
+        }
         let signed_in = match held.client.as_mut() {
             Some(client) => client.connection.signed_in().await.is_ok(),
             None => false,
         };
         if !signed_in {
             held.end().await;
-            return gone();
-        }
-        if overtaken || turns.has_changed().unwrap_or(true) {
-            return Ok(answered(&[]));
+            return gone(held.newest);
         }
     }
 }
