@@ -1,12 +1,18 @@
 use be_sdk_beui::beui::Color32;
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::icons::ICON_DROPLET_OFF;
+use be_sdk_beui::beui::icons::{
+    Glyph, ICON_ALIGN_CENTER_HORIZONTAL, ICON_ALIGN_CENTER_VERTICAL, ICON_ALIGN_END_HORIZONTAL,
+    ICON_ALIGN_END_VERTICAL, ICON_ALIGN_HORIZONTAL_SPACE_BETWEEN, ICON_ALIGN_START_HORIZONTAL,
+    ICON_ALIGN_START_VERTICAL, ICON_ALIGN_VERTICAL_JUSTIFY_CENTER, ICON_ALIGN_VERTICAL_JUSTIFY_END,
+    ICON_ALIGN_VERTICAL_JUSTIFY_START, ICON_ALIGN_VERTICAL_SPACE_BETWEEN, ICON_DROPLET_OFF,
+    ICON_TEXT_ALIGN_CENTER, ICON_TEXT_ALIGN_END, ICON_TEXT_ALIGN_START,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::narrow_chrome;
 use be_type_infinite_canvas::{
-    CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasLayerMove, CanvasPoint,
-    CanvasProfile, CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
+    CanvasArrowhead, CanvasColor, CanvasEntity, CanvasFill, CanvasPoint, CanvasProfile,
+    CanvasShape, CanvasStrokeStyle, CanvasStyle, CanvasTextAlign, CanvasTextSize,
     CanvasTextVerticalAlign, CanvasTextWeight,
 };
 
@@ -17,26 +23,27 @@ use super::components::CanvasComponents;
 use super::paint::resolve_color;
 use super::raster::RasterPanel;
 use super::selection_bar::Swatch;
-use super::state::{Alignment, CanvasCommand, CanvasState, CommonValue, common_value};
+use super::state::{Alignment, CanvasState, CommonValue, common_value};
 use super::style::{BACKGROUNDS as SOFT, STROKES};
 use beui::{Align, Align2, Direction, Track};
 
 const SPACING: Space = Space::Md;
 
-const ALIGNMENTS: [(&str, Alignment); 6] = [
-    ("Left", Alignment::Left),
-    ("Center", Alignment::HorizontalCenter),
-    ("Right", Alignment::Right),
-    ("Top", Alignment::Top),
-    ("Middle", Alignment::VerticalCenter),
-    ("Bottom", Alignment::Bottom),
-];
-
-const LAYERS: [(&str, CanvasLayerMove); 4] = [
-    ("Back", CanvasLayerMove::SendToBack),
-    ("-1", CanvasLayerMove::BackOne),
-    ("+1", CanvasLayerMove::ForwardOne),
-    ("Front", CanvasLayerMove::BringToFront),
+const ALIGNMENTS: [(&str, Glyph, Alignment); 6] = [
+    ("Left", ICON_ALIGN_START_VERTICAL, Alignment::Left),
+    (
+        "Center",
+        ICON_ALIGN_CENTER_VERTICAL,
+        Alignment::HorizontalCenter,
+    ),
+    ("Right", ICON_ALIGN_END_VERTICAL, Alignment::Right),
+    ("Top", ICON_ALIGN_START_HORIZONTAL, Alignment::Top),
+    (
+        "Middle",
+        ICON_ALIGN_CENTER_HORIZONTAL,
+        Alignment::VerticalCenter,
+    ),
+    ("Bottom", ICON_ALIGN_END_HORIZONTAL, Alignment::Bottom),
 ];
 
 #[component]
@@ -85,10 +92,7 @@ fn Inspector(state: CanvasState) -> NodeId {
                 <Text style=TextStyle::CAPTION>"Select an object to edit its look."</Text>
             </Show>
             <Show value={move || !narrow.get()}>
-                <List spacing=SPACING>
-                    <Separator />
-                    <ShortcutsSection />
-                </List>
+                <ShortcutsSection />
             </Show>
         </List>
     }
@@ -206,38 +210,39 @@ fn FrameBackground(
     let swatches = BACKGROUNDS.iter().chain(&SOFT).copied().collect::<Vec<_>>();
     let count = swatches.len();
     view! {
-        <List spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>"Background"</Text>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
-                <ToggleButton
-                    label="Theme background"
-                    glyph=ICON_DROPLET_OFF
-                    pressed={Binding::new(following, move |_: bool| set(None))}
+            <List spacing=Space::Sm>
+                <Text style=TextStyle::CAPTION>"Background"</Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
+                    <ToggleButton
+                        icon_only=true
+    label="Theme background"
+                        glyph=ICON_DROPLET_OFF
+                        pressed={Binding::new(following, move |_: bool| set(None))}
+                        disabled={locked}
+                        @test_id={"infinite-canvas.background.theme"}
+                    />
+                    <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
+                        let (name, color) = swatches[index];
+                        view! {
+                            <Swatch
+                                kind="background"
+                                name
+                                color
+                                value
+                                on_pick={move |color| set(Some(color))}
+                            />
+                        }
+                    }</ForEach>
+                </List>
+                <ColorInput
+                    on_drag_change={move |dragging| state.drag_value(dragging)}
+                    label="Background color"
+                    value={Binding::new(custom, typed)}
                     disabled={locked}
-                    @test_id={"infinite-canvas.background.theme"}
+                    @test_id={"infinite-canvas.background"}
                 />
-                <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
-                    let (name, color) = swatches[index];
-                    view! {
-                        <Swatch
-                            kind="background"
-                            name
-                            color
-                            value
-                            on_pick={move |color| set(Some(color))}
-                        />
-                    }
-                }</ForEach>
             </List>
-            <ColorInput
-                on_drag_change={move |dragging| state.drag_value(dragging)}
-                label="Background color"
-                value={Binding::new(custom, typed)}
-                disabled={locked}
-                @test_id={"infinite-canvas.background"}
-            />
-        </List>
-    }
+        }
 }
 
 #[component]
@@ -398,20 +403,17 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     on_preview={height_preview}
                 />
             </Grid>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <Text style=TextStyle::CAPTION>"Rotation"</Text>
-                <ListItem grow=1.0>
-                    <NumberInput
-                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                        label="Rotation"
-                        value={Binding::new(angle, rotation)}
-                        disabled={no_rotation}
-                        decimals={Some(2)}
-                        @test_id={"infinite-canvas.transform.rotation"}
-                        on_preview={rotation_preview}
-                    />
-                </ListItem>
-            </List>
+            <PanelRow label="Rotation">
+                <NumberInput
+                    on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                    label="Rotation"
+                    value={Binding::new(angle, rotation)}
+                    disabled={no_rotation}
+                    decimals={Some(2)}
+                    @test_id={"infinite-canvas.transform.rotation"}
+                    on_preview={rotation_preview}
+                />
+            </PanelRow>
         </List>
     }
 }
@@ -422,115 +424,87 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
     let movable = create_memo(move || state.selected_unlocked().len());
     let cannot_align = create_memo(move || movable.get() < 2);
     let cannot_distribute = create_memo(move || movable.get() < 3);
-    let cannot_group = create_memo(move || !state.selection_can_group());
-    let cannot_ungroup = create_memo(move || !state.selection_can_ungroup());
-    let cannot_lock = create_memo(move || {
-        !state
-            .selected_entities()
-            .iter()
-            .any(|entity| !entity.is_locked())
-    });
-    let cannot_unlock = create_memo(move || !state.selection_can_unlock());
-    let horizontal = move || state.distribute_selection(true);
-    let vertical = move || state.distribute_selection(false);
-    let group = move || state.run(CanvasCommand::Group);
-    let ungroup = move || state.run(CanvasCommand::Ungroup);
-    let lock = move || state.run(CanvasCommand::Lock);
-    let unlock = move || state.run(CanvasCommand::Unlock);
+    let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
+    let order = [
+        &actions.back,
+        &actions.backward,
+        &actions.forward,
+        &actions.front,
+    ]
+    .map(Action::clone);
+    let hold = [
+        &actions.group,
+        &actions.ungroup,
+        &actions.lock,
+        &actions.unlock,
+    ]
+    .map(Action::clone);
     view! {
         <Disclosure title="Arrange" open={open}>
-            <List spacing=Space::Sm>
-                <List
-                    direction=Direction::Horizontal
-                    align=Align::Center
-                    spacing=Space::Xs
-                    wrap=true
-                >
+            <List spacing=Space::Xs>
+                <Toolbar label="Align" wrap=true>||
                     <ForEach value={(0..ALIGNMENTS.len()).collect::<Vec<usize>>()}>|index: usize| {
-                        let (label, alignment) = ALIGNMENTS[index];
+                        let (label, glyph, alignment) = ALIGNMENTS[index];
                         view! {
                             <Button
-                                label={label}
+                                icon_only=true
+                                glyph
+                                label
                                 disabled={cannot_align}
                                 @test_id={format!("infinite-canvas.align.{label}")}
                                 on_click={move || state.align_selection(alignment)}
                             />
                         }
                     }</ForEach>
-                </List>
-                <List
-                    direction=Direction::Horizontal
-                    align=Align::Center
-                    spacing=Space::Xs
-                    wrap=true
-                >
+                </Toolbar>
+                <Toolbar label="Order" wrap=true>||
                     <Button
+                        icon_only=true
+                        glyph=ICON_ALIGN_HORIZONTAL_SPACE_BETWEEN
                         label="Distribute horizontally"
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-horizontally"}
-                        on_click={horizontal}
+                        on_click={move || state.distribute_selection(true)}
                     />
                     <Button
+                        icon_only=true
+                        glyph=ICON_ALIGN_VERTICAL_SPACE_BETWEEN
                         label="Distribute vertically"
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-vertically"}
-                        on_click={vertical}
+                        on_click={move || state.distribute_selection(false)}
                     />
-                </List>
-                <List
-                    direction=Direction::Horizontal
-                    align=Align::Center
-                    spacing=Space::Xs
-                    wrap=true
-                >
-                    <ForEach value={(0..LAYERS.len()).collect::<Vec<usize>>()}>|index: usize| {
-                        let (label, movement) = LAYERS[index];
-                        let blocked = create_memo(move || {
-                            !state.can_reorder(movement)
-                        });
-                        view! {
-                            <Button
-                                label={label}
-                                disabled={blocked}
-                                @test_id={format!("infinite-canvas.layer.{label}")}
-                                on_click={move || state.reorder(movement)}
-                            />
-                        }
-                    }</ForEach>
-                </List>
-                <List
-                    direction=Direction::Horizontal
-                    align=Align::Center
-                    spacing=Space::Xs
-                    wrap=true
-                >
-                    <Button
-                        label="Group"
-                        disabled={cannot_group}
-                        @test_id={"infinite-canvas.group"}
-                        on_click={group}
-                    />
-                    <Button
-                        label="Ungroup"
-                        disabled={cannot_ungroup}
-                        @test_id={"infinite-canvas.ungroup"}
-                        on_click={ungroup}
-                    />
-                    <Button
-                        label="Lock"
-                        disabled={cannot_lock}
-                        @test_id={"infinite-canvas.lock"}
-                        on_click={lock}
-                    />
-                    <Button
-                        label="Unlock"
-                        disabled={cannot_unlock}
-                        @test_id={"infinite-canvas.unlock"}
-                        on_click={unlock}
-                    />
-                </List>
+                    <ArrangeButtons actions={order.to_vec()} />
+                </Toolbar>
+                <Toolbar label="Group and lock" wrap=true>||
+                    <ArrangeButtons actions={hold.to_vec()} />
+                </Toolbar>
             </List>
         </Disclosure>
+    }
+}
+
+#[component]
+fn ArrangeButtons(actions: Vec<Action>) -> DynamicSegment<ListItem> {
+    view! {
+        <ForEach value={(0..actions.len()).collect::<Vec<usize>>()}>|index: usize| {
+            let action = actions[index].clone();
+            let id = action.id().replace("canvas.", "infinite-canvas.arrange.");
+            view! {
+                <Button icon_only=true @test_id={id} action />
+            }
+        }</ForEach>
+    }
+}
+
+/// A value's name beside what sets it.
+#[component]
+pub(crate) fn PanelRow(label: &'static str, children: Child) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <Text style=TextStyle::CAPTION>{label}</Text>
+            <ListItem grow=1.0>{children}</ListItem>
+        </List>
     }
 }
 
@@ -593,7 +567,7 @@ fn filled(style: &mut CanvasStyle, fill: Option<CanvasColor>) {
 }
 
 #[component]
-fn ForegroundRow(state: CanvasState) -> NodeId {
+fn ForegroundRow(state: CanvasState) -> DynamicSegment<ListItem> {
     let value = create_memo(move || {
         common_value(
             styled_entities(state)
@@ -620,7 +594,6 @@ fn ForegroundRow(state: CanvasState) -> NodeId {
         set_foreground(state, color);
     };
     view! {
-        <List spacing=Space::None>
             <Show value={shown}>
                 <List spacing=Space::Sm>
                     <Text style=TextStyle::CAPTION>"Color"</Text>
@@ -632,7 +605,6 @@ fn ForegroundRow(state: CanvasState) -> NodeId {
                     />
                 </List>
             </Show>
-        </List>
     }
 }
 
@@ -641,7 +613,7 @@ pub(crate) fn set_foreground(state: CanvasState, color: CanvasColor) {
 }
 
 #[component]
-fn LineWidthRow(state: CanvasState) -> NodeId {
+fn LineWidthRow(state: CanvasState) -> DynamicSegment<ListItem> {
     let value = create_memo(move || {
         common_value(
             state
@@ -658,7 +630,6 @@ fn LineWidthRow(state: CanvasState) -> NodeId {
         state.update_selected(stroked, |style| style.stroke_width = width);
     };
     view! {
-        <List spacing=Space::None>
             <Show value={shown}>
                 <List spacing=Space::Xs>
                     <MixedLabel label="Line width" mixed={mixed} />
@@ -672,7 +643,6 @@ fn LineWidthRow(state: CanvasState) -> NodeId {
                     />
                 </List>
             </Show>
-        </List>
     }
 }
 
@@ -690,7 +660,7 @@ fn MixedLabel(label: &'static str, mixed: Memo<bool>) -> NodeId {
 }
 
 #[component]
-fn LineOptions(state: CanvasState) -> NodeId {
+fn LineOptions(state: CanvasState) -> DynamicSegment<ListItem> {
     let lines = create_memo(move || {
         state
             .selected_members()
@@ -748,34 +718,30 @@ fn LineOptions(state: CanvasState) -> NodeId {
         )
     };
     view! {
-        <List spacing=Space::None>
             <Show value={shown}>
-                <List spacing=Space::Sm>
-                    <Separator />
-                    <Text style=TextStyle::CAPTION>"Line"</Text>
-                    <Checkbox
-                        label="Dashed"
-                        checked={Binding::new(dashed, dash)}
-                        @test_id={"infinite-canvas.dashed"}
-                    />
-                    <Checkbox
-                        label="Start arrow"
-                        checked={Binding::new(start, arrow_start)}
-                        @test_id={"infinite-canvas.arrow-start"}
-                    />
-                    <Checkbox
-                        label="End arrow"
-                        checked={Binding::new(end, arrow_end)}
-                        @test_id={"infinite-canvas.arrow-end"}
-                    />
-                </List>
-            </Show>
-        </List>
-    }
+    <Section title="Line">
+                <Checkbox
+                    label="Dashed"
+                    checked={Binding::new(dashed, dash)}
+                    @test_id={"infinite-canvas.dashed"}
+                />
+                <Checkbox
+                    label="Start arrow"
+                    checked={Binding::new(start, arrow_start)}
+                    @test_id={"infinite-canvas.arrow-start"}
+                />
+                <Checkbox
+                    label="End arrow"
+                    checked={Binding::new(end, arrow_end)}
+                    @test_id={"infinite-canvas.arrow-end"}
+                />
+            </Section>
+    </Show>
+        }
 }
 
 #[component]
-fn RectangleOptions(state: CanvasState) -> NodeId {
+fn RectangleOptions(state: CanvasState) -> DynamicSegment<ListItem> {
     let rectangles = create_memo(move || {
         state
             .selected_members()
@@ -832,62 +798,59 @@ fn RectangleOptions(state: CanvasState) -> NodeId {
     };
     let none = create_memo(move || fill.get() == CommonValue::Uniform(None));
     view! {
-        <List spacing=Space::None>
             <Show value={shown}>
-                <List spacing=Space::Sm>
-                    <Separator />
-                    <Text style=TextStyle::CAPTION>"Shape"</Text>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=Space::Xs
-                        wrap=true
-                    >
-                        <ToggleButton
-                            label="No fill"
-                            glyph=ICON_DROPLET_OFF
-                            pressed={Binding::new(none, clearing)}
-                            @test_id={"infinite-canvas.fill.none"}
-                        />
-                        <ForEach value={(0..STROKES.len()).collect::<Vec<usize>>()}>|index: usize| {
-                            let (name, color) = STROKES[index];
-                            let value = create_memo(move || match fill.get() {
-                                CommonValue::Uniform(Some(color)) => CommonValue::Uniform(color),
-                                CommonValue::Uniform(None) | CommonValue::None => {
-                                    CommonValue::None
-                                }
-                                CommonValue::Mixed => CommonValue::Mixed,
-                            });
-                            view! {
-                                <Swatch
-                                    kind="fill"
-                                    name
-                                    color
-                                    value
-                                    on_pick={move |color| set_fill(state, Some(color))}
-                                />
+    <Section title="Shape">
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=Space::Xs
+                    wrap=true
+                >
+                    <ToggleButton
+                        icon_only=true
+    label="No fill"
+                        glyph=ICON_DROPLET_OFF
+                        pressed={Binding::new(none, clearing)}
+                        @test_id={"infinite-canvas.fill.none"}
+                    />
+                    <ForEach value={(0..STROKES.len()).collect::<Vec<usize>>()}>|index: usize| {
+                        let (name, color) = STROKES[index];
+                        let value = create_memo(move || match fill.get() {
+                            CommonValue::Uniform(Some(color)) => CommonValue::Uniform(color),
+                            CommonValue::Uniform(None) | CommonValue::None => {
+                                CommonValue::None
                             }
-                        }</ForEach>
-                    </List>
-                    <ColorInput
-                        on_drag_change={move |dragging| state.drag_value(dragging)}
-                        label="Fill color"
-                        value={Binding::new(custom, typed)}
-                        @test_id={"infinite-canvas.fill"}
-                    />
-                    <MixedLabel label="Corner radius" mixed={mixed} />
-                    <Slider
-                        on_drag_change={move |dragging| state.drag_value(dragging)}
-                        label="Corner radius"
-                        min=0.0
-                        max=100.0
-                        value={Binding::new(corner, rounded)}
-                        @test_id={"infinite-canvas.corner-radius"}
-                    />
+                            CommonValue::Mixed => CommonValue::Mixed,
+                        });
+                        view! {
+                            <Swatch
+                                kind="fill"
+                                name
+                                color
+                                value
+                                on_pick={move |color| set_fill(state, Some(color))}
+                            />
+                        }
+                    }</ForEach>
                 </List>
-            </Show>
-        </List>
-    }
+                <ColorInput
+                    on_drag_change={move |dragging| state.drag_value(dragging)}
+                    label="Fill color"
+                    value={Binding::new(custom, typed)}
+                    @test_id={"infinite-canvas.fill"}
+                />
+                <MixedLabel label="Corner radius" mixed={mixed} />
+                <Slider
+                    on_drag_change={move |dragging| state.drag_value(dragging)}
+                    label="Corner radius"
+                    min=0.0
+                    max=100.0
+                    value={Binding::new(corner, rounded)}
+                    @test_id={"infinite-canvas.corner-radius"}
+                />
+            </Section>
+    </Show>
+        }
 }
 
 fn set_fill(state: CanvasState, fill: Option<CanvasColor>) {
@@ -911,7 +874,6 @@ pub(crate) fn OpacityRow(state: CanvasState) -> NodeId {
     };
     view! {
         <List spacing=Space::Xs>
-            <Separator />
             <MixedLabel label="Opacity" mixed={mixed} />
             <Slider
                 on_drag_change={move |dragging| state.drag_value(dragging)}
@@ -925,20 +887,32 @@ pub(crate) fn OpacityRow(state: CanvasState) -> NodeId {
     }
 }
 
-const ALIGN_OPTIONS: [(&str, CanvasTextAlign); 3] = [
-    ("Left", CanvasTextAlign::Left),
-    ("Center", CanvasTextAlign::Center),
-    ("Right", CanvasTextAlign::Right),
+const ALIGN_OPTIONS: [(&str, Glyph, CanvasTextAlign); 3] = [
+    ("Left", ICON_TEXT_ALIGN_START, CanvasTextAlign::Left),
+    ("Center", ICON_TEXT_ALIGN_CENTER, CanvasTextAlign::Center),
+    ("Right", ICON_TEXT_ALIGN_END, CanvasTextAlign::Right),
 ];
 
-const VERTICAL_ALIGN_OPTIONS: [(&str, CanvasTextVerticalAlign); 3] = [
-    ("Top", CanvasTextVerticalAlign::Top),
-    ("Middle", CanvasTextVerticalAlign::Middle),
-    ("Bottom", CanvasTextVerticalAlign::Bottom),
+const VERTICAL_ALIGN_OPTIONS: [(&str, Glyph, CanvasTextVerticalAlign); 3] = [
+    (
+        "Top",
+        ICON_ALIGN_VERTICAL_JUSTIFY_START,
+        CanvasTextVerticalAlign::Top,
+    ),
+    (
+        "Middle",
+        ICON_ALIGN_VERTICAL_JUSTIFY_CENTER,
+        CanvasTextVerticalAlign::Middle,
+    ),
+    (
+        "Bottom",
+        ICON_ALIGN_VERTICAL_JUSTIFY_END,
+        CanvasTextVerticalAlign::Bottom,
+    ),
 ];
 
 #[component]
-fn TextOptions(state: CanvasState) -> NodeId {
+fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
     let styles = create_memo(move || {
         state
             .selected_members()
@@ -1017,109 +991,79 @@ fn TextOptions(state: CanvasState) -> NodeId {
         state.update_selected_text(move |style, _| style.wrap = wrap);
     };
     view! {
-        <List spacing=Space::None>
             <Show value={shown}>
-                <List spacing=Space::Sm>
-                    <Separator />
-                    <Text style=TextStyle::CAPTION>"Text"</Text>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                        <Text style=TextStyle::CAPTION>"Font size"</Text>
-                        <ListItem grow=1.0>
-                            <NumberInput
-                                on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                                label="Font size"
-                                min=4.0
-                                max=256.0
-                                value={Binding::new(font_size, sized)}
-                                decimals={Some(2)}
-                                @test_id={"infinite-canvas.font-size"}
-                            />
-                        </ListItem>
-                    </List>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                        <Text style=TextStyle::CAPTION>"Line height"</Text>
-                        <ListItem grow=1.0>
-                            <NumberInput
-                                on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                                label="Line height"
-                                min=0.5
-                                max=4.0
-                                value={Binding::new(line_height, spaced)}
-                                decimals={Some(2)}
-                                drag={NumberDrag::Linear { speed: 0.05 }}
-                                @test_id={"infinite-canvas.line-height"}
-                            />
-                        </ListItem>
-                    </List>
-                    <Checkbox
-                        label="Bold"
-                        checked={Binding::new(bold, weighted)}
-                        @test_id={"infinite-canvas.bold"}
+    <Section title="Text">
+                <PanelRow label="Font size">
+                    <NumberInput
+                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                        label="Font size"
+                        min=4.0
+                        max=256.0
+                        value={Binding::new(font_size, sized)}
+                        decimals={Some(2)}
+                        @test_id={"infinite-canvas.font-size"}
                     />
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=Space::Xs
-                        wrap=true
-                    >
-                        <ForEach
-                            value={(0..ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}
-                        >|index: usize| {
-                            let (label, wanted) = ALIGN_OPTIONS[index];
-                            let pressed = create_memo(move || {
-                                alignment.get() == CommonValue::Uniform(wanted)
-                            });
-                            view! {
-                                <ToggleButton
-                                    label={label}
-                                    pressed={Binding::new(pressed, move |_: bool| {
-                                        state.update_selected_text(move |style, _| {
-                                            style.alignment = wanted;
-                                        });
-                                    })}
-                                    @test_id={format!("infinite-canvas.align-text.{label}")}
-                                />
-                            }
-                        }</ForEach>
-                    </List>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=Space::Xs
-                        wrap=true
-                    >
-                        <ForEach
-                            value={(0..VERTICAL_ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}
-                        >|index: usize| {
-                            let (label, wanted) = VERTICAL_ALIGN_OPTIONS[index];
-                            let pressed = create_memo(move || {
-                                vertical_alignment.get() == CommonValue::Uniform(wanted)
-                            });
-                            view! {
-                                <ToggleButton
-                                    label={label}
-                                    pressed={Binding::new(pressed, move |_: bool| {
-                                        state.update_selected_text(move |style, _| {
-                                            style.vertical_alignment = wanted;
-                                        });
-                                    })}
-                                    @test_id={format!("infinite-canvas.align-text.{label}")}
-                                />
-                            }
-                        }</ForEach>
-                    </List>
-                    <Checkbox
-                        label="Wrap text"
-                        checked={Binding::new(wrap, wrapped)}
-                        @test_id={"infinite-canvas.wrap"}
+                </PanelRow>
+                <PanelRow label="Line height">
+                    <NumberInput
+                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                        label="Line height"
+                        min=0.5
+                        max=4.0
+                        value={Binding::new(line_height, spaced)}
+                        decimals={Some(2)}
+                        drag={NumberDrag::Linear { speed: 0.05 }}
+                        @test_id={"infinite-canvas.line-height"}
                     />
-                    <Text style=TextStyle::CAPTION>
-                        "Resize to wrap; hold Alt while resizing to scale text."
-                    </Text>
-                </List>
-            </Show>
-        </List>
+                </PanelRow>
+                <Checkbox
+                    label="Bold"
+                    checked={Binding::new(bold, weighted)}
+                    @test_id={"infinite-canvas.bold"}
+                />
+    <Toolbar label="Alignment" wrap=true>||
+    <ForEach value={(0..ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}>|index: usize| {
+    let (label, glyph, wanted) = ALIGN_OPTIONS[index];
+    let pressed = create_memo(move || alignment.get() == CommonValue::Uniform(wanted));
+    view! {
+    <ToggleButton
+    icon_only=true
+    glyph
+    label
+    pressed={Binding::new(pressed, move |_: bool| {
+    state.update_selected_text(move |style, _| style.alignment = wanted);
+    })}
+    @test_id={format!("infinite-canvas.align-text.{label}")}
+    />
     }
+    }</ForEach>
+    <ForEach value={(0..VERTICAL_ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}>|index: usize| {
+    let (label, glyph, wanted) = VERTICAL_ALIGN_OPTIONS[index];
+    let pressed = create_memo(move || vertical_alignment.get() == CommonValue::Uniform(wanted));
+    view! {
+    <ToggleButton
+    icon_only=true
+    glyph
+    label
+    pressed={Binding::new(pressed, move |_: bool| {
+    state.update_selected_text(move |style, _| style.vertical_alignment = wanted);
+    })}
+    @test_id={format!("infinite-canvas.align-text.{label}")}
+    />
+    }
+    }</ForEach>
+    </Toolbar>
+                <Checkbox
+                    label="Wrap text"
+                    checked={Binding::new(wrap, wrapped)}
+                    @test_id={"infinite-canvas.wrap"}
+                />
+                <Text style=TextStyle::CAPTION>
+                    "Resize to wrap; hold Alt while resizing to scale text."
+                </Text>
+            </Section>
+    </Show>
+        }
 }
 
 const SHORTCUTS: [(&str, &str); 9] = [

@@ -174,7 +174,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     let remove_id = format!("{prefix}.remove");
     view! {
         <List spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>{named}</Text>
+            <Text weight=Weight::Medium>{named}</Text>
             <Show value={partial}>|| {
                 let add_id = add_id.clone(); view! {
                     <List spacing=Space::Sm>
@@ -202,7 +202,6 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                     on_pick={picked}
                 />
             </Show>
-            <Separator />
         </List>
     }
 }
