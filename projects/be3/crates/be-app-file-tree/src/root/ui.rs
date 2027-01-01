@@ -18,6 +18,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
     AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, MovedBlock, NewBlock,
     OpenRequest, PagePlace, PickPurpose, Press, block_icon_color, phone_layout, utc_offset,
@@ -210,15 +211,19 @@ fn FilesPage(
             true => PagePlace::Tab,
             false => PagePlace::Over,
         };
-        // One click folds a section, as it does any heading.
+        let goes_on = clicks != 1;
+        // One click folds a section, as it does any heading, and two take that back.
         if let RowKey::Section(section) = key
-            && (beside || clicks >= 2)
+            && (beside || goes_on)
         {
-            open_section(editor, section, place, beside && clicks >= 2);
+            if clicks == 2 && !beside {
+                tree.toggle(&key, row.expanded);
+            }
+            open_section(editor, section, place, beside && goes_on);
             return;
         }
         if row.is_container() && !matches!(key, RowKey::RecentTab(_)) {
-            open_page(editor, &row, place, beside && clicks >= 2);
+            open_page(editor, &row, place, beside && goes_on);
             return;
         }
         if row.section || key == RowKey::RecentMore {
@@ -229,7 +234,7 @@ fn FilesPage(
         // Enter, go on in it.
         if let Some(open) = tab_of(editor, &row) {
             editor.open(OpenRequest {
-                keyboard: clicks >= 2,
+                keyboard: goes_on,
                 ..open
             });
         }
@@ -684,7 +689,7 @@ fn TreeRow(
     });
     let access = create_memo(move || {
         row.get()
-            .filter(|row| row.id.is_some())
+            .filter(|row| row.id.is_some() && shown_section(editor, row).is_none())
             .and_then(|row| access_marker(row.access))
     });
     let access_label = create_memo(move || {
@@ -881,8 +886,17 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
     (detail, detailed, inline)
 }
 
+/// The section of the files whose page `row`, one of Recent, shows: not a block to a person, so its
+/// kind and its access are not said.
+pub(crate) fn shown_section(editor: Editor, row: &Row) -> Option<FilesSection> {
+    files_section(editor, row.id?)
+}
+
 /// What a row's block is, as its detail says: how much a container holds, else its kind.
 fn row_kind(editor: Editor, row: &Row) -> String {
+    if shown_section(editor, row).is_some() {
+        return String::new();
+    }
     if row.is_container() || row.expandable {
         return match row.references {
             1 => "1 item".to_owned(),

@@ -21,7 +21,7 @@ use super::history::History;
 use super::kinds::{HomeItems, OpensIn, TagsMenu};
 use super::rename::Renaming;
 use super::rows::{Inspection, Row, RowKey, Tree as FileTree, inspect, shell_view};
-use super::ui::{OpenWith, Picker, each_once, leavable, topmost};
+use super::ui::{OpenWith, Picker, each_once, leavable, shown_section, topmost};
 
 #[derive(Clone, Copy)]
 pub(crate) struct RowTools {
@@ -70,7 +70,12 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
         let key = key.clone();
         move || key.clone()
     });
-    if let RowKey::Section(section) = key {
+    // Its page is in Recent too, as any tab shown lately.
+    let section = match key {
+        RowKey::Section(section) => Some(section),
+        _ => (row.get_untracked()).and_then(|row| shown_section(tools.editor, &row)),
+    };
+    if let Some(section) = section {
         return view! {
             <SectionMenu tools section />
         };
