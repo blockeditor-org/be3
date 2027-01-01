@@ -19,7 +19,7 @@ fn the_inspector_shows_the_region_and_the_point_selected() {
     editor.click(format!("map.point.{}", point.id));
     editor.settle();
     editor.snapshot("the_inspector_of_a_point");
-    editor.snapshot_light_and_on_e_paper("the_inspector_of_a_point");
+    editor.snapshot_looks("the_inspector_of_a_point");
 
     editor.click("map.point.back");
     editor.settle();

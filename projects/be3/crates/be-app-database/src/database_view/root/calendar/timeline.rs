@@ -20,7 +20,6 @@ const GUTTER: Size = Size::Custom(52.0);
 const HOUR_LABEL_HEIGHT: Size = Size::Custom(20.0);
 const CONTENT_HEIGHT: f32 = HOUR_HEIGHT * 24.0;
 const MIN_EVENT_HEIGHT: Size = Size::Custom(20.0);
-const MIN_COLUMN_WIDTH: f32 = 90.0;
 const RULE: f32 = 1.0;
 
 #[derive(Clone, PartialEq)]
@@ -106,11 +105,23 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
         true => TextColor::Accent,
         false => TextColor::Default,
     };
+    // With large text the days of a week hold their names only so.
+    let size = move || match narrow.get() {
+        true => TextSize::Small,
+        false => TextSize::Body,
+    };
     let height = use_text_room(HEADER_HEIGHT);
     view! {
         <List spacing=Space::Xs2>
             <Frame height={move || Length::AtLeast(height.get())}>
-                <Text weight=Weight::Medium align=TextAlign::Center color={color}>{label}</Text>
+                <Text
+                    size
+                    weight=Weight::Medium
+                    align=TextAlign::Center
+                    color={color}
+                >
+                    {label}
+                </Text>
             </Frame>
             <ForEach value={rows}>|row: ObjectId|
                 <EventLine row={row} events={whole} on_pick={forward(on_pick_event)} />
@@ -133,8 +144,7 @@ fn Grid(
             let room = use_text_room(size);
             create_memo(move || room.get().px())
         });
-    let column_width =
-        create_memo(move || ((size.get().x - gutter.get()) / days as f32).max(MIN_COLUMN_WIDTH));
+    let column_width = create_memo(move || ((size.get().x - gutter.get()) / days as f32).max(0.0));
     let rule_width = create_memo(move || size.get().x);
     let hours = create_memo(|| (0..=24u8).collect::<Vec<u8>>());
     let rules = create_memo(move || (0..=days).collect::<Vec<usize>>());

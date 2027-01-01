@@ -12,5 +12,5 @@ fn a_new_deck_says_it_has_no_slides_yet() {
     );
     test.settle();
     test.snapshot("a_new_deck_says_it_has_no_slides_yet");
-    test.snapshot_light_and_on_e_paper("a_new_deck_says_it_has_no_slides_yet");
+    test.snapshot_looks("a_new_deck_says_it_has_no_slides_yet");
 }

@@ -55,7 +55,5 @@ fn a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked() {
         .snapshot("a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked");
     fixture.harness.click("dock.tab.row.close");
     fixture.settle();
-    fixture
-        .harness
-        .snapshot_light_and_on_e_paper("a_month_of_a_calendar");
+    fixture.harness.snapshot_looks("a_month_of_a_calendar");
 }
