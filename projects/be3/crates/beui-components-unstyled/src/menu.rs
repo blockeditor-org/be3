@@ -1546,10 +1546,15 @@ fn first_focus(state: MenuContentRoot, focus_first: bool) -> Focus {
         return Focus::Row(index);
     }
     let stops = Stops::of(state);
-    stops
-        .stops
-        .iter()
-        .find(|stop| **stop != Focus::Back)
+    // A note does nothing when pressed: the keys reach it from the first row that does.
+    let notes = |stop: &Focus| match stop {
+        Focus::Row(index) => items.get(*index).is_some_and(|item| item.kind == Kind::Note),
+        _ => false,
+    };
+    let after_back = || stops.stops.iter().filter(|stop| **stop != Focus::Back);
+    after_back()
+        .find(|stop| !notes(stop))
+        .or_else(|| after_back().next())
         .or(stops.stops.first())
         .copied()
         .unwrap_or(Focus::Root)
