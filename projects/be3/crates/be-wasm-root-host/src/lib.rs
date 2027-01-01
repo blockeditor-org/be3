@@ -125,6 +125,10 @@ trait Inline {
     fn keep_storage(core: &mut Core<Self>, ask: bool, reply: Reply<KeptStorage>)
     where
         Self: Sized;
+    /// Answers `reply` with how many bytes more this device may keep (`host.free-storage`).
+    fn free_storage(core: &mut Core<Self>, reply: Reply<Option<u64>>)
+    where
+        Self: Sized;
 }
 
 type FileReply = Reply<Result<Vec<u8>, String>>;
@@ -2038,6 +2042,7 @@ impl<G: Inline> Core<G> {
                 self.file_replies.insert(id, reply);
             }
             host::embed::Call::KeepStorage { ask, reply } => G::keep_storage(self, ask, reply),
+            host::embed::Call::FreeStorage { reply } => G::free_storage(self, reply),
             host::embed::Call::ReadFile { path, reply } => {
                 match be_wasm_guest_host::shipped_path(&path) {
                     Ok(()) => G::read_file(self, &path, reply),

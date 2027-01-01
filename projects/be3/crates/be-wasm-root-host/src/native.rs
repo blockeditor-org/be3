@@ -87,6 +87,11 @@ impl Inline for Guest {
     fn keep_storage(core: &mut Core<Self>, _ask: bool, reply: crate::Reply<KeptStorage>) {
         reply.send(&mut core.connection, &KeptStorage::InFiles);
     }
+
+    fn free_storage(core: &mut Core<Self>, reply: crate::Reply<Option<u64>>) {
+        let free = core.sandbox.directory().and_then(be_wasm_host::free_space);
+        reply.send(&mut core.connection, &free);
+    }
 }
 
 /// How far a frame got without waiting (`Root::poll_frame`).

@@ -1036,6 +1036,7 @@ pub(super) async fn serve(
             listings_due: (None, 0),
             unsealed: Vec::new(),
             sealing: Vec::new(),
+            settling: Vec::new(),
             version_failures: 0,
             rejoin: false,
             in_arrive: false,
@@ -1328,6 +1329,8 @@ struct Session<'a> {
     unsealed: Vec<Unsealed>,
     /// Those opened, or that did not open yet, until they are sealed (`close_sealed`).
     sealing: Vec<Unsealed>,
+    /// Who waits for some of them (`take_settling`).
+    settling: Vec<Settling>,
     version_failures: u32,
     /// When to ask again for what the server did not list (`Graph::ask_again`), backing off as
     /// `versions_due` does.
@@ -1346,6 +1349,7 @@ impl Session<'_> {
         let unsealed = peer.unsealed_here().into_iter().map(|block| Unsealed {
             block: block.id,
             content_type: block.content_type,
+            all: false,
         });
         self.unsealed = unsealed.collect();
         #[cfg(test)]
@@ -1517,6 +1521,7 @@ impl Session<'_> {
             let mut moved = match woken {
                 Woken::Stopped => {
                     stopping = true;
+                    self.tasks.0.stopping.send_replace(true);
                     // First, as what is left to carry out may take longer than the app has.
                     self.write_now();
                     // An edit the server was given and has not ordered is in no order of this
@@ -1977,6 +1982,7 @@ impl Session<'_> {
             }
             self.close_changed();
             self.close_sealed();
+            self.take_settling();
             self.open_unsealed().await;
             heard_late = sealing && !self.replicas.keeping() || self.replicas.has_kept();
             #[cfg(test)]
@@ -2063,9 +2069,11 @@ impl Session<'_> {
         let Unsealed {
             block,
             content_type,
+            all,
         } = unsealed;
         // One opened meanwhile seals itself, as it closes too.
         if self.replicas.is_open(block) || self.replicas.is_opening(block) {
+            self.sealing.extend(all.then_some(unsealed));
             return;
         }
         open_wanted(
@@ -2117,12 +2125,53 @@ impl Session<'_> {
     fn close_sealed(&mut self) {
         for unsealed in std::mem::take(&mut self.sealing) {
             let block = unsealed.block;
-            if self.peer.is_unsealed_here(block) {
+            if self.peer.is_unsealed_here(block) || unsealed.all && self.holds_unsealed(block) {
                 self.replicas.seal_owed(block);
                 self.sealing.push(unsealed);
             } else if !self.wanted.wanted(block) {
                 self.replicas.close(block);
             }
+        }
+    }
+
+    /// Whether `block`, opened, holds edits that no commit does, whoever made them, or is still to
+    /// hear of those the server has. One that does not open holds none that this device can seal.
+    fn holds_unsealed(&self, block: Uuid) -> bool {
+        let replicas = &*self.replicas;
+        replicas.is_opening(block)
+            || replicas.is_open(block)
+                && !(replicas.joined_blocks().contains(&block) && replicas.settled(block))
+    }
+
+    /// Takes what is to be sealed for those who wait (`Tasks::settled`), and answers those for whom
+    /// it was, once the server has all that this device made.
+    fn take_settling(&mut self) {
+        let asked = std::mem::take(&mut *self.tasks.0.settling.borrow_mut());
+        for Settling { blocks, settled } in asked {
+            self.unsealed
+                .extend(blocks.iter().map(|(block, content_type)| Unsealed {
+                    block: *block,
+                    content_type: *content_type,
+                    all: true,
+                }));
+            self.settling.push(Settling { blocks, settled });
+        }
+        if self.settling.is_empty() || !self.line.is_up() || self.tasks.0.syncing() {
+            return;
+        }
+        // What does not read is never sent.
+        let waiting = self.peer.outbox_front(usize::MAX);
+        if waiting.iter().any(|(kind, _)| *kind != "unread") {
+            return;
+        }
+        let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(&self.sealing))
+            .map(|unsealed| unsealed.block)
+            .collect();
+        let done = |settling: &mut Settling| {
+            !(settling.blocks.iter()).any(|(block, _)| sealing.contains(block))
+        };
+        for settling in self.settling.extract_if(.., done) {
+            let _ = settling.settled.send(());
         }
     }
 
@@ -3310,6 +3359,14 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
 struct Unsealed {
     block: Uuid,
     content_type: Uuid,
+    /// Whether what other devices made of it is to be in a commit too (`Tasks::settled`).
+    all: bool,
+}
+
+/// Blocks to be sealed for one who waits (`Tasks::settled`).
+pub(super) struct Settling {
+    blocks: Vec<(Uuid, Uuid)>,
+    settled: tokio::sync::oneshot::Sender<()>,
 }
 
 #[derive(Default)]
@@ -5190,6 +5247,10 @@ pub(super) struct Tasks {
     drained: std::rc::Rc<tokio::sync::watch::Sender<u64>>,
     /// Stops the task following the account's storage, while one does.
     storage: std::rc::Rc<std::cell::RefCell<Option<tokio::sync::oneshot::Sender<()>>>>,
+    /// What is to be sealed, for the loop to take (`settled`).
+    settling: std::rc::Rc<std::cell::RefCell<Vec<Settling>>>,
+    /// Whether the stack is to stop, for what waits on the loop (`settled`).
+    stopping: std::rc::Rc<tokio::sync::watch::Sender<bool>>,
 }
 
 /// A spawned task counted in `Shared::starting` until it first runs, or is dropped unrun (its
@@ -5250,6 +5311,8 @@ impl Tasks {
                 finishing: Default::default(),
                 drained: std::rc::Rc::new(tokio::sync::watch::Sender::new(0)),
                 storage: Default::default(),
+                settling: Default::default(),
+                stopping: std::rc::Rc::new(tokio::sync::watch::Sender::new(false)),
             },
             receiver,
         )
@@ -5385,6 +5448,23 @@ impl Tasks {
                     return;
                 }
             }
+        }
+    }
+
+    /// Waits until the server has all that this device made, and the edits of `blocks`, each with
+    /// its type, are in a commit, whoever made them: each that holds any is opened for it. It waits
+    /// for a connection too. Whether they are: not where the stack stops first.
+    pub(crate) async fn settled(&self, blocks: Vec<(Uuid, Uuid)>) -> bool {
+        let (settled, answer) = tokio::sync::oneshot::channel();
+        self.settling
+            .borrow_mut()
+            .push(Settling { blocks, settled });
+        let _ = self.finished.send(());
+        let mut stopping = self.stopping.subscribe();
+        let stopped = std::pin::pin!(stopping.wait_for(|stopping| *stopping));
+        match futures_util::future::select(answer, stopped).await {
+            futures_util::future::Either::Left((settled, _)) => settled.is_ok(),
+            futures_util::future::Either::Right(_) => false,
         }
     }
 

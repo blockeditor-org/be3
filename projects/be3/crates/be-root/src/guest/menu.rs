@@ -322,6 +322,13 @@ pub(super) fn HostMenu(
                 glyph=ICON_KEY
                 on_click={move || command(CoreCommand::NewRecoveryPhrase)}
             />
+            <MenuItem
+                @test_id={"host.menu.detach".to_owned()}
+                label="Detach from account"
+                glyph=ICON_CLOUD_OFF
+                detail="Keep your files on this device only"
+                on_click={move || command(CoreCommand::DetachAccount)}
+            />
         </Show>
         <Show value={move || !served.get()}>
             <MenuItem

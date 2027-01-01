@@ -398,6 +398,11 @@ impl Server {
         &self.holds.host
     }
 
+    /// The directory it keeps files in, if it does (`Holds::files`).
+    pub fn directory(&self) -> Option<&std::path::Path> {
+        self.holds.files.as_deref()
+    }
+
     /// A pass of the guest's starts: what the instances serving between passes (`Config::between_passes`) sent before
     /// it is answered now, and, while `hold`, what they send from now on waits for the next
     /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it

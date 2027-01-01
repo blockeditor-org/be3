@@ -695,6 +695,8 @@ pub mod host {
         /// Whether what this device holds stays kept. A browser that may delete it when it runs
         /// short of space is asked not to first, if `ask` says so.
         async fn keep_storage(ask: bool) -> KeptStorage;
+        /// How many bytes more this device may keep, where its system or browser says so.
+        async fn free_storage() -> Option<u64>;
         /// Reads the file at `path` among those shipped with the host, a relative path of plain
         /// names, or says why not: how the root finds the apps staged and what each says and
         /// holds. The modules among them it spawns by the same paths (`be3:sandbox`'s

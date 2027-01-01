@@ -19,6 +19,7 @@ pub mod attach;
 pub mod calls;
 mod changes;
 pub mod conflicts;
+pub mod detach;
 pub mod device_push;
 pub mod files;
 pub mod given;
