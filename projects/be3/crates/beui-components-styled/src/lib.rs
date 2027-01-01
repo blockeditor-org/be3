@@ -79,7 +79,6 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NameEnd;
-pub use beui_components_unstyled::NumberDrag;
 pub use beui_components_unstyled::Status;
 pub use beui_components_unstyled::provide_secret_text;
 pub use beui_components_unstyled::search_emoji;
@@ -118,6 +117,7 @@ pub use beui_components_unstyled::{
     LayerPolicy, dismiss_layer, escape_layer, layer_blocks, on_back, steps_back,
 };
 pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
+pub use beui_components_unstyled::{NumberDrag, NumberWords};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
 };

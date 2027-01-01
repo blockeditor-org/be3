@@ -167,7 +167,7 @@ pub use mouse_actions::MouseActions;
 pub use name_field::{NameEnd, NameField};
 pub use number_input::{
     NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
-    NumberInputScrubberHandle,
+    NumberInputScrubberHandle, NumberWords,
 };
 pub use on_paste::OnPaste;
 pub use pan_zoom::{Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP};

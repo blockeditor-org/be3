@@ -247,6 +247,13 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
             .map(|row| data.fields.with(|fields| row.cells(fields)))
             .unwrap_or_default()
     });
+    let formats = create_memo(move || {
+        let format = known.with(|known| {
+            let style = data.style(Line::Row(row), known.as_ref()?);
+            Some((field, style.number))
+        });
+        format.into_iter().collect::<BTreeMap<_, _>>()
+    });
     let chosen = create_memo(move || {
         values.with(|values| match values.get(&field) {
             Some(CellValue::Value(DatabaseValue::Enum(option))) => Some(*option),
@@ -261,7 +268,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         );
     };
     let changed = move |change: DatabaseValueChange| {
-        data.set_value(row, change.field_id, change.value);
+        data.change_value(row, change);
     };
     let pick_block =
         move |request: DatabaseBlockPickRequest| data.pick_value(Line::Row(row), request);
@@ -276,6 +283,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                         fields={move || known.get().into_iter().collect::<Vec<_>>()}
                         values={values}
                         unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
+                        formats={formats}
                         labels={labels}
                         disabled={value_off}
                         prefix="database-view.detail"

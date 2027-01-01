@@ -14,13 +14,15 @@ use be_sdk_ui::BlockLabel;
 mod number;
 
 pub use number::{CURRENCIES, MOST_DECIMALS, number_text};
-use number::{read_number, typed_number};
+pub use number::{read_number, typed_number};
 
 #[derive(Debug, PartialEq)]
 pub struct DatabaseValueChange {
     pub field_id: Uuid,
     pub value: Option<CellValue>,
     pub continuous: bool,
+    /// How the cell writes its number from now on, where what was typed says another way.
+    pub format: Option<NumberFormat>,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -269,7 +271,7 @@ pub fn parse_cell_value(value: &str, field: &DatabaseField) -> Option<DatabaseVa
 }
 
 /// The number as the field takes it: within its bounds.
-fn number_value(mut value: f64, field: &DatabaseField) -> Option<DatabaseValue> {
+pub fn number_value(mut value: f64, field: &DatabaseField) -> Option<DatabaseValue> {
     if field.number_options.scale == DatabaseNumberScale::Logarithmic && value <= 0.0 {
         return None;
     }
