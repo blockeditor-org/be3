@@ -22,6 +22,7 @@ fn a_root_arranges_a_childs_bars_once_it_holds_them() {
         key: "tools".to_owned(),
         owner: Some(DockTabPath::own(5)),
         placement: at(DockEdge::Top),
+        hidden: false,
         size: Vec2 { x: 100.0, y: 20.0 },
         vertical: false,
         open: false,

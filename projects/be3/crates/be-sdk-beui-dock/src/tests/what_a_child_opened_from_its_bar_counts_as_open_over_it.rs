@@ -20,6 +20,7 @@ fn say_open(docks: &RefCell<ChildDocks>, open: bool) {
                 edge: DockEdge::Bottom,
                 align: DockAlign::Center,
             }),
+            hidden: false,
             size: beui::vec2(160.0, 32.0),
             vertical: false,
             open,

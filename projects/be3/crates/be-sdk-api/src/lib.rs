@@ -1596,7 +1596,8 @@ pub mod types {
     /// while it does, or, with no `owner`, to the declaring dock itself,
     /// showing whichever tab is shown and wrapping the whole dock (a docked
     /// dock's own bars, which the root gives the tab that hosts it), at
-    /// `placement` (in a declaration the one it starts at).
+    /// `placement` (in a declaration the one it starts at), and `hidden` if it
+    /// starts out so.
     /// Its body is the owner's view `tab`, which is no tab of the tree. `size`
     /// is how large its owner measured it along its placement's edge, down the
     /// side if `vertical`, which is the size the root gives the view; zero until
@@ -1616,6 +1617,7 @@ pub mod types {
         pub key: String,
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
+        pub hidden: bool,
         pub size: be_lib_geometry::Vec2,
         pub vertical: bool,
         pub open: bool,

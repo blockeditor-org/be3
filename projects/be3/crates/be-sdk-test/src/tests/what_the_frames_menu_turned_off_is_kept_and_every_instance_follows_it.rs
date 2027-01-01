@@ -57,6 +57,18 @@ impl BeuiRoot for ListingRoot {
                             </Frame>
                         </DockBarSurface>
                     </DockBar>
+                    <DockBar
+                        id=6u64
+                        title="Extras"
+                        starts_shown=false
+                        placement={Placement::Over(Edge::Bottom, beui::dock::DockAlign::End)}
+                    >
+                        <DockBarSurface label="Extras" @test_id="extras">||
+                            <Frame @test_id="extras.grip">
+                                <DockBarGrip />
+                            </Frame>
+                        </DockBarSurface>
+                    </DockBar>
                 </Docking>
             </Root>
         }
@@ -83,7 +95,7 @@ fn what_the_frames_menu_turned_off_is_kept_and_every_instance_follows_it() {
         .collect();
     assert_eq!(
         listed,
-        ["2", "3", "4"],
+        ["2", "3", "4", "6"],
         "the panes and then the bars, without the stage and the bar with no name"
     );
     let label = |id: &str| first.menu_entry(id).label;
@@ -93,6 +105,7 @@ fn what_the_frames_menu_turned_off_is_kept_and_every_instance_follows_it() {
         "a pane and a bar of one name are told apart"
     );
     assert!(first.shown("notes") && !first.shown("history"));
+    assert!(!first.shown("extras"), "a bar that starts turned off");
     for (grip, hides) in [("tools.grip", true), ("unnamed.grip", false)] {
         first.click(grip);
         first.settle();
@@ -118,14 +131,15 @@ fn what_the_frames_menu_turned_off_is_kept_and_every_instance_follows_it() {
     );
     first.run_action("dock.show.2");
     first.run_action("dock.show.4");
+    first.run_action("dock.show.6");
     first.settle();
     assert_eq!(first.rect_of("stage").width(), first.rect().width());
-    assert!(!first.shown("tools") && first.shown("unnamed"));
+    assert!(!first.shown("tools") && first.shown("unnamed") && first.shown("extras"));
     let (key, off) = kept_dock(&first, display);
 
     let kept = first.content::<DisplaySettingsContent>(Some(display));
     let (mut second, held) = listing(kept);
-    assert!(!second.shown("notes") && !second.shown("tools"));
+    assert!(!second.shown("notes") && !second.shown("tools") && second.shown("extras"));
     assert_eq!(second.rect_of("stage").width(), second.rect().width());
 
     first.run_action("dock.show.2");
