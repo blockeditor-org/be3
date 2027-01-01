@@ -141,9 +141,9 @@
       "stage": "working",
       "since": 1798799238,
       "review": {
-        "commit": "6b395f65de2d53c878ec3e9e394754650725da4c",
+        "commit": "9406bb1ac7c78395af996374538da440f447fea1",
         "passed": true,
-        "notes": "Passed. Reviewed at 6b395f65de: what changed since 15f3bb705b, over task 35's tip 2c11b1d6b2. Code only: I ran no builds or tests and did not look at the paintings.\n\nWhat failed is fixed:\n- The branch lies on task 35 as it is now, with its Small day names and its column widths kept. So it lands after 35 only. Against main (cd0f7b6ea4) only three paintings of be-host-tests conflict, which CI makes again.\n- The views' tabs are tabs now: an arrow only moves, and a press, Enter or Space opens (`opens` of SegmentedControl, `follow` of the unstyled Choice). A test holds an arrow, Enter and repeated presses.\n- Chat's plate is AttachmentPlate.\n- Also done: CELL_SPACING is in calendar.rs, the `cards` comment says how the current row is filled, and a clash with no versions no longer says \"none\", with paintings.\n\nNot blocking:\n- segmented_control.rs: one line of the doc comment is far over the width; wrap it.\n- kanban.rs: CardFace still draws by hand the fill and radius that `cards=true` gives a row."
+        "notes": "Passed. Reviewed at 9406bb1ac7: its last commit, and the rebase of the two before it. Code only: I ran no builds or tests and did not look at the paintings.\n\n- The rebase onto main (c801afa8d3) keeps the code of the two commits passed at 6b395f65de: outside the paintings, what differs is formatting main already has. It merges with main without conflicts.\n- A canvas's text with no words and no placeholder is now called by its kind, in the layers and while carried; one with a placeholder still shows that. A test holds both. It lies outside what the task names, but is a small right fix of what task 35's report saw.\n- The long doc line of segmented_control.rs is wrapped.\n\nNot blocking, as before: kanban.rs's CardFace draws by hand the fill and radius that `cards=true` gives a row."
       },
       "commit": null,
       "report": "",
