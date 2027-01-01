@@ -43,6 +43,8 @@ fn a_server_of_another_build_is_said_with_the_update_to_get() {
     assert_eq!(host.run(&["opened"]), format!("{PAGE}\n"));
     host.click(&format!("{TOAST}.dismiss"));
     host.gone(TOAST);
+    // It slides off.
+    host.pause(300);
 
     host.click("#text.surface");
     host.type_text(" for soup");

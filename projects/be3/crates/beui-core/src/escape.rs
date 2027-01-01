@@ -344,7 +344,7 @@ impl Document {
                 floating,
                 kept_clear: self
                     .kept_clear_in(layer.window, |node, kept| {
-                        *kept == KeptClear::Whole && self.escape_holding(node) == Some(id)
+                        *kept == KeptClear::Control && self.escape_holding(node) == Some(id)
                     })
                     .into_iter()
                     .map(|rect| to_host.rect(rect))

@@ -958,7 +958,7 @@ pub fn Chat(editor: Editor) -> NodeId {
             </Frame>
         </List>
     };
-    keep_clear(write.get(), KeptClear::Whole);
+    keep_clear(write.get(), KeptClear::Control);
     page
 }
 

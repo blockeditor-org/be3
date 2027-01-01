@@ -797,7 +797,7 @@ impl ProtocolLink {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
                         let hosted = hosted.as_ref();
-                        KeptClear::Parts(
+                        KeptClear::HostCovers(
                             hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab)),
                         )
                     })

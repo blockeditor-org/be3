@@ -2265,7 +2265,7 @@ fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
     let panel = view! {
         <DockBarPanel dock bar={Some(bar)} />
     };
-    keep_clear(panel, KeptClear::Whole);
+    keep_clear(panel, KeptClear::Control);
     // Carried on to another line, it glides there from here.
     let carried = StoredCell::new(None::<Pos2>);
     create_effect(move || {

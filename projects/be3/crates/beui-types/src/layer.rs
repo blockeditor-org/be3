@@ -21,13 +21,14 @@ pub enum InertBelow {
     Everything,
 }
 
-/// What of a node `keep_clear` speaks of.
+/// What `keep_clear` says of a node.
 #[derive(Clone, PartialEq, Debug)]
 pub enum KeptClear {
-    Whole,
-    /// These, in points from its top left: what the window's host says that it lays over the node,
-    /// which the host isn't told of again.
-    Parts(Vec<Rect>),
+    /// It is a control of the document's own, which the window's host keeps its notices clear of too.
+    Control,
+    /// The window's host lays something over it here, in points from its top left, which the host
+    /// isn't told of again.
+    HostCovers(Vec<Rect>),
 }
 
 /// Marks a node that must stay above `Embed`s painted before it (`above_embeds`). The marks

@@ -896,11 +896,11 @@ impl Document {
         };
     }
 
-    /// The nodes of `window` that `keep_clear` marks whole, in its points, but for what left it in
+    /// The controls of `window` that `keep_clear` marks, in its points, but for what left it in
     /// a layer of its own (`EscapedLayer::kept_clear`): what its host keeps clear of.
     pub fn kept_clear(&self, window: WindowId) -> Vec<Rect> {
         self.kept_clear_in(window, |node, kept| {
-            *kept == KeptClear::Whole && self.escape_holding(node).is_none()
+            *kept == KeptClear::Control && self.escape_holding(node).is_none()
         })
     }
 
@@ -922,8 +922,8 @@ impl Document {
             .into_iter()
             .filter_map(|(_, node, kept)| Some((self.node_rect(node)?, kept)))
             .flat_map(|(at, kept)| match kept {
-                KeptClear::Whole => vec![at],
-                KeptClear::Parts(parts) => {
+                KeptClear::Control => vec![at],
+                KeptClear::HostCovers(parts) => {
                     let parts = parts.iter();
                     parts.map(|part| part.translate(at.min.to_vec2())).collect()
                 }
