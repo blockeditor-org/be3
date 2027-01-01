@@ -228,6 +228,18 @@ impl State {
             .ok_or_else(|| format!("{name} is working on no task; run: ./scripts/factory next"))
     }
 
+    /// Hands in a task as it is at `commit`, by the orchestrator's word.
+    pub fn land_as_is(&mut self, id: u64, commit: &str, why: &str, now: u64) -> Result<()> {
+        let task = self.task_mut(id)?;
+        task.review = Some(Review {
+            commit: commit.to_owned(),
+            passed: true,
+            notes: why.to_owned(),
+        });
+        let report = task.report.clone();
+        self.submit(id, commit, &report, now)
+    }
+
     pub fn submit(&mut self, id: u64, commit: &str, report: &str, now: u64) -> Result<()> {
         let task = self.task_mut(id)?;
         match &task.review {
@@ -297,26 +309,23 @@ impl State {
         ready.into_iter().take(BATCH).collect()
     }
 
-    /// The batch is on main at `commit`.
-    pub fn land(&mut self, commit: &str, now: u64) -> Vec<Landed> {
-        let Some(batch) = self.batch.take() else {
+    /// The batch `number` is on main at `commit`. Gives the tasks that landed with it: none when
+    /// another run said so already.
+    pub fn land(&mut self, number: u64, commit: &str, now: u64) -> Vec<Task> {
+        let Some(batch) = self.batch.take_if(|batch| batch.number == number) else {
             return Vec::new();
         };
-        let mut landed = Vec::new();
-        self.tasks.retain(|task| {
-            let lands = batch.tasks.contains(&task.id);
-            if lands {
-                landed.push(Landed {
-                    id: task.id,
-                    title: task.title.clone(),
-                    batch: batch.number,
-                    commit: commit.to_owned(),
-                    at: now,
-                });
-            }
-            !lands
-        });
-        self.landed.extend(landed.iter().cloned());
+        let landed: Vec<Task> = self
+            .tasks
+            .extract_if(.., |task| batch.tasks.contains(&task.id))
+            .collect();
+        self.landed.extend(landed.iter().map(|task| Landed {
+            id: task.id,
+            title: task.title.clone(),
+            batch: batch.number,
+            commit: commit.to_owned(),
+            at: now,
+        }));
         let old = self.landed.len().saturating_sub(LANDED);
         self.landed.drain(..old);
         if let Some(search) = &mut self.search {

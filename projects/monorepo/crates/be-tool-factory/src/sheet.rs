@@ -16,6 +16,7 @@ const HEAD: &str = "\
 #   builder: NAME     only this builder takes it; on a task under way, hands it over
 #   hold: WHY         neither handed out nor landed
 #   branch: NAME      made from the title unless named
+#   ready: WHY        only on a new one: its branch lands as it is, and nobody works on it
 ";
 
 const REVISION: &str = "# revision: ";
@@ -30,6 +31,7 @@ struct Entry {
     builder: Option<String>,
     after: Vec<String>,
     hold: Option<String>,
+    ready: Option<String>,
 }
 
 impl Entry {
@@ -42,6 +44,7 @@ impl Entry {
             builder: task.builder.clone(),
             after: task.after.iter().map(u64::to_string).collect(),
             hold: task.hold.clone(),
+            ready: None,
         }
     }
 }
@@ -158,6 +161,7 @@ fn read(sheet: &str) -> Result<Vec<Entry>> {
                 "builder" => entry.builder = some,
                 "hold" => entry.hold = some,
                 "branch" => entry.branch = some,
+                "ready" => entry.ready = some,
                 name => return Err(format!("task {} has no field {name:?}", entry.key)),
             }
         }
@@ -176,6 +180,8 @@ pub struct Applied {
     pub tell: Vec<(String, String)>,
     /// The batch that is over, as a task of it was dropped or held.
     pub abandoned: Option<crate::state::Batch>,
+    /// New tasks whose branches land as they are, and why.
+    pub ready: Vec<(u64, String)>,
 }
 
 /// Makes the changes between `base`, the state the sheet was written from, and the sheet to
@@ -242,11 +248,19 @@ pub fn apply(sheet: &str, base: Option<&State>, state: &mut State, now: u64) -> 
                 returned: None,
             });
             applied.said.push(format!("Added {id}: {}", entry.title));
+            applied
+                .ready
+                .extend(entry.ready.clone().map(|why| (id, why)));
             continue;
         };
         let was = Entry::of(old);
         if was == *entry {
             continue;
+        }
+        if entry.ready.is_some() {
+            return Err(format!(
+                "task {id} is no new one; to land its branch as it is, run: ./scripts/factory ready {id}"
+            ));
         }
         if !state.is_open(id) {
             applied.said.push(format!(

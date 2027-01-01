@@ -247,7 +247,8 @@ impl Factory<'_> {
             let doing = match work {
                 Some(task) => format!("works on {}", task.id),
                 None if member.waiting => "waits".to_owned(),
-                None => "is awake".to_owned(),
+                None if name == ORCHESTRATOR => "is awake".to_owned(),
+                None => "is awake with NO TASK: if it is not between two, it never got its message; send it `Run: ./scripts/factory next`".to_owned(),
             };
             let _ = writeln!(said, "  {name} {doing} ({})", member.session);
         }
@@ -342,6 +343,10 @@ impl Factory<'_> {
         };
         let update = self.update("tasks", |state| {
             let applied = sheet::apply(text, base.as_ref(), state, self.now)?;
+            for (id, why) in &applied.ready {
+                let commit = self.git.needed_tip(&state.task(*id)?.branch)?;
+                state.land_as_is(*id, &commit, why, self.now)?;
+            }
             let tell: Vec<(String, String)> = applied
                 .tell
                 .iter()
@@ -357,6 +362,9 @@ impl Factory<'_> {
         said.push_str(&update.said);
         for (session, text) in sessions {
             tell(&mut said, &session, &text);
+        }
+        if !applied.ready.is_empty() {
+            said.push_str("Now run: ./scripts/factory run\n");
         }
         self.over(applied.abandoned.as_ref(), &mut said);
         Ok(said)
@@ -433,13 +441,7 @@ impl Factory<'_> {
             {
                 return Err(format!("task {id} is in the batch already"));
             }
-            let report = state.task(id)?.report.clone();
-            state.task_mut(id)?.review = Some(Review {
-                commit: commit.clone(),
-                passed: true,
-                notes: "The orchestrator's word.".to_owned(),
-            });
-            state.submit(id, &commit, &report, self.now)
+            state.land_as_is(id, &commit, "The orchestrator's word.", self.now)
         })?;
         Ok(format!(
             "Task {id} lands as it is at {commit}. Now run: ./scripts/factory run\n{}",
