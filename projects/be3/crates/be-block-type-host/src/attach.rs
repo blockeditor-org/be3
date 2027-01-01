@@ -380,16 +380,19 @@ pub async fn survey<S: ObjectStore>(
                 continue;
             }
             let onto = goes_onto(to, there).await?;
-            let told = match onto.and_then(|shared| Ok((brings?, shared))) {
+            match onto.and_then(|shared| Ok((brings?, shared))) {
                 Ok((brings, shared)) => {
                     let bytes = summary.size.saturating_sub(there.size);
                     let lies = there.parent.unwrap_or(BlockParent::Detached);
                     survey.carried.push((brings, lies));
-                    row(summary, Arrives::Changed, shared, 1, bytes)
+                    survey.row(row(summary, Arrives::Changed, shared, 1, bytes));
                 }
-                Err(why) => row(summary, Arrives::Stays(why), None, 1, 0),
-            };
-            survey.row(told);
+                // What is new in it stays too, as nothing there would list it.
+                Err(why) => {
+                    let at = survey.row(row(summary, Arrives::Stays(why), None, 1, 0));
+                    counted_in.insert(block, at);
+                }
+            }
             continue;
         }
         let lay_in = lies_in(summary, &own);
