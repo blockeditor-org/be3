@@ -521,7 +521,8 @@ export class Elab {
   /** Reads a pattern for the value at level l. Gives null if nothing can fit it. */
   pat(c: Ctx, e: Node, l: number): { c: Ctx; p: any } | null {
     const T = whnf(c.tys[l])
-    if (e.k === 'name') { if (e.v === '_') return { c, p: {} }; const names = [...c.names]; names[l] = { n: e.v }; return { c: { ...c, names }, p: {} } }
+    if (e.k === 'name') { if (e.v === '_') return { c, p: {} }; const names = [...c.names]; names[l] = { n: e.v }; return { c: { ...c, names }, p: { n: e.v } } }
+    if (e.k === 'def' && e.ty?.k === 'name' && e.ty.v === '_' && !e.v) { const names = [...c.names]; names[l] = { n: e.n.v, title: e.title }; return { c: { ...c, names }, p: { n: e.n.v, ...(e.title ? { title: e.title } : {}) } } }
     if (e.k === 'list' && e.items.length === 1 && !labelled(e.items[0])) return this.pat(c, e.items[0], l)
     if (e.k === 'op' && e.op === '|') {
       const alts: Node[] = [], go = (x: Node) => { if (x.k === 'op' && x.op === '|') { go(x.a); go(x.b) } else alts.push(x) }; go(e)

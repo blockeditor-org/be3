@@ -14,7 +14,7 @@ export class RunProblem extends Error { at: any; notes: string[] = []; errs: any
 export class ForTarget extends RunProblem {}
 export class Leave extends Error { token: object; value: Value; constructor(t: object, v: Value) { super('leave'); this.token = t; this.value = v } }
 
-type World = { shape(v: Value): Value; referenceTo(f: Value): Value; uses(reference: Value, name: string): boolean; often(): number; jit(f: Value): (as: Value[], cx: any) => Value; value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
+type World = { shape(v: Value): Value; definitionOf(v: Value): Value | null; referenceTo(f: Value): Value; uses(reference: Value, name: string): boolean; often(): number; jit(f: Value): (as: Value[], cx: any) => Value; value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
 export let world: World
 export const setWorld = (w: World) => { world = w }
 export let running = false

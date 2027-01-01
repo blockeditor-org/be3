@@ -1,8 +1,8 @@
-// What the two compilers need to look at a program.
+// What the rulebook needs to look at a program: what a test, an `if` and a place on the table look like in its tree.
 
-(Bool, Integer, List, Type, if, match) := #import("std")
-(Node, error) := #import("std/target")
-(Op) := #import("./cards")
+(Bool, Integer, List, Option, Text, Type, enum, if, match, range, struct) := #import("std")
+(Case, Local, Node, children, definition, error, shape) := #import("std/target")
+(Op, Place) := #import("./cards")
 
 where := (T: Type = _, list: List(T), test: (T) Bool) List(T) :: list.fold((), (all, each) if(test(each)) { all + (each) } else { all })
 
@@ -17,26 +17,121 @@ parts := (node: Node(Op)) List(Node(Op)) :: match(node
   (_) error(node, "this has to be written out here")
 )
 
-part := (node: Node(Op), i: Integer) Node(Op) :: parts(node).get(i)
+body := (node: Node(Op)) Node(Op) :: match(node
+  (.block(_, body)) body
+  (.within(_, body)) body
+  (_) node
+)
+
+// What a function that is only mentioned does, if that is one thing.
+meaning := (node: Node(Op)) Node(Op) :: definition(node).fold(body(node), (_, found) found)
+
+// Every instruction in it that passes, in order.
+found := (T: Type = _, node: Node(Op), look: (Node(Op)) List(T)) List(T) :: look(node) + flat(children(node).map((each) found(each, look)))
+
+// Tests. What is true or false is a value with two cases, and `&&`, `||` and `!` match it.
+
+Logic := enum(
+  .always
+  .never
+  not: (Node(Op)) Logic
+  and: (Node(Op), Node(Op)) Logic
+  or: (Node(Op), Node(Op)) Logic
+  // One of two tests.
+  if: (Fork) Logic
+  other: (Node(Op)) Logic
+)
+
+Fork := struct(test: Node(Op), yes: Node(Op), no: Node(Op))
+
+logic := (node: Node(Op)) Logic :: match(node
+  (.data("Bool", "true", _)) .always
+  (.data("Bool", "false", _)) .never
+  (.within(_, body)) logic(body)
+  (.match(_, _) | .emit(.cases, _)) match(fork(node)
+    (.some(it)) match((it.yes, it.no)
+      (.data("Bool", "false", _), .data("Bool", "true", _)) .not(it.test)
+      (_, .data("Bool", "false", _)) .and(it.test, it.yes)
+      (.data("Bool", "true", _), _) .or(it.test, it.no)
+      (_, _) .if(it)
+    )
+    (.none) .other(node)
+  )
+  (_) .other(node)
+)
+
+// Is this an `if`?
+fork := (node: Node(Op)) Option(Fork) :: match(node
+  (.match(test, cases)) match(shape(test)
+    (.cases("Bool", _, _)) .some(Fork(test, caseFor(cases, "true").body, caseFor(cases, "false").body))
+    (_) .none
+  )
+  (.emit(.cases, xs)) {
+    first := parts(parts(xs.get(0)).get(0))
+    .some(Fork(first.get(0), body(first.get(1)), rest(node)))
+  }
+  (_) .none
+)
+
+// The same without its first case.
+rest := (cases: Node(Op)) Node(Op) :: match(cases
+  (.emit(op, xs)) match(xs.get(0)
+    (.data(type, name, list)) if(list.length() == 1) { body(xs.get(1)) } else { .emit(op, (.data(type, name, range(1, list.length()).map((i) list.get(i))), xs.get(1))) }
+    (_) cases
+  )
+  (_) cases
+)
+
+caseFor := (cases: List(Case(Op)), name: Text) Case(Op) :: where(cases, (case) any(case.tests, (test) match(test
+  (.case(it, _)) it == name
+  (_) .true
+))).get(0)
+
+// Two things that have to be the same. What `==` does for a type that has parts is a function of its own.
+equality := (node: Node(Op)) Option((Node(Op), Node(Op))) :: match(node
+  (.primitive("equal", xs)) .some((xs.get(0), xs.get(1)))
+  (.emit(.equal, xs)) .some((xs.get(0), xs.get(1)))
+  (.call(function, xs)) if(function.key.split("<").get(0) == "=") { .some((xs.get(0), xs.get(1))) } else { .none }
+  (_) .none
+)
+
+// Places: what a struct has in a field if nothing is given for it, such as `hand: Pile = pile("hand", .private)`, or what a
+// variable was given.
+
+placeOf := (node: Node(Op)) Option(Place) :: match(node
+  (.field(_, _, _, _) | .local(_)) definition(node).fold(Option(Place) :: .none, (_, made) match(made
+    (.emit(.place(place), _)) .some(place)
+    (_) .none
+  ))
+  (.primitive("read", xs)) placeOf(xs.get(0))
+  (.emit(.place(place), _)) .some(place)
+  // A group of everyone's.
+  (.emit(.all, xs)) placeOf(body(xs.get(1)))
+  (_) .none
+)
+
+// What goes by another name here, if only the compiler gave it that.
+behind := (node: Node(Op)) Node(Op) :: match(node
+  (.local(local)) if(local.name == "") { definition(node).fold(node, (_, found) found) } else { node }
+  (_) node
+)
+
+// Who has it, or .none if everyone shares it.
+ownerOf := (node: Node(Op)) Option(Node(Op)) :: match(node
+  (.field(.field(seat, _, "state", _), _, _, _)) .some(seat)
+  (.primitive("read", xs)) ownerOf(xs.get(0))
+  (_) .none
+)
 
 // Does this only work something out? Then it can be part of a value.
 isValue := (node: Node(Op)) Bool :: match(node
   (.steps(list)) every(list, isValue)
   (.let(_, it)) isValue(it) && !isCall(it)
-  (.exit(_, _)) .false
-  (.leave(_, _)) .false
-  (.unit) .false
-  (.emit(op, xs)) match(op
-    (.cases) isValue(body(xs.get(1))) && every(parts(xs.get(0)), (case) isValue(body(part(case, 1))))
-    (.given | .each | .around | .atOnce | .repeat | .until | .times | .choose | .win | .move | .shuffle | .gather | .deal | .dealOut | .reveal | .say | .assign | .orElse) .false
-    (_) .true
-  )
+  (.exit(_, _) | .leave(_, _) | .loop(_) | .unit | .primitive("assign", _) | .provide(_, _, _, _)) .false
+  (.emit(.cases, xs)) match(fork(node), (.some(it)) isValue(it.yes) && isValue(it.no), (.none) .false)
+  (.match(_, cases)) every(cases, (case) isValue(case.body))
+  (.emit(.each | .around | .atOnce | .repeat | .until | .times | .choose | .win | .move | .shuffle | .gather | .deal | .dealOut | .reveal | .say | .fill, _)) .false
   (_) .true
-)
-
-body := (node: Node(Op)) Node(Op) :: match(node
-  (.block(_, body)) body
-  (_) node
 )
 
 isCall := (node: Node(Op)) Bool :: match(node

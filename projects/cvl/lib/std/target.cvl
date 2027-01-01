@@ -1,6 +1,6 @@
 // What a compiler is given and what it returns.
 
-(Bool, Integer, List, Never, Text, Type, enum, if, struct, type) := #import("std")
+(Bool, Integer, List, Never, Text, Type, enum, if, match, struct, type) := #import("std")
 
 Reference := struct(name: Text, title: Text, key: Text, parameters: List(Text))
 
@@ -50,13 +50,37 @@ Node := (Op: Type) Type :: enum(
   within: (context: Local, body: Node(Op)) Node(Op)
 )
 
-// One case of a `match`, which applies if any of the tests passes. They are tried in order, and the last always fits.
+// One case of a `match`, which applies if any of the tests passes. They are tried in order, and the last always fits. What the
+// case holds are `field` nodes, and `parameters` says how the program calls them.
 Case := (Op: Type) Type :: struct(tests: List(Test), parameters: List(Local), body: Node(Op))
 
 Test := enum(case: (name: Text, index: Integer) Test, integer: (Integer) Test, text: (Text) Test, .any)
 
 // The type of a node or a local.
 shape := (A: Type = _, value: A) Shape :: #shapeOf(value)
+
+// What a name stands for: the definition that a `use` mentions, what a `local` was given by its `let`, or what a struct has in a
+// `field` if nothing is given for it. There is none for a parameter, a field that always has to be given, or any other node.
+definition := (Op: Type = _, node: Node(Op)) List(Node(Op)) :: #definitionOf(node)
+
+// The nodes that are directly inside of one.
+children := (Op: Type = _, node: Node(Op)) List(Node(Op)) :: match(node
+  (.local(_) | .integer(_) | .text(_) | .unit | .use(_) | .context(_)) ()
+  (.call(_, xs)) xs
+  (.emit(_, xs)) xs
+  (.steps(xs)) xs
+  (.data(_, _, xs)) xs
+  (.primitive(_, xs)) xs
+  (.let(_, x)) (x)
+  (.block(_, x)) (x)
+  (.exit(_, x)) (x)
+  (.leave(_, x)) (x)
+  (.field(x, _, _, _)) (x)
+  (.loop(x)) (x)
+  (.within(_, x)) (x)
+  (.provide(_, value, _, body)) (value, body)
+  (.match(x, cases)) (List(Node(Op)) :: (x)) + cases.map((case) case.body)
+)
 
 // `context` says whether it is given one: it is only if it, or something it calls, reads a value from it.
 Function := (Op: Type) Type :: struct(

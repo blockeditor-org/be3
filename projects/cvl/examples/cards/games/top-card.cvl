@@ -1,40 +1,48 @@
 // A small game to learn from.
-(deal, deck, eachNumber, eachPile, eachSlot, given, pile, players, shuffle, times, CardGame, PlayerCount) := #import("../cards")
+(Integer, Mut, context, match, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, acesHigh, deal, number, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
 
 topCard := CardGame(
   title: "Top Card"
   goal: "Play the highest card in the most rounds."
-  players: PlayerCount(2, .some(5), 3)
-  acesHigh: .true
-  each: (hand.place, playedCard.place, score.place)
-  shared: (usedCards.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  playedCard: Pile = slot("played card", .faceUp)
+  score: Mut(Integer) = number("score", 0)
+)
 
-playedCard := eachSlot("played card", .faceUp)
+Table := struct(
+  usedCards: Pile = pile("used cards", .faceDown)
+)
 
-score := eachNumber("score", 0)
+players := context(Seats(Player))
 
-usedCards := pile("used cards", .faceDown)
+table := context(Table)
 
 play "play the game" := () {
-  deck().moveTo(usedCards)
-  shuffle(usedCards)
-  deal(usedCards, hand.all(), 5)
-  times(5) {
-    playRound()
-  }
-  players().withMost((p) score.of(p).*).win()
+  with(players, seats(least: 2, most: .some(5), best: 3) { Player() }) { with(table, Table()) {
+    table.*.usedCards.fill(standardDeck)
+    shuffle(table.*.usedCards)
+    deal(table.*.usedCards, players.*.piles((p) p.state.hand), 5)
+    times(5) {
+      playRound()
+    }
+    players.*.withMost((p) p.state.score.*).win()
+  } }
 }
 
 playRound "play a round" := () {
-  players().atOnce((you) {
-    you.pick(hand.of(you)).surely().moveTo(playedCard.of(you))
+  players.*.atOnce((you) {
+    you.pick(you.state.hand).moveTo(you.state.playedCard)
   })
-  given(players().withMost((p) playedCard.of(p).card().value()).only(), (roundWinner) {
-    score.of(roundWinner) += 1
-  })
-  playedCard.all().cards().moveTo(usedCards)
+  match(players.*.highest((p) p.state.playedCard.card().rank(), by: acesHigh).onlyOrNone()
+    (.some(roundWinner)) {
+      roundWinner.state.score += 1
+    }
+    (.none) ()
+  )
+  players.*.piles((p) p.state.playedCard).cards().moveTo(table.*.usedCards)
 }
