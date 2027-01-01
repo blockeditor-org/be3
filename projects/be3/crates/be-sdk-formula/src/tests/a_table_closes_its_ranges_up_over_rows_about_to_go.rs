@@ -49,14 +49,10 @@ fn a_table_closes_its_ranges_up_over_rows_about_to_go() {
     content.apply(&Database::set_value(rows[1], sum, Some(&cell)));
     content.apply(&SchemaField::set_formula(sum, Some(formula("SUM(A3:A4)"))));
 
-    let nothing = close_ranges(&content, COSTS, |going| {
-        going == Going::Row(rows[1].as_uuid())
-    });
+    let nothing = close_ranges(&content, |going| going == Going::Row(rows[1].as_uuid()));
     assert!(nothing.0.is_empty());
 
-    let edit = close_ranges(&content, COSTS, |going| {
-        going == Going::Row(rows[3].as_uuid())
-    });
+    let edit = close_ranges(&content, |going| going == Going::Row(rows[3].as_uuid()));
     content.apply(&edit);
     let shown = |formula: &Formula| book.show(COSTS, formula).text;
     let field = content.field(ObjectId::from_uuid(sum), SchemaField::FORMULA);

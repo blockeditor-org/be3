@@ -341,23 +341,7 @@ fn CardLines(data: Data, row: Memo<ObjectId>) -> NodeId {
         let field = data.title_field.get();
         entry.with(|entry| row_title(entry.as_deref(), field))
     });
-    let parts = create_memo(move || {
-        let title = data.title_field.get();
-        let column = data.group_by.get();
-        entry.with(|entry| {
-            let Some(entry) = entry else {
-                return Vec::new();
-            };
-            data.fields.with(|fields| {
-                data.hidden_fields.with(|hidden| {
-                    let mut hidden = hidden.clone();
-                    hidden.extend(column);
-                    data.labels
-                        .with(|labels| row_parts(entry, fields, &hidden, labels, title))
-                })
-            })
-        })
-    });
+    let parts = create_memo(move || row_parts(data, row.get(), data.group_by.get()));
     let keys = create_memo(move || {
         parts.with(|parts| parts.iter().map(|(key, _)| *key).collect::<Vec<Uuid>>())
     });

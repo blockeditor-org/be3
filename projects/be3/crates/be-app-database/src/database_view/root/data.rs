@@ -10,6 +10,7 @@ use be_sdk_beui::{
 };
 use be_sdk_database_view::groups::GroupKey;
 use be_sdk_database_view::table::{Line, TableView, watch_database_blocks};
+use be_sdk_formula::{Going, close_ranges};
 use be_type_database::database::{
     CellValue, Database, DatabaseContent, DatabaseRow, DatabaseValue,
 };
@@ -205,8 +206,13 @@ impl ViewData {
             return;
         };
         let removed = self.fields.with_untracked(|fields| {
-            self.table()
-                .read(|content| Database::remove_row_and_links(content, database, fields, row))
+            self.table().read(|content| {
+                let is_going = |going: Going| going == Going::Row(row.as_uuid());
+                let mut edit = close_ranges(content, is_going);
+                let removed = Database::remove_row_and_links(content, database, fields, row);
+                edit.0.extend(removed.0);
+                edit
+            })
         });
         if let Some(edit) = removed {
             self.table().operate(edit);

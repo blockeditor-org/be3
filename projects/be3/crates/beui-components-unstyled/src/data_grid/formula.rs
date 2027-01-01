@@ -10,7 +10,7 @@ use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Key, KeyPress, OverlayAnchor, Placement};
 
 use super::over::Outlined;
-use super::{GridArea, GridKey, Sheet};
+use super::{GridArea, GridKey, GridSelection, Sheet};
 use crate::Press;
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
@@ -112,20 +112,21 @@ pub struct GridSuggestionsHandle {
 /// What of the text was last pointed at, and the text with it.
 pub(super) type Pointed = Option<(Range<usize>, String)>;
 
-impl<R: GridKey, C: GridKey> Sheet<R, C> {
-    /// What there is to say of the formula typed, or else of the picked cell's.
-    pub(super) fn watch_formula(self) -> Memo<Option<GridFormula>> {
-        let (selection, formulas) = (self.selection, self.source.formulas);
+impl<R: GridKey, C: GridKey> GridSelection<R, C> {
+    /// The formula being typed, or else the picked cell's, and what there is to say of it.
+    pub fn watch_formula(
+        self,
+        formulas: Option<GridFormulas<R, C>>,
+    ) -> Memo<Option<(GridTyping<R, C>, GridFormula)>> {
         create_memo(move || {
             let formulas = formulas?;
-            let typing = match selection.typing.get() {
+            let typing = match self.typing.get() {
                 Some(typing) => Some(typing).filter(GridTyping::is_formula),
                 None => {
-                    let picked = selection.picked.get()?;
-                    let alone = selection
-                        .area
-                        .with(|area| area.as_ref()?.is_cell().then_some(()));
-                    let (row, column) = (Some(picked.row), alone.and(picked.column)?);
+                    let picked = self.picked.get()?;
+                    let is_alone = |area: &Option<GridArea>| Some(area.as_ref()?.is_cell());
+                    let alone = self.area.with(is_alone) == Some(true);
+                    let (row, column) = (Some(picked.row), picked.column.filter(|_| alone)?);
                     formulas.held.call((row, column)).map(|text| GridTyping {
                         row,
                         column,
@@ -133,11 +134,14 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
                         text,
                     })
                 }
-            };
-            Some(formulas.read.call(typing?))
+            }?;
+            let said = formulas.read.call(typing.clone());
+            Some((typing, said))
         })
     }
+}
 
+impl<R: GridKey, C: GridKey> Sheet<R, C> {
     /// What of the formula typed a cell pressed now would take the place of.
     pub(super) fn watch_pointing(self) -> Memo<Option<Range<usize>>> {
         let (typing, pointed) = (self.selection.typing, self.pointed);
