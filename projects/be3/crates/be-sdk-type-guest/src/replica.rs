@@ -1209,6 +1209,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The last such, sent or not, which the session's order goes on beside until this replica is
     /// on another or the order starts from it.
     head_beside: Option<CommitId>,
+    /// The last head another's seal made of the order that this replica took as its own unread,
+    /// so this device may not hold it.
+    head_unread: Option<CommitId>,
     /// What the edits this replica is given again were made on (`opening.kept-on`).
     kept_on: Option<Positions>,
     /// The commit of that loaded afresh, when no replica before this one holds its content.
@@ -1787,6 +1790,7 @@ where
             },
             head_kept,
             head_beside: head_kept,
+            head_unread: None,
             kept_on: opened.kept_on,
             kept_content: None,
             before: None,
@@ -3150,6 +3154,7 @@ where
             let (head, through) = (seal.head, seal.through);
             self.heard_seals.pop_front();
             self.settle_at(head, through);
+            self.head_unread = Some(head);
             if self.heard_seals.is_empty()
                 && std::mem::take(&mut self.resuming_past_seal)
                 && self.is_holder()
@@ -3357,7 +3362,9 @@ where
         }
         let bounds = unanswered || self.applied == self.server_through;
         let last = self.boundaries.back().map(|boundary| boundary.through);
-        if bounds && self.applied > last.unwrap_or(self.sealed) {
+        // On a head this device may not hold, a seal says by itself what the server numbered.
+        let unread = last.is_none() && self.base.is_some() && self.base == self.head_unread;
+        if bounds && (unread || self.applied > last.unwrap_or(self.sealed)) {
             self.bound(None);
         }
     }
