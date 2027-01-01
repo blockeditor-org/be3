@@ -560,15 +560,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798845360,
+      "stage": "submitted",
+      "since": 1798846953,
       "review": {
         "commit": "119fa474cc8ccfb00a004099b77b028769a91464",
         "passed": true,
         "notes": "Reviewed 119fa474cc by reading; nothing was built. What had to be fixed is: add-column with --options, a text column, an unknown type and a relation without --links all run through the deployed `be`, and the refused ones add nothing. The four suggestions are taken up too, with tests for the view that shows no database, both named alone and passed over by --links.\nNot blocking: guides/tracker.md still has one line of about 145 characters (\"`be help` prints what every app's take, ...\"); the refusal of an empty column NAME has no test."
       },
-      "commit": null,
-      "report": "",
+      "commit": "119fa474cc8ccfb00a004099b77b028769a91464",
+      "report": "A database's `fields`, `option` and `add-column` are now commands of its app (be-command-database), on a database and on a view of one. They are gone from `be`, with their flags and code. `be DATABASE` alone, with or without --json, still prints its rows from what `be` has built in.\n\n- `--links` finds the database by full id, the end of its id, or name, a level at a time from the top, through the graph. Unlike before, it looks only among databases and views, and a view and the database it shows count as one.\n- be-sdk gained one thing: `Live::load`, which waits for what the graph was asked (`editor.blocks(query).load().await`), as `LiveContent::load` does for a block. No protocol was added.\n- New refusal: a column with an empty name. It has no test.\n- `--new` and the other flags that left are now unknown options to `be`'s own verbs.\n\nTests: be-tool-cli 75 passed on the final code. be-sdk 115, be-app-database 83 and be-sdk-manifest 19 passed on the first commit; the second changed only be-tool-cli, be-command-database and the tracker guide. be-command-database has no tests of its own: be-tool-cli's run a deployed `be` with it against a real server. The new one, a_relation_made_by_a_databases_name_links_to_it, covers what the plan asks; a_choice_option_takes_a_colour_an_icon_and_closes_rows now runs the command line with the checks it had. Both start `be` a dozen times or more: the choice one took 30 s alone, about 45 s of CPU.\n\nStep 4 is out of the plan, and its size estimates are updated.",
       "pictures": null,
       "returned": null
     },
