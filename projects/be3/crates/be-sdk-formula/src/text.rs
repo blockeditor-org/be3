@@ -25,6 +25,10 @@ pub struct Typed {
     /// one past the end. Make those, put the table in the book and read the formula again: until
     /// then what names them is a text, and an error.
     pub needs: BTreeMap<Uuid, usize>,
+    /// The parts of what was typed that are references, or look like some and name nothing.
+    pub spans: Vec<Span>,
+    /// Whether a column of the formula's own table would be all its rows where the text ends.
+    pub is_many: bool,
 }
 
 /// A formula with today's names, as it can be read again.
@@ -54,7 +58,7 @@ pub enum SpanKind {
 }
 
 /// The names of tables or columns, no two the same: those after the first get a number.
-fn distinct(names: impl IntoIterator<Item = String>) -> Vec<String> {
+pub(crate) fn distinct(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let names: Vec<String> = names.into_iter().collect();
     let mut taken: HashSet<String> = names.iter().map(|name| name.to_lowercase()).collect();
     let mut first = HashSet::new();
@@ -73,19 +77,20 @@ fn distinct(names: impl IntoIterator<Item = String>) -> Vec<String> {
     numbered.collect()
 }
 
-fn named(name: &str, otherwise: &str) -> String {
+pub(crate) fn named(name: &str, otherwise: &str) -> String {
     match name.trim() {
         "" => otherwise.to_owned(),
         name => name.to_owned(),
     }
 }
 
-fn column_names(table: &Table) -> Vec<String> {
+pub(crate) fn column_names(table: &Table) -> Vec<String> {
     let columns = table.columns.iter();
     distinct(columns.map(|column| named(&column.name, "Column")))
 }
 
-fn letters(column: usize) -> String {
+/// What a column is called by its place, counted from 0: `A`, and after `Z` `AA`.
+pub fn letters(column: usize) -> String {
     let last = char::from(b'A' + (column % 26) as u8);
     match column / 26 {
         0 => last.to_string(),
@@ -132,7 +137,7 @@ fn a1(sheet: &Sheet, at: &CellPlace) -> Result<String, Error> {
 }
 
 /// A name as it is typed: in brackets unless it reads as one word, and as nothing else.
-fn quoted(name: &str) -> String {
+pub(crate) fn quoted(name: &str) -> String {
     let is_word = match &tokens(name)[..] {
         [(Token::Word(word), _)] => {
             matches!(&word.parts[..], [part] if !part.quoted && !name.contains('$'))
@@ -148,7 +153,7 @@ fn quoted(name: &str) -> String {
 
 /// The column of titles and that of values of a table that only names values, whose cells go by
 /// their row's title.
-fn named_values(table: &Table) -> Option<[ColumnRef; 2]> {
+pub(crate) fn named_values(table: &Table) -> Option<[ColumnRef; 2]> {
     match &table.columns[..] {
         [title, value] => Some([title.column, value.column]),
         _ => None,
@@ -237,7 +242,7 @@ enum Found {
 
 impl Book {
     /// Every table there is, and what it goes by.
-    fn table_names(&self) -> Vec<(Uuid, String)> {
+    pub(crate) fn table_names(&self) -> Vec<(Uuid, String)> {
         let tables = self.sheets();
         let tables = tables.filter_map(|(id, sheet)| Some((id, &sheet.table()?.name)));
         let mut tables: Vec<(Uuid, String)> = tables
@@ -255,10 +260,11 @@ impl Book {
         let tables = self.table_names();
         let mut written = Written::default();
         let mut needs = BTreeMap::new();
+        let mut spans = Vec::new();
         let mut calls: Vec<Call> = Vec::new();
         let mut called = None;
         for (token, at) in tokens(typed) {
-            let text = &typed[at];
+            let text = &typed[at.clone()];
             written.apart(matches!(
                 token,
                 Token::Number(_)
@@ -274,7 +280,13 @@ impl Book {
                 Token::Space => written.text(" "),
                 Token::Number(_) => written.text(&text.to_lowercase()),
                 Token::Bool(held) => written.text(&Value::Bool(*held).text()),
-                Token::Function(name) => written.text(name),
+                Token::Function(name) => {
+                    written.text(name);
+                    if Function::named(name).is_none() {
+                        let kind = SpanKind::Unknown;
+                        spans.push(Span { at, kind });
+                    }
+                }
                 Token::Operator(operator) => written.text(operator.text()),
                 Token::Comma => written.text(","),
                 Token::Text(_)
@@ -285,13 +297,21 @@ impl Book {
                 | Token::Unclosed
                 | Token::Bad => written.text(text),
                 Token::Word(word) => match self.find(own, &tables, word, many) {
-                    Found::Piece(piece) => written.pieces.push(piece),
+                    Found::Piece(piece) => {
+                        let kind = SpanKind::Reference(written.pieces.len());
+                        spans.push(Span { at, kind });
+                        written.pieces.push(piece);
+                    }
                     Found::Needs(table, rows) => {
                         let needed = needs.entry(table).or_insert(rows);
                         *needed = rows.max(*needed);
                         written.text(text);
                     }
-                    Found::Nothing => written.text(text),
+                    Found::Nothing => {
+                        let kind = SpanKind::Unknown;
+                        spans.push(Span { at, kind });
+                        written.text(text);
+                    }
                 },
             }
             match &token {
@@ -325,6 +345,8 @@ impl Book {
         Typed {
             formula: written.formula(),
             needs,
+            spans,
+            is_many: calls.last().is_some_and(|call| call.many),
         }
     }
 
@@ -643,8 +665,8 @@ impl Book {
 
     /// The formula of a cell of the table `own`, which `is_going` says rows and columns are about to
     /// be deleted from, with each corner of a range in it that goes moved to the nearest that stays
-    /// inside the range: none if nothing of it moves. A range that goes whole stays as it is, and is
-    /// an error from then on.
+    /// inside the range: none if nothing of it moves. A range that goes whole still names what went,
+    /// and is an error from then on.
     pub fn without(
         &self,
         own: Uuid,
@@ -665,19 +687,18 @@ impl Book {
             };
             let columns = sheet.column_at(from.column).zip(sheet.column_at(to.column));
             let rows = sheet.row_at(from.row).zip(sheet.row_at(to.row));
-            let (Some(columns), Some(rows)) = (columns, rows) else {
-                continue;
-            };
             let column = |at: usize| held.columns[at].column;
             let row = |at: usize| held.rows[at].id;
-            let columns = closed_up(columns, |at| !is_going(Going::Column(column(at))));
-            let rows = closed_up(rows, |at| !is_going(Going::Row(row(at))));
-            let (Some(columns), Some(rows)) = (columns, rows) else {
-                continue;
-            };
+            let columns = columns
+                .and_then(|columns| closed_up(columns, |at| !is_going(Going::Column(column(at)))));
+            let rows = rows.and_then(|rows| closed_up(rows, |at| !is_going(Going::Row(row(at)))));
             let was = (*from, *to);
-            (from.column, to.column) = (column(columns.0), column(columns.1));
-            (from.row, to.row) = (row(rows.0), row(rows.1));
+            if let Some(columns) = columns {
+                (from.column, to.column) = (column(columns.0), column(columns.1));
+            }
+            if let Some(rows) = rows {
+                (from.row, to.row) = (row(rows.0), row(rows.1));
+            }
             is_moved |= was != (*from, *to);
         }
         is_moved.then_some(formula)

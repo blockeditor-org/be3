@@ -298,8 +298,54 @@ impl Book {
 
     /// What a cell holds, or its formula comes to.
     pub fn value(&mut self, place: Place) -> Value {
-        self.work_out(place);
+        self.work_out(Node::Cell(place));
         self.worked_out(place)
+    }
+
+    /// What `formula` would come to in the cell `place`, which need not be there yet.
+    pub fn tried(&mut self, place: Place, formula: &Formula) -> Value {
+        let compiled = compile(formula, place.table);
+        let expression = match &compiled.expression {
+            Ok(expression) => expression,
+            Err(error) => return Value::Error(error.clone()),
+        };
+        let before = self.named(place, &compiled);
+        if self.leads_to(&before, place) {
+            return Value::Error(Error::Loop);
+        }
+        for node in before {
+            self.work_out(node);
+        }
+        Evaluator { book: self, place }.lot(expression).single()
+    }
+
+    /// Whether one of `nodes` is `place`, or depends on it.
+    fn leads_to(&self, nodes: &[Node], place: Place) -> bool {
+        let Place { table, column, .. } = place;
+        let is_it = |node: &Node| match node {
+            Node::Cell(held) => *held == place,
+            Node::Column(held, of) => (*held, *of) == (table, column),
+        };
+        let reads = [
+            Read::Cell(place),
+            Read::This(table, column),
+            Read::All(table, column),
+            Read::Range(table),
+        ];
+        // What nothing reads, nothing but the formula itself leads to.
+        if !reads.iter().any(|read| self.readers.contains_key(read)) {
+            return nodes.iter().any(is_it);
+        }
+        let mut next = nodes.to_vec();
+        let mut seen: HashSet<Node> = next.iter().copied().collect();
+        while let Some(node) = next.pop() {
+            if is_it(&node) {
+                return true;
+            }
+            let before = self.precedents(node).into_iter();
+            next.extend(before.filter(|node| seen.insert(*node)));
+        }
+        false
     }
 
     fn reading(&self, reads: impl IntoIterator<Item = Read>) -> Vec<Holder> {
@@ -546,6 +592,16 @@ impl Book {
         }
     }
 
+    /// What the cell of `column` in the row of `own` holds: nothing in a row that is not there yet
+    /// (`tried`).
+    pub(crate) fn beside(&self, own: Place, column: ColumnRef) -> Value {
+        let sheet = self.sheet(own.table);
+        match sheet.is_ok_and(|(sheet, _)| sheet.row_at(own.row).is_none()) {
+            true => Value::Blank,
+            false => self.worked_out(own.beside(column)),
+        }
+    }
+
     pub(crate) fn all_worked_out(&self, places: Vec<Place>) -> crate::evaluate::Lot {
         let values = places.into_iter().map(|place| self.worked_out(place));
         crate::evaluate::Lot::Many(values.collect())
@@ -558,22 +614,31 @@ impl Book {
         }
     }
 
-    /// What has to be worked out before `node`, whether or not its result comes to need it: what a
-    /// formula depends on, and so whether it depends on itself, is the same whatever the values.
+    /// What has to be worked out yet before `node`.
     fn before(&self, node: Node) -> Vec<Node> {
-        let mut nodes = Vec::new();
-        let own = match node {
-            Node::Cell(own) => own,
+        let mut nodes = self.precedents(node);
+        nodes.retain(|node| self.is_left(*node));
+        nodes
+    }
+
+    /// What `node` depends on, whether or not its result comes to need it: that, and so whether it
+    /// depends on itself, is the same whatever the values.
+    fn precedents(&self, node: Node) -> Vec<Node> {
+        match node {
+            Node::Cell(own) => match self.compiled(own) {
+                Some(compiled) => self.named(own, &compiled),
+                None => Vec::new(),
+            },
             Node::Column(table, column) => {
                 let places = self.column_places(table, column).unwrap_or_default();
-                nodes.extend(places.into_iter().map(Node::Cell));
-                nodes.retain(|node| self.is_left(*node));
-                return nodes;
+                places.into_iter().map(Node::Cell).collect()
             }
-        };
-        let Some(compiled) = self.compiled(own) else {
-            return nodes;
-        };
+        }
+    }
+
+    /// What the formula names in the cell `own`.
+    fn named(&self, own: Place, compiled: &Compiled) -> Vec<Node> {
+        let mut nodes = Vec::new();
         for reference in &compiled.references {
             match reference {
                 Reference::This(column) => nodes.push(Node::Cell(own.beside(*column))),
@@ -586,14 +651,13 @@ impl Book {
                 Reference::Choice(..) => {}
             }
         }
-        nodes.retain(|node| self.is_left(*node));
         nodes
     }
 
-    /// Works out `place` and all it depends on, each after what it depends on itself. Cells that
+    /// Works out `start` and all it depends on, each after what it depends on itself. Cells that
     /// depend on one another come up together (Tarjan's strongly connected components), and each of
     /// those is a `Loop`. Nothing here recurses, as a column may be one long chain.
-    fn work_out(&mut self, place: Place) {
+    fn work_out(&mut self, start: Node) {
         struct Visit {
             node: Node,
             before: Vec<Node>,
@@ -602,7 +666,6 @@ impl Book {
             earliest: usize,
             reads_itself: bool,
         }
-        let start = Node::Cell(place);
         if !self.is_left(start) {
             return;
         }
