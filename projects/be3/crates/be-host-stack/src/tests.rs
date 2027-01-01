@@ -1277,11 +1277,15 @@ impl Unanswered {
                 && (shared.blocks.keys()).all(|block| shared.joined.contains(block))
         });
         let relay = harness.relay();
-        let sent = relay.count(asked);
+        let mut sent = relay.count(asked);
         // From the edit on: what the block still had to say before it goes and is answered.
         relay.hold_requests_at(Arc::new(asked));
         edits();
-        wait_until("sent the edit", |_| *sent.borrow() > 0);
+        let went = async {
+            let sent = sent.wait_for(|sent| *sent > 0);
+            tokio::time::timeout(crate::WAIT_LIMIT, sent).await.is_ok()
+        };
+        assert!(runtime().block_on(went), "the edit never went to the server");
         match self {
             Self::Lost => relay.offline(true),
             Self::Taken => {
