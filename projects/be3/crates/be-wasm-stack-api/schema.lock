@@ -41,14 +41,15 @@ enum Arrives
   6 retired Shared
   7 Deleted
   8 Another
-  9 Damaged
-  10 Newer
-  11 Forged
-  12 Unsaved
-  13 SetAside
-  14 BothWrote
+  9 retired Damaged
+  10 retired Newer
+  11 retired Forged
+  12 retired Unsaved
+  13 retired SetAside
+  14 retired BothWrote
   15 retired AddedShared
-  16 Locked
+  16 retired Locked
+  17 Stays
 
 struct AttachedRow
   1 name
@@ -176,6 +177,10 @@ enum CoreCommand
   58 AddAttached
   59 CompareAgain
   60 CancelAttach
+  61 DetachAccount
+  62 Detach
+  63 DetachAgain
+  64 CancelDetach
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -194,11 +199,21 @@ enum CoreWait
   4 Unlock
   5 Arriving
   6 Attach
+  7 Detach
 
 struct DefaultServer
   1 name
   2 url
   3 retired gateway_required
+
+enum Detaching
+  1 Looking
+  2 Offline
+  3 Failed
+  4 Asks
+  5 Fetching
+  6 Finishing
+  7 Lacking
 
 struct DevWorkspace
   1 server
@@ -244,6 +259,11 @@ struct EditorAsks
   4 phone_layout
   5 broken
   6 leaves
+
+struct Fetched
+  1 files
+  2 of
+  3 bytes
 
 struct FoundApp
   1 id
@@ -355,6 +375,17 @@ struct KeptOrganization
   1 account
   2 organization
 
+struct LackingRow
+  1 name
+  2 why
+
+struct Leaves
+  1 files
+  2 bytes
+  3 others
+  4 kept_private
+  5 companies
+
 struct Leaving
   1 block
   2 name
@@ -390,6 +421,15 @@ struct MembersArea
 enum NewAccount
   1 Local
   2 Server
+
+enum NotCarried
+  1 Damaged
+  2 Newer
+  3 Forged
+  4 Unsaved
+  5 SetAside
+  6 BothWrote
+  7 Locked
 
 enum NotOpened
   1 Unreadable
@@ -443,6 +483,10 @@ enum OrganizationsListed
   1 Loading
   2 Loaded
   3 Failed
+
+struct OthersRow
+  1 name
+  2 by
 
 struct PairingApproval
   1 id
