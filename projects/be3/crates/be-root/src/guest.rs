@@ -800,7 +800,8 @@ impl Root {
         };
         let window = self.window.get();
         let clear = window.safe_area;
-        let stack = toasts.read(|document| document.overlay_rects(beui::WindowId::MAIN));
+        // Its cards, those on their way off too, which take no presses but go from where they lay.
+        let stack = toasts.read(|document| document.kept_clear(beui::WindowId::MAIN));
         let bottom = match stack.into_iter().reduce(|all, rect| all.union(rect)) {
             None => clear.bottom,
             Some(stack) => {
@@ -3150,11 +3151,11 @@ impl Root {
         // focus from what the person works in.
         if let Some(toasts) = &*self.toasts.borrow()
             && !locked
-            && let hit @ Area::Region(_) = toasts.overlay_area()
+            && toasts.shows_overlays()
         {
             let mut layer = toasts.layer(TOAST_LAYER, pos2(0.0, 0.0));
             layer.input = LayerInput {
-                hit,
+                hit: toasts.overlay_area(),
                 focuses: false,
                 ..LayerInput::default()
             };
@@ -3703,7 +3704,7 @@ impl Root {
             .toasts
             .borrow()
             .as_ref()
-            .filter(|toasts| toasts.overlay_area() != Area::Nowhere)
+            .filter(|toasts| toasts.shows_overlays())
             .and_then(painted);
         // Its dialog only while it is open, as its layer list shows it.
         let dialog = self

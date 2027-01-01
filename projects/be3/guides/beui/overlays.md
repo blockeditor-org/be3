@@ -447,12 +447,12 @@ A press beside the toasts of a stack goes to what is beneath: each card is a `To
 and an overlay given `pieces` takes presses, hovers and the wheel only where one of them
 is (`Document::set_overlay_pieces`; the HTML core does it with `pointer-events`).
 Notices never lie over what a person uses at the window's foot. A node that says so with
-`keep_clear(node, KeptClear::Whole)` (every bar of a dock, the buttons of a `DialogFooter`,
+`keep_clear(node, KeptClear::Control)` (every bar of a dock, the buttons of a `DialogFooter`,
 a chat's field, a toast of a page's own) is in `Document::kept_clear`, which each view's frame
 tells its root (`FrameReport::kept_clear`, `Embedding::kept_clear`), and be-root lifts its stack
 over those in its way (`foot.rs`). Mark a control of yours that stays at the foot of a page and
-is in no bar. `KeptClear::Parts` is the other direction: what the host says it lays over the page,
-which revealing keeps clear of and the host isn't told again.
+is in no bar. `KeptClear::HostCovers` is the other direction: what the host says it lays over the
+page, which revealing keeps clear of and the host isn't told again.
 A toast is never wider than its anchor's part of the window, on either core
 (`Placement::inside`: native measures an `Inside*` overlay in that room, the
 HTML core holds it there with `max-width`), so on a narrow window it narrows

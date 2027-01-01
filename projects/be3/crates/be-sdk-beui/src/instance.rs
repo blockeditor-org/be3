@@ -560,6 +560,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             }
             return Report {
                 content: measured(document, context, self.dialog.get(), view.size.x),
+                kept_clear: document.kept_clear(window),
                 ..Report::default()
             };
         };

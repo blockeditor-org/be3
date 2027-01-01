@@ -838,7 +838,9 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             let covers = create_memo(move || {
                 bars_hosted.with(|hosted| {
                     let hosted = hosted.as_ref();
-                    KeptClear::Parts(hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab)))
+                    KeptClear::HostCovers(
+                        hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab)),
+                    )
                 })
             });
             keep_clear(node, covers);
