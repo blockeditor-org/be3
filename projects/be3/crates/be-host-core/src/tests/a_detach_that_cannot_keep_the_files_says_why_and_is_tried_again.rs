@@ -49,9 +49,9 @@ fn a_detach_that_cannot_keep_the_files_says_why_and_is_tried_again() {
          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END",
     );
     core.ask(CoreCommand::DetachAgain);
-    opens(&mut core, |view| !failed(view));
+    // It was given the files, so what fails is this try, not the one before.
+    until(&mut core, || given() > 0);
     opens(&mut core, failed);
-    assert!(given() > 0, "it was given the files");
     core.ask(CoreCommand::CancelDetach);
     opens(&mut core, as_it_was);
     assert_eq!(given(), 0, "nothing of it is left");
