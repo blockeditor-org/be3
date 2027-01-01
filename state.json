@@ -30,33 +30,14 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
-      "waiting": true
+      "waiting": false
     }
   },
   "tasks": [
-    {
-      "id": 5,
-      "title": "New and Search: cheap searches, tiles as one stop",
-      "body": "b/files-panels-2 (a21dcf1e49) with its review's cures on top: a search that must not get slower with the number of hits it reads (`Shared::update` in be-lib-search sorts for every hit; stop at 400 honestly or use a heap), `ActionGrid` in beui-demo, and a press on a tile that leaves the focus in New's name field, so that a screen keyboard doesn't begin to close.\n\nTwo things seen in the host's paintings of the picker a canvas opens: the page is a tall box that is mostly empty, and in a desktop session (`the_picker_over_a_canvas_on_the_desktop`) it offers no kinds to make at all where the same canvas in the workspace does. Find out why the second; make the page as high as what it holds up to its largest size, if that doesn't make it jump while typing.",
-      "branch": "b/files-panels-3",
-      "builder": "picker",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798771658,
-      "review": {
-        "commit": "00072cc08b26d45e15652bd695c9c84c3de131be",
-        "passed": true,
-        "notes": "Reviewed e835ee00c3 by reading it; I ran nothing. Both required fixes are made: the action-row decision now covers ActionGridRow in an ActionGrid and says why, and guides/blocks/apps.md says the search watch takes a Search and answers SearchResults. The three suggestions are taken too: a comment on HITS_MOST, the label \"Kinds to make\", and a test in be-sdk-root that what a child at opacity 0 anchors is hidden, but not while it takes the frame. The rest is as reviewed at 677ffb2b27. Nothing further."
-      },
-      "commit": "00072cc08b26d45e15652bd695c9c84c3de131be",
-      "report": "--help",
-      "returned": null
-    },
     {
       "id": 6,
       "title": "The files' Move panel, Rename, Undo in toasts, and a block's one menu",
@@ -282,19 +263,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 21,
-    "pull": 1070,
-    "branch": "factory/batch/21",
-    "base": "c6c47ec7a77bdb1a028214c4b119c9e962b3dfa3",
-    "built": "3821117a5feea6afc1c064afa1a62494644f585e",
-    "tasks": [
-      5
-    ],
-    "approved": "22909a95e0be3bef464e6e598b31e680b59099ea",
-    "since": 1798772565,
-    "looked": 1798773042
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -373,6 +342,13 @@
       "batch": 18,
       "commit": "c6c47ec7a77bdb1a028214c4b119c9e962b3dfa3",
       "at": 1798769386
+    },
+    {
+      "id": 5,
+      "title": "New and Search: cheap searches, tiles as one stop",
+      "batch": 21,
+      "commit": "22909a95e0be3bef464e6e598b31e680b59099ea",
+      "at": 1798773094
     }
   ]
 }
