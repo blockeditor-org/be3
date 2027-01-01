@@ -68,6 +68,8 @@ pub fn text(given: String) -> Result<String, String> {
 pub(crate) struct Sending {
     unanswered: Cell<usize>,
     refused: Cell<Option<OpError>>,
+    /// Whether it made a change of a block it may not edit, or that it does not hold.
+    dropped: Cell<bool>,
     waiting: RefCell<Vec<Waker>>,
 }
 
@@ -85,6 +87,11 @@ impl Sending {
             sending.unanswered.set(sending.unanswered.get() - 1);
             sending.tell();
         });
+    }
+
+    /// A change was made that nobody takes.
+    pub(crate) fn dropped(&self) {
+        self.dropped.set(true);
     }
 
     /// Something was sent or answered.
@@ -107,6 +114,10 @@ pub(crate) async fn settled(host: &crate::host::Host) -> Result<(), String> {
         }
         std::task::Poll::Ready(match host.sending.refused.get() {
             Some(error) => Err(format!("a change was not made: {error}")),
+            None if host.sending.dropped.get() => Err(
+                "a change was not made: this account may only view the block, or it is not open"
+                    .to_owned(),
+            ),
             None => Ok(()),
         })
     })

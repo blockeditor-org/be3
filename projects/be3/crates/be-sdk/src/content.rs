@@ -439,9 +439,18 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.announce();
     }
 
+    /// Whether an edit made now is taken. One that is not is dropped, which fails a command.
+    fn takes_edits(&self) -> bool {
+        let takes = self.editable() && self.loaded();
+        if !takes {
+            self.0.host.sending.dropped();
+        }
+        takes
+    }
+
     /// Makes an edit outside any gesture.
     pub fn operate(&self, operation: C::Op) {
-        if !self.editable() || !self.loaded() {
+        if !self.takes_edits() {
             return;
         }
         self.send_operation(None, operation);
@@ -450,14 +459,14 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// Makes an edit in the open gesture `gesture`. One in a gesture the replica ended
     /// (`on_gesture_ended`) is dropped.
     pub fn operate_in(&self, gesture: ContentGesture, operation: C::Op) {
-        if !self.editable() || !self.loaded() {
+        if !self.takes_edits() {
             return;
         }
         self.send_operation(Some(gesture.0), operation);
     }
 
     fn gesture(&self, id: u64, gesture: Gesture) {
-        if !self.editable() || !self.loaded() {
+        if !self.takes_edits() {
             return;
         }
         let message = self.0.mirror.borrow_mut().gesture(id, gesture);

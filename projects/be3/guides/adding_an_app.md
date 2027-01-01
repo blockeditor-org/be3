@@ -272,6 +272,7 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
   it in the manifest).
 - `workers` names the app's worker modules by file name (`"tiles.wasm"`),
   each a plain `.wasm` name other than the entry point (5, Workers).
+- `commands` names the program `be` runs on the app's blocks (5, Commands).
 
 The first editor found for a type is its built-in editor; others are offered
 beside it (Open with, and the Default editors setting). Only the workspace's
@@ -343,6 +344,46 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
   on the worker crate, and `BeuiTest::serve_worker(TILES, move |job|
   Ok(tiles.run(job)))` answers each call as it is made. An `Err` there is a
   worker that stopped. A worker crate's tests call `run`.
+
+### Commands
+
+What `be BLOCK ARGUMENTS` does with a block (projects/be3/guides/tracker.md) comes from the app its type
+belongs to: a program of the app's own, which is an editor of the block that nothing shows. It has
+its arguments, standard input, output and error and its exit code through WASI, as any program, and
+everything an editor has of the host (`Editor`): any block the account may open, the graph, `fetch`.
+projects/be3/crates/be-command-text is the one to copy, and be-command-example-counter shows the rest.
+
+- `be-command-<app>` holds `pub async fn run(editor: Editor, arguments: Vec<String>) ->
+  Result<(), String>`. `commands_module(module = "foo_commands")` from `projects/be3/buck/wasm/defs.bzl`
+  builds it as `:module`, a program linked against the base library alone, so it uses be-sdk and no UI
+  framework.
+- `app(commands = "//projects/be3/crates/be-command-foo:module")` has the app stage it, and the
+  manifest names it with the types of the app's own it works on, by their names in `block_types`, each
+  one that an editor of the app edits:
+
+  ```json
+  "commands": {
+    "module": "foo_commands.wasm",
+    "on": ["foo"],
+    "help": "A foo:\n  show                                Print it"
+  }
+  ```
+
+  `be help` prints `help` as it is and starts nothing for it.
+- `be_sdk::command::Arguments` takes flags out by name (`flag`, `value`), then the rest in order
+  (`next`), and `finish` refuses what is left. `command::text` reads standard input for `-`. A
+  command opens no files: the shell does.
+- Read a block with `editor.content(block)` and `content.load().await`, which answers once it is
+  there, or why it will not be. Refuse to change one that is not `editable()`.
+- `run` ending with `Ok` exits 0, once the stack took every edit it made; an `Err` is printed on
+  standard error and exits 1. `std::process::exit` leaves with any other code, without waiting for the
+  edits. `be` then waits for the server to take them, and fails if it did not.
+- Nobody is there to ask: a picker or dialog is answered as cancelled.
+- `be`'s own verbs come first (`VERBS` in be-tool-cli's cli.rs): a command named as one of them is
+  never reached, and nothing checks for that.
+- Only bundles `be` reads its apps from stage the program; be-host never loads it.
+- The crate is a library too, so another app's commands may run its own on a block they know of, as
+  the counter's do with be-command-text's `run_on`.
 
 ## 6. Build and verify
 

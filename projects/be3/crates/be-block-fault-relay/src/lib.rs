@@ -790,7 +790,7 @@ fn frame(bytes: &[u8]) -> Option<(Vec<u8>, usize)> {
         at += 4;
         bytes.get(at - 4..at)?.try_into().ok()?
     };
-    let end = at + usize::try_from(length).ok()?;
+    let end = at.checked_add(usize::try_from(length).ok()?)?;
     let payload = bytes.get(at..end)?;
     let binary = first & 0x0f == 2;
     let payload = if binary {

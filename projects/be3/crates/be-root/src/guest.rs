@@ -1350,17 +1350,19 @@ impl Root {
             return;
         };
         be_sdk_root::headless::shut_down().await;
-        match task {
+        // Whether the server has all that commands made.
+        let has_all = match task {
             Some((Does::Host, block)) => {
                 // A stack that stopped says so as it is asked to stop.
                 let _ = stack.ask_core(CoreCommand::StopHosting(block)).await;
+                true
             }
             Some((Does::Command, _)) => sent(&stack).await,
-            None => {}
-        }
+            None => true,
+        };
         let commanded = matches!(task, Some((Does::Command, _)));
         ended(match stack.stop().await {
-            Ok(left) if commanded && (left.unsent || left.lost > 0) => {
+            Ok(left) if commanded && (!has_all || left.unsent || left.lost > 0) => {
                 Err("the server did not take everything".to_owned())
             }
             Ok(left) => {
@@ -3021,9 +3023,9 @@ async fn tell_sync_failures(stack: be_sdk_root::stack::Stack) {
 /// they fail.
 const SERVER_WAIT: Duration = Duration::from_secs(15);
 
-/// Answers once the server took everything `stack` has for it, or took nothing more for
-/// `SERVER_WAIT`, or refused some of it.
-async fn sent(stack: &be_sdk_root::stack::Stack) {
+/// Answers whether the server took everything `stack` has for it, once it did, or took nothing more
+/// for `SERVER_WAIT`, or refused some of it.
+async fn sent(stack: &be_sdk_root::stack::Stack) -> bool {
     stack.taken_in().await;
     // What is left is told as it changes from now on, not once it stayed so for a moment.
     let _told = stack.lifecycle(be_wasm_host_types::Lifecycle::Background);
@@ -3048,13 +3050,15 @@ async fn sent(stack: &be_sdk_root::stack::Stack) {
                 steps.set(steps.get() + 1);
             }
             match saving.sync {
-                SyncState::Saved if !saving.unsaved => return,
-                SyncState::Failed(_) | SyncState::OtherBuild(_) => return,
+                // What it refused waits no more to be sent, but is listed as unsent.
+                SyncState::Saved if !saving.unsaved => return saving.unsent == 0,
+                SyncState::Failed(_) | SyncState::OtherBuild(_) => return false,
                 _ => {}
             }
         }
+        false
     };
-    waits.unless_closed(all).await;
+    waits.unless_closed(all).await.unwrap_or(false)
 }
 
 /// Says the root's task failed once its stack `stack` has not reached the server for

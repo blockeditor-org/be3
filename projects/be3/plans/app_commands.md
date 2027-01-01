@@ -3,153 +3,20 @@
 Depends on: none.
 
 The commands that work on a block come from the app its type belongs to, not from `be`
-(projects/be3/VISION.md, section 4). Today be-tool-cli has the text block's and the database's built in: of its 6,030
-lines about 2,000 are the database's. At the end:
+(projects/be3/VISION.md, section 4): a program of the app's that is also an editor nobody sees
+(projects/be3/guides/adding_an_app.md, Commands; projects/be3/guides/apps/runtime.md, Headless). The text block's do.
+The database's are still built into be-tool-cli, about 2,000 lines of it. At the end:
 
 - `be` knows no block type but the block stack's own and, for terminal-host, be-type-terminal.
 - An app added later brings its commands with it. Nothing in `be` changes.
 - A command reaches the whole block stack, as the app's editors do, with the account's own rights.
 - What people type stays, but for what "What people type" lists.
 
-## What a command is
+## How long a command takes
 
-An ordinary wasm program that is also an editor nobody sees:
+MEASURED
 
-- **A program.** It has arguments, standard input, output and error, and an exit code, all through WASI, which Rust's
-  `std::env::args`, `std::io` and `std::process::exit` already use.
-- **An editor.** `be` runs a regular block stack instance (be-host-stack-instance, under be-root, as `be BLOCK host`
-  does), and the stack opens the command on the block as it opens an editor: `opening-kind.block`, with no screens ever
-  asked for. So it has every interface of `be3:app` that an editor has. It reads and edits any block the account may,
-  creates, moves, renames and deletes, searches, follows a block, and reaches the hosts in its manifest's `network`.
-
-Nothing is added to `be3:app` or `be3:block-type`.
-
-It is a module of its own, `NAME_commands.wasm`, which the manifest names and the app's `app()` in BUCK builds and
-stages, as it does a type module. It links the base library alone (projects/be3/guides/app_libraries.md), which has
-be-sdk's editors without a UI framework. Bundles stage it only for `be` to download: be-host never loads it, so neither
-its page nor the modules the page fetches grow. The code is a crate beside the type's (be-command-text,
-be-command-database).
-
-be-sdk gets `be_sdk::commands!(run)`, where `run` is `async fn(Editor, Vec<String>) -> Result<(), String>`. It is
-library code over what is above. An opening names an editor of the app: a command's names the one the app edits that
-type with, and `commands!` takes whichever it is, as it has one thing to run. It counts as unseen, as be-sdk counts a
-host component (`editor_session.rs`). It runs `run` once the editor opens, waits until the stack has answered every edit
-it sent, and exits 0, or prints `be: ` and the error on standard error and exits 1. An app may exit with any other code
-itself. Beside it is `Arguments`, which takes flags out by name and refuses what is left over, so that every app's
-errors read alike.
-
-## The added surface
-
-All of it, with what can't be done without each part:
-
-| added | where | without it |
-|---|---|---|
-| `commands`: a module, the types it works on, a text of help | the manifest | `be` could not know which program a block has, nor `be help` what it takes, but by running every app |
-| `Grant::Process`, with nothing in it | `be3:sandbox` | an instance has no arguments and an empty standard input, and its standard output is dropped |
-| the role `command { block }` beside `host` and `exporter` | `be3:stack`'s `HeadlessRole` | the root would not know to spawn the command's module |
-| a task that names a block to run the command of, beside the one to host | `be3:stack`, `be` to the root to the stack | `be` could ask its root only to host |
-
-An app sees only the first: the rest is between `be`, its root and the stack.
-
-`Grant::Process` hands an instance the standard streams of the process its host runs in, and the arguments `be` gave its
-host as it started it, so these cross no protocol. They are a field of their own in be-host-root's `RootStart`, beside
-`arguments`, which are the root's. Only `be` gives any, and every other host refuses the grant, a browser too. The host
-sees the program's exit itself, in `proc_exit`, so `be` takes the code from there and nothing carries it.
-
-## What the manifest says
-
-```json
-"commands": {
-  "module": "database_commands.wasm",
-  "on": ["database", "view"],
-  "help": "A database, or a view of one:\n  rows [FILTER]...   Its rows; FILTER is FIELD=VALUE, ..."
-}
-```
-
-`on` has names of the app's own `block_types`. `help` is printed as it is, and no module starts for it: `be help` prints
-`be`'s own commands and then each app's text, and where the apps cannot be read its own alone and why. `be TARGET help`
-and `be help TARGET` print `be`'s verbs for that block and its app's text.
-
-`be`'s own verbs come first. Anything else typed after a TARGET goes to the program untouched, and the program says what
-it doesn't know. So:
-
-- `be TARGET` runs it with no arguments. A block of a type without commands lists its children, as now.
-- `be BE-7K3Q2M ARGS` runs the database's with `BE-7K3Q2M ARGS`, and the program tells an id from a verb. The target is
-  then a row and no block, so none of `be`'s verbs applies: `be BE-7K3Q2M delete` deletes the row.
-- A verb of an app with the name of one of `be`'s is never reached. adding_an_app.md says so, and nothing checks it.
-
-## How `be` runs one
-
-`be` signs in and finds the target with its own connection, as now. Then it starts be-root in the background with the
-task (`Hosting`, generalized: the same loop, which ends when the program does), and leaves the process's streams to the
-program.
-
-- **Arguments** are all that was typed after the TARGET, `--json` among them. What stands before the TARGET is `be`'s.
-- **Standard input and files.** A command reads standard input, and `-` for a TEXT means it, as now. It opens no files:
-  the shell does, `be Issues import < issues.csv`.
-- **Output** is the program's own, as it prints it, so one that follows a block prints as it goes.
-- **The end.** Once the program exits, the root has the stack send what is left, and stops it once the server took
-  everything or took nothing more for 15 seconds, which it follows through `be3:stack`'s `saving`. Then `be` exits with
-  the program's code. If an edit was lost or not sent it exits 1 and says that the command did not finish, that some of
-  its edits may have been made, and to read the block before trying again. A program that stopped without exiting fails
-  with the app's name and why.
-- **Ctrl-C** ends it as it ends `be BLOCK host`.
-- **The command is no open editor to the stack's `Hosts`**, as a preview is none: `be` must not start to host a game's
-  world because a command reads it.
-- **Nobody is there to ask.** What an editor asks of a person (a file to pick, a dialog) is answered as cancelled, as it
-  is for a host component.
-
-An account that may only view is refused where the program tries to edit, as an editor is. What an instance may do is
-otherwise not limited: permissions come with the security work, for commands as for everything.
-
-**Where the stack keeps its data.** In a new directory for each command, among the system's temporary files, removed at
-the end. So any number of `be` run at once, and an edit that was not sent is never sent later: a command that failed may
-be run again, by an agent at once, and its edit would then be made twice. Each command reads the graph anew, and fetches
-the objects it reads, which `be` keeps in its cache today. If step 2 finds that this is what makes one slow, it proposes
-a cache, with the numbers.
-
-### Reaching the server
-
-A cloud environment's proxy refuses websockets, and a guest speaks only websockets. The stack's instance stays as it is:
-`be`, its host, gives it a network (`be_wasm_capabilities_api::host::Net`) whose sockets to the account's server carry
-their messages as HTTP posts to `/api/be/http`, through be-block-client's own transport. Every command uses posts, as
-every command does today.
-
-`be` has signed in over posts by then, and makes the task from that connection: `host_task` opens a websocket of its own
-today. Where the credentials are `"authentication": "proxy"` nobody here holds a token, and the task's is empty: the
-stack then signs in with `Credentials::Header`, which the proxy fills in on the posts, where it always sends a token
-now.
-
-A live stack hears things it did not ask for, the edits of others and where its own were ordered: the server holds an
-empty post until it has something to say (projects/be3/guides/blocks/server.md, "be-server").
-
-### How long it takes
-
-Measured with be-tool-cli's own test of `be BLOCK host`, which is the same path (root, stack instance, a component that
-edits), in a release build, with 4 cores and the server on the same machine:
-
-| | cold process | again in the same process |
-|---|---|---|
-| root started | 0.34 s | 0.12 s |
-| component running | 0.87 s | 0.63 s |
-| its edit made | 1.02 s | |
-| all stopped | +0.07 s | 0.70 s |
-
-So a command costs about 1.1 seconds beside the network's round trips, where `be` now starts only type modules.
-Accepted: it is the price of a regular stack. `be`'s own verbs (`ls`, `move`, `download`, …) pay none of it, as they
-keep to their own connection.
-
-A deployed `be` also downloads what it runs once a release: the root, the stack's instance, and the base and beui
-libraries, 112 MB (36 MB with gzip), and then the app's two modules. Of that the root and beui, which `be` needs only to
-spawn the stack and the command, are 63 MB and the 0.34 seconds. be-sdk-root links no UI framework, so a root without
-one is possible. It isn't in the steps, as it would be a second root to keep: it is what to do if step 2 finds the
-download or the start too slow in a cloud environment, where every session starts with an empty cache.
-
-## The two apps
-
-**Text** (be-command-text): `cat` (also with no arguments), `write TEXT` and `append TEXT`, on the live content, so a
-write merges with the edits of others as an editor's does. The crate is also a library, whose `run_on(editor, block,
-arguments)` works on any block of text through `editor.content(block)`. Its own `run` calls it with `editor.block_id()`.
+## The database app
 
 **Database** (be-command-database): `rows`, `new`, `fields`, `option`, `add-column`, `import`, `pull-request`, `setup`,
 and a row's verbs after its id. `rows` is also what no arguments do. It reads other databases by following them, finds a
@@ -161,21 +28,21 @@ An app's modules ship with the release they were built in, so the two don't drif
 what follows edits. With no page `cat` and the bare `page` print nothing, as now. `ID --json` has the page's text in
 `body`. `new --body` and `import` write a new page through be-type-text, as the database's editor already does.
 
+`be BE-7K3Q2M ARGS` runs the database's with `BE-7K3Q2M ARGS`, and the program tells an id from a verb. The target is
+then a row and no block, so none of `be`'s verbs applies: `be BE-7K3Q2M delete` deletes the row.
+
 ## What stays in `be`
 
 Signing in, `whoami`, `ls`, `info`, finding a target, `new`, `edit`, `move`, `delete`, `download`, `upload`, `sync`,
 `host` and `help`: they are the same for every type, or need the account, the disk or another program. And terminal-host
 (projects/be3/plans/deferred/terminal_host_in_its_app.md).
 
-They keep `be`'s own connection, so of its code: `session.rs` stays, with `host_task` for both tasks. The
+They keep `be`'s own connection, so of its code: `session.rs` stays. The
 general part of `tracker.rs` stays (finding, listing, moving, deleting, plain files). `replica.rs`, a live session by
 hand, stays for terminal-host alone. Everything that reads or writes a database's or a text's content goes.
 
 For them to know no type:
 
-- **`edit`** opens the person's editor, which a wasm program cannot start. It becomes a verb of any block whose plain
-  file is text: it reads that file, runs the editor, merges by lines with what changed meanwhile and has the block's
-  type take it back (`Change::FromFile`). That is the code there now, without the text block named in it.
 - **Finding a row.** `be` finds the block through the registry of prefixes, and its program gets the id as its first
   argument. This adds no other way to resolve one
   (projects/be3/decisions/database_prefixes_resolve_only_through_the_prefix_registry.md).
@@ -198,36 +65,17 @@ For them to know no type:
 `page id` prints the page's full id, or fails with how to make one. The three verbs are `be`'s own, and work on the page
 as on any block.
 
-## Builds
-
-Nothing of a command is compiled into `be`, so it runs commands it was not built with like any other, from what the
-manifest says. A deployed `be` reads the manifests and modules of its own release by hash, and the server refuses a `be`
-of another build, so the two differ only where somebody stages other apps beside a `be`. Then, as in be-host:
-
-- a manifest with something this build does not know is skipped and reported (`be_tool_cli::apps::found`), and its
-  blocks still take `be`'s own verbs;
-- a module whose protocol differs is refused as it opens, and the command fails naming the app.
-
-Nothing here has a version or is frozen. `:dev` stages every app's commands module, and `:terminal-host` none.
-
 ## Lines
 
-Estimates from reading, without tests. be-tool-cli's `src` goes from 6,030 to about 4,300.
+Estimates from reading, without tests.
 
 | | lines |
 |---|---|
-| Out of be-tool-cli: of `tracker.rs` | 1,500 of 2,032 |
-| of `cli.rs` (verbs, row printing, pull requests, usage, flags) | 480 of 959 |
+| Out of be-tool-cli: of `tracker.rs` | 1,500 |
+| of `cli.rs` (verbs, row printing, pull requests, usage, flags) | 430 |
 | `csv.rs`, and of `prefixes.rs` | 70 |
-| Into be-tool-cli: running a command, help from the manifests, `new`, the network over posts | 320 |
+| Into be-tool-cli: `new` | 50 |
 | be-command-database | 1,750 |
-| be-command-text | 70 |
-| be-sdk: `commands!`, `Arguments` | 180 |
-| The grant, the task and the role (`be3:sandbox`, `be3:stack`, be-root, be-host-blocks, be-host-stack) | 200 |
-| be-sdk-manifest, the two manifests and BUCK | 120 |
-
-So about 2,050 go and 2,640 come: the repository grows by some 590 lines. Of the 2,640, the two apps' commands are 1,820
-and some 820 serve any app's.
 
 ## Steps
 
@@ -235,24 +83,7 @@ Each updates projects/be3/guides/tracker.md, apps/runtime.md ("Headless") and ad
 wrong, and `USAGE`. Each verb leaves `be` in the step its app gets it. The tests of be-tool-cli that call a `Tracker`
 method that leaves run the command line instead, against a real server, and keep what they check.
 
-### 2. Commands, and the text block's
-
-The manifest's `commands`, `Grant::Process`, the task and its role, the network over posts, `be_sdk::commands!` and
-`Arguments`, help from the manifests, and be-command-text with its `run_on`. `edit` becomes `be`'s for any type. `be ROW
-page VERB` stays as it is, built in, until step 5.
-
-Its report says how long `be TEXT cat` takes from a cloud environment against the deployed server's build, first and
-again, how much of that was reading the graph and fetching objects, and what it downloaded.
-
-Tests: a command of a type `be` does not link runs, its help is printed with no module started, and its exit code is
-`be`'s; it gets what was typed untouched, and standard input; one edits a block of another app's type; one runs where
-websockets are refused; one runs behind a proxy that fills in the credentials, with no token here; two run at once; one
-whose server went away fails, and its edit is never sent; an edit the server refuses fails `be`; one on a hosted block
-does not host it; a module that stops is named; be-host refuses `Grant::Process`.
-
 ### 4. The database's fields
-
-Depends on: step 2.
 
 be-command-database with `fields`, `option` and `add-column`. Reading a database with its inverse columns (`load`, 40
 lines) is in both places until step 5. What `be` still has built in comes first as its own verbs do, `be DATABASE` alone
