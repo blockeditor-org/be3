@@ -289,13 +289,6 @@ impl Model {
         loaded.read_only()
     }
 
-    /// Opens an address, which may be one that a comment names, in the browser.
-    pub(crate) fn open(&self, url: &str) {
-        if is_web(url) {
-            self.tasks.value().device().open_url(url);
-        }
-    }
-
     fn picture(&self, pixels: Pixels) -> Loaded<Image> {
         let size = u64::from(pixels.width) * u64::from(pixels.height);
         if self.held.get_untracked() + size > HELD_PIXELS {
@@ -355,11 +348,6 @@ impl Model {
             Event::Builds(event) => self.builds.receive(event),
         }
     }
-}
-
-/// Whether a link to `url` can be opened.
-pub(crate) fn is_web(url: &str) -> bool {
-    url.starts_with("https://")
 }
 
 fn loaded<T>(result: Result<T, String>) -> Loaded<T> {

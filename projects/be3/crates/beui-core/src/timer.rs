@@ -1,9 +1,10 @@
 use std::cell::{Cell, RefCell};
+use std::mem::ManuallyDrop;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::current::{try_with_document, with_document};
-use ::beui_reactive::{Stored, on_cleanup, store};
+use ::beui_reactive::{Get as _, OwnedSignal, Set as _, Stored, on_cleanup, store};
 
 pub struct TimerState {
     due: Cell<Option<Instant>>,
@@ -123,6 +124,21 @@ pub fn pin_wall_clock(at: Option<(Instant, Duration)>) {
 /// Whether `pin_wall_clock` pinned the wall clock, as a test does.
 pub fn wall_clock_is_pinned() -> bool {
     PINNED_WALL_CLOCK.with(Cell::get).is_some()
+}
+
+thread_local! {
+    /// Never dropped: the signals of a thread may go before its other thread locals.
+    static UTC_OFFSET: ManuallyDrop<OwnedSignal<i32>> = ManuallyDrop::new(OwnedSignal::new(0));
+}
+
+/// How far the local time is ahead of UTC, in seconds, read tracked.
+pub fn utc_offset() -> i32 {
+    UTC_OFFSET.with(|offset| offset.get())
+}
+
+/// Says what `utc_offset` is, as the platform reports it.
+pub fn set_utc_offset(seconds: i32) {
+    UTC_OFFSET.with(|offset| offset.set(seconds));
 }
 
 pub fn wall_clock() -> Duration {

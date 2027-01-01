@@ -5,6 +5,7 @@
 use super::*;
 
 use crate::accessibility::Fragment;
+use crate::pacing::FrameThreads;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
 use be_lib_window_system::clip::Clip;
@@ -116,6 +117,11 @@ impl<'a> Requests<'a> {
     /// `has_share_sheet` says it has one.
     pub fn share(&self, clip: Clip) {
         self.context.inner.services.share(clip)
+    }
+
+    /// Opens `link` in the person's browser at the end of the frame, and answers it.
+    pub fn open_link(&self, link: be_lib_window_system::links::LinkOpen) {
+        self.context.inner.services.open_link(link)
     }
 
     /// Whether the platform has a share sheet, as its runner last said.
@@ -421,6 +427,28 @@ impl<'a> Pacing<'a> {
     /// When the last frame was prepared.
     pub fn last_prepared(&self) -> Option<Instant> {
         self.context.inner.pacing.last_prepared()
+    }
+
+    /// The program's own `thread` (the system's id of it) worked for the next frame, which waits for
+    /// it, `longest` at one go. The window's own thread needs none of this.
+    pub fn waits_for(&self, thread: i32, longest: Duration) {
+        let waited_for = &self.context.inner.pacing.waited_for;
+        waited_for.borrow_mut().push((thread, longest));
+    }
+
+    /// The threads `waits_for` was told of since this was last asked.
+    pub fn take_waited_for(&self) -> Vec<(i32, Duration)> {
+        self.context.inner.pacing.waited_for.take()
+    }
+
+    /// The threads the last frame worked on.
+    pub fn frame_threads(&self) -> FrameThreads {
+        self.context.inner.pacing.frame_threads.borrow().clone()
+    }
+
+    /// Says which threads the last frame worked on.
+    pub fn set_frame_threads(&self, threads: FrameThreads) {
+        self.context.inner.pacing.frame_threads.replace(threads);
     }
 }
 

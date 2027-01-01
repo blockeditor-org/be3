@@ -15,28 +15,15 @@ Each piece moves: be-host's copy goes, and the launcher's, and be-host uses the 
 
 Nothing of this is a loose callback of be-host's:
 
-- **A request** (open a link, show a notification) is a method of `PlatformHandle`, as `share` is, with a way to
+- **A request** (show a notification) is a method of `PlatformHandle`, as `open_link` is, with a way to
   ask whether the platform can, where some can't.
-- **A condition** (the time zone) is reported to the app when it changes, as what a window reports is.
-- **Something inbound** (opened with, being stopped) is an event of the contract.
+- **Something inbound** (opened with, a push) is an event of the contract, as being stopped is.
 - The dummy platform does all of it too, settable and readable by a test, and the conformance suite asks every
   platform for it.
 
 ## Steps
 
-1. **What beui visibly lacks.** Five small ones:
-   - **Opening a link** (`be-host-base/src/platform/browser.rs`, and the launcher's own copy for Android), with
-     the web's answer that a tab was blocked. A styled `Link` with an `href` then opens it natively too, where today
-     only a screen reader is told of it.
-   - **The local time zone** (`be-host-base/src/platform/utc_offset.rs`), and its changes, so that "now" and "today"
-     are right in a standalone program. `be-root/src/guest/lock.rs` reads the offset once; it follows too.
-   - **The system stopping the program** (`be-host/src/stopping.rs`: SIGTERM, SIGHUP, Ctrl+C, the end of a Windows
-     session): one event that can't be refused and says how long is left, beside `close_requested`, which can.
-   - **Reading a picked or dropped file by range** (`be-host/src/dropped.rs`): one reader for the four forms of a
-     `FileSource`.
-   - **The threads a frame waits on** (`be-host/src/frame_threads.rs`): the platform and the runner hold Android's
-     performance hint session and the priorities; a program only names threads of its own.
-2. **What the program was opened with.** Depends on: step 1. One event for a link, files and a pressed notification, at the start
+2. **What the program was opened with.** One event for a link, files and a pressed notification, at the start
    and while running, which says which window it came to, if any (projects/be3/plans/android_activities.md). It
    replaces `MainActivity.openPressed`, `web_links.rs` and what the desktop's second start hands over.
 3. **One instance.** Depends on: step 2. A program that asks for it runs once: a second start hands what it was

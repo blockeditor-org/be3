@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -510,6 +511,11 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
             send.putExtra(Intent.EXTRA_TEXT, text);
             getContext().startActivity(Intent.createChooser(send, null));
         });
+    }
+
+    /** On the program's thread, so what it throws says why the link did not open. */
+    public void openLink(String url) {
+        getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
     public void finishActivity() {

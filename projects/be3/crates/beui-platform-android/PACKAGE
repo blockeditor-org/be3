@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:accesskit-0.24.1",
                 "//third-party/rust:accesskit_android-0.7.5",

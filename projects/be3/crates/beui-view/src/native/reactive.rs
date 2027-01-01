@@ -9,7 +9,8 @@ use beui_core::node::NodeOf;
 use beui_types::Vec2;
 
 pub(crate) use beui_core::timer::{
-    Timer, create_timer, input_time, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
+    Timer, create_timer, input_time, now, pin_wall_clock, utc_offset, wall_clock,
+    wall_clock_is_pinned,
 };
 
 pub(crate) use beui_core::current::{
@@ -41,6 +42,10 @@ pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     with_document(|document| document.requests().share(clip));
+}
+
+pub(crate) fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    with_document(|document| document.requests().open_link(link));
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {

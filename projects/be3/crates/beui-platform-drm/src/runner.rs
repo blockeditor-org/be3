@@ -12,12 +12,14 @@ use be_lib_ui_types::{
     Input, Keystroke, Pen, PenPhase, PointerButton, PreferenceLayer, ScrollDelta, TouchId,
     TouchPhase, WindowId,
 };
+use be_lib_window_services::stopping::Stopping;
 use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
 use be_lib_window_system::event::Event;
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{Lost, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime};
@@ -171,6 +173,10 @@ impl PlatformHandle for Seat {
         }
     }
 
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        be_lib_window_services::links::open(url)
+    }
+
     fn has_system_cursors(&self) -> bool {
         false
     }
@@ -237,6 +243,14 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
             .report(format!("The display device failed: {error}")),
     })?;
     let udev = UdevBackend::new(&name)?;
+    let (stop, stopped) = make_ping()?;
+    let stopping = Stopping::listen(Waker::new(move || stop.ping()));
+    handle.insert_source(stopped, move |_, _, session| {
+        if let Some(left) = stopping.take() {
+            session.app.stopped(left);
+            session.pacer.ask();
+        }
+    })?;
     handle.insert_source(udev, move |event, _, session| {
         if let UdevEvent::Changed { device_id } = event
             && device_id == node
@@ -630,6 +644,9 @@ impl Session {
         for output in &mut self.outputs.borrow_mut().outputs {
             output.framed();
         }
+        self.app.windows()[0]
+            .reports
+            .utc_offset(be_lib_window_services::time_zone::utc_offset());
         let Some(frame) = self.app.frame(&mut self.seat, SafeArea::default()) else {
             self.pacer.ran(now, false, None);
             if self.app.exited() {

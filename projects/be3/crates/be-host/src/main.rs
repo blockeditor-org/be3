@@ -7,9 +7,7 @@ mod arguments;
 #[cfg(not(target_arch = "wasm32"))]
 mod audio;
 mod display;
-mod dropped;
 mod frame;
-mod frame_threads;
 mod host_files;
 mod host_platform;
 #[cfg(target_arch = "wasm32")]
@@ -29,8 +27,6 @@ mod root;
 mod root_turns;
 #[cfg(target_os = "linux")]
 mod sessions;
-#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-mod stopping;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub mod testing;
 #[cfg(target_arch = "wasm32")]
@@ -159,7 +155,6 @@ async fn run_host(
     let mut core = host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
     if let Some(instance) = instance {
         core.hear_handoffs(instance);
-        core.hear_stop();
     }
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]

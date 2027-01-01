@@ -113,6 +113,7 @@ members = [
     "projects/be3/crates/be-lib-web-push",
     "projects/be3/crates/be-lib-window-conformance",
     "projects/be3/crates/be-lib-window-dummy",
+    "projects/be3/crates/be-lib-window-services",
     "projects/be3/crates/be-lib-window-system",
     "projects/be3/crates/be-reports",
     "projects/be3/crates/be-root",

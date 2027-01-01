@@ -623,7 +623,7 @@ impl RootShell {
         over.empty(&space.take_withdrawn(taken.heard));
         for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
-                crate::dropped::let_go(file.source);
+                beui_host::native::files::let_go(file.source);
             }
         }
         if let Some(painted) = taken.painted {

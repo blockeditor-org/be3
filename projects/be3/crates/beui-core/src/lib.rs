@@ -35,7 +35,7 @@ pub mod layout;
 mod measurements;
 pub mod node;
 pub mod overflow;
-mod pacing;
+pub mod pacing;
 pub mod paint;
 mod paint_recorder;
 pub mod paint_tools;

@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Bundle;
 import com.be3.beui.BeuiActivity;
 import java.io.File;
@@ -56,10 +55,6 @@ public final class LauncherActivity extends BeuiActivity {
         Intent intent = getPackageManager().getLaunchIntentForPackage(name);
         if (intent == null) return "The app is not installed.";
         return start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    }
-
-    public String openUrl(String url) {
-        return start(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
     }
 
     /**

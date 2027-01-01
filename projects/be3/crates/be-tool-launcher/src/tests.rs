@@ -160,10 +160,6 @@ impl Device for Android {
         self.opened.lock().unwrap().push(package.to_owned());
         Ok(())
     }
-
-    fn open_url(&self, url: &str) {
-        self.opened.lock().unwrap().push(url.to_owned());
-    }
 }
 
 /// The launcher on a phone.

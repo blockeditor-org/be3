@@ -161,9 +161,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
   which a test reads to see an editor closed or which editors share an app, then each app that
   stopped since the root started, and why (`APP stopped: WHY`), though what it showed opened again.
-- `opened` lists the pages the program was asked to open in a browser (a browser sign-in's, an
-  app's link), which a test's in-process be-host keeps rather than opens
-  (`be_host_base::platform::keep_opened_pages`).
+- `opened` lists the links the program had opened in a browser (under be-host, a browser sign-in's
+  and an app's too), which a program without a screen keeps rather than opens.
 - `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
   resident memory (`resident`), then each wasm guest's linear memory by its name, then the
   pictures it keeps of its apps' views, shown or not (`pictures`), which a test reads to bound

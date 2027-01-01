@@ -1,6 +1,14 @@
+//! Where the device is.
+
 // unsafe(ffi)
+/// How far the local time is ahead of UTC now, in seconds, by the time zone the system is in now.
 #[cfg(unix)]
 pub fn utc_offset() -> i32 {
+    unsafe extern "C" {
+        /// Takes in the time zone the system was put in since, which `localtime_r` need not.
+        fn tzset();
+    }
+    unsafe { tzset() };
     let now = unsafe { libc::time(std::ptr::null_mut()) };
     let mut local = unsafe { std::mem::zeroed::<libc::tm>() };
     match unsafe { libc::localtime_r(&now, &mut local) }.is_null() {
@@ -9,13 +17,8 @@ pub fn utc_offset() -> i32 {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-pub fn utc_offset() -> i32 {
-    let minutes_behind = js_sys::Date::new_0().get_timezone_offset();
-    (-minutes_behind * 60.0) as i32
-}
-
 // unsafe(ffi)
+/// How far the local time is ahead of UTC now, in seconds, by the time zone the system is in now.
 #[cfg(windows)]
 pub fn utc_offset() -> i32 {
     use windows_sys::Win32::System::Time::{

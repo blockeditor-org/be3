@@ -19,6 +19,7 @@ use be_host_base::notices;
 use be_host_desktop::desktop_host::{DesktopHost, Host};
 use be_lib_ui_types::ClipItem;
 use be_lib_window_system::clip::Clip;
+use be_lib_window_system::links::{LinkOpen, Unopened};
 use be_wasm_host_types::Notice;
 use be_wasm_root_api::{CoreFailure, DisplayQuestion, HostView, StatisticRow};
 #[cfg(target_os = "linux")]
@@ -348,6 +349,22 @@ impl PushRelay {
     }
 }
 
+/// Opens the page the root asked to open (`host.open-page`) as an app's link, which a notice
+/// offers where the browser blocked it. Why it could not open one a notice says.
+fn open_root_page(context: &beui::native::Context, url: String) {
+    #[cfg(target_arch = "wasm32")]
+    if crate::web_links::open(&url) != crate::web_links::Opened::Elsewhere {
+        return;
+    }
+    let asked = url.clone();
+    let link = LinkOpen::new(url, move |opened| match opened {
+        Ok(()) => {}
+        Err(Unopened::Blocked) => be_host_base::notices::offer_link(asked),
+        Err(Unopened::Failed(why)) => be_host_base::notices::report(why),
+    });
+    context.requests().open_link(link);
+}
+
 /// Does what the root asked of the host itself since the last frame: the pages it opens
 /// (`host.open-page`) and its commands of the host (`ask-host`). Why the root refuses to run, if
 /// it does.
@@ -358,7 +375,7 @@ pub(super) fn serve_host(
 ) -> Option<String> {
     let mut refused = None;
     for page in root.take_pages() {
-        core.open_root_page(&page);
+        open_root_page(context, page);
     }
     for command in root.take_host_commands() {
         match command {

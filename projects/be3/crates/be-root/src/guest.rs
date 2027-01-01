@@ -253,9 +253,6 @@ struct Root {
     displays: Rc<RefCell<Displays>>,
     /// The windows its host shows this frame, the host's own first, which show one desktop.
     windows: Rc<RefCell<Vec<DisplayShown>>>,
-    /// The host's time zone as its last frame said it, in seconds east of UTC, which the lock
-    /// screen's clock shows the time at.
-    utc_offset: Rc<Cell<i32>>,
     /// Its dialog, while it is open.
     dialog: Rc<RefCell<Option<Dialog>>>,
     /// What its input asked of the dialog, done with the next frame.
@@ -644,7 +641,6 @@ impl Root {
             secret: Rc::default(),
             secret_shown: Rc::default(),
             window: Rc::new(Cell::new(Window::default())),
-            utc_offset: Rc::default(),
             dialog: Rc::default(),
             asked: Rc::default(),
             panels: Rc::default(),
@@ -830,15 +826,21 @@ impl Root {
 
     /// Hands beui the host's clocks for the frame, and makes its surfaces the first time, which
     /// beui draws in the host's fonts.
-    async fn own(&self, time: Duration, wall_clock: Duration) -> Result<(), String> {
+    async fn own(
+        &self,
+        time: Duration,
+        wall_clock: Duration,
+        utc_offset: i32,
+    ) -> Result<(), String> {
         if let Some(beui) = &*self.beui.borrow() {
-            beui.set_clock(time, wall_clock);
+            beui.set_clock(time, wall_clock, utc_offset);
             return Ok(());
         }
         let window = self.window.get();
         let fonts = self.load_fonts().await?;
         let draws = self.asked_draws().await;
         let beui = BeuiRoot::new(&fonts, draws, time, wall_clock)?;
+        beui.set_clock(time, wall_clock, utc_offset);
         // A host that cannot answer it delivers no paste of its own, so its documents ask, and
         // the root asks for the apps' screens.
         let delivers = host::paste_shortcut().await.unwrap_or(false);
@@ -1959,7 +1961,6 @@ impl Root {
     ) -> Result<LockScreen, String> {
         let shown = Rc::new(Cell::new(None));
         let made = Rc::clone(&shown);
-        let utc_offset = self.utc_offset.get();
         let state = state.clone();
         let mut surface = BeuiSurface::new(
             beui,
@@ -1973,7 +1974,7 @@ impl Root {
                 made.set(Some((state, shown_at)));
                 view! {
                     <Root>
-                        <LockCard state={state} shown_at={shown_at} utc_offset={utc_offset} />
+                        <LockCard state={state} shown_at={shown_at} />
                     </Root>
                 }
             },
@@ -3155,7 +3156,6 @@ impl frames::exports::Guest for Root {
                 *root.windows.borrow_mut() = shown;
                 be_sdk_root::changed();
             }
-            root.utc_offset.set(request.utc_offset);
             be_sdk_root::set_host_popups(
                 request
                     .host_popups
@@ -3196,9 +3196,13 @@ impl frames::exports::Guest for Root {
                 let again = root.redraw.end().then_some(Duration::ZERO);
                 return background_frame(next.into_iter().flatten().chain(again).min());
             }
-            root.own(time, Duration::from_nanos(request.wall_clock))
-                .await
-                .expect("the root's host gives it fonts and a device to draw its own surface on");
+            root.own(
+                time,
+                Duration::from_nanos(request.wall_clock),
+                request.utc_offset,
+            )
+            .await
+            .expect("the root's host gives it fonts and a device to draw its own surface on");
             root.prefer(preferences);
             root.settle_dialog()
                 .expect("the root draws its dialog with beui");

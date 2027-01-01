@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 
 use super::*;
 
-const CHILD: &str = "BE_HOST_TEST_TERMINAL_CLOSED";
+const CHILD: &str = "BE_TEST_TERMINAL_CLOSED";
 
 /// What it says as it stops goes to a terminal that takes nothing any more: it hears that it is
 /// stopped all the same, and ends itself.
@@ -12,7 +12,8 @@ const CHILD: &str = "BE_HOST_TEST_TERMINAL_CLOSED";
 fn a_process_whose_terminal_closed_still_stops() {
     if std::env::var_os(CHILD).is_some() {
         assert!(writeln!(io::stderr(), "gone").is_err(), "nobody reads it");
-        end(|| println!("heard"), 129, Duration::ZERO);
+        let _stopping = Stopping::listen(Waker::new(|| println!("heard")));
+        end(129, Duration::ZERO);
     }
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: it writes two descriptors, which are this function's own, and is given no name,

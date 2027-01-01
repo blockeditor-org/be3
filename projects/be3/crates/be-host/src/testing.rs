@@ -87,9 +87,9 @@ impl InProcess {
         self.stepped.program_mut().core.start_screen_lock();
     }
 
-    /// Stops it as the system does (`crate::stopping`), from its next frame on.
+    /// Stops it as the system does, from its next frame on.
     pub fn stop(&mut self) {
-        self.stepped.program_mut().core.stopped(());
+        self.stepped.runner().stopped(Duration::from_secs(3));
     }
 
     /// Types `text` and asks its window to close before its next frame hands the root what was
@@ -157,7 +157,6 @@ struct Gone(u64);
 impl Drop for Gone {
     fn drop(&mut self) {
         be_host_base::host::forget(self.0);
-        be_host_base::platform::forget_opened_pages(self.0);
         be_host_base::watches::forget();
         be_host_base::shell::enter(be_host_base::shell::PROCESS);
         RUNNING.with(|running| running.set(false));
@@ -242,8 +241,6 @@ fn start(
     let shell = be_host_base::shell::fresh();
     be_host_base::shell::enter(shell);
     let gone = Gone(shell);
-    // The pages it is asked to open are kept for drive's `opened`, not opened in a browser.
-    be_host_base::platform::keep_opened_pages();
     // As be-host's `main` does: the ops it relays are named by their methods.
     be_host_base::ops::install_method_names([]);
     let core =

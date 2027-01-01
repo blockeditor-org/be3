@@ -2,6 +2,7 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::PlatformHandle;
 use be_sdk::Editor;
 use be_sdk::accesskit::TreeUpdate;
@@ -29,6 +30,14 @@ impl PlatformHandle for HostPlatform {
             editor.request_paste();
         }
         drop(answer);
+    }
+
+    /// Opens it through the host, which says itself what it could not open.
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        if let Some(editor) = self.0 {
+            editor.then(editor.open_url(url), |_| {});
+        }
+        Ok(())
     }
 
     fn shows_keyboard(&self) -> bool {

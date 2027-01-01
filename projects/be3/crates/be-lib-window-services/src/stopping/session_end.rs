@@ -1,13 +1,13 @@
 use std::cell::RefCell;
 use std::io;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::WindowsAndMessaging::{
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, RegisterClassW,
-    WINDOW_EX_STYLE, WM_ENDSESSION, WNDCLASSW, WS_POPUP,
+    WM_ENDSESSION, WNDCLASSW, WS_POPUP,
 };
-use windows::core::w;
+use windows_sys::w;
 
 thread_local! {
     static ENDED: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
@@ -22,18 +22,19 @@ thread_local! {
 /// first (`WM_QUERYENDSESSION`), it agrees, as another program may still refuse.
 pub fn hear_session_end(ended: impl Fn() + 'static) -> io::Result<()> {
     ENDED.set(Some(Box::new(ended)));
-    let instance = unsafe { GetModuleHandleW(None) }.map_err(super::other)?;
-    let class = w!("be-win32 session listener");
-    let description = WNDCLASSW {
-        lpfnWndProc: Some(on_message),
-        hInstance: instance.into(),
-        lpszClassName: class,
-        ..Default::default()
-    };
-    unsafe { RegisterClassW(&description) };
-    unsafe {
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+    if instance.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let class = w!("be session listener");
+    let mut description = unsafe { std::mem::zeroed::<WNDCLASSW>() };
+    description.lpfnWndProc = Some(on_message);
+    description.hInstance = instance;
+    description.lpszClassName = class;
+    let window = unsafe {
+        RegisterClassW(&description);
         CreateWindowExW(
-            WINDOW_EX_STYLE(0),
+            0,
             class,
             w!(""),
             WS_POPUP,
@@ -41,15 +42,17 @@ pub fn hear_session_end(ended: impl Fn() + 'static) -> io::Result<()> {
             0,
             0,
             0,
-            None,
-            None,
-            Some(instance.into()),
-            None,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            instance,
+            std::ptr::null(),
         )
+    };
+    if window.is_null() {
+        return Err(io::Error::last_os_error());
     }
-    .map_err(super::other)?;
-    let mut message = MSG::default();
-    while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
+    let mut message = unsafe { std::mem::zeroed::<MSG>() };
+    while unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) } > 0 {
         unsafe { DispatchMessageW(&message) };
     }
     Ok(())
@@ -63,7 +66,7 @@ unsafe extern "system" fn on_message(
     lparam: LPARAM,
 ) -> LRESULT {
     // Zero says the session goes on after all.
-    if message == WM_ENDSESSION && wparam.0 != 0 {
+    if message == WM_ENDSESSION && wparam != 0 {
         ENDED.with_borrow(|ended| {
             if let Some(ended) = ended {
                 ended();

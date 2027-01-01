@@ -3,16 +3,11 @@
 use super::*;
 use beui::datetime::{DateTime, HourCycle};
 
-/// The lock screen: the time and date at the host's UTC offset (`utc_offset`, seconds east of UTC),
-/// whose session it is, a password field it focuses, why the last password was refused, and what
+/// The lock screen: the time and date where the device is, whose session it is, a password field it focuses, why the last password was refused, and what
 /// the host offers besides unlocking. What is typed is handed to the host to check, and the field
 /// cleared as it is.
 #[component]
-pub(super) fn LockCard(
-    state: Signal<LockState>,
-    shown_at: Signal<Duration>,
-    utc_offset: i32,
-) -> NodeId {
+pub(super) fn LockCard(state: Signal<LockState>, shown_at: Signal<Duration>) -> NodeId {
     let password = create_signal(String::new());
     let user = create_memo(move || state.with(|state| state.user.clone()));
     let checking = create_memo(move || state.with(|state| state.checking));
@@ -21,7 +16,7 @@ pub(super) fn LockCard(
     let wait = retry_wait(state, shown_at);
     let slots = create_memo(move || (0..powers.with(Vec::len)).collect::<Vec<usize>>());
     let focused = create_memo(move || !checking.get());
-    let clock = clock(utc_offset);
+    let clock = clock();
     let time = create_memo(move || clock.get().time.format(HourCycle::H24));
     let date = create_memo(move || {
         let date = clock.get().date;
@@ -95,22 +90,18 @@ pub(super) fn LockCard(
     }
 }
 
-/// The wall clock at `utc_offset` seconds east of UTC, to the minute, ticking over as each
-/// minute starts.
-fn clock(utc_offset: i32) -> ReadSignal<DateTime> {
+/// The date and time where the device is, to the minute, ticking over as each minute starts and as
+/// the device goes to another time zone.
+fn clock() -> ReadSignal<DateTime> {
     const SECONDS_PER_MINUTE: u64 = 60;
-    let unix = beui::reactive::wall_clock;
-    let shown = move || {
-        let seconds = i64::try_from(unix().as_secs()).unwrap_or(0) + i64::from(utc_offset);
-        DateTime::from_unix(seconds)
-    };
     let until_next_minute = move || {
-        let into = unix().as_secs() % SECONDS_PER_MINUTE;
+        let into = beui::reactive::wall_clock().as_secs() % SECONDS_PER_MINUTE;
         Duration::from_secs(SECONDS_PER_MINUTE - into)
     };
-    let clock = create_signal(shown());
+    let clock = create_signal(untrack(beui::clock::now));
+    create_effect(move || clock.set(beui::clock::now()));
     let ticking = create_timer(move || {
-        clock.set(shown());
+        clock.set(beui::clock::now());
         Some(until_next_minute())
     });
     ticking.start(until_next_minute());

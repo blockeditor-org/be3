@@ -32,6 +32,13 @@ pub trait Program: std::any::Any {
         true
     }
 
+    /// The system stops the program (`App::stopped`), once: whether it closes its window itself
+    /// (`Windows::close`) once it has saved what it holds, which it has `left` to. Its window
+    /// closes then whatever it does, and at once if it answers that it does not.
+    fn stopped(&mut self, _left: Duration) -> bool {
+        false
+    }
+
     /// The last it hears, once. `failed` says that a panic of its own ends it, in whichever of
     /// these that was, or that its renderer did not load, and not its window's close.
     fn exiting(&mut self, _failed: bool) {}
@@ -152,13 +159,6 @@ pub trait Program: std::any::Any {
     /// What the program runs, one line each, that drive's `running` lists: `None` for a
     /// program with nothing of its own to list (be-host names each editor its root opened).
     fn running(&self) -> Option<Vec<String>> {
-        None
-    }
-
-    /// The pages the program was asked to open in the person's browser, in order, that drive's
-    /// `opened` lists: `None` for a program that opens them (a test's in-process be-host keeps
-    /// them instead).
-    fn opened(&self) -> Option<Vec<String>> {
         None
     }
 

@@ -5,7 +5,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -21,9 +21,6 @@ static OPENS: OnceLock<Open> = OnceLock::new();
 /// The one file reports are saved as.
 pub const ZIP: &str = "reports.zip";
 
-/// Those this process opened.
-static OPENED: Mutex<Vec<Weak<dyn Keeper>>> = Mutex::new(Vec::new());
-
 /// Has every host of this process keep reports, from before it starts.
 pub fn keep_with(open: Open) {
     OPENS.get_or_init(|| open);
@@ -31,20 +28,7 @@ pub fn keep_with(open: Open) {
 
 /// The keeper of the host whose data directory is `data_dir`, if the process has one.
 pub fn open(data_dir: &Path) -> Option<Arc<dyn Keeper>> {
-    let keeper = OPENS.get()?(data_dir);
-    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
-    opened.retain(|opened| opened.strong_count() > 0);
-    opened.push(Arc::downgrade(&keeper));
-    Some(keeper)
-}
-
-/// The system ends this process, from any thread: no run of it ends by a fault any more.
-pub fn closes() {
-    let opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
-    for keeper in opened.iter().filter_map(Weak::upgrade) {
-        keeper.in_front(None);
-        keeper.finish();
-    }
+    Some(OPENS.get()?(data_dir))
 }
 
 /// A moment to keep.

@@ -49,7 +49,7 @@ impl PartialEq for OpenFile {
 impl Eq for OpenFile {}
 
 /// A file the platform keeps for the program, by `id`, `size` bytes, which it reads by range
-/// until the program lets it go (beui-platform-web's `read_kept` and `let_go_kept`).
+/// until the program lets it go (beui-host's `native::files`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct KeptFile {
     pub id: u64,
