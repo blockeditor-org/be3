@@ -992,7 +992,8 @@ sends it. `Peer::write` does both.
   (`Peer::take_back_refused`), since a copy set aside would keep them twice. One
   rejected for another head (`Refs::withdraw`) is taken back too. An open replica may be on
   either, by a merge of it that waited and then went the same way: the server has none of it
-  (`Refs::taken_back`, `Peer::left_head`), and the replica leaves it. The replica makes
+  (`Refs::taken_back`, `Peer::left_head`), and the replica leaves it. One rejected is the
+  server's after all once a merge that holds it is taken (`Peer::settle`). The replica makes
   no other seal or merge of the same until the order goes past it
   (`PublishOutcome::Refused`), as its next edit may make the content pass, a new lease (a
   reconnect) or other metadata for the block (`Replicas::described_anew`). One the drain took

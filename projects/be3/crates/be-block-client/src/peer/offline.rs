@@ -458,7 +458,6 @@ impl<S: ObjectStore> Peer<S> {
         Ok(summary)
     }
 
-    /// Takes `commit` of `block` out of the outbox, telling whether it waited there.
     /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
     /// descends from. Fetch `head`'s history first (`fetch_history`): a commit past what this
     /// device holds of it is not found.
@@ -491,8 +490,22 @@ impl<S: ObjectStore> Peer<S> {
             .filter(|(_, commit)| reached.contains(commit))
             .map(|(sequence, _)| *sequence)
             .collect();
+        // One rejected is taken with what waited and holds it: found from there, as most are never
+        // taken, and a walk for those would read the whole history.
+        let mut taken: HashSet<CommitId> = targets.intersection(&reached).copied().collect();
+        let mut holding: Vec<CommitId> = taken.iter().copied().collect();
+        while let Some(commit) = holding.pop() {
+            let Some(commit) = self.commits.try_get(commit)? else {
+                continue;
+            };
+            for parent in commit.parents {
+                if self.refs.rejected(parent) && taken.insert(parent) {
+                    holding.push(parent);
+                }
+            }
+        }
         self.refs
-            .settle(block, &settled, head, self.behind(), |local| {
+            .settle(block, &settled, &taken, head, self.behind(), |local| {
                 local.is_none_or(|local| local == head || reached.contains(&local))
             })?;
         Ok(())
