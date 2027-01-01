@@ -54,6 +54,7 @@ struct Action
   5 enabled
   6 checked
   7 live
+  8 why
 
 enum ActionData
   1 CustomAction

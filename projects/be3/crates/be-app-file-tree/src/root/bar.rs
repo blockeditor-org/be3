@@ -2,12 +2,15 @@
 //! filter and, at the top of the files, the account.
 
 use be_sdk_beui::beui::icons::{
-    ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_SETTINGS, ICON_TRASH,
+    Glyph, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_FOLDER_INPUT,
+    ICON_PENCIL_LINE, ICON_SETTINGS, ICON_SHARE_2, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
-use be_sdk_beui::block_menu::delete_blocks;
+use be_sdk_beui::block_menu::{
+    CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
+};
 use be_sdk_beui::{
     AccountRole, BlockParent, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block,
 };
@@ -15,7 +18,7 @@ use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::menu::{RowTools, menu_block, open_settings};
+use super::menu::{RowTools, open_settings};
 use super::rows::{Row, RowKey};
 use super::ui::new_workspace;
 
@@ -76,7 +79,8 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     });
 }
 
-/// How the container `row` lists its children, its settings and Delete.
+/// What is done to the block `row` whose page it is, as its row's menu has it but for what that has
+/// under More, and how it lists its children.
 fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
     let RowTools {
         editor,
@@ -84,42 +88,68 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
         arrangements,
         ..
     } = tools;
-    let Some(block) = row.with(|row| row.as_ref().and_then(menu_block)) else {
+    let Some(info) = row
+        .with(|row| row.as_ref()?.id)
+        .and_then(|id| editor.info(id).get())
+    else {
         return Vec::new();
     };
-    let id = block.id;
-    let (settled, deletable) = row.with(|row| {
-        let row = row.as_ref();
-        let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
-        (
-            row.is_some_and(|row| row.access.can_manage()),
-            row.is_some_and(|row| {
-                row.can_delete && row.id != Some(my_files) && !row.marked_deleted
-            }),
-        )
+    let id = info.id;
+    let types = editor.block_types().get();
+    // Where it lives, which its page doesn't say.
+    let block = MenuBlock::of(types.as_ref(), &info, None, |id| editor.info(id).get());
+    let action = |name: &str, label: &'static str, glyph: Glyph, run: Box<dyn Fn()>| {
+        Action::new(format!("file-tree.container.{name}"), label, run).glyph(glyph)
+    };
+    let only = |action: ActionBuilder, why: Option<&'static str>| {
+        let action = action.enabled(why.is_none());
+        action.why(why.unwrap_or_default()).detached()
+    };
+    let blocks = std::slice::from_ref(&block);
+    let rename = info.access.can_edit().then(|| {
+        let rename = move || editor.rename_block(id, PickAnchor::of_action(editor));
+        let rename = action("rename", "Rename", ICON_PENCIL_LINE, Box::new(rename));
+        only(rename, (!block.can_edit).then_some(CANT_EDIT))
     });
-    let settings = Action::new("file-tree.container.settings", "Settings", move || {
-        open_settings(editor, id);
-    })
-    .glyph(ICON_SETTINGS)
-    .enabled(settled || editor.settings_block(id).is_some())
-    .detached();
-    let delete = Action::new("file-tree.container.delete", "Delete", move || {
-        history.did(delete_blocks(editor, std::slice::from_ref(&block)));
-    })
-    .glyph(ICON_TRASH)
-    .danger()
-    .enabled(deletable)
-    .detached();
-    vec![
-        view_menu(
-            shown_as(arrangements, id, &Display::ALL)
-                .chain([MenuNode::Separator])
-                .chain(sorted_by(arrangements, id)),
-        ),
-        MenuNode::action(&settings),
-        MenuNode::action(&delete),
+    let moved = movable(blocks).then(|| {
+        let block = block.clone();
+        let did = Callback::new(move |done| history.did(done));
+        let ask = move || ask_to_move(editor, std::slice::from_ref(&block), did);
+        action("move", "Move\u{2026}", ICON_FOLDER_INPUT, Box::new(ask))
+    });
+    let moved = moved.map(|moved| only(moved, block.stays()));
+    let share = info.access.can_manage().then(|| {
+        let share = move || editor.share(id);
+        action("share", "Share", ICON_SHARE_2, Box::new(share)).detached()
+    });
+    let settled = info.access.can_manage() || editor.settings_block(id).is_some();
+    let settings = settled.then(|| {
+        let open = move || open_settings(editor, id);
+        action("settings", "Settings", ICON_SETTINGS, Box::new(open)).detached()
+    });
+    let delete = deletable(editor, blocks).then(|| {
+        let block = block.clone();
+        let delete = move || history.did(delete_blocks(editor, std::slice::from_ref(&block)));
+        action("delete", "Delete", ICON_TRASH, Box::new(delete)).danger()
+    });
+    let delete = delete.map(|delete| only(delete, block.kept()));
+    let view = view_menu(
+        shown_as(arrangements, id, &Display::ALL)
+            .chain([MenuNode::Separator])
+            .chain(sorted_by(arrangements, id)),
+    );
+    let node = |action: Option<Action>| action.as_ref().map(MenuNode::action);
+    [
+        node(rename),
+        node(moved),
+        node(share),
+        Some(view),
+        node(settings),
+        node(delete),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The choices of `displays` by which page `id` shows its children.

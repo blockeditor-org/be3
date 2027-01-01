@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 
-use be_sdk_beui::be_block;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
@@ -9,7 +8,9 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::block_menu::{CANT_EDIT, MenuBlock, ask_to_move, delete_blocks};
+use be_sdk_beui::block_menu::{
+    CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
+};
 use be_sdk_beui::moving::Done;
 use be_sdk_beui::{BlockInfo, BlockParent, EditorExt, PickAnchor};
 use uuid::Uuid;
@@ -100,13 +101,9 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
     let editable = is(|block| block.access.can_edit());
     let linked = is(|block| block.is_reference);
     let editor = workspace.editor();
-    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
-    let deletable = create_memo(move || {
-        let mine = block.with(|block| block.as_ref().is_some_and(|block| block.id == my_files));
-        linked.get() || editable.get() && !mine
-    });
+    let movable = is(|block| movable(std::slice::from_ref(block)));
+    let deletable = create_memo(move || block.with(|block| deletable(editor, block.as_slice())));
     let manages = is(|block| block.access.can_manage());
-    let shareable = create_memo(move || editor.offers_share() && manages.get());
     let unlinkable = create_memo(move || {
         let container = info.with(|info| info.as_ref().and_then(|info| info.container));
         linked.get() && unlink_permission(&workspace, container).is_ok()
@@ -171,6 +168,8 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                             workspace.editor().rename_block(block.id, PickAnchor::Centre);
                         })}
                     />
+                </Show>
+                <Show value={movable}>
                     <ActionRow
                         @test_id={"workspace.details.move"}
                         label="Move…"
@@ -184,7 +183,7 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                         })}
                     />
                 </Show>
-                <Show value={shareable}>
+                <Show value={manages}>
                     <ActionRow
                         @test_id={"workspace.details.share"}
                         label="Share"

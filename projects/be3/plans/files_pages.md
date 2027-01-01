@@ -74,7 +74,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 - **Rename** on the page's title too, as in the tree and on a tab. A name too long says so and stays in the field,
   where today it is told of and the old one is back.
-- **A block's menu** has Pin and Select after Share.
+- **A block's menu** has Pin and Select after Share. The More of its page and a phone's File details have what the
+  menu has under More too, from one description of it: now they have Rename, Move, Share and Delete alone.
 - What the Rename panel did is told with Undo beside it, as what is renamed in place is.
 - E-paper: nothing behind a panel is darkened, and kinds have no colour.
 

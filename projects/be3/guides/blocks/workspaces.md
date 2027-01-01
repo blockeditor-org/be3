@@ -67,8 +67,13 @@ access), and a row's menu renames it in place, or on a narrow dock in a panel. A
 renamed in place too, by a double click or F2 (`BlockTab`, be-sdk-shell). A row dropped at a
 pane's edge or in a row of tabs opens there, a container as its page.
 
-What the files do to a block is in one menu (`root/menu.rs`), the same from a row, a tile, a page and a
-right click: Rename, Move and Share, then what is for it now, More with the rest, and Delete. What was
+What the files do to a block is in one menu (`root/menu.rs`), the same from a row, a tile and a
+right click: Rename, Move and Share, then what is for it now, More with the rest, and Delete. Its
+page's More (`container_menu` in `root/bar.rs`) and a phone's File details (be-app-workspace's
+`phone.rs`) have its head and Delete, but not yet what it has under More
+(projects/be3/plans/files_pages.md). What each offers of a block, and why not now, is said once, by
+`MenuBlock`, `movable` and `deletable` (be-sdk-beui's `block_menu.rs`): a workspace has no Move and
+My files no Delete. What was
 moved, deleted or renamed is told with Undo beside it, which goes through the view's history
 (`root/history.rs`); the name a new block is given at once is not told.
 

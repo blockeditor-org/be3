@@ -176,7 +176,8 @@ view! { <Button icon_only=true action={group.clone()} /> <MenuItem action={group
 ```
 
 Controls with an `action` prop take its label, glyph, disabled state,
-shortcut and `checked`/`radio` state from it. `register` adds
+shortcut and `checked`/`radio` state from it, and a menu's row says its `why` while it
+is not `enabled`. `register` adds
 it to the nearest `ActionScope` until the registering scope goes. An action is
 a key listener: `action_scope(&node_ref)` listens in the bubble phase at that
 node, so its actions answer only while the focus is inside it, innermost

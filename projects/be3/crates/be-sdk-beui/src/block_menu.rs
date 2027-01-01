@@ -12,9 +12,10 @@ use beui::styled::*;
 use uuid::Uuid;
 
 use crate::moving::{Done, called, move_blocks};
+use crate::sections::is_workspace;
 use crate::{
-    AccessLevel, BlockFilter, BlockParent, Editor, EditorExt, FileSave, LiveExt, MovedBlock,
-    PickAnchor, PickPurpose, Task,
+    AccessLevel, BlockFilter, BlockInfo, BlockParent, Editor, EditorExt, FileSave, LiveExt,
+    MovedBlock, PickAnchor, PickPurpose, Task,
 };
 
 /// A block as a row's menu acts on it.
@@ -29,6 +30,8 @@ pub struct MenuBlock {
     /// It is listed in a block that only links to it: it lives elsewhere.
     pub is_reference: bool,
     pub access: AccessLevel,
+    /// It is a workspace, which is at the top and nowhere else, and not a link to one.
+    pub workspace: bool,
     /// Whether an edit of it is taken now (`BlockInfo::can_edit`).
     pub can_edit: bool,
     /// It may be taken out of where it is listed: deleted, moved or cut.
@@ -36,6 +39,37 @@ pub struct MenuBlock {
 }
 
 impl MenuBlock {
+    /// Block `block` as it is listed in `containing`, or where it lives with none, `info` reading
+    /// what is known of a block.
+    pub fn of(
+        types: &dyn BlockTypes,
+        block: &BlockInfo,
+        containing: Option<Uuid>,
+        info: impl Fn(Uuid) -> Option<BlockInfo>,
+    ) -> Self {
+        let containing = containing.map(BlockParent::Block);
+        let is_reference = containing.is_some() && block.parent != containing;
+        let source = containing.or(block.parent).unwrap_or(BlockParent::Detached);
+        let can_delete = match source {
+            BlockParent::Root | BlockParent::Unfiled => true,
+            BlockParent::Detached => false,
+            BlockParent::Block(id) => info(id).is_some_and(|holder| {
+                types.child_operations(holder.block_type).delete && holder.can_edit()
+            }),
+        };
+        Self {
+            id: block.id,
+            block_type: block.block_type,
+            name: block.label(types).name,
+            source,
+            is_reference,
+            workspace: !is_reference && is_workspace(block),
+            access: block.access,
+            can_edit: block.can_edit(),
+            can_delete,
+        }
+    }
+
     /// Why it is not moved or cut, if it isn't: neither taken out of where it is listed nor put
     /// elsewhere.
     pub fn stays(&self) -> Option<&'static str> {
@@ -57,6 +91,20 @@ impl MenuBlock {
 
 /// Why what changes a block is not done to one that takes no edit of this account now.
 pub const CANT_EDIT: &str = "You can\u{2019}t edit it now";
+
+/// Whether a menu of `blocks` offers Move: this account may edit one of them. They go only together,
+/// so not where one is a workspace, which stays at the top.
+pub fn movable(blocks: &[MenuBlock]) -> bool {
+    blocks.iter().any(|block| block.access.can_edit())
+        && !blocks.iter().any(|block| block.workspace)
+}
+
+/// Whether a menu of `blocks` offers Delete. Not for My files, which would only come back.
+pub fn deletable(editor: Editor, blocks: &[MenuBlock]) -> bool {
+    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
+    let may = |block: &MenuBlock| block.is_reference || block.access.can_edit();
+    blocks.iter().any(may) && blocks.iter().all(|block| block.id != my_files)
+}
 
 /// Names block `id` `name`, if it was called otherwise. Refused (a name too long), the name stays as
 /// it was, and the host says why.

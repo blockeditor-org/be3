@@ -148,6 +148,8 @@ struct ActionData {
     glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
+    /// Why it can't run now.
+    why: Prop<String>,
     checked: Option<Prop<bool>>,
     radio: bool,
     danger: bool,
@@ -214,6 +216,7 @@ impl Action {
             glyph: Prop::Static(None),
             shortcuts: Vec::new(),
             enabled: Prop::Static(true),
+            why: Prop::Static(String::new()),
             checked: None,
             radio: false,
             danger: false,
@@ -252,6 +255,11 @@ impl Action {
         self.0.enabled
     }
 
+    /// Why it can't run now, if it can't and that is known.
+    pub fn why(&self) -> Prop<String> {
+        self.0.why.clone()
+    }
+
     pub fn disabled(&self) -> Prop<bool> {
         self.0.enabled.map(|enabled| !enabled)
     }
@@ -272,6 +280,7 @@ impl Action {
         self.0.label.is_alive()
             && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
+            && self.0.why.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
 
@@ -355,6 +364,7 @@ pub struct ActionBuilder {
     glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
+    why: Prop<String>,
     checked: Option<Prop<bool>>,
     radio: bool,
     danger: bool,
@@ -377,6 +387,12 @@ impl ActionBuilder {
 
     pub fn enabled<M>(mut self, enabled: impl IntoPropValue<Prop<bool>, M>) -> Self {
         self.enabled = enabled.into_prop_value();
+        self
+    }
+
+    /// Why it can't run now, which a menu says on its row while it isn't `enabled`.
+    pub fn why<M>(mut self, why: impl IntoPropValue<Prop<String>, M>) -> Self {
+        self.why = why.into_prop_value();
         self
     }
 
@@ -424,6 +440,7 @@ impl ActionBuilder {
             glyph: self.glyph,
             shortcuts: self.shortcuts,
             enabled: self.enabled,
+            why: self.why,
             checked: self.checked,
             radio: self.radio,
             danger: self.danger,
@@ -702,6 +719,7 @@ impl Registry {
                 .map(str::to_owned),
             shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
             enabled: action.enabled().get(),
+            why: action.why().get(),
             checked: action.checked().map(|checked| checked.get()),
             live,
         };
@@ -1037,6 +1055,20 @@ pub fn action_disabled(action: Option<&Action>, disabled: Prop<bool>) -> Prop<bo
             Prop::dynamic(move || disabled.get() || !enabled.get())
         }
         None => disabled,
+    }
+}
+
+/// A row's `detail`, or why the action can't run now.
+pub fn action_detail(action: Option<&Action>, detail: Prop<String>) -> Prop<String> {
+    match action {
+        Some(action) if unset(&detail) && !unset(&action.why()) => {
+            let (enabled, why) = (action.enabled(), action.why());
+            Prop::dynamic(move || match enabled.get() {
+                true => String::new(),
+                false => why.get(),
+            })
+        }
+        _ => detail,
     }
 }
 

@@ -213,6 +213,7 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                         glyph: glyph_name(action.glyph().get()),
                         shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
                         enabled: action.enabled().get(),
+                        why: action.why().get(),
                         checked: action.checked().map(|checked| checked.get()),
                         live: false,
                     });

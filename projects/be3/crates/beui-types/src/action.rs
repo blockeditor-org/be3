@@ -11,6 +11,8 @@ pub struct ActionInfo {
     pub glyph: Option<String>,
     pub shortcut: Option<KeyChord>,
     pub enabled: bool,
+    /// Why it can't run now, empty where nothing is said.
+    pub why: String,
     pub checked: Option<bool>,
     pub live: bool,
 }

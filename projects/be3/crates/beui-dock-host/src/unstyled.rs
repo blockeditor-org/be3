@@ -3852,7 +3852,8 @@ fn closing_switcher(nodes: Vec<MenuNode>, switching: Signal<bool>) -> Vec<MenuNo
                     run.run();
                 })
                 .glyph(action.glyph())
-                .enabled(action.enabled());
+                .enabled(action.enabled())
+                .why(action.why());
                 closing = match (action.checked(), action.is_radio()) {
                     (None, _) => closing,
                     (Some(checked), false) => closing.checked(checked),

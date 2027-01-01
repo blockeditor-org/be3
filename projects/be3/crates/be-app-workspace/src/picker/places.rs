@@ -10,6 +10,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FOLDER, ICON_FOLDER_PLUS};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Overflow, TextAlign, Vec2};
+use be_sdk_beui::block_menu::rename_block;
 use be_sdk_beui::moving::{CANNOT_TELL, Gaining, use_gaining};
 use be_sdk_beui::{
     BlockParent, BlockQuery, LiveExt, MovedBlock, NamedBlock, NewBlock, PickPurpose, Search,
@@ -220,6 +221,7 @@ pub(crate) fn PlacesPage(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> 
             return;
         }
         let folder = NewBlock::of(&FolderContent::default(), parent).named(NEW_FOLDER);
+        // In its place as it is made, so that it never looks deleted (`create_placed`).
         let id = editor.create_block(folder);
         let block_type = FolderContent::CONTENT_TYPE;
         editor.place_block(id, block_type, parent, false);
@@ -282,9 +284,15 @@ pub(crate) fn PlacesPage(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> 
                     chosen
                     naming
                     confirm
+                    on_edit={move |id: Uuid| {
+                        // Only a folder made here is named here.
+                        if made.with_untracked(|made| made.iter().any(|it| it.block_id == id)) {
+                            naming.set(Some(id));
+                        }
+                    }}
                     on_named={move |(id, name): (Uuid, String)| {
-                        // Cut to what a name may be as it was typed.
-                        editor.set_name(id, Some(name)).ok();
+                        // Undone with the folder, so nothing is told.
+                        rename_block(editor, id, &name);
                     }}
                 />
             </ListItem>
@@ -324,6 +332,7 @@ fn PlaceTree(
     chosen: Signal<Option<Uuid>>,
     naming: Signal<Option<Uuid>>,
     confirm: Callback<()>,
+    on_edit: Callback<Uuid>,
     on_named: Callback<(Uuid, String)>,
 ) -> NodeId {
     let find =
@@ -380,6 +389,7 @@ fn PlaceTree(
                     confirm.call(());
                 }
             }}
+            on_edit
             on_rename={move |(id, name): (Uuid, String)| {
                 on_named.call((id, name));
                 done(id);

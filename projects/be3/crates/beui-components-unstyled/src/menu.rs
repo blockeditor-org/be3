@@ -1,5 +1,5 @@
 use crate::actions::{
-    Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
+    Action, MenuNode, action_checked, action_detail, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
 use crate::back_slide::{BackSlideApi, PageMove};
@@ -199,6 +199,7 @@ pub fn MenuItem(
     let label = action_label(action.as_ref(), label);
     let glyph = action_glyph(action.as_ref(), glyph);
     let disabled = action_disabled(action.as_ref(), disabled);
+    let detail = action_detail(action.as_ref(), detail);
     let checked = action_checked(action.as_ref(), checked);
     let radio = radio || action.as_ref().is_some_and(Action::is_radio);
     let shortcut = match (&shortcut, action.as_ref().and_then(Action::shortcut_label)) {
