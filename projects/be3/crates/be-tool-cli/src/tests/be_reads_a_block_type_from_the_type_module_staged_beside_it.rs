@@ -31,7 +31,7 @@ async fn be_reads_a_block_type_from_the_type_module_staged_beside_it() {
         .expect("the counter's type is known")
         .blank;
     modules
-        .describe(CounterContent::CONTENT_TYPE, &blank, Uuid::nil())
+        .describe(CounterContent::CONTENT_TYPE, &blank)
         .await
         .expect("the staged module describes a counter");
 }

@@ -418,7 +418,7 @@ fn sibling_anchor(
 impl Root for VideoProject {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7669_6465_6f5f_626c_6f63_6b00_0000_0001);
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
         let held = document.root();
         let mut seen = HashSet::new();
         held.video()

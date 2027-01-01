@@ -173,7 +173,6 @@ struct Inner {
     /// The block a test means by none: the latest an editor was opened on.
     own: Option<Uuid>,
     editors: BTreeMap<EditorId, Running>,
-    organization: Uuid,
     module: Module,
     executor: Executor,
     host: Connection,
@@ -265,7 +264,6 @@ impl Default for Inner {
             own: None,
             editors: BTreeMap::new(),
             account: Uuid::nil(),
-            organization: Uuid::nil(),
             executor: module.executor(),
             module,
             host: Connection::new(Side::Host),
@@ -938,7 +936,6 @@ impl Inner {
     }
 
     fn open(&mut self, block: Uuid) {
-        let organization = self.organization;
         let Some(held) = self.blocks.get_mut(&block) else {
             return;
         };
@@ -959,7 +956,6 @@ impl Inner {
             Opening {
                 block,
                 content_type,
-                organization,
                 account: self.own.unwrap_or_default(),
                 client: THIS_DEVICE,
                 tag: TAG,
@@ -1404,12 +1400,6 @@ pub(crate) struct Outgoing {
 pub struct ContentStore(Rc<RefCell<Inner>>);
 
 impl ContentStore {
-    pub(crate) fn new(organization: Uuid) -> Self {
-        let store = Self::default();
-        store.0.borrow_mut().organization = organization;
-        store
-    }
-
     pub fn own(&self, block: Uuid, block_type: Uuid) {
         let mut inner = self.0.borrow_mut();
         inner.own = Some(block);
