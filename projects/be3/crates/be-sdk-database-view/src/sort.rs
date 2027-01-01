@@ -90,6 +90,7 @@ pub fn sort_value(value: &DatabaseValue, field: &DatabaseField, labels: &BlockLa
         DatabaseValue::Date(_) | DatabaseValue::LocalDateTime(_) => {
             value.minutes().map_or(SortValue::None, SortValue::Date)
         }
+        DatabaseValue::Formula(_) => SortValue::None,
         DatabaseValue::Block(id) => {
             SortValue::Block(block_reference_text(id, &labels.blocks).into(), *id)
         }

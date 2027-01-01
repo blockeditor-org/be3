@@ -287,6 +287,27 @@ impl SetOfColumn for ColumnWidth {
     }
 }
 
+impl SetOfColumn for ColumnTotal {
+    fn column(&self) -> ColumnRef {
+        self.column
+    }
+
+    fn set_of(self, column: ColumnRef) -> Self {
+        Self { column, ..self }
+    }
+}
+
+/// What stands below a column, worked out over the rows the view shows.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct ColumnTotal {
+    pub column: ColumnRef,
+    /// The name of the function that makes one of them all, as a formula has it (`SUM`).
+    pub function: String,
+    #[schema(unknown)]
+    pub rest: Unknown,
+}
+
 /// How wide a column was drawn to be.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -312,7 +333,7 @@ pub struct DatabaseView {
     pub filters: List<ViewFilter>,
     /// The columns not shown, whichever kind the view is of: each shows the title all the same.
     ///
-    /// This and `widths` are what was set of a column, a map for each setting. A key is the
+    /// This, `widths` and `totals` are what was set of a column, a map for each setting. A key is the
     /// `ColumnRef::id` the column had as it was set, for two people who set one thing to set it
     /// once, and a copy with new ids keeps the old one's. So a column is found by the value, and
     /// may have two entries once it was set in the copy: the one under the id it has now holds,
@@ -320,6 +341,8 @@ pub struct DatabaseView {
     pub hidden: Map<Uuid, ColumnRef>,
     /// A column not in it is as wide as its type says.
     pub widths: Map<Uuid, ColumnWidth>,
+    /// A column not in it has nothing below it, and with none in it there is no row of totals.
+    pub totals: Map<Uuid, ColumnTotal>,
     /// Whether a list shows the groups that no row is in. A board shows every column, for a row to
     /// be moved to.
     pub list_shows_empty_groups: bool,
@@ -418,6 +441,16 @@ impl DatabaseView {
             rest: Unknown::default(),
         };
         Self::set_of_column(Self::WIDTHS, &self.widths, view, column, Some(&set))
+    }
+
+    /// Has what `function` makes of the column below it, or nothing.
+    pub fn set_total(&self, view: ObjectId, column: ColumnRef, function: Option<&str>) -> Edit {
+        let set = function.map(|function| ColumnTotal {
+            column,
+            function: function.to_owned(),
+            rest: Unknown::default(),
+        });
+        Self::set_of_column(Self::TOTALS, &self.totals, view, column, set.as_ref())
     }
 
     pub fn set_list_shows_empty_groups(view: ObjectId, shown: bool) -> Edit {
@@ -519,6 +552,8 @@ impl DatabaseView {
             .extend(Self::relink_columns(Self::HIDDEN, &self.hidden, at, old, new).0);
         edit.0
             .extend(Self::relink_columns(Self::WIDTHS, &self.widths, at, old, new).0);
+        edit.0
+            .extend(Self::relink_columns(Self::TOTALS, &self.totals, at, old, new).0);
         let relinks_cells = self
             .database
             .is_none_or(|database| database == BlockRef(old));

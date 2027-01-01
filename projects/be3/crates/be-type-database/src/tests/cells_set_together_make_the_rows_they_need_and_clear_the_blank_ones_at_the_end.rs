@@ -7,7 +7,7 @@ fn cells_set_together_make_the_rows_they_need_and_clear_the_blank_ones_at_the_en
     let text = |value: &str| Some(CellValue::Value(DatabaseValue::String(value.to_owned())));
     let mut database = DatabaseContent::default();
     let mut set = |cells: Vec<(usize, Uuid, Option<CellValue>)>| {
-        let edit = Database::set_cells(&database, Made::default(), cells);
+        let edit = Database::set_cells(&database, Made::default(), cells, false);
         database.apply(&edit);
         database.root().rows
     };

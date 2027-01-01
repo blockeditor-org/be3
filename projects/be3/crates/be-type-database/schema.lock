@@ -56,6 +56,10 @@ enum ColumnRef
   1 Field
   2 Inverse
 
+struct ColumnTotal
+  1 column
+  2 function
+
 struct ColumnWidth
   1 column
   2 width
@@ -117,6 +121,7 @@ enum DatabaseValue
   6 Color
   7 Date
   8 LocalDateTime
+  9 Formula
 
 struct DatabaseView
   1 database
@@ -131,6 +136,7 @@ struct DatabaseView
   10 list_shows_empty_groups
   11 calendar_start
   12 calendar_end
+  13 totals
 
 enum DatabaseViewKind
   1 Spreadsheet
@@ -300,8 +306,9 @@ struct NotedField
   16 color
   17 highlight
   18 number
-  19 note
-  20 formula
+  19 formula
+  20 note
+  21 query
 
 struct NumberFormat
   1 kind
@@ -352,6 +359,7 @@ struct SchemaField
   16 color
   17 highlight
   18 number
+  19 formula
 
 enum SortDirection
   1 Ascending

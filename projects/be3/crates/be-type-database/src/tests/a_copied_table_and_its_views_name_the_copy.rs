@@ -1,8 +1,9 @@
 use super::*;
 use crate::database::RowRef;
 use crate::database_view::{
-    ColumnRef, ColumnWidth, FilterCondition, SortDirection, ViewFilter, Wanted,
+    ColumnTotal, ColumnWidth, FilterCondition, SortDirection, ViewFilter, Wanted,
 };
+use crate::formula::{ColumnWritten, FormulaColumn, FormulaRows};
 
 #[test]
 fn a_copied_table_and_its_views_name_the_copy() {
@@ -10,16 +11,33 @@ fn a_copied_table_and_its_views_name_the_copy() {
     let (parent, add_parent) = Database::add_field("Parent", DatabaseFieldType::Relation);
     let (asked_of, add_own) =
         DatabaseView::add_filter(Database::VIEW_ID, parent.into(), FilterCondition::AnyOf, []);
+    let (worked_out, add_worked_out) = Database::add_field("Worked out", DatabaseFieldType::String);
+    let (held, add_held) = Database::add_row(Made::default(), [] as [(Uuid, DatabaseValue); 0]);
+    let formula = |database| Formula {
+        pieces: vec![FormulaPiece::Column(FormulaColumn {
+            table: None,
+            column: ColumnRef::inverse(database, parent),
+            rows: FormulaRows::This,
+            written: ColumnWritten::Name,
+        })],
+        ..Formula::default()
+    };
     let own = |database| {
         let children = Some(ColumnRef::inverse(database, parent));
         let wanted = Wanted::Row(RowRef { database, row });
+        let cell = DatabaseValue::Formula(formula(database));
         [
             SchemaField::set_links_to(parent, Some(database)),
+            SchemaField::set_formula(worked_out, Some(formula(database))),
+            Database::set_value(held, worked_out, Some(&cell)),
             DatabaseView::set_group_by(Database::VIEW_ID, children),
             ViewFilter::add_value(asked_of, wanted),
         ]
     };
-    let empty = edited(&DatabaseContent::default(), [add_parent, add_own]);
+    let empty = edited(
+        &DatabaseContent::default(),
+        [add_parent, add_worked_out, add_held, add_own],
+    );
     let table = edited(&empty, own(original));
     let blank = DatabaseViewContent::default();
     let (filter, add_filter) =
@@ -31,6 +49,11 @@ fn a_copied_table_and_its_views_name_the_copy() {
             width: 240.0,
             rest: Default::default(),
         };
+        let total = ColumnTotal {
+            column: children,
+            function: "COUNT".to_owned(),
+            rest: Default::default(),
+        };
         edited(
             content,
             [
@@ -40,6 +63,9 @@ fn a_copied_table_and_its_views_name_the_copy() {
                 content.root().set_hidden(ObjectId::ROOT, children, true),
                 DatabaseView::WIDTHS
                     .put(ObjectId::ROOT, &children.id(), Some(&wide))
+                    .into(),
+                DatabaseView::TOTALS
+                    .put(ObjectId::ROOT, &children.id(), Some(&total))
                     .into(),
                 ViewFilter::add_value(filter, Wanted::Row(RowRef { database, row })),
                 content
@@ -59,6 +85,9 @@ fn a_copied_table_and_its_views_name_the_copy() {
     let shown = &table.view.get(Database::VIEW_ID).unwrap().value;
     assert_eq!(table.fields()[0].relation_options.database, Some(copy));
     assert_eq!(shown.group_by, Some(ColumnRef::inverse(copy, parent)));
+    assert_eq!(table.fields()[1].formula, Some(formula(copy)));
+    let cell = table.rows[0].value(worked_out);
+    assert_eq!(cell, Some(&DatabaseValue::Formula(formula(copy))));
     let link = Wanted::Row(RowRef {
         database: copy,
         row,
@@ -81,6 +110,8 @@ fn a_copied_table_and_its_views_name_the_copy() {
     let widths = view_copy.widths.values();
     let widths: Vec<_> = widths.map(|held| (held.column, held.width)).collect();
     assert_eq!(widths, [(children, 240.0)]);
+    let totals = view_copy.totals.values().map(|held| held.column);
+    assert_eq!(totals.collect::<Vec<_>>(), [children]);
     let filters = &view_copy.filters;
     let wanted = &filters
         .iter()

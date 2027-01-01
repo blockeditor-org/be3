@@ -104,7 +104,7 @@ pub fn held_text(
 }
 
 /// The text a cell is copied as, which `typed_cell` may read again. None where it shows words that
-/// stand for what it holds: a choice since deleted, or rows that can't be reached.
+/// stand for what it holds: a choice since deleted, rows that can't be reached, or a formula.
 pub fn copied_text(
     cell: &CellValue,
     field: &DatabaseField,
@@ -115,7 +115,7 @@ pub fn copied_text(
         CellValue::Value(DatabaseValue::Enum(id)) => {
             !field.enum_options.iter().any(|option| option.id == *id)
         }
-        CellValue::Value(_) => false,
+        CellValue::Value(value) => matches!(value, DatabaseValue::Formula(_)),
         CellValue::Links(links) => links
             .iter()
             .any(|link| labels.unreachable.contains(&link.database)),
@@ -145,8 +145,12 @@ pub fn database_value_text(
         ),
         DatabaseValue::Date(days) => Date::from_days(*days).iso(),
         DatabaseValue::LocalDateTime(minutes) => DateTime::from_minutes(*minutes).iso(),
+        DatabaseValue::Formula(_) => FORMULA.to_owned(),
     }
 }
+
+/// What a cell shows that is worked out from a formula, where nothing works it out.
+const FORMULA: &str = "Formula";
 
 /// What a cell shows whose choice was taken out of its field.
 const GONE_CHOICE: &str = "Deleted choice";
@@ -156,7 +160,7 @@ pub fn misfit(cell: &CellValue, field: &DatabaseField) -> Option<&'static str> {
     let CellValue::Value(value) = cell else {
         return None;
     };
-    if field.suits(value) {
+    if field.suits(value) || matches!(value, DatabaseValue::Formula(_)) {
         return None;
     }
     Some(match (field.field_type, value) {
