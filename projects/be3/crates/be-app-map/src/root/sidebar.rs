@@ -90,9 +90,7 @@ fn RegionInspector(state: MapState) -> NodeId {
             <Show
                 value={fixed}
                 fallback={move || view! {
-                    <Text style=TextStyle::CAPTION>
-                        "Previews show the whole world."
-                    </Text>
+                    <Text style=TextStyle::CAPTION>"Previews show the whole world."</Text>
                 }}
             >
                 <List spacing=Space::Lg>

@@ -210,39 +210,39 @@ fn FrameBackground(
     let swatches = BACKGROUNDS.iter().chain(&SOFT).copied().collect::<Vec<_>>();
     let count = swatches.len();
     view! {
-            <List spacing=Space::Sm>
-                <Text style=TextStyle::CAPTION>"Background"</Text>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
-                    <ToggleButton
-                        icon_only=true
-    label="Theme background"
-                        glyph=ICON_DROPLET_OFF
-                        pressed={Binding::new(following, move |_: bool| set(None))}
-                        disabled={locked}
-                        @test_id={"infinite-canvas.background.theme"}
-                    />
-                    <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
-                        let (name, color) = swatches[index];
-                        view! {
-                            <Swatch
-                                kind="background"
-                                name
-                                color
-                                value
-                                on_pick={move |color| set(Some(color))}
-                            />
-                        }
-                    }</ForEach>
-                </List>
-                <ColorInput
-                    on_drag_change={move |dragging| state.drag_value(dragging)}
-                    label="Background color"
-                    value={Binding::new(custom, typed)}
+        <List spacing=Space::Sm>
+            <Text style=TextStyle::CAPTION>"Background"</Text>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
+                <ToggleButton
+                    icon_only=true
+                    label="Theme background"
+                    glyph=ICON_DROPLET_OFF
+                    pressed={Binding::new(following, move |_: bool| set(None))}
                     disabled={locked}
-                    @test_id={"infinite-canvas.background"}
+                    @test_id={"infinite-canvas.background.theme"}
                 />
+                <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
+                    let (name, color) = swatches[index];
+                    view! {
+                        <Swatch
+                            kind="background"
+                            name
+                            color
+                            value
+                            on_pick={move |color| set(Some(color))}
+                        />
+                    }
+                }</ForEach>
             </List>
-        }
+            <ColorInput
+                on_drag_change={move |dragging| state.drag_value(dragging)}
+                label="Background color"
+                value={Binding::new(custom, typed)}
+                disabled={locked}
+                @test_id={"infinite-canvas.background"}
+            />
+        </List>
+    }
 }
 
 #[component]
@@ -403,17 +403,19 @@ fn TransformFields(state: CanvasState) -> NodeId {
                     on_preview={height_preview}
                 />
             </Grid>
-            <Form>||<Field label="Rotation">
-                <NumberInput
-                    on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                    label="Rotation"
-                    value={Binding::new(angle, rotation)}
-                    disabled={no_rotation}
-                    decimals={Some(2)}
-                    @test_id={"infinite-canvas.transform.rotation"}
-                    on_preview={rotation_preview}
-                />
-            </Field></Form>
+            <Form>||
+                <Field label="Rotation">
+                    <NumberInput
+                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                        label="Rotation"
+                        value={Binding::new(angle, rotation)}
+                        disabled={no_rotation}
+                        decimals={Some(2)}
+                        @test_id={"infinite-canvas.transform.rotation"}
+                        on_preview={rotation_preview}
+                    />
+                </Field>
+            </Form>
         </List>
     }
 }
@@ -583,17 +585,17 @@ fn ForegroundRow(state: CanvasState) -> DynamicSegment<ListItem> {
         set_foreground(state, color);
     };
     view! {
-            <Show value={shown}>
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::CAPTION>"Color"</Text>
-                    <ColorInput
-                        on_drag_change={move |dragging| state.drag_value(dragging)}
-                        label="Custom color"
-                        value={Binding::new(custom, typed)}
-                        @test_id={"infinite-canvas.color"}
-                    />
-                </List>
-            </Show>
+        <Show value={shown}>
+            <List spacing=Space::Sm>
+                <Text style=TextStyle::CAPTION>"Color"</Text>
+                <ColorInput
+                    on_drag_change={move |dragging| state.drag_value(dragging)}
+                    label="Custom color"
+                    value={Binding::new(custom, typed)}
+                    @test_id={"infinite-canvas.color"}
+                />
+            </List>
+        </Show>
     }
 }
 
@@ -619,19 +621,19 @@ fn LineWidthRow(state: CanvasState) -> DynamicSegment<ListItem> {
         state.update_selected(stroked, |style| style.stroke_width = width);
     };
     view! {
-            <Show value={shown}>
-                <List spacing=Space::Xs>
-                    <MixedLabel label="Line width" mixed={mixed} />
-                    <Slider
-                        on_drag_change={move |dragging| state.drag_value(dragging)}
-                        label="Line width"
-                        min=0.5
-                        max=20.0
-                        value={Binding::new(width, changed)}
-                        @test_id={"infinite-canvas.line-width"}
-                    />
-                </List>
-            </Show>
+        <Show value={shown}>
+            <List spacing=Space::Xs>
+                <MixedLabel label="Line width" mixed={mixed} />
+                <Slider
+                    on_drag_change={move |dragging| state.drag_value(dragging)}
+                    label="Line width"
+                    min=0.5
+                    max=20.0
+                    value={Binding::new(width, changed)}
+                    @test_id={"infinite-canvas.line-width"}
+                />
+            </List>
+        </Show>
     }
 }
 
@@ -707,8 +709,8 @@ fn LineOptions(state: CanvasState) -> DynamicSegment<ListItem> {
         )
     };
     view! {
-            <Show value={shown}>
-    <Section title="Line">
+        <Show value={shown}>
+            <Section title="Line">
                 <Checkbox
                     label="Dashed"
                     checked={Binding::new(dashed, dash)}
@@ -725,8 +727,8 @@ fn LineOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                     @test_id={"infinite-canvas.arrow-end"}
                 />
             </Section>
-    </Show>
-        }
+        </Show>
+    }
 }
 
 #[component]
@@ -787,8 +789,8 @@ fn RectangleOptions(state: CanvasState) -> DynamicSegment<ListItem> {
     };
     let none = create_memo(move || fill.get() == CommonValue::Uniform(None));
     view! {
-            <Show value={shown}>
-    <Section title="Shape">
+        <Show value={shown}>
+            <Section title="Shape">
                 <List
                     direction=Direction::Horizontal
                     align=Align::Center
@@ -797,7 +799,7 @@ fn RectangleOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                 >
                     <ToggleButton
                         icon_only=true
-    label="No fill"
+                        label="No fill"
                         glyph=ICON_DROPLET_OFF
                         pressed={Binding::new(none, clearing)}
                         @test_id={"infinite-canvas.fill.none"}
@@ -838,8 +840,8 @@ fn RectangleOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                     @test_id={"infinite-canvas.corner-radius"}
                 />
             </Section>
-    </Show>
-        }
+        </Show>
+    }
 }
 
 fn set_fill(state: CanvasState, fill: Option<CanvasColor>) {
@@ -980,68 +982,74 @@ fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
         state.update_selected_text(move |style, _| style.wrap = wrap);
     };
     view! {
-            <Show value={shown}>
-    <Section title="Text">
-                <Form>||<Field label="Font size">
-                    <NumberInput
-                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                        label="Font size"
-                        min=4.0
-                        max=256.0
-                        value={Binding::new(font_size, sized)}
-                        decimals={Some(2)}
-                        @test_id={"infinite-canvas.font-size"}
-                    />
-                </Field>
-                <Field label="Line height">
-                    <NumberInput
-                        on_scrub={move |scrubbing| state.drag_value(scrubbing)}
-                        label="Line height"
-                        min=0.5
-                        max=4.0
-                        value={Binding::new(line_height, spaced)}
-                        decimals={Some(2)}
-                        drag={NumberDrag::Linear { speed: 0.05 }}
-                        @test_id={"infinite-canvas.line-height"}
-                    />
-                </Field></Form>
+        <Show value={shown}>
+            <Section title="Text">
+                <Form>||
+                    <Field label="Font size">
+                        <NumberInput
+                            on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                            label="Font size"
+                            min=4.0
+                            max=256.0
+                            value={Binding::new(font_size, sized)}
+                            decimals={Some(2)}
+                            @test_id={"infinite-canvas.font-size"}
+                        />
+                    </Field>
+                    <Field label="Line height">
+                        <NumberInput
+                            on_scrub={move |scrubbing| state.drag_value(scrubbing)}
+                            label="Line height"
+                            min=0.5
+                            max=4.0
+                            value={Binding::new(line_height, spaced)}
+                            decimals={Some(2)}
+                            drag={NumberDrag::Linear { speed: 0.05 }}
+                            @test_id={"infinite-canvas.line-height"}
+                        />
+                    </Field>
+                </Form>
                 <Checkbox
                     label="Bold"
                     checked={Binding::new(bold, weighted)}
                     @test_id={"infinite-canvas.bold"}
                 />
-    <Toolbar label="Alignment" wrap=true>||
-    <ForEach value={(0..ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}>|index: usize| {
-    let (label, glyph, wanted) = ALIGN_OPTIONS[index];
-    let pressed = create_memo(move || alignment.get() == CommonValue::Uniform(wanted));
-    view! {
-    <ToggleButton
-    icon_only=true
-    glyph
-    label
-    pressed={Binding::new(pressed, move |_: bool| {
-    state.update_selected_text(move |style, _| style.alignment = wanted);
-    })}
-    @test_id={format!("infinite-canvas.align-text.{label}")}
-    />
-    }
-    }</ForEach>
-    <ForEach value={(0..VERTICAL_ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}>|index: usize| {
-    let (label, glyph, wanted) = VERTICAL_ALIGN_OPTIONS[index];
-    let pressed = create_memo(move || vertical_alignment.get() == CommonValue::Uniform(wanted));
-    view! {
-    <ToggleButton
-    icon_only=true
-    glyph
-    label
-    pressed={Binding::new(pressed, move |_: bool| {
-    state.update_selected_text(move |style, _| style.vertical_alignment = wanted);
-    })}
-    @test_id={format!("infinite-canvas.align-text.{label}")}
-    />
-    }
-    }</ForEach>
-    </Toolbar>
+                <Toolbar label="Alignment" wrap=true>||
+                    <ForEach
+                        value={(0..ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}
+                    >|index: usize| {
+                        let (label, glyph, wanted) = ALIGN_OPTIONS[index];
+                        let pressed = create_memo(move || alignment.get() == CommonValue::Uniform(wanted));
+                        view! {
+                            <ToggleButton
+                                icon_only=true
+                                glyph
+                                label
+                                pressed={Binding::new(pressed, move |_: bool| {
+                                state.update_selected_text(move |style, _| style.alignment = wanted);
+                                })}
+                                @test_id={format!("infinite-canvas.align-text.{label}")}
+                            />
+                        }
+                    }</ForEach>
+                    <ForEach
+                        value={(0..VERTICAL_ALIGN_OPTIONS.len()).collect::<Vec<usize>>()}
+                    >|index: usize| {
+                        let (label, glyph, wanted) = VERTICAL_ALIGN_OPTIONS[index];
+                        let pressed = create_memo(move || vertical_alignment.get() == CommonValue::Uniform(wanted));
+                        view! {
+                            <ToggleButton
+                                icon_only=true
+                                glyph
+                                label
+                                pressed={Binding::new(pressed, move |_: bool| {
+                                state.update_selected_text(move |style, _| style.vertical_alignment = wanted);
+                                })}
+                                @test_id={format!("infinite-canvas.align-text.{label}")}
+                            />
+                        }
+                    }</ForEach>
+                </Toolbar>
                 <Checkbox
                     label="Wrap text"
                     checked={Binding::new(wrap, wrapped)}
@@ -1051,8 +1059,8 @@ fn TextOptions(state: CanvasState) -> DynamicSegment<ListItem> {
                     "Resize to wrap; hold Alt while resizing to scale text."
                 </Text>
             </Section>
-    </Show>
-        }
+        </Show>
+    }
 }
 
 const SHORTCUTS: [(&str, &str); 9] = [

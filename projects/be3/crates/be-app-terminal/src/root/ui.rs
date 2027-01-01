@@ -103,10 +103,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                         <Text style=TextStyle::CAPTION color=TextColor::Warning>
                                             <Icon glyph={ICON_UNPLUG.to_owned()} />
                                         </Text>
-                                        <Text
-                                            weight=Weight::Medium
-                                            @test_id={"terminal.offline"}
-                                        >
+                                        <Text weight=Weight::Medium @test_id={"terminal.offline"}>
                                             "No machine is running this terminal"
                                         </Text>
                                         <Toolbar>||

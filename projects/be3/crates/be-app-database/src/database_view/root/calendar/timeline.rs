@@ -51,18 +51,18 @@ pub(super) fn Timeline(
         <List spacing=Space::None>
             <ListItem sticky=true>
                 <Frame fill=ColorRole::Background>
-                        <List direction=Direction::Horizontal spacing=Space::None>
-                            <Frame width={use_text_room(GUTTER)} />
-                            <ForEach value={columns}>|day: i64|
-                                <ListItem grow=1.0>
-                                    <DayHeader
-                                        day={day}
-                                        events={events}
-                                        on_pick_event={forward(on_pick_event)}
-                                    />
-                                </ListItem>
-                            </ForEach>
-                        </List>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Frame width={use_text_room(GUTTER)} />
+                        <ForEach value={columns}>|day: i64|
+                            <ListItem grow=1.0>
+                                <DayHeader
+                                    day={day}
+                                    events={events}
+                                    on_pick_event={forward(on_pick_event)}
+                                />
+                            </ListItem>
+                        </ForEach>
+                    </List>
                 </Frame>
             </ListItem>
             <ListItem grow=1.0>

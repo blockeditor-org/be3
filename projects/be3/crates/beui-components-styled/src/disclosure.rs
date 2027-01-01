@@ -77,7 +77,14 @@ fn DisclosureHeader(
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <ListItem grow=1.0>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text size={size} weight=Weight::Medium color={title_color} align=TextAlign::Start>{title}</Text>
+                        <Text
+                            size={size}
+                            weight=Weight::Medium
+                            color={title_color}
+                            align=TextAlign::Start
+                        >
+                            {title}
+                        </Text>
                         <Show value={move || !detail.with(String::is_empty)}>
                             <ListItem grow=1.0>
                                 <Text
