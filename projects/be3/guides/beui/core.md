@@ -555,7 +555,8 @@ them:
   only moves keeps its layout and shapes, and a scroll or canvas content space
   (`Document::enter_space`) makes scrolling and panning change one translation.
 - **Retained paint and damage.** A node records a tree (`display.rs`) of shapes,
-  children by id and groups; the new tree is set against the old by identity to
+  children by id and groups (and the picture of what one drew
+  before, `Part::Picture`, which a scroll shows as it goes somewhere); the new tree is set against the old by identity to
   find damage, and a scrolled group becomes a copy (`WindowOutput::moved`)
   instead. A window copies at most one move a frame, by a whole number of
   pixels; with two or more, none is copied (`Context::settle_moves`). What its
