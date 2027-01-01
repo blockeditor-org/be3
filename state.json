@@ -513,15 +513,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798821865,
+      "stage": "submitted",
+      "since": 1798822864,
       "review": {
         "commit": "77375b18db53d4ff663285b1ba0f11749d2b7794",
         "passed": true,
         "notes": "Reviewed 77375b18db by reading only; nothing was built or run. Both must-fix points are done: the move into a live text now reaches place's refusal and checks the message, the block's parent and its workspace's list; without returns as soon as the parent does not name the block, with the discarded apply gone. Both suggestions are taken too, with tests: deleting a deleted block leaves its parent, and ls --json lists a row's page. Nothing further."
       },
-      "commit": null,
-      "report": "",
+      "commit": "77375b18db53d4ff663285b1ba0f11749d2b7794",
+      "report": "Task 79: be's own verbs know no block type, on b/79-be-s-own-verbs-know.\n\n- move and delete have the parent's type let go of the block (Change::Child), whatever it is: a row whose page is moved or deleted has none then. A parent that names the block and keeps it (a text with a link) is refused with nothing changed, and so is one this account may not edit; before, a move failed there after it had been half made. Any type that takes a block may be moved into, not folders alone.\n- What is in an account's Unfiled, which names nothing, is detached. Deleting what is deleted already says so and leaves it where it was.\n- ls lists a row's page as any child, in --json too, counts what is inside only for types people add children to, and prints the prefix of any block that has one.\n- upload registers prefixes from the metadata (ROW_PREFIX). looks_like_row is in be-block. row_pages and refuse_row_page are gone, and so is \"text\" in be's own list of type names: the manifest has it.\n- The step is out of the plan, whose other steps keep their numbers. guides/tracker.md is up to date.\n\nChecks: the whole suites of be-tool-cli and be-block pass, with four new tests. Nothing else was built; be-block only gained a function.\n\nLeft\n- A move still registers what the old registry had, through Peer::set_parent, and not by the metadata as the plan words it: that covers databases inside what is moved too. A database that was in no registry is in none after a move either.\n- Peer::set_parent ignores an error as it moves prefixes along, so a failed one is silent.\n- upload checks that its --in takes blocks only after the blocks were imported (as before), so a refused one leaves them in the trash.",
       "returned": null
     },
     {
