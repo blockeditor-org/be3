@@ -22,7 +22,7 @@
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
-      "waiting": true
+      "waiting": false
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
@@ -200,16 +200,16 @@
       "builder": "home",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798772498,
+      "stage": "returned",
+      "since": 1798772565,
       "review": {
         "commit": "aedc363f5822a2df36e348056e37658cac14c6d6",
         "passed": true,
         "notes": "Pass. Read, not run. Both causes are real losses, cured at the source. (1) A submission refused as Locked while its log is behind this device's own lowering was parked until KeysChanged, which nothing sent when the wait ended; every way `behind` ends (sent, answered, note_log) now tells, outside the roots lock. One refused just after the tell goes again through Peer::arrivals. I found no retry loop: offline or withheld logs tell nothing more. (2) A seal that left the outbox before its merge was refused now counts as taken back, so left_head no longer calls it the server's and the edit is merged, not fast-forwarded over. Each has a test, guides are current, no frozen format changes.\n\nSuggestions, none blocking:\n- refs.rs, State::brought_to_withdrawn: say why it is not simply put in `withdrawn`. As I read it, goes_on_refused looks there, and a stash a replica still keeps (`keep`) would make every later seal that brings it in be taken back unsent. Without that reason the two sets look like one to unify.\n- Possible sibling of (2), from reading only: in Peer::write, if the drain's merge is Rejected (a third head landed) rather than refused, withdraw(merge, before) puts the local head back on the seal, even if the seal's own publish was rejected and withdrew it during the merge's round trip. The head is then a commit neither waiting nor taken_back, so left_head calls it the server's. It needs two races at once; worth a check or a backlog line.\n- what_a_lowering_holds_back_is_told_as_it_may_go_on checks that the KeyBook tells; no new test shows a parked submission going again after a revoke. a_publish_after_a_revoke_lands_on_an_open_block covers that only when the timing falls so."
       },
-      "commit": "aedc363f5822a2df36e348056e37658cac14c6d6",
+      "commit": null,
       "report": "Task 17: both tests had found edits lost or left unsent, not tests that ask too early. Reviewed at aedc363f58: pass.\n\n1. a_publish_after_a_revoke_lands_on_an_open_block: an edit made while the access log was behind a lowering this device had just sent was refused as Locked and parked until KeysChanged, which nothing sent as that wait ended. KeyBook now tells when the log catches up or the lowering's write ends. Under load: 30 of 1,277 runs failed before, 0 of 1,639 on the fix.\n2. a_merge_of_an_open_block_the_server_refuses...: the outbox's drain merged a replica's rejected seal with the server's head, the replica counted its edit as sealed, and once the server refused that merge for good the next merge dropped the edit. What a taken-back merge brought in now counts as taken back too. Under load with the relay's delays: 4 of 2,159 failed before, 0 of 7,699 on the fix (a temporary variant of the test with delays of 0 to 8 ms, not committed).\n\nTests: new what_a_lowering_holds_back_is_told_as_it_may_go_on (be-block-client; not run without its fix) and a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_sent (be-block-type-host; fails without its fix); only_a_seal_the_servers_journal_holds_is_taken_back extended. Whole suites of be-block-client, be-block-type-host, be-host-blocks and be-host-stack passed, before the last commit, which only applies the lints' fixes. Not run: verify, be-host-tests.\nAlso: a stack test that times out now names the blocks not in step.\n\nBacklog, from the review, by reading only:\n- A possible sibling of 2: in Peer::write, when the drain's merge is Rejected as a third head landed (not refused for good), withdraw(merge, before) puts the local head back on the seal even if the seal's own publish was rejected and withdrew it meanwhile. left_head then calls that seal the server's, and its edit could be dropped. Needs two races at once; not checked.\n- refs.rs, State::brought_to_withdrawn: say why it is apart from withdrawn (goes_on_refused reads withdrawn, and a stash a replica keeps would make each later merge of it be taken back unsent).\n- No deterministic test shows a parked submission going again after a revoke; only the KeyBook's telling is tested so.",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-block-client/src/tests.rs. Rebase it onto main. It was put on main after tasks 5 (`b/files-panels-3`), so it may conflict with one of those, which land first."
     },
     {
       "id": 25,
