@@ -208,6 +208,8 @@ struct HostFallbacksArgs
 
 struct HostFontsArgs
 
+struct HostFreeStorageArgs
+
 struct HostIdleArgs
   1 after
   2 past
@@ -746,6 +748,7 @@ interface host
   104 recording
   105 record
   106 show_reports
+  107 free_storage
 
 interface input
   1 deliver
