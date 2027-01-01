@@ -80,15 +80,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798827602,
+      "stage": "submitted",
+      "since": 1798831641,
       "review": {
         "commit": "905ce1d7bc0f80c12300196e95112f2436652da4",
         "passed": true,
         "notes": "Reviewed 5cad3db2d8..905ce1d7bc by reading; I built nothing.\n\nMended: where an item is declared (its file and inline modules) is now part of what is compared, with the two-file and two-module cases in the test; associated types and consts are kept; a build that fails without a failed package blames no crate; that a macro's expansion is left to CI is said in `Interface`'s comment.\n\nSuggestions, not blocking:\n- Put in the report the measurements the task asks for (a usual submit, and one after a change of be-sdk-api or beui-core), and that a real failing `:fix` was seen to print its reason through submit: the test's fake scripts/buck does not show it, and buck2.md now says it."
       },
-      "commit": null,
-      "report": "",
+      "commit": "905ce1d7bc0f80c12300196e95112f2436652da4",
+      "report": "`submit` now builds, in one buck2 command (projects/monorepo/buck/dev/changed.bxl), the `:fix` of each crate the branch changed, and compiles the tests of those and of the crates that depend on them and name something whose declaration changed. It refuses with what failed. It runs in whichever worktree of the clone has the branch's tip checked out with nothing uncommitted, so it works from a checkout of main's tip too, and refuses when there is none.\n\nMeasured (4-core builder, build server as cache):\n- This branch: 10 s.\n- beui-core, a method 3 crates name: 87 s. A method with a common name: 339 s.\n- be-sdk-api, a method with a common name (51 crates): 397 s the first time, 312 s the second.\n- Building the tests of every direct dependent of be-sdk-api whole took 902 s, so they go through rustc's check pass instead. Link errors are therefore still left to CI, and so is a change to what a macro expands to.\nThese are from before the review's fixes, which also count an item that moved as changed.\n\nSeen with the real build, not only the tests' fake one: a renamed beui-core method that beui-inspector still called, and an `unsafe` without its tag, were both refused with their reasons in 20 s.\n\n`check` waits for the jobs `ci` and `push autofixes` alone.\n\nTests: //projects/monorepo/crates/be-tool-factory:test passes, with three new ones. CI's workflow changed in a comment only.\n\nTo know:\n- main's protocol.md no longer had a sentence asking for `:fix`, so none was taken out. It now says what `submit` builds and to give it a 10-minute timeout.\n- A branch begun before this lands has no changed.bxl. Its builder should run `submit` with the branch's own ./scripts/factory (the old one, without the check); main's would refuse it until it is rebased.\n- buck2.md said a failing `:fix` prints only BUILD FAILED; it prints the reason, and the guide says so now.",
       "returned": null
     },
     {
