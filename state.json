@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -232,15 +232,15 @@
         23
       ],
       "hold": null,
-      "stage": "working",
-      "since": 1798766162,
+      "stage": "submitted",
+      "since": 1798766398,
       "review": {
         "commit": "619f14e347594c1f390c946f8044ccc40faf2b5b",
         "passed": true,
         "notes": "The new commit 619f14e347 is right, and nothing is left that must be fixed. A batch's run is told from a fork's by the repository's id, and the query is narrowed to the batch's branch. An empty ready: is refused, with a test; the heading of what landed fits when another run recorded it first; the guide is right and wrapped. Read only, no tests run. Left as it was, not blocking: tasks says 'Now run: ./scripts/factory run' even when the ready task is held or waits for another by after:."
       },
-      "commit": null,
-      "report": "",
+      "commit": "619f14e347594c1f390c946f8044ccc40faf2b5b",
+      "report": "All four points are done. (1) State::land checks the batch's number. (2) check reads only the CI run of the batch's own branch in this repository, told from a fork's by the repository's id. (3) run prints the reports of what it lands. (4) A new task in a sheet may have 'ready: WHY': its branch lands as it is and no builder is woken; 'ready ID' stays for tasks that are there already. status marks a builder who is awake without a task NO TASK.\n\nTests: be-tool-factory, all 23 passed. The GitHub queries of the new check were also made by hand for real batches, one that failed and one that passed, and gave the right run and job; the new command itself was not run on a batch.\n\nLeft undone: 'tasks add' says to run the factory even when its ready task is held or waits for another, where run then does nothing.",
       "returned": null
     },
     {
