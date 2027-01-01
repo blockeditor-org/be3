@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 103,
+  "next_task": 104,
   "next_batch": 72,
   "inbox": 1048,
   "members": {
@@ -782,6 +782,23 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 103,
+      "title": "The thorough tests' pictures with the notices' new look",
+      "body": "71 browser paintings whose only change is two rules of beui's style sheet, and a phone's strip with a notice as task 37 draws it. Looked at by the orchestrator.",
+      "plan": null,
+      "branch": "b/thorough-pictures-1",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "no_review": true,
+      "stage": "queued",
+      "since": 1798836580,
       "review": null,
       "commit": null,
       "report": "",
