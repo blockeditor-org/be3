@@ -1,5 +1,5 @@
 //! Windows as mechanisms: the handle to the window something is built in (`use_window`), what
-//! the platform offers (`opens_windows`, `placed_windows`), and the requests a window makes. The
+//! the platform offers (`opens_windows`, `placed_windows`, `top_level_placement`), and the requests a window makes. The
 //! `Window` component, which decides how a window opens and what it blocks, is unstyled's; it
 //! shows through the base `WindowLayer`.
 
@@ -159,6 +159,13 @@ pub fn opens_windows() -> crate::reactive::ReadSignal<bool> {
 /// Whether the platform places windows its host is asked to place (`WindowPlacement::Host`).
 pub fn placed_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::placed_windows()
+}
+
+/// Where a `Window` opens to be a top-level window beside the main one, which the system lists and
+/// names by its title and the person closes (`WindowReport::Closed`), as that changes: none where
+/// the platform opens none.
+pub fn top_level_placement() -> crate::reactive::ReadSignal<Option<WindowPlacement>> {
+    crate::core::window::top_level_placement()
 }
 
 /// Clears `window` to `color` from now on, as a `Root` in it would.

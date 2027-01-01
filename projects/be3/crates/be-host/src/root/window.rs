@@ -1194,6 +1194,7 @@ fn OpenedWindow(opened: Opened, covered: Signal<bool>) -> NodeId {
             size: size.get(),
             placement: placement.clone(),
             title: None,
+            icon: None,
             notice: None,
             role,
             level,
@@ -1255,6 +1256,19 @@ fn in_root(report: WindowReport, window: WindowId) -> WindowReport {
             pixels_per_point,
         },
         WindowReport::Moved { origin, .. } => WindowReport::Moved { window, origin },
+        WindowReport::Covered {
+            left,
+            top,
+            right,
+            bottom,
+            ..
+        } => WindowReport::Covered {
+            window,
+            left,
+            top,
+            right,
+            bottom,
+        },
         WindowReport::Focused { focused, .. } => WindowReport::Focused { window, focused },
         WindowReport::Closed(_) => WindowReport::Closed(window),
     }

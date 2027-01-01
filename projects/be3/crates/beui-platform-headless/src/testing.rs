@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::{Resize, WindowSize};
@@ -384,6 +384,32 @@ impl<A: Program + 'static> Stepped<A> {
         )
     }
 
+    /// On a platform that opens top-level windows on request, each of `window`'s size.
+    pub fn with_top_levels(context: Context, program: A, window: WindowSize) -> Self {
+        Self::start(
+            Box::new(Screen(window.size * window.scale)),
+            context,
+            program,
+            window.size,
+            Hosting::Alone,
+            |runner| {
+                let mut simulation =
+                    Simulation::new(window, None, runner.windows()[0].reports.clone());
+                simulation.open_top_levels();
+                Window::Simulated(simulation)
+            },
+        )
+    }
+
+    /// Does `act` with the simulated platform and the app on it, as the system does between
+    /// frames: covers a window, closes one.
+    pub fn simulate<R>(&mut self, act: impl FnOnce(&mut Simulation, &mut dyn App) -> R) -> R {
+        match &mut self.window {
+            Window::Simulated(simulation) => act(simulation, &mut self.runner),
+            Window::Other(_) => panic!("the program is on no simulated platform"),
+        }
+    }
+
     pub fn hosting_windows(context: Context, program: A, window: WindowSize) -> Self {
         let windows = Rc::new(RefCell::new(Windows::default()));
         Self::start(
@@ -658,6 +684,7 @@ impl<A: Program + 'static> Stepped<A> {
             WindowReport::Scaled { .. }
             | WindowReport::Rastered { .. }
             | WindowReport::Moved { .. }
+            | WindowReport::Covered { .. }
             | WindowReport::Focused { .. } => {}
             WindowReport::Closed(window) => {
                 windows.open.retain(|open| open.id != *window);
@@ -727,13 +754,14 @@ impl<A: Program + 'static> Stepped<A> {
             Window::Other(platform) => &mut **platform,
         };
         // Presented at once, as a window's event loop presents a frame with something to draw.
-        let frame = self.runner.frame(platform, self.safe_area);
+        self.runner.windows()[0].reports.covered(self.safe_area);
+        let frame = self.runner.frame(platform);
         if frame.is_some_and(|frame| frame.pending) {
             self.runner.present();
         }
-        // A window the program placed on a display opens there before the next frame.
+        // A window the program placed on a display or as a top-level one opens there before the next frame.
         if let Window::Simulated(simulation) = &mut self.window {
-            simulation.place(self.runner.windows());
+            simulation.place(&mut self.runner);
         }
         if let Some(output) = self.runner.output() {
             self.seen = Seen {

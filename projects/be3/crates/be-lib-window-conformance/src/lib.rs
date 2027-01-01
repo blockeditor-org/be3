@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::{ImeEvent, Input, Key, PointerButton, ScrollDelta, WindowId};
-use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea};
+use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 
@@ -405,7 +405,7 @@ impl App for Recorder {
         Ok(())
     }
 
-    fn suspended(&mut self) {}
+    fn suspended(&mut self, _window: WindowId) {}
 
     fn event(&mut self, event: Event) {
         if let Event::Input { scale, .. } = &event {
@@ -428,7 +428,7 @@ impl App for Recorder {
         self.windows[0].reports.pending()
     }
 
-    fn frame(&mut self, _platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
+    fn frame(&mut self, _platform: &mut dyn PlatformHandle) -> Option<Frame> {
         if self.exited {
             return None;
         }
@@ -455,7 +455,7 @@ impl App for Recorder {
         true
     }
 
-    fn accessibility(&mut self, _request: AccessibilityRequest) {}
+    fn accessibility(&mut self, _window: WindowId, _request: AccessibilityRequest) {}
 
     fn refresh_interval(&self) -> Option<Duration> {
         None

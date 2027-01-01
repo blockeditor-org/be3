@@ -193,10 +193,10 @@ pub trait PlatformHandle {
         false
     }
 
-    /// Called with the new and previously shown state only when they differ, so a
+    /// Called with the new and previously shown state of `window` only when they differ, so a
     /// platform compares only the fields it acts on. A new `WindowState` field means
     /// changes here and in every platform that uses it.
-    fn show_window(&mut self, _window: &WindowState, _shown: &WindowState) {}
+    fn show_window(&mut self, _window: WindowId, _state: &WindowState, _shown: &WindowState) {}
 
     /// Only a headless window can be resized by the program or a driver.
     fn resize(&mut self, _resize: Resize) -> Result<(), String> {
@@ -205,16 +205,17 @@ pub trait PlatformHandle {
 
     fn set_fullscreen(&mut self, _fullscreen: bool) {}
 
-    fn raise_window(&mut self) {}
+    /// Brings `window` before the person, in front of whatever covers it.
+    fn raise_window(&mut self, _window: WindowId) {}
 
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
+    fn publish_accessibility(&mut self, _window: WindowId, _tree: &mut dyn FnMut() -> TreeUpdate) {}
 
     /// Wakes the app from any thread: the platform runs a frame soon after.
     fn waker(&self) -> Option<Waker> {
         None
     }
 
-    /// What `window` draws into, for a renderer to draw there, once it exists.
+    /// What `window` draws into, for a renderer to draw there, while it exists.
     fn surface(&self, _window: WindowId) -> Option<Surface> {
         None
     }

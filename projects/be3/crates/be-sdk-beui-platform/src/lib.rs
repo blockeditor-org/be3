@@ -7,7 +7,7 @@ mod surface;
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::{Damage, Driver, Ran, Regions, Surface, Surfaces};
@@ -1133,7 +1133,7 @@ impl Regions for ModuleRunner {
         self.describe_views(regions);
         let Some(frame) = self
             .runner
-            .frame(&mut HostPlatform(used), SafeArea::default())
+            .frame(&mut HostPlatform(used))
         else {
             return Err(self.stopped());
         };

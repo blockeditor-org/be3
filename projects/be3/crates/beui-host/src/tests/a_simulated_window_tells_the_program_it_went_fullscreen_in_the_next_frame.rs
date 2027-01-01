@@ -1,6 +1,5 @@
 use super::*;
 use be_lib_window_dummy::Simulation;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowSize;
@@ -45,7 +44,7 @@ fn a_simulated_window_tells_the_program_it_went_fullscreen_in_the_next_frame() {
         .expect("the renderer loads");
 
     let frame = runner
-        .frame(&mut window, SafeArea::default())
+        .frame(&mut window)
         .expect("a loaded runner draws");
     assert!(!seen.get_untracked(), "the program has only asked");
     assert!(
@@ -53,7 +52,7 @@ fn a_simulated_window_tells_the_program_it_went_fullscreen_in_the_next_frame() {
         "the simulated window's answer asks for the frame that delivers it"
     );
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert!(
         seen.get_untracked(),
         "the program hears that the window went fullscreen"

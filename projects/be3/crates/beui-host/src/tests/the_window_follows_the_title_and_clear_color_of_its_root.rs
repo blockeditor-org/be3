@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -38,9 +37,9 @@ impl Renderer for Screen {
 struct Titles(Vec<String>);
 
 impl PlatformHandle for Titles {
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        if window.appearance.title != shown.appearance.title
-            && let Some(title) = &window.appearance.title
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, shown: &WindowState) {
+        if state.appearance.title != shown.appearance.title
+            && let Some(title) = &state.appearance.title
         {
             self.0.push(title.clone());
         }
@@ -73,13 +72,13 @@ fn the_window_follows_the_title_and_clear_color_of_its_root() {
         .expect("the renderer loads");
     let mut platform = Titles(Vec::new());
 
-    runner.frame(&mut platform, SafeArea::default());
+    runner.frame(&mut platform);
     assert_eq!(platform.0, ["First"]);
     assert_eq!(backgrounds.take(), [Color32::BLACK]);
 
     title.set("Second".to_owned());
     clear.set(Color32::WHITE);
-    runner.frame(&mut platform, SafeArea::default());
+    runner.frame(&mut platform);
     assert_eq!(platform.0, ["First", "Second"]);
     assert_eq!(backgrounds.take(), [Color32::WHITE]);
 }

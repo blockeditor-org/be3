@@ -7,7 +7,7 @@ use be_lib_geometry::{Pos2, Vec2};
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::window::WindowPlacement;
 use be_lib_window_system::app::{
-    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea, Setup,
+    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, Setup,
 };
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::event::Event;
@@ -56,7 +56,7 @@ impl App for OnTheSecondDisplay {
         Ok(())
     }
 
-    fn suspended(&mut self) {}
+    fn suspended(&mut self, _window: WindowId) {}
 
     fn event(&mut self, _event: Event) {}
 
@@ -64,7 +64,7 @@ impl App for OnTheSecondDisplay {
         false
     }
 
-    fn frame(&mut self, platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
+    fn frame(&mut self, platform: &mut dyn PlatformHandle) -> Option<Frame> {
         for window in &self.windows {
             let size = window.reports.take_size();
             let scale = window.reports.take_scale();
@@ -108,7 +108,7 @@ impl App for OnTheSecondDisplay {
         true
     }
 
-    fn accessibility(&mut self, _request: AccessibilityRequest) {}
+    fn accessibility(&mut self, _window: WindowId, _request: AccessibilityRequest) {}
 
     fn refresh_interval(&self) -> Option<Duration> {
         None

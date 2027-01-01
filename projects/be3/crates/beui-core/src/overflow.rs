@@ -82,7 +82,7 @@ impl Document {
         let viewport = self
             .viewport
             .as_ref()
-            .map(|(_, rect, _)| self.with_insets(*rect));
+            .map(|(_, rect, _)| self.with_insets(WindowId::MAIN, *rect));
         // How far the frames above each node translate it, and the overlay it is in,
         // so a clip is checked moved with whatever moved its content under it: a toast
         // or page sliding under a clip is in motion, not cut off. An overlay is placed

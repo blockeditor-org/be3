@@ -4,7 +4,6 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
 use be_sdk::Editor;
-use be_sdk::accesskit::TreeUpdate;
 use be_sdk::toolkit::Toolkit;
 
 /// The editor whose view last took input, by which beui reaches its platform.
@@ -38,8 +37,6 @@ impl PlatformHandle for HostPlatform {
     fn delivers_paste_shortcut(&self) -> bool {
         true
     }
-
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
 
     /// An app picks a file through its editor (be-sdk's `Editor::pick_file`), which the host
     /// stores in the editor's block rather than copy it into the app: beui's picker, which

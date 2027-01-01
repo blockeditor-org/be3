@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
+use be_lib_stable_hash::HashMap;
+
 use crate::renderer::{Capture, Load, Loaded, Renderer, Rendering};
 use be_lib_window_system::app::{
     AccessibilityRequest, App, AppWindow, Frame, Lifecycle, MainWindow, SafeArea, Setup, Waker,
@@ -14,7 +16,8 @@ use be_lib_window_system::display::Displays;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
-use be_lib_window_system::window::Readiness;
+use be_lib_window_system::top_level::TopLevels;
+use be_lib_window_system::window::{Readiness, WindowState};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::{FrameTiming, Program, next_batch};
@@ -54,6 +57,8 @@ struct Beside {
     unpresented: bool,
     /// How often its display refreshes, once reported.
     refresh: Option<Duration>,
+    /// How often its keyboard was asked for or sent away (`WindowRequests::keyboard_toggles`).
+    keyboard_toggles: u32,
 }
 
 struct Exited;
@@ -71,13 +76,19 @@ pub struct Runner {
     attaching: Option<renderer::Attaching>,
     /// What the main window draws into, from `resumed` until `suspended`.
     surface: Option<Surface>,
+    /// Whether what it drew into went away and nothing came in its place yet.
+    suspended: bool,
     /// The id the system knows the program by, if it has one.
     app_id: Option<String>,
     /// How each window beside the main one is drawn, in `windows`' order.
     beside: Vec<Beside>,
-    /// The windows the platform shows: the main window first, then each the program opened at
-    /// a display's placement where the platform has displays (`Displays` in its `Setup`).
+    /// The windows the platform shows: the main window first, then each the program opened at a
+    /// placement the platform gave it (`Displays` and `TopLevels` in its `Setup`).
     windows: Vec<AppWindow>,
+    /// How often the program's keyboard was asked for or sent away, and the main window's.
+    keyboard_toggles: (u32, u32),
+    /// How far the main window's edges are covered, in pixels.
+    covered: SafeArea,
     program: Box<dyn Program>,
     layers: Vec<Box<dyn Layer>>,
     shown: Option<Shown>,
@@ -101,7 +112,8 @@ pub struct Runner {
     /// platform once it lets them go.
     held_reads: Vec<ClipboardRead>,
     keyboard_chosen: bool,
-    publishing_accessibility: bool,
+    /// The windows whose accessibility tree an assistive technology listens to.
+    publishing_accessibility: Vec<WindowId>,
     unpresented: bool,
     occluded: bool,
     /// Whether the window was ever anything to see (`Readiness`): from then on it is presented.
@@ -163,9 +175,12 @@ impl Runner {
             loading: None,
             attaching: None,
             surface: None,
+            suspended: false,
             app_id: main_window.app_id,
             windows: vec![unseen_window(main_window.size)],
             beside: Vec::new(),
+            keyboard_toggles: (0, 0),
+            covered: SafeArea::default(),
             waker: None,
             tasks: tasks::Tasks::install(),
             events: Vec::new(),
@@ -179,7 +194,7 @@ impl Runner {
             clipboard_reads: Vec::new(),
             held_reads: Vec::new(),
             keyboard_chosen: false,
-            publishing_accessibility: false,
+            publishing_accessibility: Vec::new(),
             unpresented: false,
             occluded: false,
             revealed: false,
@@ -238,11 +253,15 @@ impl Runner {
         rendering.provide(&mut setup);
         setup.provide(self.context.clone());
         // A platform with displays opens a window of its own for each the program places on
-        // one, as DRM does: any other is an overlay in its window.
-        if setup.get::<Displays>().is_some() && !self.context.windows().opens_windows() {
-            self.context
-                .windows()
-                .set_window_hosting(beui_core::window::WindowHosting::Placed);
+        // one, as DRM does, and one that opens top-level windows each placed as one, as Android
+        // does: any other is an overlay in its window.
+        let top_level = setup.get::<TopLevels>();
+        let windows = self.context.windows();
+        if (setup.get::<Displays>().is_some() || top_level.is_some()) && !windows.opens_windows() {
+            windows.set_window_hosting(beui_core::window::WindowHosting::Placed);
+        }
+        if top_level.is_some() {
+            windows.set_top_level(TopLevels::placement());
         }
         self.rendering = Some(rendering);
         self.waker = Some(setup.waker.clone());
@@ -300,17 +319,21 @@ impl Runner {
         self.output.take()
     }
 
-    /// The platform's adapter asks for the tree, as a program starts to read it: the next frame
-    /// answers with all of it, and each after with what changed, until
+    /// The platform's adapter asks for `window`'s tree, as a program starts to read it: the next
+    /// frame answers with all of it, and each after with what changed, until
     /// `accessibility_deactivated`. An adapter takes no changes to a tree it has yet to be given.
-    pub fn accessibility_requested(&mut self) {
-        self.publishing_accessibility = true;
-        self.context.accessibility().reset();
+    pub fn accessibility_requested(&mut self, window: WindowId) {
+        self.accessibility_deactivated(window);
+        self.publishing_accessibility.push(window);
+        match window.is_main() {
+            true => self.context.accessibility().reset(),
+            false => self.context.accessibility().describe_whole(window),
+        }
         self.context.request_repaint();
     }
 
-    pub fn accessibility_deactivated(&mut self) {
-        self.publishing_accessibility = false;
+    pub fn accessibility_deactivated(&mut self, window: WindowId) {
+        self.publishing_accessibility.retain(|listened| *listened != window);
     }
 
     pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
@@ -377,15 +400,11 @@ impl Runner {
         }
     }
 
-    pub fn frame(
-        &mut self,
-        platform: &mut dyn PlatformHandle,
-        safe_area: SafeArea,
-    ) -> Option<Frame> {
+    pub fn frame(&mut self, platform: &mut dyn PlatformHandle) -> Option<Frame> {
         if self.exited {
             return None;
         }
-        self.contain(|runner| runner.run_frame(platform, safe_area))
+        self.contain(|runner| runner.run_frame(platform))
             .flatten()
     }
 
@@ -410,11 +429,7 @@ impl Runner {
             .unwrap_or_else(|| Err(self.failure.clone().unwrap_or_default()))
     }
 
-    fn run_frame(
-        &mut self,
-        platform: &mut dyn PlatformHandle,
-        safe_area: SafeArea,
-    ) -> Option<Frame> {
+    fn run_frame(&mut self, platform: &mut dyn PlatformHandle) -> Option<Frame> {
         if self.layers.iter().any(|layer| layer.holds_frames()) {
             return None;
         }
@@ -487,6 +502,9 @@ impl Runner {
         if let Some(scale) = self.windows[0].reports.take_scale() {
             self.native = scale;
         }
+        if let Some(covered) = self.windows[0].reports.take_covered() {
+            self.covered = covered;
+        }
         if let Some(interval) = self.windows[0].reports.take_refresh() {
             self.refresh = Some(interval);
         }
@@ -509,7 +527,11 @@ impl Runner {
         }
         let refreshed = self.windows[0].reports.take_refreshed();
         let pixels_per_point = self.native;
-        let visible = rendering.physical();
+        let visible = rendering.physical().filter(|_| !self.suspended);
+        // The main window's frame goes on unseen for the others, in the size it last had.
+        let others = self.windows.iter().skip(1);
+        let others = others.filter(|window| platform.surface(window.id).is_some());
+        let others = others.count() > 0;
         let paced = match (visible, self.last_physical) {
             (Some(_), _) | (None, Some(_)) => self
                 .layers
@@ -517,7 +539,8 @@ impl Runner {
                 .fold(None, |paced, layer| paced.or(layer.pace())),
             (None, None) => None,
         };
-        let Some(physical) = visible.or(self.last_physical.filter(|_| paced.is_some())) else {
+        let Some(physical) = visible.or(self.last_physical.filter(|_| others || paced.is_some()))
+        else {
             self.events.retain(intake::event_ends_something);
             self.held_events.append(&mut self.events);
             self.intake.incoming.retain(intake::ends_something);
@@ -614,6 +637,12 @@ impl Runner {
             &mut self.events,
         );
         for report in self.intake.reports.drain(..) {
+            if let WindowReport::Closed(closed) = report {
+                self.windows
+                    .retain(|window| window.id.is_main() || window.id != closed);
+                self.beside.retain(|beside| beside.window != closed);
+                self.publishing_accessibility.retain(|window| *window != closed);
+            }
             self.context.windows().report(report);
         }
         let (screen, safe_area) = match self.context.windows().opens_windows() {
@@ -630,13 +659,14 @@ impl Runner {
                     window: WindowId::MAIN,
                     size: screen,
                 });
-                (screen, safe_area)
+                (screen, self.covered)
             }
         };
         let events = next_batch(&mut self.events);
-        let seen = (!self.occluded && visible.is_some())
-            || self.layers.iter().any(|layer| layer.wants_sight());
-        self.context.pacing().set_seen(seen);
+        let sought = self.layers.iter().any(|layer| layer.wants_sight());
+        let seen = (!self.occluded && visible.is_some()) || sought;
+        let others_seen = (!self.occluded && others) || sought;
+        self.context.pacing().set_seen(seen || others_seen);
         self.context.windows().set_safe_area(Sides::new(
             safe_area.left / scale,
             safe_area.top / scale,
@@ -663,16 +693,17 @@ impl Runner {
             .filter(|window| window.window.requests.every_sample)
             .map(|window| window.id)
             .collect();
-        if self.publishing_accessibility {
-            let title = output
-                .main()
-                .window
-                .appearance
-                .title
-                .as_deref()
-                .unwrap_or_default();
-            services(&mut self.layers, platform)
-                .publish_accessibility(&mut || output.accessibility_tree(title, screen));
+        for window in &self.publishing_accessibility {
+            let Some(shown) = output.window(*window) else {
+                continue;
+            };
+            let title = shown.window.appearance.title.as_deref().unwrap_or_default();
+            services(&mut self.layers, platform).publish_accessibility(*window, &mut || {
+                match window.is_main() {
+                    true => output.accessibility_tree(title, screen),
+                    false => output.window_accessibility_tree(*window, title, shown.size),
+                }
+            });
         }
 
         let mut below = services(&mut self.layers, platform);
@@ -752,15 +783,35 @@ impl Runner {
             .as_ref()
             .and_then(Shown::main)
             .unwrap_or_else(|| output.main());
-        let window_units = scale / self.context.native_pixels_per_point();
-        let window = shown.window.clone().scaled(window_units);
-        if window != self.windows[0].state {
-            services(&mut self.layers, platform).show_window(&window, &self.windows[0].state);
-            self.windows[0].state = window;
-        }
         let placed =
             self.context.windows().window_hosting() == beui_core::window::WindowHosting::Placed;
         track_windows(&mut self.windows, &mut self.beside, placed, &output);
+        // The window the person is in, of the main one and those it opened as top-level ones.
+        let front = Some(self.context.windows().front())
+            .filter(|_| placed && self.context.windows().top_level().is_some())
+            .filter(|front| self.beside.iter().any(|beside| beside.window == *front))
+            .unwrap_or(WindowId::MAIN);
+        let mut states = window_states(
+            front,
+            &mut self.keyboard_toggles,
+            &mut self.beside,
+            (shown, scale / self.context.native_pixels_per_point()),
+            |beside| {
+                let (window, native) = (beside.window, beside.scale.unwrap_or(self.native));
+                let shown = match &layered {
+                    Some(layered) => layered.window(window),
+                    None => output.window(window),
+                };
+                shown.map(|shown| (shown, shown.pixels_per_point / native))
+            },
+        );
+        for window in &mut self.windows {
+            let changed = states.remove(&window.id);
+            if let Some(state) = changed.filter(|state| *state != window.state) {
+                services(&mut self.layers, platform).show_window(window.id, &state, &window.state);
+                window.state = state;
+            }
+        }
         self.background = shown.window.appearance.clear_color.into();
         if let Some(fullscreen) = output.fullscreen
             && fullscreen != self.context.windows().fullscreen()
@@ -768,7 +819,14 @@ impl Runner {
             services(&mut self.layers, platform).set_fullscreen(fullscreen);
         }
         if output.raise_requested {
-            services(&mut self.layers, platform).raise_window();
+            services(&mut self.layers, platform).raise_window(WindowId::MAIN);
+        }
+        for request in &output.window_requests {
+            if let WindowRequest::Raise(raised) = request
+                && self.beside.iter().any(|beside| beside.window == *raised)
+            {
+                services(&mut self.layers, platform).raise_window(*raised);
+            }
         }
 
         let updated = started.elapsed();
@@ -790,7 +848,7 @@ impl Runner {
                 None => output.window(beside.window),
             };
             if let Some(shown) = shown {
-                pending |= beside.draw(rendering, platform, shown, seen);
+                pending |= beside.draw(rendering, platform, shown, others_seen);
             }
         }
         let prepared = started.elapsed().saturating_sub(updated);
@@ -830,7 +888,7 @@ impl Runner {
         let refresh = self.context.pacing().refresh_interval();
         let moves = refresh.is_some_and(|refresh| frame.holds_wakes(false, refresh));
         let missed = match refresh {
-            Some(refresh) if seen && running => {
+            Some(refresh) if (seen || others_seen) && running => {
                 let took = started.elapsed();
                 let (missed, line) = self.missed.frame(began, took, refresh, moves);
                 if let Some(line) = line {
@@ -920,6 +978,7 @@ impl Beside {
             background: Color32::BLACK,
             unpresented: false,
             refresh: None,
+            keyboard_toggles: 0,
         }
     }
 
@@ -936,9 +995,24 @@ impl Beside {
             && let Some(surface) = platform.surface(self.window)
             && let Some((width, height)) = platform.window_size(self.window)
         {
+            let opened = match surface {
+                Surface::Leased {
+                    window,
+                    lease,
+                    handed,
+                } => match lease.hold(handed) {
+                    Some(_held) => main
+                        .beside(Surface::Native(window), width, height)
+                        .map(|inner| -> Box<dyn Renderer> {
+                            Box::new(renderer::Leased::over(inner, Arc::clone(&lease), handed))
+                        }),
+                    // Taken back already: the next one it is handed is drawn to.
+                    None => return false,
+                },
+                surface => main.beside(surface, width, height),
+            };
             self.renderer = Some(
-                main.beside(surface, width, height)
-                    .unwrap_or_else(|error| panic!("beui: a window cannot be drawn: {error}")),
+                opened.unwrap_or_else(|error| panic!("beui: a window cannot be drawn: {error}")),
             );
         }
         let Some(renderer) = &mut self.renderer else {
@@ -1067,8 +1141,8 @@ impl App for Runner {
         self.contain_error(|runner| runner.resume(platform))
     }
 
-    fn suspended(&mut self) {
-        self.contain(Runner::suspend);
+    fn suspended(&mut self, window: WindowId) {
+        self.contain(|runner| runner.suspend(window));
     }
 
     fn event(&mut self, event: be_lib_window_system::event::Event) {
@@ -1079,7 +1153,7 @@ impl App for Runner {
         Runner::has_events(self)
     }
 
-    fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame> {
+    fn frame(&mut self, platform: &mut dyn PlatformHandle) -> Option<Frame> {
         if self.loading.is_some() {
             let loaded = self.contain_error(|runner| {
                 runner.poll_loading(platform)?;
@@ -1091,7 +1165,7 @@ impl App for Runner {
                 return None;
             }
         }
-        Runner::frame(self, platform, safe_area)
+        Runner::frame(self, platform)
     }
 
     fn present(&mut self) -> bool {
@@ -1106,11 +1180,11 @@ impl App for Runner {
         self.os_close()
     }
 
-    fn accessibility(&mut self, request: AccessibilityRequest) {
+    fn accessibility(&mut self, window: WindowId, request: AccessibilityRequest) {
         match request {
-            AccessibilityRequest::InitialTree => self.accessibility_requested(),
+            AccessibilityRequest::InitialTree => self.accessibility_requested(window),
             AccessibilityRequest::Action(action) => self.accessibility_action(action),
-            AccessibilityRequest::Deactivated => self.accessibility_deactivated(),
+            AccessibilityRequest::Deactivated => self.accessibility_deactivated(window),
         }
     }
 
@@ -1192,6 +1266,7 @@ impl Runner {
             .surface(WindowId::MAIN)
             .ok_or("the platform has no window to draw into")?;
         self.surface = Some(surface.clone());
+        self.suspended = false;
         // A window no one sees runs every frame without presenting it (`set_occluded`).
         if let Surface::Offscreen { .. } = surface {
             self.occluded = true;
@@ -1228,11 +1303,18 @@ impl Runner {
         self.attach_surface(platform)
     }
 
-    fn suspend(&mut self) {
-        self.surface = None;
-        for beside in &mut self.beside {
-            beside.renderer = None;
+    /// Lets go of drawing `window`, and of no other: each is drawn into its own surface.
+    fn suspend(&mut self, window: WindowId) {
+        if !window.is_main() {
+            let mut beside = self.beside.iter_mut();
+            if let Some(beside) = beside.find(|beside| beside.window == window) {
+                beside.renderer = None;
+                beside.unpresented = false;
+            }
+            return;
         }
+        self.surface = None;
+        self.suspended = true;
         if let Some(rendering) = self.rendering.as_mut() {
             rendering.detach();
         }
@@ -1292,11 +1374,43 @@ fn track_windows(
             _ => {}
         }
     }
-    for shown in windows.iter_mut().skip(1) {
-        if let Some(window) = output.window(shown.id) {
-            shown.state = window.window.clone();
+}
+
+/// What each window shows its platform, in its own units. What the program asks for as one,
+/// wherever its keyboard is, is in the main window's `requests`: it is asked of `front` alone.
+fn window_states<'a>(
+    front: WindowId,
+    (counted, main_toggles): &mut (u32, u32),
+    beside: &mut [Beside],
+    (main, units): (&WindowOutput, f32),
+    shown: impl Fn(&Beside) -> Option<(&'a WindowOutput, f32)>,
+) -> HashMap<WindowId, WindowState> {
+    let mut main = main.window.clone().scaled(units);
+    let asked = main.requests.keyboard_toggles;
+    let toggled = asked.wrapping_sub(std::mem::replace(counted, asked));
+    let mut states = HashMap::default();
+    for beside in beside {
+        let Some((window, units)) = shown(beside) else {
+            continue;
+        };
+        let mut state = window.window.clone().scaled(units);
+        let (program, own) = (&mut main.requests, &mut state.requests);
+        own.masked = program.masked;
+        if beside.window == front {
+            own.handles_back = std::mem::take(&mut program.handles_back);
+            own.wants_keyboard = std::mem::take(&mut program.wants_keyboard);
+            own.pastes = std::mem::take(&mut program.pastes);
+            beside.keyboard_toggles = beside.keyboard_toggles.wrapping_add(toggled);
         }
+        own.keyboard_toggles = beside.keyboard_toggles;
+        states.insert(beside.window, state);
     }
+    if front.is_main() {
+        *main_toggles = main_toggles.wrapping_add(toggled);
+    }
+    main.requests.keyboard_toggles = *main_toggles;
+    states.insert(WindowId::MAIN, main);
+    states
 }
 
 /// What the platform reported of the windows the program opened beside the main one, as
@@ -1332,6 +1446,15 @@ fn take_window_reports(
         }
         if let Some(origin) = shown.reports.take_origin() {
             report(WindowReport::Moved { window, origin });
+        }
+        if let Some(covered) = shown.reports.take_covered() {
+            report(WindowReport::Covered {
+                window,
+                left: covered.left / scale,
+                top: covered.top / scale,
+                right: covered.right / scale,
+                bottom: covered.bottom / scale,
+            });
         }
     }
 }
