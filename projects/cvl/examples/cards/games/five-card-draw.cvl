@@ -1,0 +1,125 @@
+(deal, eachFlag, eachNumber, eachPile, gather, if, no, number, option, pile, player, players, shuffle, times, yes, CardGame, Logic, Player, Players, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+fiveCardDraw := CardGame(
+  title: "Five-Card Draw"
+  goal: "Win chips with the best poker hand, or by betting so that the others fold."
+  players: PlayerCount(2, .some(5), 4)
+  acesHigh: .true
+  each: (hand.place, chips.place, bet.place, folded.place, doneBetting.place)
+  shared: (stock.place, discardPile.place, pot.place, currentBet.place, starter.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+chips := eachNumber("chips", 50)
+
+bet := eachNumber("bet", 0)
+
+folded := eachFlag("folded", .false)
+
+doneBetting := eachFlag("done betting", .false)
+
+stock := pile("stock", .faceDown)
+
+discardPile := pile("discard pile", .faceDown)
+
+pot := number("pot", 0)
+
+currentBet := number("current bet", 0)
+
+starter := player("starter")
+
+play "play the game" := () {
+  starter = players().random().surely()
+  exit((finish "finish playing": _) {
+    times(10) {
+      playRound()
+      starter = starter.*.next()
+      if(players().where((p) chips.of(p).* > 0).count() == 1) {
+        finish()
+      }
+    }
+  })
+  players().withMost((p) chips.of(p).*).win()
+}
+
+playRound "play a round" := () {
+  gather(stock)
+  shuffle(stock)
+  pot = 0
+  players().each((you) {
+    folded.of(you) = chips.of(you).* == 0
+    if(!folded.of(you).*) {
+      chips.of(you) -= 1
+      pot += 1
+    }
+  })
+  deal(stock, hand.among(stillIn()), 5)
+  betOnHands()
+  if(stillIn().count() >= 2) {
+    stillIn().from(starter.*).each((you) { swapCards(you) })
+    betOnHands()
+  }
+  payOut()
+}
+
+stillIn "the players still in" := () Players :: players().where((p) !folded.of(p).*)
+
+swapCards "swap cards" := (you: Player) {
+  thrownCards "the cards you throw away" := you.pickSome(hand.of(you), 0, 3).surely()
+  thrownCards.moveTo(discardPile)
+  stock.take(thrownCards.count()).moveTo(hand.of(you))
+}
+
+betOnHands "bet on your hands" := () {
+  currentBet = 0
+  players().each((you) {
+    bet.of(you) = 0
+    doneBetting.of(you) = no()
+  })
+  exit((stop "stop betting": _) {
+    players().from(starter.*).around((you) {
+      if(stillIn().count() == 1 || stillIn().every((p) doneBetting.of(p).*)) {
+        stop()
+      }
+      if(!folded.of(you).* && !doneBetting.of(you).*) {
+        takeTurn(you)
+      }
+    })
+  })
+}
+
+takeTurn "bet, call or fold" := (you: Player) {
+  toCall "the cost to call" := currentBet.* - bet.of(you).*
+  you.choose((
+    option("check", when: toCall == 0) { doneBetting.of(you) = yes() }
+    option("call", when: toCall > 0) { putInBet(you) }
+    option("raise 5", when: currentBet.* <= 10 && chips.of(you).* > toCall + 5) {
+      currentBet += 5
+      players().each((p "the player": _) { doneBetting.of(p) = no() })
+      putInBet(you)
+    }
+    option("fold", when: toCall > 0) { folded.of(you) = yes() }
+  ))
+}
+
+putInBet "put in your bet" := (you: Player) {
+  cost "the cost" := chips.of(you).*.orLower(currentBet.* - bet.of(you).*)
+  chips.of(you) -= cost
+  pot += cost
+  bet.of(you) += cost
+  doneBetting.of(you) = yes()
+}
+
+payOut "pay out the pot" := () {
+  if(stillIn().count() >= 2) {
+    hand.among(stillIn()).cards().reveal()
+  }
+  winners "the winners" := stillIn().withMost((p) hand.of(p).pokerValue())
+  share "each winner's share" := pot.* / winners.count()
+  winners.each((you) {
+    chips.of(you) += share
+  })
+}

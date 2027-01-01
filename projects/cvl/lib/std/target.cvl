@@ -2,10 +2,12 @@
 
 (Bool, Integer, List, Never, Text, Type, enum, struct, type) := #import("std")
 
-Reference := struct(name: Text, title: Text, key: Text)
+Reference := struct(name: Text, title: Text, key: Text, parameters: List(Text))
 
+// One that the program didn't name, such as the place that a `+=` changes, has the name "".
 Local := struct(name: Text, title: Text, id: Integer)
 
+// `data` is a value with parts: a struct, a case of an enum, a tuple (no type and no case) or a list (the case "list").
 Node := (Op: Type) Type :: enum(
   local: (Local) Node(Op)
   integer: (Integer) Node(Op)
@@ -19,13 +21,15 @@ Node := (Op: Type) Type :: enum(
   block: (parameters: List(Local), body: Node(Op)) Node(Op)
   exit: (label: Local, body: Node(Op)) Node(Op)
   leave: (label: Local, value: Node(Op)) Node(Op)
+  data: (type: Text, case: Text, parts: List(Node(Op))) Node(Op)
 )
 
+// `returns` is the name of the type of its result, or "" if it gives nothing.
 Function := (Op: Type) Type :: struct(
   self: Reference
   isFunction: Bool
   parameters: List(Local)
-  returns: Bool
+  returns: Text
   body: Node(Op)
 )
 

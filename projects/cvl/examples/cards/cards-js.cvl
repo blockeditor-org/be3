@@ -1,0 +1,216 @@
+// Compiles a card game to JavaScript. What it makes needs runtime.js, which plays it, and table.js, which shows it.
+//
+// A function is a list of steps, and each value in one is a small function of its own. So everything the game knows is in
+// plain data that can be copied at any moment, which is how the computer players try out what they could do.
+
+(Bool, Integer, List, Text, if, match, show) := #import("std")
+(Chunk, Function, Layout, Local, Node, compiled, error, ref) := #import("std/target")
+(any, body, isValue, part, parts, where) := #import("./trees")
+(CardGame, Deck, Facing, Holds, Op, Place, Rank, Suit) := #import("./cards")
+
+variable := (local: Local) Text :: "\(local.name)_\(local.id)"
+
+// The functions of the runtime have the names of the instructions.
+name := (op: Op) Text :: show(op).replace(".", "")
+
+// Values
+
+value := (node: Node(Op)) Chunk :: match(node
+  (.local(local)) "L.\(variable(local))"
+  (.integer(n)) "\(n)"
+  (.text(text)) "\(text.quoted())"
+  (.use(it)) if(it.parameters.length() == 0) { "G.call(\(ref(it)), [])" } else { "(...xs) => G.call(\(ref(it)), xs)" }
+  (.call(function, arguments)) "G.call(\(ref(function)), [\(several(arguments))])"
+  (.data(type, kind, parts)) data(node, type, kind, parts)
+  (.block(parameters, body)) if(parameters.length() == 0) { value(body) } else { "x => (L.\(variable(parameters.get(0))) = x, \(value(body)))" }
+  (.steps(list)) "(\(Chunk.between(list.map(inside), ", ")))"
+  (.emit(op, xs)) match(op
+    (.number(n)) "\(n)"
+    (.isEmpty) "(G.count(\(value(xs.get(0)))) === 0)"
+    (.yes) "true"
+    (.no) "false"
+    (.and) operator(xs, "&&")
+    (.or) operator(xs, "||")
+    (.equal) operator(xs, "===")
+    (.less) operator(xs, "<")
+    (.add) operator(xs, "+")
+    (.subtract) operator(xs, "-")
+    (.not) "!\(value(xs.get(0)))"
+    (.divide) "Math.floor(\(value(xs.get(0))) / \(value(xs.get(1))))"
+    (.lower) "Math.min(\(several(xs)))"
+    (.next) "G.nextPlayer(\(several(xs)))"
+    (.previous) "G.previousPlayer(\(several(xs)))"
+    (.pickSome) "G.pickSome(\(several((xs.get(0), xs.get(1), xs.get(2), xs.get(3)))), \(test(xs.get(4))))"
+    (.cases) "(\(Chunk.joined(parts(xs.get(0)).map(branch)))\(value(xs.get(1))))"
+    (.choose | .given | .each | .around | .atOnce | .repeat | .until | .times) error(node, "this is a step, so it can't be part of a value")
+    (_) "G.\(name(op))(\(several(xs)))"
+  )
+  (_) error(node, "this can't be used as a value in a card game")
+)
+
+operator := (xs: List(Node(Op)), sign: Text) Chunk :: "(\(value(xs.get(0))) \(sign) \(value(xs.get(1))))"
+
+// A test that always passes is left out, because then any cards will do.
+test := (node: Node(Op)) Chunk :: match(body(node)
+  (.emit(.yes, _)) "null"
+  (_) value(node)
+)
+
+inside := (node: Node(Op)) Chunk :: match(node
+  (.let(local, it)) "L.\(variable(local)) = \(value(it))"
+  (_) value(node)
+)
+
+branch := (case: Node(Op)) Chunk :: "\(value(part(case, 0))) ? \(value(part(case, 1))) : "
+
+several := (nodes: List(Node(Op))) Chunk :: Chunk.between(nodes.map(value), ", ")
+
+data := (node: Node(Op), type: Text, kind: Text, parts: List(Node(Op))) Chunk :: match(type
+  ("Rank" | "Suit") if(kind == "named" || kind == "number") { "\"\(plain(parts.get(0)))\"" } else { "\"\(kind)\"" }
+  ("Group" | "Each" | "State") "G.place(\(value(part(parts.get(0), 0))))"
+  (_) error(node, "a card game can't keep a \(type)")
+)
+
+plain := (node: Node(Op)) Chunk :: match(node
+  (.integer(n)) "\(n)"
+  (.text(text)) "\(text)"
+  (_) error(node, "this has to be known while compiling")
+)
+
+// Steps
+
+late := (node: Node(Op)) Chunk :: "(G, L) => \(value(node))"
+
+steps := (node: Node(Op), gives: Bool) Chunk :: "[\(Chunk.joined(listed(node, gives)))]"
+
+listed := (node: Node(Op), gives: Bool) List(Chunk) :: match(node
+  (.steps(list)) list.numbered((each, i) step(each, gives && i == list.length() - 1))
+  (.block(_, body)) listed(body, gives)
+  (.unit) ()
+  (_) (step(node, gives))
+)
+
+step := (node: Node(Op), gives: Bool) Chunk :: match(node
+  (.let(local, it)) bind(local, it)
+  (.call(function, arguments)) if(gives) { "{ give: \(late(node)) }, " } else { call(node, "") }
+  (.exit(label, body)) "{ exit: \(variable(label).quoted()), do: \(steps(body, .false)) }, "
+  (.leave(label, _)) "{ leave: \(variable(label).quoted()) }, "
+  (.emit(op, xs)) match(op
+    (.cases) "{ cases: [\(Chunk.joined(parts(xs.get(0)).map((case) Chunk :: "[\(late(part(case, 0))), \(steps(part(case, 1), gives))], ")))], else: \(steps(xs.get(1), gives)) }, "
+    (.given) given(xs.get(0), xs.get(1), xs.get(2))
+    (.each | .around | .atOnce) "{ \(name(op)): \(late(xs.get(0))), to: \(target(xs.get(1))), do: \(steps(xs.get(1), .false)) }, "
+    (.repeat) "{ repeat: \(steps(xs.get(0), .false)) }, "
+    (.until | .times) "{ \(name(op)): \(late(xs.get(0))), do: \(steps(xs.get(1), .false)) }, "
+    (.choose) "{ choose: \(late(xs.get(0))), options: [\(Chunk.joined(parts(xs.get(1)).map(choice)))], or: \(steps(xs.get(2), .false)) }, "
+    (.win) "{ win: \(late(xs.get(0)))\(measure(xs.get(0))) }, "
+    (.assign | .move) "{ do: \(late(node))\(about(xs.get(if(op == .move) { 1 } else { 0 }))) }, "
+    (_) if(gives) { "{ give: \(late(node)) }, " } else { "{ do: \(late(node)) }, " }
+  )
+  (_) if(gives) { "{ give: \(late(node)) }, " } else { error(node, "this step does nothing") }
+)
+
+call := (node: Node(Op), to: Chunk) Chunk :: match(node
+  (.call(function, arguments)) "{ call: () => \(ref(function)), with: (G, L) => [\(several(arguments))]\(to) }, "
+  (_) error(node, "this has to be a call")
+)
+
+bind := (local: Local, it: Node(Op)) Chunk :: match(it
+  (.call(_, _)) call(it, ", to: \"\(variable(local))\"")
+  (.emit(.orElse, xs)) "{ given: \(late(xs.get(0))), to: \"\(variable(local))\", then: [], else: \(steps(xs.get(1), .false)) }, "
+  (_) "{ let: \(late(it)), to: \"\(variable(local))\"\(if(local.title == "") { "" } else { ", title: \(local.title.quoted())" }) }, "
+)
+
+// The place a step is about, to ask for what goes there.
+about := (node: Node(Op)) Chunk :: match(node
+  (.emit(.of, xs)) about(xs.get(0))
+  (.data("Group" | "State" | "Each", _, parts)) ", place: \(value(part(parts.get(0), 0)))"
+  (_) ""
+)
+
+given := (maybe: Node(Op), then: Node(Op), else: Node(Op)) Chunk :: "{ given: \(late(maybe)), to: \(target(then)), then: \(steps(then, .false)), else: \(steps(else, .false)) }, "
+
+// The name that a block gives to what it gets.
+target := (node: Node(Op)) Chunk :: match(node
+  (.block(parameters, _)) "\"\(variable(parameters.get(0)))\""
+  (_) error(node, "write the steps out here")
+)
+
+choice := (node: Node(Op)) Chunk :: match(node
+  (.emit(.option, xs)) "{ label: \(value(xs.get(0))), when: \(late(xs.get(2))), then: \(steps(xs.get(1), .false)) }, "
+  (.emit(.using, xs)) "{ label: \(value(xs.get(0))), thing: \(late(xs.get(1))), to: \(target(xs.get(2))), then: \(steps(xs.get(2), .false)) }, "
+  (_) error(node, "an option is made with `option` or `using`")
+)
+
+// Who is ahead, for the computer players: whatever decides who wins in the end.
+measure := (node: Node(Op)) Chunk :: match(node
+  (.emit(.withMost, xs)) ", most: \(late(xs.get(1)))"
+  (.emit(.withLeast, xs)) ", least: \(late(xs.get(1)))"
+  (_) ""
+)
+
+unit := (f: Function(Op)) Chunk :: {
+  names := where(f.parameters, (p) any(f.self.parameters, (name) name == p.name)).map((p) variable(p).quoted()).join(", ")
+  work: Chunk = if(f.returns != "" && isValue(f.body)) { "value: \(late(f.body))" } else { "steps: \(steps(f.body, f.returns != ""))" }
+  "const \(ref(f.self)) = { name: \(f.self.name.quoted()), parameters: [\(names)], \(work) };\n"
+}
+
+// The table
+
+place := (place: Place, each: Bool) Text :: "{ name: \(place.name.quoted()), each: \(if(each) { "true" } else { "false" }), \(holds(place.holds)) }"
+
+holds := (holds: Holds) Text :: match(holds
+  (.pile(facing, spread)) "facing: \(facingName(facing)), spread: \(truth(spread))"
+  (.slot(facing)) "facing: \(facingName(facing)), slot: true"
+  (.piles(facing, spread, count)) "facing: \(facingName(facing)), spread: \(truth(spread)), count: \(count)"
+  (.number(start)) "type: \"number\", start: \(start)"
+  (.flag(start)) "type: \"flag\", start: \(truth(start))"
+  (.suit) "type: \"suit\", start: null"
+  (.player) "type: \"player\", start: null"
+)
+
+truth := (bool: Bool) Text :: if(bool) { "true" } else { "false" }
+
+facingName := (facing: Facing) Text :: match(facing
+  (.faceUp) "\"faceUp\""
+  (.faceDown) "\"faceDown\""
+  (.private) "\"private\""
+)
+
+cards := (deck: Deck) Text :: match(deck
+  (.standard) "[\"standard\"]"
+  (.suited(ranks, suits)) "[\"suited\", [\(ranks.map(rankName).join(", "))], [\(suits.map(suitName).join(", "))]]"
+  (.plain(ranks)) "[\"plain\", [\(ranks.map(rankName).join(", "))]]"
+  (.both(a, b)) "[\"both\", \(cards(a)), \(cards(b))]"
+  (.copies(a, count)) "[\"copies\", \(cards(a)), \(count)]"
+  (.forEvery(a, players)) "[\"forEvery\", \(cards(a)), \(players)]"
+  (.without(a, rank, suit)) "[\"without\", \(cards(a)), \(rankName(rank)), \(suitName(suit))]"
+)
+
+rankName := (rank: Rank) Text :: match(rank
+  (.number(n)) "\"\(n)\""
+  (.named(text)) text.quoted()
+  (_) show(rank).replace(".", "").quoted()
+)
+
+suitName := (suit: Suit) Text :: match(suit
+  (.named(text)) text.quoted()
+  (_) show(suit).replace(".", "").quoted()
+)
+
+table := (game: CardGame) Text :: {
+  most := match(game.players.most
+    (.some(n)) n.text()
+    (.none) "null"
+  )
+  places := game.each.map((it) place(it, .true)) + game.shared.map((it) place(it, .false))
+  "{ title: \(game.title.quoted()), players: [\(game.players.least), \(most), \(game.players.best)], acesHigh: \(truth(game.acesHigh)), deck: \(cards(game.deck)), places: [\(places.join(", "))] }"
+}
+
+compile := (game: CardGame, layout: Layout = .patched) Text :: compiled(
+  game.play
+  unit: unit
+  padding: " "
+  order: .any
+  layout: layout
+  last: (play) "Cards.define(\(table(game)), \(ref(play)));\n"
+)

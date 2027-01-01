@@ -2,7 +2,8 @@
 
 projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game and a web
 page in one file. The game's words are in `dice.cvl` and its compilers in `dice-js.cvl` and `dice-rules.cvl`; the
-page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller.
+page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller. `cards/` has a larger
+language and 14 card games in it (projects/cvl/guides/cards.md).
 
 ## Syntax
 
@@ -78,7 +79,8 @@ What it takes is its own affair: no interface is shared. `compiled` needs:
 - the `layout`: `.patched`, or `.clean` for text that only depends on the program (Unfinished text, below).
 
 Functions that take blocks, and those that are only an instruction, are expanded
-before `unit` sees them; other calls stay calls. `error(node, "...")` reports a mistake at the code the node came
+before `unit` sees them; other calls stay calls. A struct, a case of an enum, a tuple or a list that is known while
+compiling comes as a `.data` node with its parts. `error(node, "...")` reports a mistake at the code the node came
 from.
 
 ## Building

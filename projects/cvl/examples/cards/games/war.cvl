@@ -1,0 +1,42 @@
+(deck, dealOut, eachPile, eachSlot, given, option, pile, players, shuffle, times, CardGame, PlayerCount) := #import("../cards")
+
+war := CardGame(
+  title: "War"
+  goal: "Win the most cards."
+  notes: ("If the last battle is a tie, nobody wins the spoils.")
+  players: PlayerCount(2, .some(2), 2)
+  acesHigh: .true
+  each: (stock.place, flippedCard.place, wonPile.place)
+  shared: (spoils.place)
+  play: play
+)
+
+stock := eachPile("stock", .faceDown)
+
+flippedCard := eachSlot("flipped card", .faceUp)
+
+wonPile := eachPile("won pile", .faceDown)
+
+spoils := pile("spoils", .faceUp)
+
+play "play the game" := () {
+  deck().moveTo(spoils)
+  shuffle(spoils)
+  dealOut(spoils, stock.all())
+  times(26) {
+    fightBattle()
+  }
+  players().withMost((p) wonPile.of(p).count()).win()
+}
+
+fightBattle "fight a battle" := () {
+  players().atOnce((you) {
+    you.choose((option("flip a card") { stock.of(you).card().moveTo(flippedCard.of(you)) }))
+  })
+  given(players().withMost((p) flippedCard.of(p).card().value()).only(), (battleWinner) {
+    flippedCard.all().cards().moveTo(wonPile.of(battleWinner))
+    spoils.moveTo(wonPile.of(battleWinner))
+  }) else {
+    flippedCard.all().cards().moveTo(spoils)
+  }
+}

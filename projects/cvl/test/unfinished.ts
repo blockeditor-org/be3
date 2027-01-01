@@ -110,4 +110,35 @@ ok('whatever was built before', r.files.x === '<one;[2]><two;>', r)
 
 fs.writeFileSync(file, LANGUAGE + 'tell := (text: Text) () :: {\n  print("before")\n  print(if(text.length() > 3) { "long" } else { "short" })\n}\nstart := () {\n  tell(compile(main))\n  print("after")\n}\n')
 { const { c, mod } = open(file), e = c.problems(mod); if (!e.length) c.run(() => enter(world.value(mod + '#start'), [])); ok('a call that prints isn\'t put off', printed.join() === 'before,long,after', [printed, e]); c.store.close() }
+// What a target is given: values with parts, what a function gives, and the names of its parameters.
+fs.writeFileSync(file, `(Integer, List, Text, emit, enum, match, struct, type) := #import("std")
+(Chunk, File, Folder, Function, Node, compiled) := #import("std/target")
+Op := enum(.use, .make)
+Color := enum(.red, mixed: (Integer) Color)
+Box := struct(name: Text, colors: List(Color))
+Thing := type()
+use := (T: #Type = _, value: T) () :: emit(Op.use, (value))
+make := (box: Box, color: Color) Thing :: {
+  use(color)
+  emit(Op.make)
+}
+main := () {
+  thing := make(Box("a", (.red, .mixed(3))), .red)
+  use(thing)
+}
+told := (node: Node(Op)) Text :: match(node
+  (.data(type, kind, parts)) "\\(type).\\(kind)(\\(parts.map(told).join(",")))"
+  (.integer(n)) n.text()
+  (.text(text)) text.lower()
+  (.call(f, xs)) "\\(f.name)[\\(f.parameters.join("-"))](\\(xs.map(told).join(",")))"
+  (.emit(_, xs)) "{\\(xs.map(told).join(","))}"
+  (.let(local, it)) "\\(local.name)=\\(told(it))"
+  (.steps(list)) list.map(told).join(";")
+  (.local(local)) local.name
+  (_) "?"
+)
+unit := (f: Function(Op)) Chunk :: Chunk.text("<\\(f.returns):\\(told(f.body))>")
+build := (arguments: List(Text)) Folder :: Folder((File("x", compiled(Op: Op, main, unit: unit, padding: "", order: .fixed)), File("y", compiled(Op: Op, make, unit: unit, padding: "", order: .fixed))))
+`)
+{ const { c, mod } = open(file), e = c.problems(mod), o = e.length ? null : outputs(c, mod, []); ok('a target is given values with parts', o?.outs.map(x => x.text()).join('') === '<:thing=make[box-color](Box.(a,.list(Color.red(),Color.mixed(3))),Color.red());{thing}><Thing:{color};{}>', [e, o?.errs, o?.outs.map(x => x.text())]); c.store.close() }
 console.log(`${n - bad} of ${n} as expected`); process.exitCode = bad ? 1 : 0

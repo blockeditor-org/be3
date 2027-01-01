@@ -84,6 +84,11 @@ export class Store {
     this.frames.at(-1)?.deps.set(key, f.hash)
     return f.value
   }
+  /** Does a fact still say the same? One that goes round in a circle here doesn't: whoever reads it knows what to do then. */
+  private still(key: string, hash: string): boolean {
+    if (this.running.has(key)) return false
+    try { return this.fact(key).hash === hash } catch (e) { if (e instanceof Loop) return false; throw e }
+  }
   private fact(key: string): Fact {
     const f = this.load(key)
     if (f && !f.maybe) return f
@@ -91,7 +96,7 @@ export class Store {
     try {
       if (f) {
         let same = true
-        for (const [k, h] of this.deps(key, f)) if (this.running.has(k) || this.fact(k).hash !== h) { same = false; break }
+        for (const [k, h] of this.deps(key, f)) if (!this.still(k, h)) { same = false; break }
         if (same) { f.maybe = false; if (!this.dirty.has(key)) this.sure.add(key); return f }
       }
       const i = key.indexOf(' '), frame: Frame = { key, deps: new Map() }

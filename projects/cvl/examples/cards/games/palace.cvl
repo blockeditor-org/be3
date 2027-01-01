@@ -1,0 +1,65 @@
+(deal, deck, eachPile, eachPiles, given, if, pile, players, shuffle, until, Card, CardGame, Deck, Logic, Player, PlayerCount) := #import("../cards")
+
+palace := CardGame(
+  title: "Palace"
+  goal: "Be the first to get rid of all your cards."
+  players: PlayerCount(2, .none, 4)
+  deck: Deck.forEvery(.standard, 5)
+  acesHigh: .true
+  each: (hand.place, piles.place)
+  shared: (drawPile.place, discardPile.place, burntCards.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+piles := eachPiles("piles", 3, .faceDown)
+
+drawPile := pile("draw pile", .faceDown)
+
+discardPile := pile("discard pile", .faceUp)
+
+burntCards := pile("burnt cards", .faceDown)
+
+play "play the game" := () {
+  deck().moveTo(drawPile)
+  shuffle(drawPile)
+  players().each((p "the player": _) {
+    deal(drawPile, piles.of(p), 2)
+    piles.of(p).tops().reveal()
+  })
+  deal(drawPile, hand.all(), 3)
+  players().from(players().random().surely()).around((you) {
+    if(hand.of(you).isEmpty()) { playFromPiles(you) } else { playFromHand(you) }
+    if(hand.of(you).isEmpty() && piles.of(you).cards().isEmpty()) {
+      you.win()
+    }
+  })
+}
+
+playFromHand "play from your hand" := (you: Player) {
+  given(you.pick(hand.of(you).where(playable)), (card) { playCard(card) }) else {
+    discardPile.moveTo(hand.of(you))
+  }
+  until(hand.of(you).count() >= 3 || drawPile.isEmpty()) {
+    drawPile.card().moveTo(hand.of(you))
+  }
+}
+
+playFromPiles "play from your piles" := (you: Player) {
+  card := you.pick(piles.of(you).tops()).surely()
+  card.reveal()
+  if(playable(card)) { playCard(card) } else {
+    card.moveTo(hand.of(you))
+    discardPile.moveTo(hand.of(you))
+  }
+}
+
+playCard "play [card]" := (card: Card) {
+  card.moveTo(discardPile)
+  if(card.rank() == 10) {
+    discardPile.moveTo(burntCards)
+  }
+}
+
+playable "[card] is playable" := (card: Card) Logic :: discardPile.isEmpty() || card.rank() == 2 || card.rank() == 10 || card.value() >= discardPile.card().value()

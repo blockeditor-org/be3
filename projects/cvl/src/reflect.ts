@@ -7,9 +7,10 @@ import { prims } from './prims.ts'
 const M = 'std/target#'
 const con = (d: string, c: string, ...as: Value[]): Value => ({ v: 'Con', d: M + d, c, as })
 type At = { g: string; id: number }
-type X = { k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: Term; env: X[]; at: At } | { k: 'leave'; label: Value } | { k: 'parts'; xs: X[]; make: (xs: Value[]) => Value }
+type X = { k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: Term; env: X[]; at: At } | { k: 'leave'; label: Value } | { k: 'parts'; d: string; c: string; xs: X[] }
 
-export const reference = (f: Facts, g: string): Value => con('Reference', '', vStr(short(g)), vStr(f.title(g) ?? ''), vStr(g))
+const parameters = (f: Facts, g: string): string[] => { const o: string[] = []; let s = f.sig(g).ty; while (s.t === 'Pi') { o.push(...s.ps.filter((p: any) => !p.imp).map((p: any) => p.n)); s = s.r } return o }
+export const reference = (f: Facts, g: string): Value => con('Reference', '', vStr(short(g)), vStr(f.title(g) ?? ''), vStr(g), vList(parameters(f, g).map(vStr)))
 /** What a piece of output is made of: text, a reference to a definition by its name, or the fact that the text comes from. */
 export type Item = string | { r: string } | { t: string }
 /** Text that was written down, as items. */
@@ -25,6 +26,7 @@ export function reflect(c: Compiler, g: string, op: string): Value {
   let next = 0
   const node = (at: At, k: string, ...as: Value[]) => ({ ...con('Node', k, ...as), at })
   const local = (n: string, title?: string | null) => con('Local', '', vStr(n), vStr(title ?? ''), vInt(++next))
+  const data = (at: At, d: string, c: string, xs: X[]) => node(at, 'data', vStr(d && short(d)), vStr(c), vList(xs.map(x => toNode(x, at))))
   const known = (v: Value): X => ({ k: 'known', v })
   const usesTarget = (g: string) => 'target' in c.store.get('needs', g).need
 
@@ -55,11 +57,13 @@ export function reflect(c: Compiler, g: string, op: string): Value {
         if (v.v === 'Int') return node(at, 'integer', v)
         if (v.v === 'Str') return node(at, 'text', v)
         if (v.v === 'Tup' && !v.xs.length) return node(at, 'unit')
-        if (v.v === 'Lam' && v.top) return node(at, 'use', reference(c.facts, v.g))
+        if (v.v === 'Lam') return v.top ? node(at, 'use', reference(c.facts, v.g)) : toNode({ k: 'block', t: v, env: v.env.vs.map(known), at }, at)
+        if (v.v === 'Con') return data(at, v.d, v.c, v.as.map(known))
+        if (v.v === 'Tup' || v.v === 'List') return data(at, '', v.v === 'List' ? 'list' : '', v.xs.map(known))
         throw new RunProblem('this value only exists while compiling, so the target can\'t be given it', at)
       }
       case 'block': { const ps = x.t.ns.map((n: any) => local(n.n, n.title)); return node(at, 'block', vList(ps), body(x.t.b, [...x.env, ...ps.map((p: Value): X => ({ k: 'node', v: node(at, 'local', p) }))], x.at)) }
-      case 'parts': throw new RunProblem('a target can\'t be given a value with parts yet', at)
+      case 'parts': return data(at, x.d, x.c, x.xs)
       case 'leave': throw new RunProblem('an exit can only be called', at)
     }
   }
@@ -98,8 +102,9 @@ export function reflect(c: Compiler, g: string, op: string): Value {
       case 'Absurd': return go(t.e, env, at)
       case 'Let': return { k: 'node', v: body(t, env, at) }
       case 'Glob': return { k: 'node', v: node(here, 'use', reference(c.facts, t.g)) }
-      case 'Tup': { const xs = t.xs.map((x: Term) => go(x, env, at)); return { k: 'parts', xs, make: xs => ({ v: 'Tup', xs }) } }
-      case 'Con': { const xs = t.as.map((x: Term) => go(x, env, at)); return { k: 'parts', xs, make: as => ({ v: 'Con', d: t.d, c: t.c, as }) } }
+      case 'Tup': { const xs = t.xs.map((x: Term) => go(x, env, at)); return { k: 'parts', d: '', c: '', xs } }
+      case 'ListT': { const xs = t.xs.map((x: Term) => go(x, env, at)); return { k: 'parts', d: '', c: 'list', xs } }
+      case 'Con': { const xs = t.as.map((x: Term) => go(x, env, at)); return { k: 'parts', d: t.d, c: t.c, xs } }
       case 'Proj': { const x = go(t.e, env, at); if (x.k === 'parts') return x.xs[t.i]; if (x.k === 'known') { const v = settle(x.v); return known((v.xs ?? v.as)[t.i]) }; throw new RunProblem('a target can\'t take a value apart yet', here) }
       case 'Emit': {
         const o = go(t.op, env, at); if (o.k !== 'known') throw new RunProblem('an instruction has to be known while compiling', here)
@@ -139,5 +144,5 @@ export function reflect(c: Compiler, g: string, op: string): Value {
   while (t.t === 'Lam') { for (const n of t.ns) { const l = local(n.n, n.title); ps.push(l); env.push({ k: 'node', v: node(start, 'local', l) }) } t = t.b }
   let s = c.sig(g).ty; const fn = s.t === 'Pi'; while (s.t === 'Pi') s = s.r
   const r = inMode(false, () => whnf(ev(s, env0)))
-  return con('Function', '', reference(c.facts, g), vBool(fn), vList(ps), vBool(!(r.v === 'TupT' && !r.fs.length || r.v === 'PT' && r.p === '#Never')), body(t, env, start))
+  return con('Function', '', reference(c.facts, g), vBool(fn), vList(ps), vStr(r.v === 'TupT' && !r.fs.length || r.v === 'PT' && r.p === '#Never' ? '' : r.v === 'Data' ? short(r.id) : r.v === 'PT' ? r.p.slice(1) : '_'), body(t, env, start))
 }

@@ -1,0 +1,77 @@
+(case, cases, dealOut, eachNumber, eachPile, eachSlot, gather, if, pile, player, players, shuffle, suit, times, until, Card, CardGame, Logic, Number, Player, PlayerCount) := #import("../cards")
+
+hearts := CardGame(
+  title: "Hearts"
+  goal: "Take as few hearts as you can, and avoid the queen of spades. Or take all of them."
+  players: PlayerCount(4, .some(4), 4)
+  acesHigh: .true
+  each: (hand.place, passingPile.place, playedCard.place, wonPile.place, score.place)
+  shared: (stock.place, leader.place, ledSuit.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+passingPile := eachPile("passing pile", .faceDown)
+
+playedCard := eachSlot("played card", .faceUp)
+
+wonPile := eachPile("won pile", .faceDown)
+
+score := eachNumber("score", 0)
+
+stock := pile("stock", .faceDown)
+
+leader := player("leader")
+
+ledSuit := suit("led suit")
+
+play "play the game" := () {
+  until(players().any((p) score.of(p).* >= 50)) {
+    playRound()
+  }
+  players().withLeast((p) score.of(p).*).win()
+}
+
+playRound "play a round" := () {
+  gather(stock)
+  shuffle(stock)
+  dealOut(stock, hand.all())
+  players().atOnce((you) {
+    you.pickSome(hand.of(you), 3, 3).surely().moveTo(passingPile.of(you))
+  })
+  players().each((p "the player": _) {
+    passingPile.of(p).moveTo(hand.of(p.next()))
+  })
+  leader = players().where((p) hand.of(p).any((card) card.is(2, .clubs))).only().surely()
+  times(13) {
+    playTrick()
+  }
+  players().each((you) {
+    penalty "the penalty" := wonPile.of(you).sum(points)
+    if(penalty == 26) { score.of(you) -= 26 } else { score.of(you) += penalty }
+  })
+}
+
+playTrick "play a trick" := () {
+  players().from(leader.*).each((you) {
+    you.pick(hand.of(you).where((card) allowed(you, card))).surely().moveTo(playedCard.of(you))
+    if(you == leader.*) {
+      ledSuit = playedCard.of(you).card().suit()
+    }
+  })
+  leader = players().where((p) playedCard.of(p).card().suit() == ledSuit.*).withMost((p) playedCard.of(p).card().value()).only().surely()
+  playedCard.all().cards().moveTo(wonPile.of(leader.*))
+}
+
+allowed "[card] is allowed" := (you: Player, card: Card) Logic :: cases((
+  case(hand.of(you).any((held) held.is(2, .clubs))) { card.is(2, .clubs) }
+  case(you == leader.*) { card.suit() != .hearts || heartsBroken() || hand.of(you).every((held) held.suit() == .hearts) }
+)) else { card.suit() == ledSuit.* || !hand.of(you).any((held) held.suit() == ledSuit.*) }
+
+heartsBroken "a heart has been played" := () Logic :: wonPile.all().cards().any((card) card.suit() == .hearts)
+
+points "the points for [card]" := (card: Card) Number :: cases((
+  case(card.suit() == .hearts) { 1 }
+  case(card.is(.queen, .spades)) { 13 }
+)) else { 0 }

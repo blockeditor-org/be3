@@ -55,7 +55,7 @@ steps := (node: Node(Op)) Chunk :: match(node
 
 unit := (f: Function(Op)) Chunk :: if(f.isFunction) {
   names := Chunk.between(f.parameters.map((p) Chunk.text(variable(p))), ", ")
-  "function \(ref(f.self))(\(names)) { \(if(f.returns) { "return \(value(f.body)); " } else { steps(f.body) })}\n"
+  "function \(ref(f.self))(\(names)) { \(if(f.returns == "") { steps(f.body) } else { "return \(value(f.body)); " })}\n"
 } else {
   "const \(ref(f.self)) = \(value(f.body));\n"
 }

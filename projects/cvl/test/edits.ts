@@ -1,5 +1,5 @@
 // Makes random edits. After each one, updates the stored build and compares it with a build from nothing.
-//   node test/edits.ts SEED EDITS [pig|basics|proofs]
+//   node test/edits.ts SEED EDITS [pig|cards|basics|proofs]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,9 +12,9 @@ import type { Compiler } from '../src/facts.ts'
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : [which + '.cvl']
-for (const f of files) fs.copyFileSync(path.join(from, f), path.join(dir, f))
-const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0])
+const builds = ['pig', 'cards'], from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)) : [which + '.cvl']
+for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(from, f), path.join(dir, f)) }
+const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0]), root = path.dirname(main)
 let count = 0
 const edits: Record<string, (s: string, f: string) => string> = {
   number: s => { const all = [...s.matchAll(/\b\d+\b/g)]; if (!all.length) return s; const m = pick(all); return s.slice(0, m.index) + random(120) + s.slice(m.index! + m[0].length) },
@@ -42,7 +42,7 @@ for (let e = 0; e < total; e++) {
   const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.filter(f => f.endsWith('.cvl'))), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
   if (kind === 'undo') { fs.writeFileSync(path.join(dir, f), last[f]); delete last[f] } else fs.writeFileSync(path.join(dir, f), edits[kind](was, f))
   const t = performance.now(), a = open(main); recover(a.c)
-  const all = (c: Compiler, mod: string) => { if (which !== 'pig') return { outs: [], errs: [] }; try { return outputs(c, mod, []) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
+  const all = (c: Compiler, mod: string) => { if (!builds.includes(which)) return { outs: [], errs: [] }; try { return outputs(c, mod, []) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
   const errs = a.c.problems(a.mod), built = errs.length ? null : all(a.c, a.mod)
   if (built && !built.errs.length) { const w = write(a.c, built.outs); sweep(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
   ms += performance.now() - t; redone += a.c.store.ran.length
@@ -52,12 +52,12 @@ for (let e = 0; e < total; e++) {
   if (text(errs) !== text(errs2)) bad.push('mistakes')
   if (text(built?.errs) !== text(built2?.errs)) bad.push('target mistakes')
   if (built?.outs.length && !built.errs.length) {
-    const there = fs.readdirSync(path.join(dir, 'out'), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(dir, path.join(f.parentPath, f.name))).sort()
+    const there = fs.readdirSync(path.join(root, 'out'), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(root, path.join(f.parentPath, f.name))).sort()
     if (there.join() !== built.outs.map(o => o.path).sort().join()) bad.push(`out holds ${there}`)
   }
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
-    if (fs.readFileSync(path.join(dir, o.path), 'utf8') !== built2!.outs[i]?.text()) bad.push(`${o.path} is wrong`)
-    if (o.path.endsWith('.js')) {
+    if (fs.readFileSync(path.join(root, o.path), 'utf8') !== built2!.outs[i]?.text()) bad.push(`${o.path} is wrong`)
+    if (which === 'pig' && o.path.endsWith('.js')) { // the card games print nothing (test/cards.ts plays them)
       const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, clean().outs[i].text())
       const go = (f: string) => {                                     // stops after 3000 lines, or when a loop does nothing at all
         const out: string[] = []; let cut = false; const later: (() => void)[] = [], stop = new Error('stop')

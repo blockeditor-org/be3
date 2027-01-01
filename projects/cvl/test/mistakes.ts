@@ -60,6 +60,10 @@ comm := (a: Nat, b: Nat) Equal(add(a, b), add(b, a)) :: match(a
   ['taking apart something with no parts', 'f := (n: Nat) Nat :: match(n, ((a, b)) a)', /has no parts/],
   ['text for a type that has no `joined`', 'T := type(struct(n: Text), text: (t: Text) T :: T(t))\nx: T = "a\\(1 + 1)"', null],
   ['importing a folder', '(x) := #import("./")\ny := x', /no file/],
+  ['a number where a type with a case for it is expected', 'Rank := enum(number: (Integer) Rank, .ace)\nis := (a: Rank, b: Rank) Integer :: 1\nx := is(8, .ace)', null],
+  ['another name for nothing', 'a := nowhere', /`nowhere` isn't defined/],
+  ['another name for itself', 'a := b\nb := a', /./],
+  ['the line of a mistake after text that goes over several lines', 'a := "\\(match(1\n  (1) "x"\n  (_) "y"\n))"\nc := nowhere', new RegExp(`:${head.split('\n').length + 4}:\\d+: .nowhere. isn't`)],
   ['a function that returns two things', 'pair := (n: Integer) (Integer, Text) :: (n, "a")\n(a, b) := pair(3)\nc: Integer = a\nd: Text = b', null],
 ]
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')); let bad = 0
