@@ -700,7 +700,7 @@ impl Runner {
         // Asked of the page: a browser may miss telling of the focus it gave back.
         let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
         let mut insets = INSETS.get();
-        insets.keyboard = (keyboard_over(&self.agent) * self.ratio) as f32;
+        insets.keyboard = keyboard_over(&self.platform.agent) as f32 * self.ratio;
         if OVER.get() {
             // What covered the bottom edge is under the keyboard.
             insets.keyboard = (insets.keyboard - insets.bottom).max(0.0);
