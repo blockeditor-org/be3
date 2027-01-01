@@ -18,7 +18,7 @@
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
-      "waiting": true
+      "waiting": false
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -111,27 +111,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 11,
-      "title": "The look, step 2: buttons, menus, rows and cards",
-      "body": "Step 2 of projects/be3/plans/the_look.md on top of b/look-1b, so that both land together, with the four small things its review of the pictures in a text left: Shift+F10 on a block starts on the first row that isn't a note; the toolbar over a selection has a widest width; a box with a ratio and a least height keeps its shape on the HTML core; `MenuToolbarNotes` in beui-demo. Leave the paintings to CI.\n\nb/look-3b holds the four commits of step 1 (b/look-1b) rebased onto main, then step 2: both are this task, and its review covers both.",
-      "branch": "b/look-3d",
-      "builder": "glass",
-      "after": [
-        30
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798776510,
-      "review": {
-        "commit": "c3366974a8f5e91b936095ebb624cebda4340627",
-        "passed": true,
-        "notes": "Reviewed the new commit c3366974a8. It changes 966 files, all .paint snapshots: 962 changed and the 4 new what_lies_on_a_panel_*. The branch's tree is the very one CI's autofix left on factory/batch/23 (0b596ff5ce), so nothing was accepted that CI didn't paint from this code. Its code is what passed at f826ad9d0a, and no old TextSize, Radius, Weight or ColorRole name is left in the merge with main at d993a82746.\n\nI looked at renders the builder had of the 4 new paintings and 6 of the changed ones (e-paper ones mostly), and saw nothing wrong in them. I did not look at the other 956. As the branch now holds CI's paintings, `run` no longer stops a batch for them: whoever is to look at the restyling should do so in the pull request's paintings."
-      },
-      "commit": "c3366974a8f5e91b936095ebb624cebda4340627",
-      "report": "As reviewed, b/look-3d at c3366974a8: the code of f826ad9d0a plus one commit that holds only the 966 paintings CI accepted in batch 23. Main had not moved, so there was nothing to rebase, and the tree is that of 0b596ff5ce.\n\nThe tests are NOT to be counted as passed in CI: batch 23's last run fell over before its round with the tests. Only these ran here on this code: be-root-accounts-ui 11, beui-demo 212, be-app-workspace 146, beui-host 1751, all passing. beui-tests, be-host, and be-host-tests on_e_paper and on_a_phone passed a rebase earlier; the other apps' before both rebases.\n\nIt changes over a thousand snapshots, so b/again-file has to land first.\n\nTo look at by eye, as the batch no longer stops for paintings: rows pointed at on e-paper have the wide outline, before a hairline. The last report's backlog notes still stand.",
       "returned": null
     },
     {
@@ -290,19 +269,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 26,
-    "pull": 1075,
-    "branch": "factory/batch/26",
-    "base": "62e43898f8935c5ca31e9bbec62f867043f93951",
-    "built": "e99bd09e835d9db0477715fd94d00401acaa5edf",
-    "tasks": [
-      11
-    ],
-    "approved": null,
-    "since": 1798777326,
-    "looked": 1798777326
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -409,6 +376,13 @@
       "batch": 25,
       "commit": "62e43898f8935c5ca31e9bbec62f867043f93951",
       "at": 1798777326
+    },
+    {
+      "id": 11,
+      "title": "The look, step 2: buttons, menus, rows and cards",
+      "batch": 26,
+      "commit": "e99bd09e835d9db0477715fd94d00401acaa5edf",
+      "at": 1798777976
     }
   ]
 }
