@@ -180,7 +180,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798781697,
-      "review": null,
+      "review": {
+        "commit": "fcae5fa900e2ba61f55383fcba1442a4e81ef276",
+        "passed": true,
+        "notes": "Reviewed fcae5fa900 by reading; no builds or tests run. The dialog layout moves from frame-spec (which only live blocks get) to editor-shown.dialog, so Export and artifact settings now hear narrow and modal; the host test and its painting (looked at: full-width stacked actions in the sheet) hold narrow. The bottom inset never reached an app and ModalSheet already pads its foot by what covers it, which beui-host tests hold, so taking it out fits the task. All callers, schema.lock, PROTOCOL.md and the decision are updated. Suggestions, none blocking: (1) no test holds that modal now reaches the app through the real root: an assertion on the Export dialog in a host test, if its tree shows modality, would. (2) In be-sdk-test/src/beui.rs only Export is given dialog, but the shell places artifact settings through the same ChildDialog with dialog=true, so OpeningKind::ArtifactSettings should get the same DialogFrame, and the comment there say so. (3) projects/be3/guides/apps/children.md, where it lists what an editor is told with its screens (presenting), could name editor-shown.dialog too."
+      },
       "commit": null,
       "report": "",
       "returned": null
