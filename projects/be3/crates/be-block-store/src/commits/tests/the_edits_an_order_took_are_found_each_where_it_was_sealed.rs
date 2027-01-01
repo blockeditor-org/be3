@@ -64,11 +64,7 @@ fn the_edits_an_order_took_are_found_each_where_it_was_sealed() {
     let later = sealed(&store, 2, &[commit(&store, "base\n", 1_000, Some(on))]);
     let both = merged(&store, &[later, second]);
     let head = commit(&store, "own\n", 5_000, Some(both));
-    for (through, edits) in [
-        (2, vec![]),
-        (3, vec![first]),
-        (6, vec![first, second]),
-    ] {
+    for (through, edits) in [(2, vec![]), (3, vec![first]), (6, vec![first, second])] {
         let found = past(head, later, &[(5, through)]);
         assert_eq!(found, Some(edits), "through {through}");
     }

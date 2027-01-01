@@ -761,10 +761,7 @@ impl History {
             .commits
             .iter()
             .filter(|(id, _)| self.content.contains(id))
-            .filter(|(id, reached)| {
-                other.holds(**id)
-                    || numbered && other.counts(reached.sealed)
-            })
+            .filter(|(id, reached)| other.holds(**id) || numbered && other.counts(reached.sealed))
             .map(|(id, _)| *id)
             .collect();
         // A merge comes after what it merges, which may be merges too: again until none is found.

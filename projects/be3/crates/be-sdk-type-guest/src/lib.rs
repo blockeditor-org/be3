@@ -980,7 +980,12 @@ impl Module {
             } => {
                 let pending = ops::with_parent(replica, || {
                     host::stash(
-                        parent, content, before_restoring, sealed_through, run, unanswered,
+                        parent,
+                        content,
+                        before_restoring,
+                        sealed_through,
+                        run,
+                        unanswered,
                     )
                 });
                 self.answer_later(replica, pending, move |result| {

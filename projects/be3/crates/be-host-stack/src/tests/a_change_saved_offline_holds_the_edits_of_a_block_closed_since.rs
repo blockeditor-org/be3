@@ -21,9 +21,8 @@ fn a_change_saved_offline_holds_the_edits_of_a_block_closed_since() {
         let saved = version_done(versioned.checkout, finish_as(&line));
         assert_eq!(saved, None);
         wait_until("saved all there is", |shared| {
-            version_status(shared, versioned.checkout).is_some_and(|status| {
-                status.log.len() == change + 2 && status.changes.is_empty()
-            })
+            version_status(shared, versioned.checkout)
+                .is_some_and(|status| status.log.len() == change + 2 && status.changes.is_empty())
         });
 
         unanswered.back(&harness);

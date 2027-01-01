@@ -561,6 +561,8 @@ pub mod host {
         /// `counts` marks the commit as holding what `journal`'s order made through its base's
         /// number, and nothing else, so a journal still on an earlier commit replays only what
         /// comes after. A merge is not marked: it holds a head no entry of the order brought in.
+        /// `unanswered` says the edits it adds that the server was sent and never answered, as
+        /// nothing else past its parent (`Commit::unanswered`).
         /// Rejected with the head `expected` was: the order numbered a barrier past what the
         /// publish holds, which is on its way here and goes before it.
         /// `epoch` is the opening that asked it (`opening.epoch`): one an earlier
@@ -574,7 +576,7 @@ pub mod host {
             journal: JournalStart,
             numbered: Option<JournalStart>,
             counts: bool,
-            unanswered: Option<(u64, u64)>,
+            unanswered: Option<be_block_commit::Unanswered>,
         ) -> Result<Publication, String>;
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
@@ -586,7 +588,7 @@ pub mod host {
             before_restoring: bool,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
-            unanswered: Option<(u64, u64)>,
+            unanswered: Option<be_block_commit::Unanswered>,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither
@@ -684,10 +686,10 @@ pub mod replicas {
     use super::types::Failure;
     use super::types::Loaded;
     use super::types::LoadedCommit;
-    use super::types::SealedEdit;
     use super::types::Merged;
     use super::types::MergedParts;
     use super::types::PlainFile;
+    use super::types::SealedEdit;
     use super::types::TypeInfo;
     use super::types::Written;
     use be_wasm_schema::Schema;

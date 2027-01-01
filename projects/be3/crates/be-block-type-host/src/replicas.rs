@@ -9506,7 +9506,6 @@ impl<H: Host> Replicas<H> {
                 let bases = listed(journal)
                     .and_then(|journal| Ok((journal, numbered.map(listed).transpose()?)));
                 let seals = counts.then(|| sealed_in(peer, block, made_up, through, run));
-                let unanswered = unanswered_in(unanswered, run);
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -9710,7 +9709,6 @@ impl<H: Host> Replicas<H> {
                 }
                 let sealed =
                     sealed_through.map(|through| sealed_in(peer, block, made_up, through, run));
-                let unanswered = unanswered_in(unanswered, run);
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
                     let stashed =
@@ -9952,18 +9950,6 @@ fn unanswered_on<S: be_block_store::ObjectStore>(
     let held = head.and_then(|head| peer.commits().unanswered(head).ok());
     let held = held.into_iter().flatten();
     held.map(|edits| (edits.origin, edits.through)).collect()
-}
-
-/// The edits a commit of a replica in `run` adds that the server was sent and never answered.
-fn unanswered_in(
-    edits: Option<(u64, u64)>,
-    run: be_block_commit::Run,
-) -> Option<be_block_commit::Unanswered> {
-    edits.map(|(origin, through)| be_block_commit::Unanswered {
-        run,
-        origin,
-        through,
-    })
 }
 
 /// Where a seal of `block` through `sequence` stands in its order, made in a session the host

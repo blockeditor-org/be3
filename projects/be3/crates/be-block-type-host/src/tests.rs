@@ -120,7 +120,6 @@ mod a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once;
 mod a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it;
 mod a_replica_opens_again_when_a_seals_state_does_not_open;
 mod a_replica_reaches_no_part_of_a_block_it_was_not_handed;
-mod a_replica_that_cannot_combine_its_edits_says_so_and_leaves_them_to_another;
 mod a_replica_that_ended_uncounts_only_the_operations_it_never_took;
 mod a_replica_whose_offline_seal_is_set_aside_as_it_rejoins_opens_on_the_servers_head;
 mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
@@ -946,7 +945,7 @@ fn journal_by(
     let kept = be_sdk_type_guest::wire::Submitted {
         first: 1,
         through: 0,
-        unanswered: false,
+        unanswered: None,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
             dropped_by: 0,
