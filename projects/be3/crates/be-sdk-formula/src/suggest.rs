@@ -106,7 +106,8 @@ impl Book {
         Suggested { at, names }
     }
 
-    fn table_called(&self, name: &str) -> Option<Uuid> {
+    /// The table of the book that a formula names so.
+    pub fn table_called(&self, name: &str) -> Option<Uuid> {
         let tables = self.table_names();
         let mut tables = tables.into_iter();
         let (table, _) = tables.find(|(_, held)| same_name(held, name))?;

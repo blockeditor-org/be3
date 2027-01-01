@@ -4,7 +4,8 @@ use be_type_database::database::Made;
 fn held(data: Data) -> Vec<Rc<DatabaseRow>> {
     let rows = data.rows;
     let ids = rows.keys().get_untracked();
-    ids.iter().map(|id| rows.get(id).get_untracked()).collect()
+    let held = ids.iter().map(|id| rows.get(id).get_untracked());
+    held.map(|held| held.row).collect()
 }
 
 /// How many rows are made anew, and how many nodes a frame places, when another device changes
