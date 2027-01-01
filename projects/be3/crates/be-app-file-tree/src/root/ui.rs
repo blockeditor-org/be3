@@ -554,7 +554,11 @@ fn Inspector(
                 <Field label="Author" value={author} named="author" />
                 <Field label="Parent" value={parent} named="parent" />
                 <Show value={came}>|came: ReadSignal<String>|
-                    <Field label="Came from" value={create_memo(move || came.get())} named="came-from" />
+                    <Field
+                        label="Came from"
+                        value={create_memo(move || came.get())}
+                        named="came-from"
+                    />
                 </Show>
                 <Field label="References" value={references} named="references" />
                 <Field label="Your access" value={access} named="access" />
