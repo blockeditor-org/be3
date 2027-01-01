@@ -35,6 +35,7 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
             top: 24.0,
             right: 0.0,
             bottom: 20.0,
+            keyboard: 0.0,
         };
         harness
             .context()

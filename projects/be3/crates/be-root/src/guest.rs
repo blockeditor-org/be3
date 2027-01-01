@@ -365,6 +365,8 @@ struct Window {
     height: f32,
     pixels_per_point: f32,
     safe_area: Sides,
+    /// How much higher what is clear of it would be without the on-screen keyboard.
+    keyboard: f32,
 }
 
 impl Default for Window {
@@ -374,6 +376,7 @@ impl Default for Window {
             height: 1.0,
             pixels_per_point: 1.0,
             safe_area: Sides::ZERO,
+            keyboard: 0.0,
         }
     }
 }
@@ -395,6 +398,7 @@ impl Window {
                 safe_area.right,
                 safe_area.bottom,
             ),
+            keyboard: safe_area.keyboard,
         }
     }
 

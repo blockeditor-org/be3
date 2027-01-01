@@ -819,6 +819,7 @@ impl BeuiSurface {
             top: self.safe_area.top * raster,
             right: self.safe_area.right * raster,
             bottom: self.safe_area.bottom * raster,
+            keyboard: 0.0,
         };
         let frame = self.runner.frame(&mut window, safe_area);
         self.runner.present();

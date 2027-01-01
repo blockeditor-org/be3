@@ -13,7 +13,7 @@ use super::embeds::ResolvedEmbed;
 use super::large_embed::{LargeEmbed, open_embed};
 use super::position::bring_unplaced_caret_in_view;
 use super::state::State;
-use beui::{Align, PickedFile, Pos2};
+use beui::{Align, PickedFile, Pos2, Vec2};
 
 /// The blocks the text embeds, which follow what it says.
 fn widgets_of(state: State) -> Memo<Vec<TextWidget>> {
@@ -34,7 +34,7 @@ pub(crate) fn PreviewSurface(state: State) -> NodeId {
     let widgets = widgets_of(state);
     let embed_row = move |block: TextBlockHandle| {
         view! {
-            <LargeEmbed state block />
+            <LargeEmbed state block seen=None />
         }
     };
     view! {
@@ -77,9 +77,11 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
         }),
     );
     let drop_caret = site.over;
+    let page = create_signal(Vec2::ZERO);
+    let seen = seen_at_once(state, page.read_only());
     let embed_row = move |block: TextBlockHandle| {
         view! {
-            <LargeEmbed state block />
+            <LargeEmbed state block seen={Some(seen)} />
         }
     };
     let open_row = move |widget: usize| {
@@ -106,7 +108,7 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
     );
     select_where_opened(state);
     caret_when_given_the_keyboard(state, content, surface);
-    view! {
+    let built = view! {
         <TextArea
             state={state.text}
             widgets={widgets}
@@ -127,7 +129,30 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
             block={embed_row}
             selected_widget={open_row}
         />
-    }
+    };
+    report_size(built, page);
+    built
+}
+
+/// How much of the text is seen at once, as the `page` it shows in is high between what covers it:
+/// without the on-screen keyboard, so that one that comes up changes nothing. One whose page had
+/// another width, or was not there, before the keyboard came up is as high as the whole window
+/// would leave it.
+fn seen_at_once(state: State, page: ReadSignal<Vec2>) -> ReadSignal<f32> {
+    let keyboard = state.editor.keyboard_takes();
+    let seen = create_signal(f32::INFINITY);
+    create_effect_on(
+        move || page.get(),
+        move |page, was| {
+            // Read as the page has the room that goes with it, not before.
+            let keyboard = keyboard.get_untracked();
+            let known = was.is_some_and(|was| was.x == page.x && was.y > 0.0);
+            if page.y > 0.0 && !(keyboard > 0.0 && known) {
+                seen.set(page.y + keyboard);
+            }
+        },
+    );
+    seen.read_only()
 }
 
 /// A text given the keyboard (its tab shown, a double click on it in the files, an editor that just

@@ -904,6 +904,7 @@ pub const SHORT_HEIGHT: f32 = 500.0;
 pub const PHONE_LANDSCAPE_WIDTH: f32 = 1000.0;
 
 pub const SCROLLBAR_WIDTH: f32 = Size::Track.px() + Space::Xs2.px();
+/// How far what scrolls fades at an edge it goes on past.
 pub const SCROLL_FADE: f32 = 24.0;
 
 mod syntax;

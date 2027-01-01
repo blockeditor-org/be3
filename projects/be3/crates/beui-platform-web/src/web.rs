@@ -700,8 +700,10 @@ impl Runner {
         // Asked of the page: a browser may miss telling of the focus it gave back.
         let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
         let mut insets = INSETS.get();
+        insets.keyboard = (keyboard_over(&self.agent) * self.ratio) as f32;
         if OVER.get() {
             // What covered the bottom edge is under the keyboard.
+            insets.keyboard = (insets.keyboard - insets.bottom).max(0.0);
             insets.bottom = 0.0;
         }
         let frame = self.app.frame(&mut self.platform, insets);
@@ -960,14 +962,20 @@ fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
 /// the visual viewport alone on iOS, and on Android from the page
 /// (`interactive-widget=resizes-content`).
 fn keyboard_up(agent: &web_sys::HtmlTextAreaElement) -> bool {
+    keyboard_over(agent) > 0.0
+}
+
+/// How much of the page's room the on-screen keyboard covers, in points: 0 where none is up
+/// (`keyboard_up`).
+fn keyboard_over(agent: &web_sys::HtmlTextAreaElement) -> f64 {
     let Some(seen) = web_sys::window().and_then(|window| window.visual_viewport()) else {
-        return false;
+        return 0.0;
     };
     let mut room = ROOM.get();
     let (width, height) = (seen.width() * seen.scale(), seen.height() * seen.scale());
-    let up = room.covered(width, height, !agent.has_attribute(KEYBOARD_KEPT_DOWN));
+    let over = room.covered(width, height, !agent.has_attribute(KEYBOARD_KEPT_DOWN));
     ROOM.set(room);
-    up
+    over
 }
 
 /// By how much a browser's two heights of a page may differ with nothing over it.
@@ -1530,6 +1538,7 @@ fn watch_insets(document: &web_sys::Document) -> Result<(), Box<dyn Error>> {
                 top,
                 right,
                 bottom,
+                keyboard: 0.0,
             });
         }
     };
