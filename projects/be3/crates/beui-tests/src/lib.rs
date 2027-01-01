@@ -2765,8 +2765,6 @@ fn TextItemFixture() -> NodeId {
     }
 }
 
-/// Where an item after a `Gap` sharing half the width lands: halfway across a wrapping `Text`,
-/// and at its start in one that wraps nowhere, where a share has no room.
 /// The bytes of a text's lines, as it is laid out and as it is measured.
 #[component]
 fn TextLines() -> NodeId {
@@ -2804,6 +2802,8 @@ fn TextLines() -> NodeId {
     }
 }
 
+/// Where an item after a `Gap` sharing half the width lands: halfway across a wrapping `Text`,
+/// and at its start in one that wraps nowhere, where a share has no room.
 #[component]
 fn TextGapFixture() -> NodeId {
     let placed = |overflow: beui::Overflow, id: &'static str| {
