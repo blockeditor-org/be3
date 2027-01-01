@@ -315,9 +315,18 @@ fn goes_in(value: &CellValue, field: &DatabaseField) -> bool {
 
 /// What a fill goes on with.
 enum Series {
-    Numbers { first: f64, step: f64 },
-    Dates { first: i64, step: i64 },
-    Moments { first: i64, step: i64 },
+    Numbers {
+        first: f64,
+        step: f64,
+    },
+    Dates {
+        first: i64,
+        step: i64,
+    },
+    Moments {
+        first: i64,
+        step: i64,
+    },
     /// The same words with a number after them, as in "Week 1".
     Counted {
         words: String,
@@ -385,7 +394,11 @@ impl Series {
             DatabaseValue::String(text) => {
                 let words = text.trim_end_matches(|last: char| last.is_ascii_digit());
                 let number = &text[words.len()..];
-                let digits = if number.starts_with('0') { number.len() } else { 0 };
+                let digits = if number.starts_with('0') {
+                    number.len()
+                } else {
+                    0
+                };
                 let number = number.parse::<i32>().ok()?;
                 (!words.is_empty()).then(|| (words.to_owned(), digits, number.into()))
             }

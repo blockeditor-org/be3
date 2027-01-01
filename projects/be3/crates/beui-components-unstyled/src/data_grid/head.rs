@@ -12,9 +12,7 @@ use beui_view::types::{
     Align, Align2, Area as Within, CursorIcon, Direction, FingerClaim, PointerPress, Pos2,
 };
 
-use super::{
-    GridArea, GridColumn, GridEdit, GridKey, GridSort, GridSource, GridValue, Sheet,
-};
+use super::{GridArea, GridColumn, GridEdit, GridKey, GridSort, GridSource, GridValue, Sheet};
 use crate::{Drag, DragEnd, MenuItem, MenuThen, Press};
 
 /// The part of a head's end that draws its column wider or narrower.
@@ -253,13 +251,18 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
     pub(super) fn fit(&self, column: C) {
         let (selection, source, metrics) = (self.selection, self.source, self.metrics);
         let width = untrack(|| {
-            let rows = selection.rows.with(|rows| rows[..selection.filled()].to_vec());
+            let rows = selection
+                .rows
+                .with(|rows| rows[..selection.filled()].to_vec());
             let held = rows.into_iter().map(|row| source.value.call((row, column)));
             let mut held = held.collect::<Vec<GridValue>>();
             held.sort_by_cached_key(|value| Reverse(value.text.chars().count()));
             let cells = held.into_iter().take(MEASURED);
             let cells = cells.map(|value| metrics.cell_width.call(value));
-            cells.fold(metrics.head_width.call(source.column.call(column)), f32::max)
+            cells.fold(
+                metrics.head_width.call(source.column.call(column)),
+                f32::max,
+            )
         });
         // The line past the column is counted in its width.
         let width = clamped((width + metrics.line).ceil());

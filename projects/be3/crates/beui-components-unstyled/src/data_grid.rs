@@ -29,8 +29,8 @@ pub use text::{cells_to_text, text_to_cells};
 
 use cells::{Chosen, Row};
 use head::Head;
-use over::{Filling, Selected, Typing};
 use keys::GoOn;
+use over::{Filling, Selected, Typing};
 use selection::{Editing, MenuAt};
 
 /// What a cell holds.
