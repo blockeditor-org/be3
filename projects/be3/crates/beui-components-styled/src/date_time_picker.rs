@@ -1,6 +1,6 @@
-use crate::text_input::field_fill;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
+use crate::text_input::field_fill;
 use beui_view::types::Overflow;
 
 use crate::button::Button;
@@ -12,7 +12,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor, provide_on_fill, use_text_room};
-use crate::theme::{use_tap_room};
+use crate::theme::use_tap_room;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};

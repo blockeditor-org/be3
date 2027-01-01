@@ -39,7 +39,10 @@ fn a_blocks_long_name_is_cut_in_its_toolbar_and_the_keys_start_its_menu_after_it
         let toolbar = around.find(|rect| rect.height() > 50.0);
         toolbar.expect("it is in a toolbar").width()
     };
-    assert!((300.0..=400.0).contains(&wide), "its toolbar is {wide} wide");
+    assert!(
+        (300.0..=400.0).contains(&wide),
+        "its toolbar is {wide} wide"
+    );
     text.harness.key(Key::Escape, Modifiers::NONE);
     text.harness.settle();
 
@@ -47,5 +50,9 @@ fn a_blocks_long_name_is_cut_in_its_toolbar_and_the_keys_start_its_menu_after_it
     text.harness.settle();
     text.harness.key(Key::Enter, Modifiers::NONE);
     text.harness.settle();
-    assert_eq!(opened.get_untracked(), 1, "it starts on what does something");
+    assert_eq!(
+        opened.get_untracked(),
+        1,
+        "it starts on what does something"
+    );
 }
