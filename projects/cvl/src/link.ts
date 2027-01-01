@@ -22,14 +22,17 @@ export function lay(old: Layout | null, pieces: Piece[], padding: string, fixed:
   const room = (n: number) => padding ? n + (n >> 2) + 16 : n
   const names: Record<string, number> = {}, want = new Set(pieces.map(p => p.key)), now = { names, padding, fixed }; let next = old?.next ?? 1
   if (fixed) { let n = 1; for (const p of pieces) if (p.key[0] !== '^') names[p.key] = n++ } else for (const p of pieces) names[p.key] = old?.names[p.key] ?? next++
-  const size = (p: Piece) => { const b = spell(p, now, text); return { len: b.length, hash: hash(b.toString()) } }
+  const spelled = new Map<string, Buffer>(), bytes = (p: Piece) => { let b = spelled.get(p.key); if (!b) spelled.set(p.key, b = spell(p, now, text)); return b }
+  const size = (p: Piece) => { const b = bytes(p); return { len: b.length, hash: hash(b.toString()) } }
   let slots: Slot[] = (old?.slots ?? []).map(s => ({ ...s, key: s.key !== null && want.has(s.key) ? s.key : null }))
   const at = new Map(slots.filter(s => s.key !== null).map(s => [s.key!, s]))
   const fresh = () => { let off = 0; slots = pieces.map(p => { const z = size(p), s = { key: p.key, off, cap: room(z.len), ...z }; off += s.cap; return s }) }
   if (!old) fresh()
   else if (!fixed) {
     // A piece that has outgrown its slot gets a new name, so everything that mentions it is written again.
-    for (const p of pieces) { const s = at.get(p.key); if (s && size(p).len > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++ } }
+    const moved = new Set<string>()
+    for (const p of pieces) { const s = at.get(p.key); if (s && bytes(p).length > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++; moved.add(p.key) } }
+    if (moved.size) for (const p of pieces) if (p.chunk.some(x => typeof x !== 'string' && 'r' in x && moved.has(x.r))) spelled.delete(p.key)
     let end = old.size
     for (const p of pieces) {
       const z = size(p); let s = at.get(p.key)
@@ -52,12 +55,15 @@ export function lay(old: Layout | null, pieces: Piece[], padding: string, fixed:
     slots.forEach((s, i) => { s.cap = (slots[i + 1]?.off ?? old.size) - s.off })
     if (pushed > pieces.length / 2 || end > old.size) fresh()                                  // too crowded: give everyone room again
   }
-  return { slots, ...now, next, size: slots.reduce((n, s) => Math.max(n, s.off + s.cap), 0) }
+  const l = { slots, ...now, next, size: slots.reduce((n, s) => Math.max(n, s.off + s.cap), 0) }
+  drawn.set(l, spelled); return l
 }
+/** What the pieces of a layout look like, kept from when it was made. */
+const drawn = new WeakMap<Layout, Map<string, Buffer>>()
 /** The text of a layout. */
 export function draw(l: Layout, pieces: Piece[], text: (t: string) => string): string {
-  const out = Buffer.alloc(l.size, l.padding || ' '), by = new Map(pieces.map(p => [p.key, p]))
-  for (const s of l.slots) if (s.key !== null) spell(by.get(s.key)!, l, text).copy(out, s.off)
+  const out = Buffer.alloc(l.size, l.padding || ' '), known = drawn.get(l), by = new Map(pieces.map(p => [p.key, p]))
+  for (const s of l.slots) if (s.key !== null) (known?.get(s.key) ?? spell(by.get(s.key)!, l, text)).copy(out, s.off)
   return out.toString()
 }
 /** What is wrong with a layout of these pieces. */
@@ -78,6 +84,7 @@ export function patch(was: Buffer | null, now: Buffer): Write[] {
   if (!was) return [{ off: 0, bytes: now }]
   const out: Write[] = []; if (was.equals(now)) return out
   for (let i = 0; i < now.length;) {
+    if (i % 1024 === 0 && i + 1024 <= was.length && i + 1024 <= now.length && !was.compare(now, i, i + 1024, i, i + 1024)) { i += 1024; continue }
     if (i < was.length && was[i] === now[i]) { i++; continue }
     let j = i + 1, same = 0
     while (j < now.length && same < 8) { same = j < was.length && was[j] === now[j] ? same + 1 : 0; j++ }

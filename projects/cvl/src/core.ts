@@ -14,7 +14,7 @@ export class RunProblem extends Error { at: any; notes: string[] = []; errs: any
 export class ForTarget extends RunProblem {}
 export class Leave extends Error { token: object; value: Value; constructor(t: object, v: Value) { super('leave'); this.token = t; this.value = v } }
 
-type World = { value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
+type World = { often(): number; jit(f: Value): (as: Value[], cx: any) => Value; value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
 export let world: World
 export const setWorld = (w: World) => { world = w }
 export let running = false
@@ -33,12 +33,15 @@ export function inGraph<T>(g: Partial<Graph>, f: () => T): T {
 }
 /** Thrown by a call that looks inside an unfinished value. The call becomes an unfinished value itself. */
 class Blocked { call: Call; on: Value; constructor(c: Call, on: Value) { this.call = c; this.on = on } }
+/** The same as `tried`, for a function, which is called often enough for it to matter. */
+function call(f: Value, as: Value[], cx: any): Value {
+  const calls = graph.calls, n = calls.length, c: Call = { g: f.g, as, cx }; calls.push(c)
+  try { return enter(f, as, cx) } catch (e) { return blocked(c, e) } finally { calls.length = n }
+}
+function blocked(c: Call, e: unknown): Value { if (e instanceof Blocked && e.call === c) return { ...world.defer(c)!, on: e.on.on ?? e.on.k }; throw e }
 export function tried(c: Call, f: () => Value): Value {
   const calls = graph.calls, n = calls.length; calls.push(c)
-  try { return f() } catch (e) {
-    if (e instanceof Blocked && e.call === c) return { ...world.defer(c)!, on: e.on.on ?? e.on.k }
-    throw e
-  } finally { calls.length = n }
+  try { return f() } catch (e) { return blocked(c, e) } finally { calls.length = n }
 }
 function look(l: Value): Value {
   if (!graph.open.has(l.k)) {
@@ -125,7 +128,7 @@ export function ev(t: Term, e: Env): Value {
     case 'Meta': return metas[t.m].val ?? neu({ k: 'meta', m: t.m })
     case 'Sort': return { v: 'Sort', n: t.n }
     case 'Pi': return { v: 'Pi', ps: t.ps, r: t.r, env: e }
-    case 'Lam': return { v: 'Lam', ns: t.ns, b: t.b, env: e }
+    case 'Lam': return new Fun(t.ns, t.b, null, null, e)
     case 'App': { const f = ev(t.f, e), as = t.as.map((a: Term) => ev(a, e)); return apply(f, as, e.cx) }
     case 'TupT': return { v: 'TupT', fs: t.fs, env: e }
     case 'Tup': return { v: 'Tup', xs: t.xs.map((x: Term) => ev(x, e)) }
@@ -141,12 +144,12 @@ export function ev(t: Term, e: Env): Value {
     case 'ListT': return vList(t.xs.map((x: Term) => ev(x, e)))
     case 'Emit':
       if (t.m) return ev(t.m, e)
-      if (running) throw new ForTarget('only a target knows what this instruction does, so it can\'t run while compiling', t.at)
+      if (running) targetOnly(t.at)
       return neu({ k: 'emit', op: ev(t.op, e), xs: t.xs.map((x: Term) => ev(x, e)) })
     case 'Key': return { v: 'Key', g: t.g }
     case 'ReadKey':
       if (!running) return neu({ k: 'key', g: t.g })
-      { const v = e.cx?.get(t.g); if (!v) throw new RunProblem(`nothing provides ${short(t.g)} here`); return v }
+      return providedBy(e.cx, t.g)
     case 'With': return ev(t.b, { vs: e.vs, cx: new Map([...(e.cx ?? []), [t.g, ev(t.v, e)]]) })
     case 'Absurd': return ev(t.e, e)
     case 'In': return ev(t.b, { vs: t.vs.map((x: Term) => ev(x, env0)), cx: t.cx && new Map(t.cx.map(([g, x]: any) => [g, ev(x, env0)])) })
@@ -157,11 +160,25 @@ export function ev(t: Term, e: Env): Value {
 }
 export const short = (g: string) => g.slice(g.indexOf('#') + 1)
 
+export const targetOnly = (at: any): never => { throw new ForTarget('only a target knows what this instruction does, so it can\'t run while compiling', at) }
+export const nothingFits = (): never => { throw new RunProblem('no case fits this value') }
+export function providedBy(cx: Env['cx'], g: string): Value { const v = cx?.get(g); if (!v) throw new RunProblem(`nothing provides ${short(g)} here`); return v }
+/** A function. One that comes from JavaScript (src/jit.ts) has `js`, and what it was made with is only put together if something asks. */
+export class Fun {
+  v = 'Lam'; ns: any[]; b: Term; js: ((as: Value[], cx: any) => Value) | null; top = false; g = ''; runs = 0
+  private made: (() => Env) | null; private e: Env | null
+  constructor(ns: any[], b: Term, js: Fun['js'], made: (() => Env) | null, e: Env | null = null) { this.ns = ns; this.b = b; this.js = js; this.made = made; this.e = e }
+  get env(): Env { return this.e ??= this.made!() }
+}
 /** Runs the body of a function here, whatever it looks at. */
-export const enter = (f: Value, as: Value[], cx: any = null): Value => ev(f.b, { vs: [...f.env.vs, ...as], cx: f.top ? cx : f.env.cx })
+export function enter(f: Value, as: Value[], cx: any = null): Value {
+  if (running && f.top && !f.js && ++f.runs > world.often()) f.js = world.jit(f)
+  if (running && f.js) return f.js(as, cx)
+  return ev(f.b, { vs: [...f.env.vs, ...as], cx: f.top ? cx : f.env.cx })
+}
 export function apply(f: Value, as: Value[], cx: any = null): Value {
   switch (f.v) {
-    case 'Lam': return f.top && running ? tried({ g: f.g, as, cx }, () => enter(f, as, cx)) : enter(f, as, cx)
+    case 'Lam': return f.top && running ? call(f, as, cx) : enter(f, as, cx)
     case 'Later': return apply(settle(f), as, cx)
     case 'Fn': return f.f(as)
     case 'ConF': return { v: 'Con', d: f.d, c: f.c, as }
@@ -191,7 +208,7 @@ function matchOn(s: Value, arms: any[], e: Env): Value {
     if (r === null) return neu({ k: 'stuck', s, arms, env: e })
     if (r) return ev(a.b, ext(e, ...binds))
   }
-  if (running) throw new RunProblem('no case fits this value')
+  if (running) nothingFits()
   return neu({ k: 'stuck', s, arms, env: e })
 }
 /** Does a value fit a pattern? null means it can't be decided yet. All fields of a case are bound before anything inside them. */

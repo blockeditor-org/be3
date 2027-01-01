@@ -4,6 +4,7 @@ import path from 'node:path'
 import { apply, enter, env0, ev, ext, freeze, graph, inGraph, inMode, isolated, NotPlain, paramTy, quote, resultTy, RunProblem, settle, setWorld, short, tried, vVar, whnf, world, vList, vStr, type Call, type Term, type Value } from './core.ts'
 import { bind, Elab, emptyCtx, Poison, Problem, type Ctx, type Facts } from './elab.ts'
 import { prims, steps, typeNames } from './prims.ts'
+import { jit, often } from './jit.ts'
 import { draw, flaws, lay, type Layout, type Piece } from './link.ts'
 import { chunk, items, reference, reflect, type Item } from './reflect.ts'
 import { hash, Loop, Store } from './store.ts'
@@ -14,7 +15,9 @@ const UNIT_T: Term = { t: 'TupT', fs: [] }
 
 export class Compiler {
   store: Store; root: string; lib: string
-  values = new Map<string, { v: Value; deps: Map<string, string> }>()
+  /** How many times a definition is interpreted before it is turned into JavaScript. */
+  often = often
+  values = new Map<string, { v: Value; deps: number[] }>()
   sigsOfPrims = new Map<string, any>()
   facts: Facts
 
@@ -42,6 +45,7 @@ export class Compiler {
       direct: g => this.direct(g),
       needs: g => this.needs(g),
       check: g => this.checkDef(g),
+      faults: m => this.faults(m),
       folder: k => this.folder(k),
       unit: k => this.unit(k),
       call: h => this.call(h),
@@ -54,11 +58,12 @@ export class Compiler {
   use() {
     const s = this.store
     setWorld({
+      often: () => this.often, jit: f => jit({ t: 'Lam', ns: f.ns, b: f.b }),
       value: g => {
         let x = this.values.get(g)
         if (x) s.reread(x.deps)
         else {
-          const [v, deps] = s.track(() => { const v = inGraph({}, () => inMode(true, () => tried({ g, as: null, cx: null }, () => ev(this.want('body', g).tm, env0)))); return v.v === 'Lam' ? { ...v, top: true, g } : v })
+          const [v, deps] = s.track(() => { const v = inGraph({}, () => inMode(true, () => tried({ g, as: null, cx: null }, () => ev(this.want('body', g).tm, env0)))); if (v.v === 'Lam') { v.top = true; v.g = g } return v })
           this.values.set(g, x = { v, deps })
         }
         if (graph.pure && x.v.v === 'Ref') throw new RunProblem(`this uses \`${short(g)}\`, a reference that everything shares, so it can't be worked out apart from the rest`)
@@ -140,7 +145,7 @@ export class Compiler {
       if (e instanceof Poison) return { err: { poison: true } }
       if (e instanceof Loop) return { err: { g, id: 0, message: loop[0], notes: loop.slice(1) } }
       if (e instanceof RunProblem) return e.errs ? { err: e.errs[0], errs: e.errs } : { err: { g: e.at?.g ?? g, id: e.at?.id ?? 0, message: e.message, notes: e.notes } }
-      if (e instanceof RangeError && /stack/.test(e.message)) return { err: { g, id: 0, message: 'working this out goes too deep', notes: [] } }
+      if (tooDeep(e)) { if (!deep) throw e; return { err: { g, id: 0, message: 'working this out goes too deep', notes: [] } } }
       throw e
     }
   }
@@ -414,7 +419,7 @@ export class Compiler {
   private drawn = new Map<string, string>()
   /** Works out every call in some text. What is left is plain text and compiled texts, each with a hash of how it is laid out. */
   parts(xs: Item[]): (string | { image: string; hash: string })[] {
-    return xs.flatMap((x: any) => typeof x === 'string' ? [x] : x.t.startsWith('call ') ? this.parts(items(this.answer(x.t).v)) : [{ image: x.t.slice(6), hash: hash(JSON.stringify(this.answer(x.t))) }])
+    return xs.flatMap((x: any) => typeof x === 'string' ? [x] : x.t.startsWith('call ') ? this.parts(items(this.answer(x.t).v)) : [{ image: x.t.slice(6), hash: (this.answer(x.t), this.store.hash('image', x.t.slice(6))) }])
   }
   text(xs: Item[]): string {
     return this.parts(xs).map(p => {
@@ -443,30 +448,35 @@ export class Compiler {
     const p = r.line ? { file: this.file(split(r.g)[0]), line: r.line, col: r.col!, end: r.col! + 1, text: fs.readFileSync(this.file(split(r.g)[0]), 'utf8').split('\n')[r.line - 1] ?? '' } : this.place(r.g, r.id)
     return `${path.relative(process.cwd(), p.file)}:${p.line}:${p.col}: ${r.message}\n    ${p.text}\n    ${' '.repeat(p.col - 1)}${'^'.repeat(Math.max(1, p.end - p.col))}${r.notes.map(n => '\n  - ' + n).join('')}`
   }
+  /** What is wrong in one file, what depends on a mistake somewhere else, and the files it imports. */
+  faults(m: string): { errs: Report[]; quiet: string[]; from: string[] } {
+    const p = this.store.get('parse', m), errs: Report[] = [...p.errs], quiet: string[] = [], files = new Set<string>()
+    if (p.missing) return { errs: [{ g: m + '#', id: 0, message: `there is no file for "${m}"`, notes: [] }], quiet, from: [] }
+    for (const [n, it] of Object.entries(p.items) as any[]) {
+      const from = it.look.k === 'import' ? it.look.from : it.look.k === 'module' ? it.look.module : null; if (!from) continue
+      files.add(from)
+      if (it.look.k === 'import' && !this.store.get('parse', from).missing && !this.store.get('parse', from).errs.length && this.canon(m, n) === null) errs.push({ g: m + '#', id: it.look.id, message: `"${from}" has no \`${n}\``, notes: [] })
+    }
+    for (const n of p.order) {
+      const g = m + '#' + n; errs.push(...this.store.get('check', g)); if (this.store.get('body', g)?.err?.poison) quiet.push(g)
+      for (const x of this.store.get('shape', g)?.statics ?? []) errs.push(...this.store.get('check', g + '.' + x))
+    }
+    return { errs, quiet, from: [...files] }
+  }
   /** Checks a file and every file it imports. */
   problems(mod: string): Report[] {
-    const out: Report[] = [], seen = new Set<string>(), quiet: string[] = [], go = (m: string) => {
-      if (seen.has(m)) return; seen.add(m)
-      const p = this.store.get('parse', m); out.push(...p.errs)
-      if (p.missing) { out.push({ g: m + '#', id: 0, message: `there is no file for "${m}"`, notes: [] }); return }
-      for (const [n, it] of Object.entries(p.items) as any[]) {
-        const from = it.look.k === 'import' ? it.look.from : it.look.k === 'module' ? it.look.module : null; if (!from) continue
-        go(from)
-        if (it.look.k === 'import' && !this.store.get('parse', from).missing && !this.store.get('parse', from).errs.length && this.canon(m, n) === null) out.push({ g: m + '#', id: it.look.id, message: `"${from}" has no \`${n}\``, notes: [] })
-      }
-      for (const n of p.order) {
-        const g = m + '#' + n; out.push(...this.store.get('check', g)); if (this.store.get('body', g)?.err?.poison) quiet.push(g)
-        for (const x of this.store.get('shape', g)?.statics ?? []) out.push(...this.store.get('check', g + '.' + x))
-      }
-    }
-    go(mod)
+    const seen = new Set([mod]), all: ReturnType<Compiler['faults']>[] = []
+    for (const m of seen) { const f = this.store.get('faults', m); all.push(f); for (const x of f.from) seen.add(x) }
+    const out = all.flatMap(f => f.errs)
     // Something depends on a mistake, so one has to be reported.
-    if (!out.length) for (const g of quiet) out.push({ g, id: 0, message: 'this depends on something with a mistake', notes: [] })
-    return out
+    return out.length ? out : all.flatMap(f => f.quiet).map(g => ({ g, id: 0, message: 'this depends on something with a mistake', notes: [] }))
   }
   run<T>(f: () => T): T { const old = steps.left; steps.left = 50_000_000; try { return inMode(true, f) } finally { steps.left = old } }
 }
 
+/** Whether this was started with a deep stack. With a shallow one, whatever is too deep is tried again with a deep one (src/main.mjs). */
+export const deep = process.execArgv.some(a => a.startsWith('--stack-size'))
+export const tooDeep = (e: unknown) => e instanceof RangeError && /stack/.test(e.message)
 export const split = (g: string): [string, string] => { const i = g.indexOf('#'); return [g.slice(0, i), g.slice(i + 1)] }
 const at = (s: Span[], id: number) => ({ line: s[id].line, col: s[id].col })
 /** Takes `(params) Type :: call(...)` or `call(...)` apart. Whether the call makes a type is decided by its name. */

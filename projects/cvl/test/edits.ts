@@ -1,4 +1,4 @@
-// Makes random edits. After each one, updates the stored build and compares it with a build from nothing.
+// Makes random edits. After each one, updates the stored build and compares it with a build from nothing, for which nothing is turned into JavaScript.
 //   node test/edits.ts SEED EDITS [pig|cards|basics|proofs]
 import fs from 'node:fs'
 import os from 'node:os'
@@ -46,7 +46,7 @@ for (let e = 0; e < total; e++) {
   const errs = a.c.problems(a.mod), built = errs.length ? null : all(a.c, a.mod)
   if (built && !built.errs.length) { const w = write(a.c, built.outs); sweep(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
   ms += performance.now() - t; redone += a.c.store.ran.length
-  const b = open(main, null); b.c.adopted = a.c; const errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.facts.size
+  const b = open(main, null); b.c.often = Infinity; b.c.adopted = a.c; const errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.ran.length
   const bad = [...b.c.flaws, ...differences(a.c, b.c)], clean = () => cleaned ??= (() => { const x = open(main, null); x.c.clean = true; x.c.problems(x.mod); return all(x.c, x.mod) })(); let cleaned: ReturnType<typeof all> | undefined, silent = false
   const text = (es: any[] | undefined) => JSON.stringify(es ?? null)
   if (text(errs) !== text(errs2)) bad.push('mistakes')

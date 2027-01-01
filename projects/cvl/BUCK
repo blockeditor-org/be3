@@ -4,15 +4,15 @@ load("@root//projects/monorepo/buck/node:defs.bzl", "node_binary", "node_test")
 
 # The compiler, which Node runs from its sources (projects/cvl/AGENTS.md).
 
-COMPILER = glob(["src/*.ts", "lib/**/*.cvl"])
+COMPILER = glob(["src/*.ts", "src/main.mjs", "lib/**/*.cvl"])
 
-# Deeply nested code needs a deeper stack than Node starts with, and node:sqlite warns that it is new.
-FLAGS = ["--stack-size=3500", "--disable-warning=ExperimentalWarning"]
+# Deeply nested code needs a deeper stack than Node starts with.
+FLAGS = ["--stack-size=3500"]
 
 node_binary(
     name = "cvl",
     flags = FLAGS,
-    main = "src/main.ts",
+    main = "src/main.mjs",
     srcs = COMPILER,
 )
 
