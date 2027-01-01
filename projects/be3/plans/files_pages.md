@@ -83,7 +83,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 1. **The dock's first page stands beside.** Layout above, with today's files as Home and today's folder pages above it.
    The saved state changes shape freely. Tests cross the widths with a page open, a selection and a scroll place.
-2. **Home.** Depends on: step 1.
+2. **Home.** Unfiled, Shared with me and Recently Deleted are pages already, by the block of each
+   (`be_block::FilesSection`): Places opens those. Depends on: step 1.
 3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
    rows in a page, the path in the tab). Depends on: step 1.
 5. **The selection's bar, and what Panels says.** Depends on: step 3 (Pin: step 2).
