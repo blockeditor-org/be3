@@ -249,7 +249,8 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
   offered by Open with or the add menu, and refused if it declares templates.
 - `icon` is a codepoint of the Lucide icon font, not a name.
 - An editor with no `templates` is never in New. `common` gives a template its place among the kinds New
-  offers at once, `category` its heading under More kinds, and `file` makes the block of a file
+  offers at once, `category` its heading under More kinds (`beginning` is the type's name, over the several
+  ways one of it begins, and the tile of the common one is called that too), and `file` makes the block of a file
   (projects/be3/guides/apps/editor.md, Making a new block).
 - `accepts` and `opens` are for shell editors: which requests from editors
   inside it it handles (`show_block`, `dialog`, `panel`, `window`; `pick` and `rename`
