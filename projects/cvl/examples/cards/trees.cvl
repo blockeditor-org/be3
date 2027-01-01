@@ -1,0 +1,45 @@
+// What the two compilers need to look at a program.
+
+(Bool, Integer, List, Type, if, match) := #import("std")
+(Node, error) := #import("std/target")
+(Op) := #import("./cards")
+
+where := (T: Type = _, list: List(T), test: (T) Bool) List(T) :: list.fold((), (all, each) if(test(each)) { all + (each) } else { all })
+
+flat := (T: Type = _, lists: List(List(T))) List(T) :: lists.fold((), (all, each) all + each)
+
+any := (T: Type = _, list: List(T), test: (T) Bool) Bool :: list.fold(Bool.false, (found, each) found || test(each))
+
+every := (T: Type = _, list: List(T), test: (T) Bool) Bool :: list.fold(Bool.true, (all, each) all && test(each))
+
+parts := (node: Node(Op)) List(Node(Op)) :: match(node
+  (.data(_, _, parts)) parts
+  (_) error(node, "this has to be written out here")
+)
+
+part := (node: Node(Op), i: Integer) Node(Op) :: parts(node).get(i)
+
+// Does this only work something out? Then it can be part of a value.
+isValue := (node: Node(Op)) Bool :: match(node
+  (.steps(list)) every(list, isValue)
+  (.let(_, it)) isValue(it) && !isCall(it)
+  (.exit(_, _)) .false
+  (.leave(_, _)) .false
+  (.unit) .false
+  (.emit(op, xs)) match(op
+    (.cases) isValue(body(xs.get(1))) && every(parts(xs.get(0)), (case) isValue(body(part(case, 1))))
+    (.given | .each | .around | .atOnce | .repeat | .until | .times | .choose | .win | .move | .shuffle | .gather | .deal | .dealOut | .reveal | .say | .assign | .orElse) .false
+    (_) .true
+  )
+  (_) .true
+)
+
+body := (node: Node(Op)) Node(Op) :: match(node
+  (.block(_, body)) body
+  (_) node
+)
+
+isCall := (node: Node(Op)) Bool :: match(node
+  (.call(_, _)) .true
+  (_) .false
+)

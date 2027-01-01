@@ -1,0 +1,360 @@
+// The words of a card game. Each one is an instruction, and the two compilers decide what it means: cards-js.cvl makes a
+// game to play and cards-rules.cvl a rulebook.
+//
+// Cards, players, suits, ranks, numbers and piles all come in groups, which work the same way whatever is in them.
+
+(Bool, Integer, List, Never, Option, Text, Type, emit, enum, struct, type) := #import("std")
+
+// What to compile. `each` has the places that every player has and `shared` those in the middle of the table.
+CardGame := struct(
+  title: Text
+  goal: Text
+  notes: List(Text) = ()
+  players: PlayerCount
+  deck: Deck = .standard
+  acesHigh: Bool = .false
+  each: List(Place) = ()
+  shared: List(Place) = ()
+  play: () ()
+)
+
+// `most` is .none if any number can play.
+PlayerCount := struct(least: Integer, most: Option(Integer), best: Integer)
+
+Deck := type(
+  enum(
+    .standard
+    suited: (ranks: List(Rank), suits: List(Suit)) Deck
+    plain: (ranks: List(Rank)) Deck
+    both: (a: Deck, b: Deck) Deck
+    copies: (deck: Deck, count: Integer) Deck
+    forEvery: (deck: Deck, players: Integer) Deck
+    without: (deck: Deck, rank: Rank, suit: Suit) Deck
+  )
+  add: (a: Deck, b: Deck) Deck :: .both(a, b)
+  multiply: (deck: Deck, count: Integer) Deck :: .copies(deck, count)
+)
+
+// The places on the table
+
+Facing := enum(
+  .faceUp
+  .faceDown
+  // Only the player it belongs to can see it.
+  .private
+)
+
+Holds := enum(
+  // Spread out, so that every card shows.
+  pile: (facing: Facing, spread: Bool) Holds
+  // For one card.
+  slot: (facing: Facing) Holds
+  piles: (facing: Facing, spread: Bool, count: Integer) Holds
+  number: (start: Integer) Holds
+  flag: (start: Bool) Holds
+  .suit
+  .player
+)
+
+Place := struct(name: Text, holds: Holds)
+
+pile := (name: Text, facing: Facing, spread: Bool = .false) Pile :: Group(Card, .pile)(Place(name, .pile(facing, spread)))
+
+eachPile := (name: Text, facing: Facing, spread: Bool = .false) Each(Pile) :: Each(Pile)(Place(name, .pile(facing, spread)))
+
+slot := (name: Text, facing: Facing) Pile :: Group(Card, .pile)(Place(name, .slot(facing)))
+
+eachSlot := (name: Text, facing: Facing) Each(Pile) :: Each(Pile)(Place(name, .slot(facing)))
+
+piles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Piles :: Group(Pile, .loose)(Place(name, .piles(facing, spread, count)))
+
+eachPiles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Each(Piles) :: Each(Piles)(Place(name, .piles(facing, spread, count)))
+
+number := (name: Text, start: Integer) State(Number) :: State(Number)(Place(name, .number(start)))
+
+eachNumber := (name: Text, start: Integer) Each(State(Number)) :: Each(State(Number))(Place(name, .number(start)))
+
+flag := (name: Text, start: Bool) State(Logic) :: State(Logic)(Place(name, .flag(start)))
+
+eachFlag := (name: Text, start: Bool) Each(State(Logic)) :: Each(State(Logic))(Place(name, .flag(start)))
+
+suit := (name: Text) State(Suit) :: State(Suit)(Place(name, .suit))
+
+player := (name: Text) State(Player) :: State(Player)(Place(name, .player))
+
+// Something that changes during the game.
+State := (T: Type) Type :: type(
+  struct(place: Place)
+  read: (state: State(T)) T :: emit(Op.read, (state))
+  assign: (state: State(T), value: T) () :: emit(Op.assign, (state, value))
+)
+
+// Something every player has their own of.
+Each := (T: Type) Type :: type(
+  struct(place: Place)
+  of: (each: Each(T), player: Player) T :: emit(Op.of, (each, player))
+  // Everyone's piles.
+  all: (each: Each(Pile)) Piles :: emit(Op.all, (each, players()))
+  among: (each: Each(Pile), owners: Players) Piles :: emit(Op.all, (each, owners))
+)
+
+// Values
+
+Op := enum(
+  number: (Integer) Op
+  .yes
+  .no
+  .add
+  .subtract
+  .divide
+  .lower
+  .equal
+  .less
+  .and
+  .or
+  .not
+  .rank
+  .suit
+  .value
+  .is
+  .isFace
+  .next
+  .previous
+  .read
+  .of
+  .all
+  .deck
+  .players
+  .suits
+  .numbers
+  .count
+  .isEmpty
+  .where
+  .any
+  .every
+  .sum
+  .withMost
+  .withLeast
+  .only
+  .first
+  .random
+  .from
+  .top
+  .card
+  .tops
+  .cards
+  .except
+  .with
+  .take
+  .sameRank
+  .sameSuit
+  .inOrder
+  .ranks
+  .pokerValue
+  .pick
+  .pickSome
+  .surely
+  .orElse
+  .cases
+  .given
+  .each
+  .around
+  .atOnce
+  .repeat
+  .until
+  .times
+  .choose
+  .option
+  .using
+  .move
+  .shuffle
+  .gather
+  .deal
+  .dealOut
+  .reveal
+  .say
+  .assign
+  .win
+)
+
+Logic := type(
+  and: (a: Logic, b: Logic) Logic :: emit(Op.and, (a, b))
+  or: (a: Logic, b: Logic) Logic :: emit(Op.or, (a, b))
+  not: (a: Logic) Logic :: emit(Op.not, (a))
+)
+
+Number := type(
+  number: (n: Integer) Number :: emit(Op.number(n))
+  add: (a: Number, b: Number) Number :: emit(Op.add, (a, b))
+  subtract: (a: Number, b: Number) Number :: emit(Op.subtract, (a, b))
+  // Rounds down.
+  divide: (a: Number, b: Number) Number :: emit(Op.divide, (a, b))
+  equal: (a: Number, b: Number) Logic :: emit(Op.equal, (a, b))
+  less: (a: Number, b: Number) Logic :: emit(Op.less, (a, b))
+  orLower: (a: Number, b: Number) Number :: emit(Op.lower, (a, b))
+)
+
+Rank := type(
+  enum(
+    number: (Integer) Rank
+    .ace
+    .jack
+    .queen
+    .king
+    named: (Text) Rank
+  )
+  equal: (a: Rank, b: Rank) Logic :: emit(Op.equal, (a, b))
+)
+
+Suit := type(
+  enum(
+    .clubs
+    .diamonds
+    .hearts
+    .spades
+    named: (Text) Suit
+  )
+  equal: (a: Suit, b: Suit) Logic :: emit(Op.equal, (a, b))
+)
+
+Card := type(
+  rank: (card: Card) Rank :: emit(Op.rank, (card))
+  suit: (card: Card) Suit :: emit(Op.suit, (card))
+  // The number on it. Jacks, queens and kings go on from there, and an ace is 1, or 14 if aces are high.
+  value: (card: Card) Number :: emit(Op.value, (card))
+  // One exact card.
+  is: (card: Card, rank: Rank, suit: Suit) Logic :: emit(Op.is, (card, rank, suit))
+  isFace: (card: Card) Logic :: emit(Op.isFace, (card))
+  moveTo: (card: Card, pile: Pile) () :: emit(Op.move, (card, pile))
+  // Turns it face up, until it is moved.
+  reveal: (card: Card) () :: emit(Op.reveal, (card))
+)
+
+Player := type(
+  equal: (a: Player, b: Player) Logic :: emit(Op.equal, (a, b))
+  next: (player: Player) Player :: emit(Op.next, (player))
+  previous: (player: Player) Player :: emit(Op.previous, (player))
+  // The player chooses one. There is none if there is nothing to choose from.
+  pick: (T: Type = _, K: Kind = _, player: Player, from: Group(T, K)) Maybe(T) :: emit(Op.pick, (player, from))
+  // The player chooses several that pass a test together.
+  pickSome: (K: Kind = _, player: Player, from: Group(Card, K), least: Number, most: Number = from.count(), together: (Cards) Logic = (_) yes()) Maybe(Cards) :: emit(Op.pickSome, (player, from, least, most, together))
+  choose: (player: Player, options: List(Choice), or: () ()) () :: emit(Op.choose, (player, options, or))
+  say: (player: Player, text: Text) () :: emit(Op.say, (player, text))
+  win: (player: Player) Never :: emit(Op.win, (player))
+)
+
+yes := () Logic :: emit(Op.yes)
+
+no := () Logic :: emit(Op.no)
+
+// Something that may not be there, such as the top card of a pile.
+Maybe := (T: Type) Type :: type(
+  // What to do instead if it isn't there. It has to leave.
+  or: (maybe: Maybe(T), other: () Never) T :: emit(Op.orElse, (maybe, other))
+  // A claim that it is always there. The game stops with a mistake if it isn't.
+  surely: (maybe: Maybe(T)) T :: emit(Op.surely, (maybe))
+)
+
+Kind := enum(.loose, .pile)
+
+// Several things of one type. A pile is a place for cards and can have cards moved to it; any other group is loose.
+Group := (T: Type, K: Kind) Type :: type(
+  struct(place: Place)
+  count: (group: Group(T, K)) Number :: emit(Op.count, (group))
+  isEmpty: (group: Group(T, K)) Logic :: emit(Op.isEmpty, (group))
+  where: (group: Group(T, K), test: (T) Logic) Group(T, .loose) :: emit(Op.where, (group, test))
+  any: (group: Group(T, K), test: (T) Logic) Logic :: emit(Op.any, (group, test))
+  every: (group: Group(T, K), test: (T) Logic) Logic :: emit(Op.every, (group, test))
+  sum: (group: Group(T, K), of: (T) Number) Number :: emit(Op.sum, (group, of))
+  // Those with the highest number, more than one if they tie.
+  withMost: (group: Group(T, K), of: (T) Number) Group(T, .loose) :: emit(Op.withMost, (group, of))
+  withLeast: (group: Group(T, K), of: (T) Number) Group(T, .loose) :: emit(Op.withLeast, (group, of))
+  // The one in it, if there is exactly one.
+  only: (group: Group(T, K)) Maybe(T) :: emit(Op.only, (group))
+  first: (group: Group(T, K)) Maybe(T) :: emit(Op.first, (group))
+  random: (group: Group(T, K)) Maybe(T) :: emit(Op.random, (group))
+  each: (group: Group(T, K), do: (T) ()) () :: emit(Op.each, (group, do))
+  // Groups of cards
+  top: (cards: Group(Card, K)) Maybe(Card) :: emit(Op.top, (cards))
+  // The top card of a pile that always has one.
+  card: (cards: Group(Card, K)) Card :: emit(Op.card, (cards))
+  except: (cards: Group(Card, K), card: Card) Cards :: emit(Op.except, (cards, card))
+  with: (cards: Group(Card, K), card: Card) Cards :: emit(Op.with, (cards, card))
+  // That many of them from the top, or all of them if there are fewer.
+  take: (cards: Group(Card, K), count: Number) Cards :: emit(Op.take, (cards, count))
+  sameRank: (cards: Group(Card, K)) Logic :: emit(Op.sameRank, (cards))
+  sameSuit: (cards: Group(Card, K)) Logic :: emit(Op.sameSuit, (cards))
+  inOrder: (cards: Group(Card, K)) Logic :: emit(Op.inOrder, (cards))
+  ranks: (cards: Group(Card, K)) Group(Rank, .loose) :: emit(Op.ranks, (cards))
+  // How good the best five cards are as a poker hand.
+  pokerValue: (cards: Group(Card, K)) Number :: emit(Op.pokerValue, (cards))
+  moveTo: (cards: Group(Card, K), pile: Pile) () :: emit(Op.move, (cards, pile))
+  reveal: (cards: Group(Card, K)) () :: emit(Op.reveal, (cards))
+  // Groups of piles
+  cards: (piles: Group(Pile, K)) Cards :: emit(Op.cards, (piles))
+  tops: (piles: Group(Pile, K)) Cards :: emit(Op.tops, (piles))
+  // Groups of players
+  from: (players: Group(Player, K), starter: Player) Players :: emit(Op.from, (players, starter))
+  // Keeps going around the table.
+  around: (players: Group(Player, K), turn: (Player) ()) Never :: emit(Op.around, (players, turn))
+  // All of them choose without seeing what the others do.
+  atOnce: (players: Group(Player, K), do: (Player) ()) () :: emit(Op.atOnce, (players, do))
+  win: (players: Group(Player, K)) Never :: emit(Op.win, (players))
+)
+
+Cards := Group(Card, .loose)
+
+Pile := Group(Card, .pile)
+
+Piles := Group(Pile, .loose)
+
+Players := Group(Player, .loose)
+
+// Every card that hasn't been put anywhere yet.
+deck := () Cards :: emit(Op.deck)
+
+players := () Players :: emit(Op.players)
+
+// The suits in the deck.
+suits := () Group(Suit, .loose) :: emit(Op.suits)
+
+numbers := (from: Number, to: Number) Group(Number, .loose) :: emit(Op.numbers, (from, to))
+
+// Steps
+
+Case := (T: Type) Type :: struct(when: Logic, then: () T)
+
+case := (T: Type = _, when: Logic, then: () T) Case(T) :: Case(T)(when, then)
+
+// The first case whose condition is true.
+cases := (T: Type = _, list: List(Case(T)), else: () T) T :: emit(Op.cases, (list, else))
+
+if := (T: Type = _, condition: Logic, then: () T, else: () T) T :: cases((case(condition, then)), else)
+
+// Goes on with the value, if it is there.
+given := (T: Type = _, maybe: Maybe(T), then: (T) (), else: () ()) () :: emit(Op.given, (maybe, then, else))
+
+repeat := (do: () ()) Never :: emit(Op.repeat, (do))
+
+until := (done: Logic, do: () ()) () :: emit(Op.until, (done, do))
+
+times := (count: Number, do: () ()) () :: emit(Op.times, (count, do))
+
+// One of the things a player can choose to do.
+Choice := type()
+
+option := (label: Text, then: () (), when: Logic = yes()) Choice :: emit(Op.option, (label, then, when))
+
+// An option that needs something, such as a card that can be played. It is only there if that is.
+using := (T: Type = _, label: Text, thing: Maybe(T), then: (T) ()) Choice :: emit(Op.using, (label, thing, then))
+
+shuffle := (pile: Pile) () :: emit(Op.shuffle, (pile))
+
+// Puts every card in the game into one pile.
+gather := (to: Pile) () :: emit(Op.gather, (to))
+
+// That many cards for each pile, one at a time.
+deal := (K: Kind = _, from: Group(Card, K), to: Piles, count: Number) () :: emit(Op.deal, (from, to, count))
+
+// Deals until there are none left.
+dealOut := (K: Kind = _, from: Group(Card, K), to: Piles) () :: emit(Op.dealOut, (from, to))

@@ -39,8 +39,10 @@ def('#join', '(parts: #List(#Text), between: #Text) #Text', ([a, b]) => rope(a.x
 def('#characters', '(text: #Text) #List(#Text)', ([a]) => vList([...a.s].map(vStr)))
 def('#length', '(text: #Text) #Integer', ([a]) => vInt([...a.s].length))
 def('#replace', '(text: #Text, old: #Text, new: #Text) #Text', ([a, b, c]) => vStr(a.s.split(b.s).join(c.s)))
+def('#split', '(text: #Text, at: #Text) #List(#Text)', ([a, b]) => vList(a.s.split(b.s).map(vStr)))
 def('#repeat', '(text: #Text, times: #Integer) #Text', ([a, b]) => vStr(a.s.repeat(Math.max(0, Number(b.n)))))
 def('#capitalize', '(text: #Text) #Text', ([a]) => vStr(a.s.slice(0, 1).toUpperCase() + a.s.slice(1)))
+def('#lower', '(text: #Text) #Text', ([a]) => vStr(a.s.toLowerCase()))
 def('#words', '(name: #Text) #Text', ([a]) => vStr(a.s.replace(/([a-z0-9])([A-Z])/g, (_: string, x: string, y: string) => x + ' ' + y.toLowerCase())))
 def('#quoted', '(text: #Text) #Text', ([a]) => vStr(JSON.stringify(a.s)))
 
@@ -78,7 +80,7 @@ def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, set
 /** Names that work on built-in types: x.map(f), a + b. */
 export const methods: Record<string, Record<string, string>> = {
   '#Integer': { add: '#add', subtract: '#subtract', multiply: '#multiply', divide: '#divide', remainder: '#remainder', negate: '#negate', less: '#less', equal: '#equal', text: '#digits', wrap: '#wrap' },
-  '#Text': { add: '#concat', equal: '#equal', length: '#length', characters: '#characters', replace: '#replace', repeat: '#repeat', capitalize: '#capitalize', words: '#words', quoted: '#quoted' },
+  '#Text': { add: '#concat', equal: '#equal', length: '#length', characters: '#characters', replace: '#replace', split: '#split', repeat: '#repeat', capitalize: '#capitalize', lower: '#lower', words: '#words', quoted: '#quoted' },
   '#List': { add: '#listConcat', equal: '#equal', length: '#listLength', get: '#listGet', map: '#listMap', numbered: '#listNumbered', fold: '#listFold', each: '#listEach', join: '#join' },
   '#Mut': { read: '#read', assign: '#assign' },
 }

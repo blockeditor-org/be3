@@ -1,0 +1,83 @@
+(deal, eachNumber, eachPile, gather, given, if, option, pile, piles, player, players, repeat, shuffle, times, using, Card, CardGame, Cards, Logic, Number, Pile, Player, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+rummy := CardGame(
+  title: "Rummy"
+  goal: "Get rid of your cards by laying down sets and runs, and finish with the highest score."
+  players: PlayerCount(2, .some(4), 3)
+  each: (hand.place, score.place)
+  shared: (stock.place, discardPile.place, melds.place, starter.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+score := eachNumber("score", 0)
+
+stock := pile("stock", .faceDown)
+
+discardPile := pile("discard pile", .faceUp)
+
+// No more than 17 melds of 3 fit in a deck.
+melds := piles("melds", 17, .faceUp, spread: .true)
+
+starter := player("starter")
+
+play "play the game" := () {
+  starter = players().random().surely()
+  times(6) {
+    playRound()
+    starter = starter.*.next()
+  }
+  players().withMost((p) score.of(p).*).win()
+}
+
+playRound "play a round" := () {
+  gather(stock)
+  shuffle(stock)
+  deal(stock, hand.all(), if(players().count() == 2) { 10 } else { 7 })
+  stock.card().moveTo(discardPile)
+  exit((endRound "end the round": _) {
+    players().from(starter.*).around((you) {
+      takeTurn(you)
+      if(hand.of(you).isEmpty()) {
+        score.of(you) += hand.all().cards().sum(points)
+        endRound()
+      }
+      if(stock.isEmpty()) {
+        endRound()
+      }
+    })
+  })
+}
+
+takeTurn "take a turn" := (you: Player) {
+  you.choose((
+    using("draw from the stock", stock.top(), (card) { card.moveTo(hand.of(you)) })
+    using("take from the discard pile", discardPile.top(), (card) { card.moveTo(hand.of(you)) })
+  ))
+  exit((stop "stop laying down cards": _) {
+    repeat {
+      you.choose((
+        using("lay down a meld", you.pickSome(hand.of(you), 3, together: isMeld), (cards) {
+          cards.moveTo(melds.where((meld) meld.isEmpty()).first().surely())
+        })
+        using("add a card to a meld", you.pick(hand.of(you).where((card) melds.any((meld) fits(card, meld)))), (card) {
+          card.moveTo(you.pick(melds.where((meld) fits(card, meld))).surely())
+        })
+        option("stop laying down cards") { stop() }
+      ))
+    }
+  })
+  given(you.pick(hand.of(you)), (card) { card.moveTo(discardPile) })
+}
+
+isMeld "[cards] is a meld" := (cards: Cards) Logic :: isSet(cards) || isRun(cards)
+
+isSet "[cards] is a set" := (cards: Cards) Logic :: cards.count() >= 3 && cards.sameRank()
+
+isRun "[cards] is a run" := (cards: Cards) Logic :: cards.count() >= 3 && cards.sameSuit() && cards.inOrder()
+
+fits "[card] fits [meld]" := (card: Card, meld: Pile) Logic :: isMeld(meld.with(card))
+
+points "the points for [card]" := (card: Card) Number :: if(card.isFace()) { 10 } else { card.value() }

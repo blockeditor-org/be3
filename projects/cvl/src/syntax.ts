@@ -24,13 +24,13 @@ function lex(s: string, start = 0, line = 1, lineStart = 0, inside = false): { t
     if (c === '\n') { toks.push({ k: 'nl', v: '\n', line, col, off: p }); p++; line++; lineStart = p; indent = lineIndent(); continue }
     if (s.startsWith('//', p)) { while (p < s.length && s[p] !== '\n') p++; continue }
     if (c === '"') {
-      const parts: (string | Tok[])[] = [], off = p; let cur = ''; p++
+      const parts: (string | Tok[])[] = [], off = p, first = line; let cur = ''; p++
       for (;;) {
-        if (p >= s.length || s[p] === '\n') fail('this text is never closed', line, col)
+        if (p >= s.length || s[p] === '\n') fail('this text is never closed', first, col)
         if (s[p] === '"') { p++; break }
         if (s[p] === '\\') {
           const e = s[p + 1]
-          if (e === '(') { parts.push(cur); cur = ''; const r = lex(s, p + 2, line, lineStart, true); parts.push(r.toks); p = r.end; continue }
+          if (e === '(') { parts.push(cur); cur = ''; const r = lex(s, p + 2, line, lineStart, true); parts.push(r.toks); p = r.end; line = r.line; lineStart = r.lineStart; indent = lineIndent(); continue }
           const to = ({ n: '\n', t: '\t', '"': '"', '\\': '\\' } as Record<string, string>)[e]
           if (to === undefined) fail(`"\\${e}" isn't an escape. Use \\n, \\t, \\", \\\\ or \\( )`)
           cur += to; p += 2; continue
@@ -38,7 +38,7 @@ function lex(s: string, start = 0, line = 1, lineStart = 0, inside = false): { t
         cur += s[p++]
       }
       parts.push(cur)
-      toks.push({ k: 'str', v: s.slice(off, p), line, col, off, parts }); continue
+      toks.push({ k: 'str', v: s.slice(off, p), line: first, col, off, parts }); continue
     }
     let m = /^(0x[0-9a-fA-F]+|\d+)/.exec(s.slice(p, p + 80))
     if (m) { toks.push({ k: 'num', v: m[0], line, col, off: p }); p += m[0].length; continue }

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { format, parse } from '../src/syntax.ts'
 const root = path.join(import.meta.dirname, '..'); let bad = 0, n = 0
 const no = (what: string) => { bad++; console.log('WRONG: ' + what) }, tree = (s: string) => JSON.stringify(parse(s).items)
-for (const d of ['lib', 'lib/std', 'examples']) for (const f of fs.readdirSync(path.join(root, d))) if (f.endsWith('.cvl') && f !== '.cvl') {
+for (const d of ['lib', 'lib/std', 'examples', 'examples/cards', 'examples/cards/games']) for (const f of fs.readdirSync(path.join(root, d))) if (f.endsWith('.cvl') && f !== '.cvl') {
   const s = fs.readFileSync(path.join(root, d, f), 'utf8'); n++
   if (format(s) !== s) no(`${d}/${f} isn't formatted`)
   for (const [what, m] of [['no indentation', s.replace(/^ +/gm, '')], ['twice the indentation', s.replace(/^ +/gm, x => x + x)]]) {

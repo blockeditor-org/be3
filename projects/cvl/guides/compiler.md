@@ -95,6 +95,8 @@ moves nothing.
 - `test/mistakes.ts` has small programs and the mistake each should give. Add one for every mistake the checker learns.
 - `test/unfinished.ts` has small builds that read compiled text, and which calls each should run.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.
+- `test/cards.ts` builds every card game, plays each with random choices at every number of players, and checks the
+  rulebooks.
 - `test/format.ts` checks that formatting is stable and changes no meaning.
 
 Nothing checks the TypeScript's types: Node drops them.

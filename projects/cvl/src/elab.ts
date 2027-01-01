@@ -238,7 +238,7 @@ export class Elab {
       }
       case 'num': {
         const T = want && whnf(want), lit = { tm: { t: 'Int', v: e.v }, ty: INT }
-        return T?.v === 'Data' && this.f.shape(T.id)!.statics.includes('number') ? this.static(c, T, 'number', lit, e) : lit
+        return T && this.has(T, 'number') ? this.static(c, T, 'number', lit, e) : lit
       }
       case 'str': return this.text(c, e, want && whnf(want))
       case 'dot': return this.dot(c, e, want, null, [])
@@ -264,7 +264,7 @@ export class Elab {
         return this.call(c, m, [], want, e)
       }
       case 'un': {
-        if (e.op === '-' && e.a.k === 'num') { const T = want && whnf(want), lit = { tm: { t: 'Int', v: (-BigInt(e.a.v)).toString() }, ty: INT }; return T?.v === 'Data' && this.f.shape(T.id)!.statics.includes('number') ? this.static(c, T, 'number', lit, e) : lit }
+        if (e.op === '-' && e.a.k === 'num') { const T = want && whnf(want), lit = { tm: { t: 'Int', v: (-BigInt(e.a.v)).toString() }, ty: INT }; return T && this.has(T, 'number') ? this.static(c, T, 'number', lit, e) : lit }
         const a = this.infer(c, e.a, want)
         return e.op === '!' ? this.not(c, a, e) : this.call(c, this.method(c, a, 'negate') ?? this.fail(`${this.show(c, a.ty)} can't be negated`, e), [], want, e)
       }
@@ -275,7 +275,9 @@ export class Elab {
     return this.fail(`I don't understand this (${e.k})`, e)
   }
   plain(c: Ctx, x: Tm, at: Node): { tm: Term; ty: Value } { if (x.self) this.fail(`\`${at.v}\` is a function. Call it with ()`, at); return x }
-  static(c: Ctx, T: Value, n: string, arg: { tm: Term; ty: Value }, at: Node) { return this.call(c, this.member(T, n, at), [{ done: arg, id: at.id }], null, at) }
+  /** Does a type have a function or a case with this name? */
+  has(T: Value, n: string): boolean { const s = T.v === 'Data' ? this.f.shape(T.id) : null; return !!s && (s.statics.includes(n) || s.cases.includes(n)) }
+  static(c: Ctx, T: Value, n: string, arg: { tm: Term; ty: Value }, at: Node) { return this.call(c, this.f.shape(T.id)!.cases.includes(n) ? this.con(c, T.id, n, at.id, T.as) : this.member(T, n, at), [{ done: arg, id: at.id }], null, at) }
   member(T: Value, n: string, at: Node | number): Tm { const m = this.ref(T.id + '.' + n, at); return T.as.length ? { tm: { t: 'App', f: m.tm, as: T.as.map((a: Value) => ({ q: a })) }, ty: resultTy(whnf(m.ty), T.as) } : m }
   /** x.name(...) where name belongs to the type of x. */
   method(c: Ctx, a: { tm: Term; ty: Value }, n: string): Tm | null {
@@ -291,7 +293,7 @@ export class Elab {
     return this.call(c, this.method(c, a, 'not') ?? this.fail(`${this.show(c, T)} can't be used with !`, at), [], null, at)
   }
   text(c: Ctx, e: Node, T: Value | null): { tm: Term; ty: Value } {
-    const has = (n: string) => T?.v === 'Data' && this.f.shape(T.id)!.statics.includes(n), own = has('text')
+    const has = (n: string) => !!T && this.has(T, n), own = has('text')
     if (own && !has('joined') && e.parts.length > 1) return this.static(c, T, 'text', this.text(c, e, null), e)   // text first, then the type
     const lit = (s: string) => ({ tm: { t: 'Str', v: s }, ty: TEXT }), lift = (x: { tm: Term; ty: Value }) => own ? this.static(c, T, 'text', x, e) : x
     if (e.parts.length === 1) return lift(lit(e.parts[0]))
@@ -429,7 +431,7 @@ export class Elab {
       const r = this.method(d, s, 'read'), w = this.method(d, s, 'assign'); if (!r || !w) this.fail(`${this.show(c, a.ty)} isn't a reference, so ${e.op} can't change it`, e)
       const v = this.binary(d, e.op[0], this.call(d, r!, [], null, e), e.b, null, e)
       const o = this.call(d, w!, [{ done: v, id: e.b.id }], null, e)
-      return simple ? o : { tm: { t: 'Let', n: '_', v: a.tm, b: o.tm }, ty: unitTy }
+      return simple ? o : { tm: { t: 'Let', n: '', v: a.tm, b: o.tm }, ty: unitTy }
     }
     const lit = (x: Node) => x.k === 'num' || x.k === 'dot' || x.k === 'un' && x.a.k === 'num'
     let hint = lit(e.a) && ['+', '-', '*', '/', '%'].includes(e.op) ? want : null
@@ -480,7 +482,7 @@ export class Elab {
       case '#file': {
         const p = pos[0]?.ast, name = p?.k === 'str' && p.parts.length === 1 ? p.parts[0] : this.fail('write the name of a file here', e), s = this.f.text(this.mod, name)
         const x = { tm: { t: 'Str', v: s ?? this.fail(`there is no file ${name}`, p!) }, ty: TEXT }, T = want && whnf(want)
-        return T?.v === 'Data' && this.f.shape(T.id)!.statics.includes('text') ? this.static(c, T, 'text', x, e) : x
+        return T && this.has(T, 'text') ? this.static(c, T, 'text', x, e) : x
       }
       case '#enum': case '#struct': case '#type': this.fail(`\`${r.slice(1)}\` has to be a definition of its own, at the top level`, e)
       case '#import': this.fail('an import has to be a definition of its own, at the top level', e)

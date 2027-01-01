@@ -1,0 +1,37 @@
+(deal, deck, if, pile, piles, players, repeat, shuffle, using, Card, CardGame, Logic, PlayerCount) := #import("../cards")
+(exit) := #import("std")
+
+golfSolitaire := CardGame(
+  title: "Golf Solitaire"
+  goal: "Clear all the columns."
+  players: PlayerCount(1, .some(1), 1)
+  shared: (stock.place, wastePile.place, columns.place)
+  play: play
+)
+
+stock := pile("stock", .faceDown)
+
+wastePile := pile("waste pile", .faceUp)
+
+columns := piles("columns", 7, .faceUp, spread: .true)
+
+play "play the game" := () {
+  deck().moveTo(stock)
+  shuffle(stock)
+  deal(stock, columns, 5)
+  stock.card().moveTo(wastePile)
+  you := players().only().surely()
+  exit((giveUp "give up": _) {
+    repeat {
+      you.choose((
+        using("play a card", you.pick(columns.tops().where(playable)), (card) { card.moveTo(wastePile) })
+        using("turn over a card", stock.top(), (card) { card.moveTo(wastePile) })
+      )) or { giveUp() }
+      if(columns.cards().isEmpty()) {
+        you.win()
+      }
+    }
+  })
+}
+
+playable "[card] is playable" := (card: Card) Logic :: card.value() == wastePile.card().value() + 1 || card.value() == wastePile.card().value() - 1

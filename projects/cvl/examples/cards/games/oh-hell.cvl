@@ -1,0 +1,78 @@
+(deal, eachNumber, eachPile, eachSlot, gather, if, numbers, pile, player, players, shuffle, slot, suit, times, Card, CardGame, Logic, Number, Player, PlayerCount) := #import("../cards")
+
+ohHell := CardGame(
+  title: "Oh Hell"
+  goal: "Win exactly as many tricks as you bid."
+  players: PlayerCount(3, .some(5), 4)
+  acesHigh: .true
+  each: (hand.place, playedCard.place, wonPile.place, bid.place, tricks.place, score.place)
+  shared: (stock.place, turnedCard.place, starter.place, leader.place, ledSuit.place, trumpSuit.place)
+  play: play
+)
+
+hand := eachPile("hand", .private)
+
+playedCard := eachSlot("played card", .faceUp)
+
+wonPile := eachPile("won pile", .faceDown)
+
+bid := eachNumber("bid", 0)
+
+tricks := eachNumber("tricks", 0)
+
+score := eachNumber("score", 0)
+
+stock := pile("stock", .faceDown)
+
+turnedCard := slot("turned card", .faceUp)
+
+starter := player("starter")
+
+leader := player("leader")
+
+ledSuit := suit("led suit")
+
+trumpSuit := suit("trump suit")
+
+play "play the game" := () {
+  starter = players().random().surely()
+  numbers(1, 7).each((handSize) {
+    playRound(handSize)
+    starter = starter.*.next()
+  })
+  players().withMost((p) score.of(p).*).win()
+}
+
+playRound "play a round" := (handSize: Number) {
+  gather(stock)
+  shuffle(stock)
+  deal(stock, hand.all(), handSize)
+  stock.card().moveTo(turnedCard)
+  trumpSuit = turnedCard.card().suit()
+  players().from(starter.*).each((you) {
+    bid.of(you) = you.pick(numbers(0, handSize)).surely()
+    tricks.of(you) = 0
+  })
+  leader = starter.*
+  times(handSize) {
+    playTrick()
+  }
+  players().where((p) tricks.of(p).* == bid.of(p).*).each((you) {
+    score.of(you) += bid.of(you).* + 10
+  })
+}
+
+playTrick "play a trick" := () {
+  players().from(leader.*).each((you) {
+    you.pick(hand.of(you).where((card) allowed(you, card))).surely().moveTo(playedCard.of(you))
+    if(you == leader.*) {
+      ledSuit = playedCard.of(you).card().suit()
+    }
+  })
+  winningSuit "the winning suit" := if(players().any((p) playedCard.of(p).card().suit() == trumpSuit.*)) { trumpSuit.* } else { ledSuit.* }
+  leader = players().where((p) playedCard.of(p).card().suit() == winningSuit).withMost((p) playedCard.of(p).card().value()).only().surely()
+  tricks.of(leader.*) += 1
+  playedCard.all().cards().moveTo(wonPile.of(leader.*))
+}
+
+allowed "[card] is allowed" := (you: Player, card: Card) Logic :: you == leader.* || card.suit() == ledSuit.* || !hand.of(you).any((held) held.suit() == ledSuit.*)
