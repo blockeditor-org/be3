@@ -55,7 +55,7 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
-- **`an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it`**
+- **`an_offline_edit_on_a_head_it_never_held_is_not_merged_once_the_server_pruned_it`**
   (be-block-client) fails about 1 of 1000 runs. Suspected, not confirmed: the server drops the
   replaced version just after it answers the save, not before.
 - **`names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found`** (be-host-stack)
@@ -258,8 +258,8 @@ Read in the code, not seen.
   was dropped, as each of these then goes wrong without a word:
   - `common_ancestor` (be-host-stack's version.rs) doesn't reach past it, so a merge of branches
     takes the parent as its base and drops this branch's own changes;
-  - `reconcile` and `left_from` (be-block-client's offline.rs) merge with no base, which doubles what
-    both sides hold; `ancestors_among` has an edit the server took merged twice; `sealed_on`
+  - `reconcile` (be-block-client's offline.rs) merges with no base, which doubles what both sides
+    hold; `ancestors_among` has an edit the server took merged twice; `sealed_on`
     (be-block-type-host's replicas.rs) takes a seal for a head to merge;
   - `named_among` (be-block-client's peer.rs) has the clean-up delete past it, parts a fixed build
     could read; `send_pending` never lets go of the damaged head's objects and references.

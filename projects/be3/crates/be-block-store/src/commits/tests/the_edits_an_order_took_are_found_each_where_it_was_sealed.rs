@@ -37,7 +37,7 @@ fn the_edits_an_order_took_are_found_each_where_it_was_sealed() {
     let first = holding(on, 3, true);
     let second = holding(first, 6, true);
     let head = commit(&store, "own\n", 3_000, Some(second));
-    let past = |head, on, taken: &[_]| store.unanswered_past(head, on, taken).unwrap();
+    let past = |head, on, taken: &[_]| store.unanswered_past(head, Some(on), taken).unwrap();
     let found = |head, through| past(head, on, &[(5, through)]);
 
     // None of them, one, both, and what the order numbered of the origin since.

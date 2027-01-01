@@ -132,7 +132,7 @@ pub(super) enum Told {
     /// definition is, and waits in its outbox. Online its editor adds it.
     Keep(i64),
     /// Offline, it seals an edit adding this that the server never answered by itself, beside
-    /// its replica, on the head it holds.
+    /// its replica, on the head it holds if any.
     KeepUnanswered(i64, Unanswered),
     /// Its block is replaced with what its editor shows and this, as a restore or Replace does.
     Replace(i64),
@@ -148,6 +148,9 @@ pub(super) enum Told {
     Drain,
     /// It writes what it keeps (`Peer::write_waiting`), as the worker does within a moment.
     Write,
+    /// It loses the content of the commit it holds, which the server prunes as the next replaces
+    /// it.
+    Lose,
 }
 
 /// What a device shows the test.
@@ -162,8 +165,10 @@ pub(super) struct Shown {
     /// Whether it is in the server's session.
     pub(super) joined: bool,
     pub(super) status: String,
-    /// Whether a seal of its waits in the outbox.
-    pub(super) seal_waits: bool,
+    /// Whether it says that its edits cannot be combined (`Status::uncombined`).
+    pub(super) uncombined: bool,
+    /// How many commits of its wait in the outbox.
+    pub(super) waiting: usize,
     /// The commits set aside among the unsent edits, as they could not be combined.
     pub(super) set_aside: usize,
     pub(super) journal: Option<be_block_protocol::Journal>,
@@ -245,6 +250,11 @@ fn served() -> (Server, Rounds) {
 
 impl Fleet {
     pub(super) fn new(devices: usize) -> Self {
+        Self::of(devices, true)
+    }
+
+    /// Of a counter nobody wrote yet, unless it was `published`.
+    pub(super) fn of(devices: usize, published: bool) -> Self {
         let (server, rounds) = served();
         let account = server.account("Owner").id;
         let token = server.token(account);
@@ -268,9 +278,11 @@ impl Fleet {
                     .create::<Tally>(BlockParent::Root)
                     .await
                     .expect("the counter is made");
-                peer.save(block, &Tally::default(), None)
-                    .await
-                    .expect("the counter publishes");
+                if published {
+                    peer.save(block, &Tally::default(), None)
+                        .await
+                        .expect("the counter publishes");
+                }
                 (Arc::new(peer), block)
             })
             .expect(STARTED);
@@ -342,6 +354,7 @@ impl Fleet {
         let (tell, told) = mpsc::unbounded_channel();
         let local = tokio::task::LocalSet::new();
         local.spawn_local(async move {
+            let kept = store.clone();
             let peer = match first {
                 true => Peer::connect(config, store)
                     .await
@@ -353,6 +366,7 @@ impl Fleet {
                 shared: quiet,
                 replicas: Replicas::new(test_modules_of(clock, formats).await),
                 block,
+                store: kept,
                 shown,
                 dial: (url, dialed, token),
                 line: None,
@@ -525,6 +539,11 @@ impl Fleet {
         lines.join("\n")
     }
 
+    /// Whether `device` says that its edits cannot be combined (`Status::uncombined`).
+    pub(super) fn uncombined(&self, device: usize) -> bool {
+        self.devices[device].shown.lock().unwrap().uncombined
+    }
+
     /// How many commits the devices keep set aside among the unsent edits, as they could not be
     /// combined with the server's.
     pub(super) fn set_aside(&self) -> usize {
@@ -576,6 +595,7 @@ struct Process {
     shared: Arc<Mutex<Quiet>>,
     replicas: Replicas<Quiet>,
     block: Uuid,
+    store: MemoryStore,
     shown: Arc<Mutex<Shown>>,
     dial: (String, be_lib_net::Dial, String),
     line: Option<(
@@ -756,8 +776,10 @@ impl Process {
             }
             Told::KeepUnanswered(by, edit) => {
                 let head = self.peer.held_head(self.block);
-                let head = head.expect("the device holds the counter it shows");
-                let mut content = read(&self.peer, head).await;
+                let mut content = match head {
+                    Some(head) => read(&self.peer, head).await,
+                    None => Tally::default(),
+                };
                 be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
                 // An order of its own, as every device's offline one is.
                 let run = be_block_commit::Run {
@@ -769,7 +791,7 @@ impl Process {
                     sequence: edit.through,
                     offline: true,
                 };
-                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), Some(head))
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), head)
                     .sealed_through(Some(sealed))
                     .unanswered(Some(edit));
                 match self.peer.write(self.block, write).await {
@@ -839,6 +861,15 @@ impl Process {
             Told::Connect => {}
             Told::Drain => self.drain(),
             Told::Write => self.peer.write_waiting().expect("the device writes"),
+            Told::Lose => {
+                let head = self.peer.held_head(self.block);
+                let head = head.expect("the device holds the counter it shows");
+                let commit = self.peer.load_reached(head).await.expect("it is held");
+                let objects = self.peer.objects_of(&commit.manifest).await;
+                for object in objects.expect("its objects are named") {
+                    self.store.remove(object).expect("the store lets go of it");
+                }
+            }
         }
     }
 
@@ -929,6 +960,7 @@ impl Process {
             clean: status.as_ref().is_some_and(|status| status.clean)
                 && self.peer.pending_commits(self.block).is_empty()
                 && self.replicas.settled(self.block),
+            uncombined: status.as_ref().is_some_and(|status| status.uncombined),
             joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
             status: format!(
                 "{} head {:?} pending {:?}",
@@ -949,7 +981,7 @@ impl Process {
                 self.peer.local_head(self.block),
                 self.peer.pending_commits(self.block),
             ),
-            seal_waits: !self.peer.pending_commits(self.block).is_empty(),
+            waiting: self.peer.pending_commits(self.block).len(),
             journal: self.peer.local_journal(self.block).ok().flatten(),
             past_a_merge,
             before_a_restart,

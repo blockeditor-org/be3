@@ -15,8 +15,8 @@ the merge.
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
   replayed: as when a side is a seal the other holds all of. A seal the server let go of before
   the device could read it is made again: what it goes on from, with the entries it sealed
-  (`CommitStore::without_content`). Where that is gone too, the seal never arrived or it holds an
-  unanswered edit, nothing tells what it held, and nothing is merged.
+  (`CommitStore::without_content`). Where that is gone too, or the commit never arrived, sealed no
+  entries or holds an unanswered edit, nothing tells what it held, and nothing is merged.
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
   merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
   are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where

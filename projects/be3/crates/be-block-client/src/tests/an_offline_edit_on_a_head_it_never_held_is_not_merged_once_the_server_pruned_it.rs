@@ -5,8 +5,8 @@ use be_type_text::{TextBlock, TextContent};
 
 /// The laptop seals an offline edit on a head it knows only from a listing, never fetched (the
 /// phone's), as a replica following its holder does, and the server prunes that head once the
-/// phone's next save replaced it: the common ancestor both sides name is held nowhere, so what it held cannot be told, and
-/// nothing is merged.
+/// phone's next save replaced it: the common ancestor both sides name is held nowhere, so what it
+/// held cannot be told, and nothing is merged.
 #[tokio::test]
 async fn an_offline_edit_on_a_head_it_never_held_is_not_merged_once_the_server_pruned_it() {
     let harness = Harness::start().await;

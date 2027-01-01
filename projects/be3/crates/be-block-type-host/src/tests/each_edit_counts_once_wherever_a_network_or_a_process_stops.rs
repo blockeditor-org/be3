@@ -6,13 +6,12 @@ use super::fleet::*;
 const RUNS: u64 = 100;
 const STEPS: usize = 40;
 
-/// Three devices edit one counter while each one's network goes, comes back, or stops in the
-/// middle of an answer, processes end and start again, the lease is claimed, heads are written
-/// beside the session, its content is replaced, and outboxes drain. What a device seals holds all
-/// it shows, as a version command has it do; and once every device is back and has sent what it kept,
-/// every device and the server count each edit once, but for one a process that ended without
-/// writing it had not sent, or that a replacement was made without, which counts everywhere or
-/// nowhere.
+/// Three devices edit one counter while each one's network goes, comes back, or stops in the middle
+/// of an answer, processes end and start again, the lease is claimed, heads are written beside the
+/// session, its content is replaced, and outboxes drain. What a device seals holds all it shows, as
+/// a version command has it do; and once every device is back and has sent what it kept, every
+/// device and the server count each edit once, but for one a process that ended without writing it
+/// had not sent, or that a replacement was made without, which counts everywhere or nowhere.
 #[test]
 fn each_edit_counts_once_wherever_a_network_or_a_process_stops() {
     let failed: Vec<(u64, String)> = (0..RUNS)

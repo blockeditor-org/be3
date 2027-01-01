@@ -38,7 +38,8 @@ enum Of {
 
 /// Where the base of a merge comes from (`Base::found`).
 pub(crate) enum Found {
-    Held(CommitId),
+    /// This commit, or nothing where both sides began on their own.
+    Held(Option<CommitId>),
     /// The module makes it, reading no part out of the scope.
     Made(Making, Scope),
     /// This device cannot tell it, and nothing is merged.
@@ -101,9 +102,6 @@ impl Base {
         if shared.after.unwrap_or_default() != shared.through {
             return Ok(Found::Unknown);
         }
-        let Some(on) = self.on else {
-            return Ok(Found::Unknown);
-        };
         let Some(journal) = peer.server_journal(self.block).await? else {
             return Ok(Found::Unknown);
         };
@@ -120,35 +118,32 @@ impl Base {
             true => ours,
             false => theirs,
         };
-        let Some(sealed) = commits.unanswered_past(less, on, &taken)? else {
+        let Some(sealed) = commits.unanswered_past(less, self.on, &taken)? else {
             return Ok(Found::Unknown);
         };
-        let mut base = on;
+        let mut base = self.on;
         let mut edits = Vec::new();
         for edit in sealed {
-            let before = commits.get(edit)?.parents[0];
+            let before = commits.get(edit)?.parents.first().copied();
             if edits.is_empty() && before == base {
-                base = edit;
+                base = Some(edit);
                 continue;
             }
             edits.push(SealedEdit {
-                before: self.load(peer, kind, before).await?,
+                before: self.load_any(peer, kind, before).await?,
                 after: self.load(peer, kind, edit).await?,
             });
         }
         if edits.is_empty() {
             return Ok(Found::Held(base));
         }
-        let content = self.load(peer, kind, base).await?;
-        let sides = edits.iter().flat_map(|edit| [&edit.before, &edit.after]);
-        let scope = Scope::of(sides.chain([&content]));
-        let base = Base {
-            on: Some(base),
-            ..self
-        };
+        let content = self.load_any(peer, kind, base).await?;
+        let sides = (edits.iter()).flat_map(|edit| edit.before.iter().chain([&edit.after]));
+        let scope = Scope::of(sides.chain(&content));
+        let base = Base { on: base, ..self };
         let making = Making {
             base,
-            content: Some(content),
+            content,
             of: Of::Edits(edits),
         };
         Ok(Found::Made(making, scope))
@@ -162,6 +157,18 @@ impl Base {
     ) -> Result<Loaded, ClientError> {
         let manifest = peer.load_head(self.block, commit).await?.manifest;
         kind.load(peer, &manifest).await
+    }
+
+    async fn load_any<S: ObjectStore>(
+        self,
+        peer: &Peer<S>,
+        kind: &Kind,
+        commit: Option<CommitId>,
+    ) -> Result<Option<Loaded>, ClientError> {
+        Ok(match commit {
+            Some(commit) => Some(self.load(peer, kind, commit).await?),
+            None => None,
+        })
     }
 
     async fn replaying<S: ObjectStore>(
@@ -198,10 +205,7 @@ impl Base {
             let content = self.load(peer, kind, commit).await?;
             commits.push(LoadedCommit { commit, content });
         }
-        let content = match self.on {
-            Some(on) => Some(self.load(peer, kind, on).await?),
-            None => None,
-        };
+        let content = self.load_any(peer, kind, self.on).await?;
         let loaded = commits.iter().map(|commit| &commit.content);
         let mut scope = Scope::of(loaded.chain(&content));
         for part in parts {
