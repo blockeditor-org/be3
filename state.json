@@ -234,7 +234,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798766162,
-      "review": null,
+      "review": {
+        "commit": "73b846c3e2de077306b7aaf50ad0b19a2b7e8a98",
+        "passed": true,
+        "notes": "All four points are done and tested as far as the fake GitHub allows; the state's format is unchanged. Read only, no tests run; the runs and jobs of batch 14 on GitHub have the shape `check` and `own_run` expect. Suggestions, none blocking:\n(1) github.rs `own_run` compares head_repository.full_name with the name in origin's URL. If the repository is renamed and origin keeps the old name, no run ever matches and the batch stays pending for good. Comparing run.head_repository.id with run.repository.id, both in the answer, avoids that and drops the `repository` argument and the case-insensitive compare.\n(2) `check` reads only the first 30 runs of the commit; adding `&branch={branch}` to the query keeps other branches' runs from crowding out the batch's own.\n(3) sheet.rs: an empty `ready:` is silently no field, so the task is queued and a builder woken, which is what the field is there to avoid; an error would be safer.\n(4) `tasks` says \"Now run: ./scripts/factory run\" even when the ready task is held or waits for another by `after:`.\n(5) run.rs `landed`: when another run recorded the landing first, the heading \"with its builders' reports:\" is followed by nothing.\n(6) parallel_agents.md: \"nothing keeps them\" is not quite so, as factory/state's history has the reports; and the new sentences on `run` and `NO TASK` are not wrapped like the text around them."
+      },
       "commit": null,
       "report": "",
       "returned": null
