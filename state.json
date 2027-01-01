@@ -728,9 +728,9 @@
       "stage": "working",
       "since": 1798829763,
       "review": {
-        "commit": "f0f739d449d860269e68bb33264dee02a7c4987c",
-        "passed": false,
-        "notes": "Read at f0f739d449, by reading alone; no build or test was run. Findings 2 to 7 of the first review are fixed, and tested where asked. What is left is in the mending of 1, both in projects/be3/crates/be-worker-book-convert/src/xml.rs `read`.\n\nMust be fixed:\n\n1. In a document that begins with a byte order mark, a lone `<` is read on from the wrong place. quick-xml takes the mark off as it starts (`remove_utf8_bom`, or `detect_encoding`, in reader/slice_reader.rs) and does not count it in `buffer_position`, while `decoded` leaves it in `text`, for UTF-8 and UTF-16 alike. So `&rest[end - closed - tag.len()..]` begins 3 bytes too early: three bytes before are read twice, and where that is within a letter, as in `é < b` or after a typographic quote, the slice panics and the worker stops. Take the mark off in `decoded`, and test a lone `<` after such a letter in a document with a mark.\n\n2. A lone `<` still loses the rest of the chapter when a quote opens after it that none closes: `<p>a < b, it's c</p><p>next</p>` with no later `'`. quick-xml then looks for the end of an attribute's value and answers Err (UnclosedSingleQuotedAttributeValue), which ends the loop. Where reading a tag fails, or before it is tried, take a `<` with no name after it as text and go on behind it, as the new arm does. Test it with a paragraph after.\n\nSuggestion, which doesn't block: in be-worker-book's docs of `Chapter`, \"One\" was left alone at a line's end by the edit; fill the paragraph again."
+        "commit": "b37c6cc0cf60fdc26017bba3680c19ffc59f6b50",
+        "passed": true,
+        "notes": "Read at b37c6cc0cf, by reading alone; no build or test was run. Both findings of the second review are fixed at their source and tested: a lone < is made an entity before quick-xml reads the document, so nothing is read on from a position, and neither a byte order mark nor a quote that none closes loses or repeats text. All findings of the first review are fixed too.\n\nSuggestion, which doesn't block: without_lone_signs in projects/be3/crates/be-worker-book-convert/src/xml.rs leaves every <! and <? as it is, so a <! that begins no comment, CDATA or DOCTYPE (a text like 'a <! b'), or a <? that nothing closes, still makes quick-xml fail and ends the chapter there. It could be taken as text as well."
       },
       "commit": null,
       "report": "",
