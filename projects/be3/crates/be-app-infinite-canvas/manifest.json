@@ -10,7 +10,19 @@
       "icon": "\ue131",
       "templates": {
         "main": {
+          "name": "Mockup",
+          "category": "beginning",
           "common": 3
+        },
+        "vector": {
+          "name": "Vector drawing",
+          "icon": "\ue64f",
+          "category": "beginning"
+        },
+        "raster": {
+          "name": "Raster drawing",
+          "icon": "\ue4ff",
+          "category": "beginning"
         }
       },
       "views": [

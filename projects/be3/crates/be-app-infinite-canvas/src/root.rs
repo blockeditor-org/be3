@@ -1,4 +1,6 @@
-use be_type_infinite_canvas::{Canvas, CanvasContent};
+use be_type_infinite_canvas::{
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasProfile, DEFAULT_RASTER_SIZE,
+};
 
 use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
@@ -88,7 +90,23 @@ impl be_sdk_beui::BeuiRoot for CanvasRoot {
     }
 
     async fn create_block(creation: Creation) -> Result<Uuid, String> {
-        Ok(creation.create(&CanvasContent::new(&Canvas::with_entities([]))))
+        let (profile, layer) = match creation.template() {
+            "vector" => (CanvasProfile::Vector, None),
+            "raster" => (
+                CanvasProfile::Raster,
+                Some(CanvasEntity::raster(
+                    CanvasPoint::default(),
+                    DEFAULT_RASTER_SIZE,
+                    DEFAULT_RASTER_SIZE,
+                )),
+            ),
+            _ => (CanvasProfile::Prototyping, None),
+        };
+        let canvas = Canvas {
+            profile,
+            ..Canvas::with_entities(layer)
+        };
+        Ok(creation.create(&CanvasContent::new(&canvas)))
     }
 
     fn exporters() -> Vec<be_sdk_beui::Exporter> {
@@ -134,7 +152,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 </DockPane>
                 <Show
                     value={move || {
-                        state.profile.get() != be_type_infinite_canvas::CanvasProfile::Prototyping
+                        state.profile.get() != CanvasProfile::Prototyping
                     }}
                 >
                     <DockSplit
@@ -158,6 +176,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 id=MODE
                 parent=STAGE
                 title="Mode"
+                starts_shown=false
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
             >
                 <ModeBar />

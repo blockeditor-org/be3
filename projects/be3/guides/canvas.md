@@ -198,7 +198,11 @@ those the host refuses.
 
 `CanvasProfile` is Prototyping (default), Vector or Raster. The profile is the
 viewer's (`CanvasState::profile`); `Canvas::profile` only remembers the last
-one, read once on open (projects/be3/decisions/canvas_profile_belongs_to_the_viewer.md).
+one, read once on open (projects/be3/decisions/canvas_profile_belongs_to_the_viewer.md). The frame's menu
+switches it, and the Mode bar, which starts hidden. Each is what a template of the manifest makes: Mockup,
+Vector drawing and Raster drawing, which has a layer to paint on (`CanvasRoot::create_block`).
+An empty canvas opens with its profile's tool: the pen in Vector, the pencil in Raster. One last used in
+Raster opens with its raster layers fitted (`Opening` in `root/state.rs`).
 
 - Prototyping: a style popover in the selection bar, hand-drawn new shapes, no
   frame tool, no snapping (projects/be3/decisions/canvas_prototyping_has_no_snapping.md).
