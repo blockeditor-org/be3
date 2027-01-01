@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -221,29 +221,6 @@
       "returned": null
     },
     {
-      "id": 45,
-      "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
-      "body": "projects/be3/plans/beui_platform_services.md, step 1, all five. Move, don't copy: be-host's and the launcher's own versions go. Follow The shape: each is a request, a reported condition or an event of the contract, and the dummy platform and the conformance suite have it too. Compile-check Windows, macOS, Android and the web. Say in the report how many lines went from be-host and how many came to beui. No option nobody uses.",
-      "plan": "beui_platform_services",
-      "branch": "b/45-beui-platform-services-step-1",
-      "builder": "picker",
-      "after": [
-        44
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798820891,
-      "review": {
-        "commit": "4fd98d2b1e09ffec5b65fc7be48f5064da6abfcd",
-        "passed": true,
-        "notes": "Reviewed 4fd98d2b1e; read only, no tests run. The first two commits are the ones reviewed before, rebased without a change of substance. All three things to fix are fixed:\n1. The time zone is taken in before the view is built, by `beui_host_window::run` natively and on the canvas, by `page::watch` on the HTML core and by `BeuiRoot::pin` for a root's surfaces. A test builds a view 14 hours ahead of UTC.\n2. A test has a program with the default `Program::stopped` exit at once and hear `exiting`.\n3. A test has the lock screen's painting follow the offset within the minute and back; its clock is now one memo.\nplatforms.md says when a program first knows the offset.\n\nNot blocking:\n- No test covers the HTML core's part of 1 (`follow_time_zone` in `page::watch`); page-test.mjs's `time-zone` would let one.\n- Say in the report that the launcher now opens http links too, where a test held it to https.\n- For the backlog: an idle window hears of a new time zone only with its next frame. Android (ACTION_TIMEZONE_CHANGED) and Windows (WM_TIMECHANGE) could wake it."
-      },
-      "commit": "4fd98d2b1e09ffec5b65fc7be48f5064da6abfcd",
-      "report": "Task 45: beui's platforms open links, tell the time zone, hear that the system stops the program, read a picked file by range and hear which threads a frame works on.\n\nWhat it does (plan beui_platform_services, step 1, all five; the step is removed from the plan):\n- Links: `reactive::open_link(url)` and a `Link` with an `href` go to `PlatformHandle::open_link`; a host that tells the person what kept it asks with `LinkOpen` and hears `Unopened::Blocked` or `Failed`. Only http and https open.\n- Time zone: `reactive::utc_offset()`, which follows the system (`WindowReports::utc_offset`) and is known before a view is built.\n- Being stopped: `Program::stopped(left)`, from SIGTERM, SIGINT and SIGHUP and from Windows' session end; a program that says it isn't done is given until the deadline.\n- Files: a picked file is read by range on the desktops as on the web (`size`, `read`, `let_go`).\n- Frame threads: a program names the threads its frame waits for (`Pacing::waits_for`), the runner adds its own and tells the platform (`PlatformHandle::frame_worked`), which on Android is the performance hint session.\nThe dummy platform has each (`Simulation`), and the conformance suite has links, the time zone and being stopped as steps, which X11, the web and the dummy platform are held to.\n\nLines, without tests and generated PACKAGE files: be-host and its crates +87 −819; the launcher +8 −41; beui's crates, be-lib-window* and be-lib-ui-types +1,270 −64; be-sdk*, be-root, be-reports and be-tool-cli +90 −65; tests and the conformance suite +715 −191.\n\nCompile-checked: Linux, Windows x86_64, macOS arm64, Android arm64, the web (beui-demo's and be-host's module on the native core, beui-demo on the HTML core), the root's and the reports' guests.\nOn the last commit: be-host-recorder, be-lib-window-dummy, beui-runner, beui-host-window, be-root, and of beui-host the tests of links, stopping and frame threads; beui-demo:web-html-test passed just before the last rebase. Before the review's fixes and that rebase, all passing: be-lib-window-dummy, be-lib-window-services, beui-runner, beui-core, beui-components-unstyled, beui-layer-drive, be-root, be-sdk, be-sdk-beui-root, be-sdk-beui-platform, be-tool-launcher, be-tool-cli, be-host, be-host-recorder, beui-host (all), beui-demo, be-app-database, be-app-desktop, 38 tests of be-host-tests, the X11 conformance on Xvfb and the web's in its browser.\n\nWhat changed on purpose:\n- The launcher's links open http as well as https, one rule for every beui program; its test of https alone is gone.\n- A host that hangs as the system stops it keeps that run as a report (its window's thread hears the stop; `keeper::closes` from the signal's thread is gone).\n- DRM opens links with xdg-open, as X11 and Wayland do.\n\nNotes:\n- From the reviews: the HTML core did not compile, be-host-recorder's test called what was gone, and a program's first view read UTC's day. All three are mended, with tests for the last, for a plain program that is stopped, and for the lock screen's clock. That the HTML core knows the time zone as its first view is built has no test.\n- For the backlog: an idle window hears of a new time zone only with its next frame; Android (ACTION_TIMEZONE_CHANGED) and Windows (WM_TIMECHANGE) could wake it.\n- The Android part (the hint session, links, the stop) is compile-checked only.\n- be-tool-cli's server commands keep their own async `stopping`: they have no window.\n- The steps of the conformance suite don't cover the file reads and the frame threads: a file needs a person's pick and threads are told only to Android. Each has tests of its own (a_platform_hears_which_threads_a_frame_works_on, and beui-host's native/files tests).\n- beui-view:html-test (THOROUGH) has 21 stale paintings on main since 2b394158dd (one added line of CSS); not touched here.",
-      "returned": null
-    },
-    {
       "id": 46,
       "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
       "body": "projects/be3/plans/beui_platform_services.md, steps 2 and 3. The event names the window it came to, which projects/be3/plans/android_activities.md needs; read that plan first. Move, don't copy.",
@@ -317,29 +294,6 @@
       "since": 1798802255,
       "review": null,
       "commit": null,
-      "report": "",
-      "returned": null
-    },
-    {
-      "id": 54,
-      "title": "The city game (pull request 1042), on the Node rules cvl adds",
-      "body": "The user asked to merge pull request 1042. Its change as one commit on main, its checks sure to pass (Chromium crashed in seven on CI), the slow browser checks in the thorough group, and its build code shared with cvl's (projects/monorepo/buck/node). It takes no review (the user).",
-      "plan": null,
-      "branch": "b/citygame",
-      "builder": null,
-      "after": [
-        53
-      ],
-      "hold": null,
-      "no_review": true,
-      "stage": "submitted",
-      "since": 1798818131,
-      "review": {
-        "commit": "89dce170af86ee93dac115d38ba6376c8b47c913",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "89dce170af86ee93dac115d38ba6376c8b47c913",
       "report": "",
       "returned": null
     },
@@ -583,29 +537,6 @@
       "returned": null
     },
     {
-      "id": 68,
-      "title": "A list's row dragged over a floating bar keeps its place",
-      "body": "As read in the code, not tested: a row of a `Reorder` (beui-components-unstyled) that is carried over a floating bar that is a window of its own loses its place in the list until the pointer leaves the bar, as a canvas's items did (`Carry::kept_in`, b/drag-over-bar). Make the test first. If it does, cure it, looking at every other source of a carry too (tabs, kanban cards, the video's clips, files' rows, a text's list items): each either stays tied to its window or says why not. A row that may be dropped in another window of the same app must still get there. Also: a canvas stops scrolling at its edge while what is dragged is over such a bar; let it go on.",
-      "plan": null,
-      "branch": "b/68-a-list-s-row-dragged",
-      "builder": "one",
-      "after": [
-        67
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798820450,
-      "review": {
-        "commit": "a9fb2bc0ce921a393ccc0da56545399ad024adb1",
-        "passed": true,
-        "notes": "Reviewed a9fb2bc0ce, the commit since 57b2e3a2b9, by reading; nothing was built or run. All three suggestions are answered:\n1. Back over the window it was lifted from, an item is read there, so over no place if that holds none, and no longer drops on the page beneath. A new test covers it and, beside it, another bar that still passes the item to the page. The guide and read_at's comment say so. A row lifted in the page itself is unaffected.\n2. A kept_in carry that can't be read in its window stops its edge scrolling. No test covers that; not blocking, as it is a small case from before this task.\n3. place returns the point it read, and track reads each point once; read_at is private.\nNothing further to fix."
-      },
-      "commit": "a9fb2bc0ce921a393ccc0da56545399ad024adb1",
-      "report": "Confirmed by a test first: a row carried over a bar in a window of its own left its list, and neither a list nor a canvas scrolled there.\n\nCure, once in the drag board (`Board::read_at`): over a window that holds no place for it, a carry is read in the last window that did, if the two relate. So every source has it without asking: tabs, kanban cards, clips, files' rows, a text's list items. A window that does hold places for it still takes it. An item brought back over the window it was lifted from (a palette) is over no place, so it can be called off there. Edge scrolling reads the same point. A value's thumb no longer needs `kept_in`; a dock's tool bar and a canvas's move keep it, as components.md says why.\n\nTests, new: a_row_over_a_bar_in_a_window_of_its_own_keeps_its_place, a_row_held_over_a_bar_at_the_edge_of_its_scroll_scrolls_it, an_item_brought_back_to_the_bar_it_was_lifted_from_is_over_no_place (beui-host), a_card_held_over_a_bar_at_the_canvass_edge_scrolls_the_world_under_it (canvas). The row, list scroll and canvas scroll ones were seen to fail without the cure.\nWhole suites, all passing with the final code: beui-components-unstyled 38, beui-host 1768, beui-dock-host 10, be-sdk-beui 53, be-app-infinite-canvas 292, be-app-database 75, be-app-file-tree 128, be-root 32. Passing before the last commit and not run again after it: beui-types 54, be-app-video 11, be-app-text 109, be-app-presentation 21, be-app-settings 85, be-app-map 25, be-app-deterministic-game 37, be-sdk-root 193, and those be-host-tests whose names hold drag, carried or dropped (at least 15; the output was cut at five for each word). `:fix` built for beui-components-unstyled, beui-types, beui-host and be-app-infinite-canvas. No painting changed.\n\nNot tested: that the other sources (tabs, cards, clips, files, text items) pass a bar was read in the code, they share the board; that a carry kept in a window it can't be read in stops its edge scrolling has no test. On the web windows don't relate (`to_host` is none there), so nothing changes there.",
-      "returned": null
-    },
-    {
       "id": 69,
       "title": "An app's ⋯ menu turns its panes and tool bars on and off",
       "body": "The user wants toggles for an app's panes and tool bars in its ⋯ menu. By one general means: what an editor declares as a pane or a bar (guides/apps/editor.md, guides/beui/docking.md) has a name, and the menu lists them in one group, ticked while shown, for every app that has any, with nothing to write in an app but the name and whether it starts shown. What is turned off is kept with the view's state, as where a bar was moved to is. A bar turned off gives its room back, and everything in it stays reachable: by this menu, the palette or a key. A pane or bar that only shows at times (a selection's bar, a find bar) isn't listed. On a phone's menu too. Remove what apps have of their own for it. No bar may be turned off so that there is no way back.",
@@ -735,21 +666,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 63,
-    "pull": 1112,
-    "branch": "factory/batch/63",
-    "base": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
-    "built": "014aab6113c04aa9b5e0b2e7133c8313aa605c6d",
-    "tasks": [
-      45,
-      54,
-      68
-    ],
-    "approved": null,
-    "since": 1798821731,
-    "looked": 1798821731
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1073,6 +990,27 @@
       "batch": 61,
       "commit": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
       "at": 1798819318
+    },
+    {
+      "id": 45,
+      "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
+      "batch": 63,
+      "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
+      "at": 1798823311
+    },
+    {
+      "id": 54,
+      "title": "The city game (pull request 1042), on the Node rules cvl adds",
+      "batch": 63,
+      "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
+      "at": 1798823311
+    },
+    {
+      "id": 68,
+      "title": "A list's row dragged over a floating bar keeps its place",
+      "batch": 63,
+      "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
+      "at": 1798823311
     }
   ]
 }
