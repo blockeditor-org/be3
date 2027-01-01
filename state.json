@@ -287,15 +287,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798808302,
+      "stage": "submitted",
+      "since": 1798811551,
       "review": {
         "commit": "30b0bffa36bfe9437794674aefcdc05d1be74732",
         "passed": true,
         "notes": "Reviewed 30b0bffa36 by reading the new commit; no builds run. The deadlock is fixed: Reading owns drained and calls it, as it does each room, once the queue is unlocked, and a_stream_is_written_more_as_it_runs_dry would hang if it were called under the lock. The other suggestions are taken. Left, not blocking: be-host-stack/src/terminal_host.rs and be-tool-cli/src/session.rs still find the cache directory by hand; a later cache in Directories could serve them."
       },
-      "commit": null,
-      "report": "",
+      "commit": "30b0bffa36bfe9437794674aefcdc05d1be74732",
+      "report": "Task 50: sound output and a program's directories are libraries any native program can use (step 6 of beui_platform_services.md, now removed from it).\n\n- be-lib-audio-output replaces be-host-audio. It takes plain PCM and names no host: Stream::open(format, lead, drained), write, pause, clear, played. be-host serves it to the apps through a small adapter, be-host/src/audio.rs.\n- be-lib-directories says where a program keeps its configuration, data and state. RunOptions' preferences, be-host's data and its login session's log all use it. No saved data moves on a usual setup, checked against directories-next's sources. Two edge cases differ on Linux: XDG_CONFIG_HOME is ignored when it is not absolute, as the specification says, and the password database gives the home when HOME is not set.\n- Guides: repository.md, beui/programs.md, apps/editor.md.\n\nRan on the submitted commit: be-lib-audio-output (3), be-lib-directories (1) and be-host (100) tests, all passed; be-host compile-checked for Windows and Android. Ran on earlier commits of the branch and not again: beui-host-window's test, an_app_under_the_root_plays_sound_through_its_host, the macOS compile check, and the web builds of be-host and beui-demo, all passed. One stream was played through ALSA's null device by a temporary test, before the review's fix: it opened, played every frame and said it had run dry. Nobody has listened to it on real speakers.\n\nFor the backlog:\n- The web has no such library: its sound is be-wasm-capabilities-shim's and the page's worklet, so a browser program without be-host can't play PCM yet.\n- be-host-stack/src/terminal_host.rs, be-tool-cli/src/session.rs and be-tool-drive find the cache directory by hand. A `cache` in Directories could serve them, but on macOS that moves it from ~/.cache to ~/Library/Caches.",
       "returned": null
     },
     {
