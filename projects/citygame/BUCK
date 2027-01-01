@@ -1,0 +1,80 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//projects/monorepo/buck/node:defs.bzl", "node_binary")
+load("@root//third-party:dependencies.bzl", "dependency_archive")
+load(":checks.json", CHECKS = "value")
+load(":defs.bzl", "city_checks")
+
+dependency_archive(
+    name = "three",
+    dependency_name = "three",
+    strip_prefix = "package",
+)
+
+# The game's scripts lie in layers, one directory each, and a layer uses only those before it. What is built or run from
+# some layers names just their directories, so that a change to a later one does not run it again: a change to page/ only
+# the checks in Chromium, a change to how people walk (life/) neither the simulated days nor the checks of the city.
+_CITY = glob(["game/city/*"])
+
+_DAYS = _CITY + glob(["game/days/*"])
+
+_LIFE = _DAYS + glob(["game/life/*"])
+
+_PLAYER = _LIFE + glob(["game/player/*"])
+
+node_binary(
+    name = "make-tables",
+    main = "tools/tables.mjs",
+    srcs = ["checks/layers.mjs", "checks/world.mjs", "tools/days/day.js", "tools/tables.mjs"],
+)
+
+# The tables that simulated days make (tools/tables.mjs). Simulating three days is the longest step of all.
+genrule(
+    name = "tables",
+    srcs = _DAYS,
+    outs = {table: [table] for table in ["busy.js", "flow.js"]},
+    cmd = "$(exe :make-tables) --game=$SRCDIR/game --three=$(location :three)/build/three.cjs --out=$OUT",
+)
+
+[
+    filegroup(
+        name = name,
+        srcs = {path.removeprefix("game/"): path for path in paths} | {"tables/" + table: ":tables[" + table + "]" for table in tables},
+    )
+    for name, paths, tables in [
+        ("city", _CITY, ["flow.js"]),
+        ("days", _DAYS, ["busy.js", "flow.js"]),
+        ("life", _LIFE, ["busy.js", "flow.js"]),
+        ("player", _PLAYER, ["busy.js", "flow.js"]),
+    ]
+]
+
+node_binary(
+    name = "bake",
+    flags = ["--max-old-space-size=9000", "--stack-size=8000"],
+    main = "tools/bake.mjs",
+    srcs = ["checks/layers.mjs", "tools/afar.mjs", "tools/bake.mjs", "tools/graph.mjs", "tools/settle.js", "tools/shapes.mjs"],
+)
+
+# The city as it stands (tools/bake.mjs). Building it takes a phone more than a minute, so the page gets it built.
+genrule(
+    name = "built",
+    outs = {file: [file] for file in ["shapes.bin", "world.bin", "world.js"]},
+    cmd = "$(exe :bake) --game=$(location :player) --tables=$(location :player)/tables --three=$(location :three)/build/three.cjs --out=$OUT",
+)
+
+# The game as it is served.
+filegroup(
+    name = "game",
+    srcs = {"index.html": "game/page/index.html"}
+    | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])}
+    | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]}
+    | {"tables/" + name: ":built[" + name + "]" for name in ["shapes.bin", "world.bin", "world.js"]},
+)
+
+# The groups that ./scripts/verify runs, 60 to 90 CPU seconds each. All others are thorough tests
+# (projects/monorepo/guides/buck2.md names them and why).
+_QUICK = ["city-checks", "days-checks", "life-checks"]
+
+[city_checks(name = group, checks = checks, thorough = group not in _QUICK) for group, checks in CHECKS.items()]
+
+package_fix()

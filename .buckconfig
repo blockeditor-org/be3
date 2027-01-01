@@ -55,8 +55,9 @@ clean_stale_period_hours = 24
 default_allow_cache_upload = true
 
 # Restarts a daemon that runs when this changes. Raise it with what the bootstrap gives buck2 of the
-# environment (projects/monorepo/crates/be-tool-bootstrap/src/buck2.rs), which a daemon keeps.
-daemon_buster = 1
+# environment (projects/monorepo/crates/be-tool-bootstrap/src/buck2.rs), which a daemon keeps,
+# and with [project] ignore below, which it reads only as it starts.
+daemon_buster = 2
 
 # Restart the daemon and rerun the command when buck2 finds its own state
 # corrupt, such as an input that expired from the build server's CAS with no
@@ -103,9 +104,11 @@ max_total_batch_size = 33554432
 # What buck2 does not watch or read as part of the workspace: git's own
 # directory, whose every fetch would otherwise be a file change, and the
 # directories cargo, the web bundle and buck2 itself write into, and the
-# worktrees Claude Code checks out under .claude.
+# worktrees Claude Code checks out under .claude. Of target only what lies in its
+# directories: buck2 takes an ignored file for a missing one, and the settings
+# included below lie in target itself.
 [project]
-ignore = .git, .claude, target, dist, buck-out
+ignore = .git, .claude, target/*/**, dist, buck-out
 
 # What ./scripts/buck generates: the build server's address and key, above, or
 # this machine's settings (projects/monorepo/guides/running/local_buck2.md). It is not written

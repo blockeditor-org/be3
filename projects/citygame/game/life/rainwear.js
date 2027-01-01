@@ -1,0 +1,29 @@
+// What people do against the rain: half of them have an umbrella with them, the others pull up a hood. Both only where the rain really
+// comes down on somebody; under a roof an umbrella is folded and hangs from the hand until the ground is dry.
+const WETTING = { rain: false, wet: false, over: null }; // game/page/weather.js says so once a picture: raining here, still wet, and whether the rain reaches a place
+const RAINWEAR = { brolly: null, cape: null }, CAPES = [0xe0b23c, 0x3f6f8f, 0x2f6b57, 0xb8492f, 0x4a4f63, 0xd9d2c0], BROLLIES = [0x23282e, 0xb8402f, 0x2f5f8c, 0xe0b04c, 0x2f7f6c, 0x6b3f6f, 0xe8e0cc, 0x23282e];
+/** Rings of points [height, wide, deep, back, how far open at the front] joined to one skin that is seen from both sides. */
+function skin9(R9, seg, N) {
+  const P9 = [], A9 = [], I9 = [], V = R9.map(([y, w, d, back, gap]) => Array.from({ length: seg + 1 }, (_, i) => { const a = gap + (Math.PI * 2 - gap * 2) * i / seg; return [Math.sin(a) * w, y, Math.cos(a) * d - back]; })); for (const s of [1, -1]) { const b = P9.length / 3; V.forEach((L, j) => L.forEach((v, i) => {
+    const u = L[Math.min(seg, i + 1)], t = L[Math.max(0, i - 1)], o = V[Math.min(V.length - 1, j + 1)][i], k = V[Math.max(0, j - 1)][i], e = [u[0] - t[0], u[1] - t[1], u[2] - t[2]], f = [o[0] - k[0], o[1] - k[1], o[2] - k[2]]; let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const l = Math.hypot(...n) || 1, out = (n[0] * v[0] + n[1] * .1 + n[2] * v[2]) < 0 ? -1 : 1; n = l < 1e-6 ? [0, 1, 0] : n.map(q => q / l * out); P9.push(v[0], v[1], v[2]); A9.push(...n.map(q => Math.round(q * s * 126)), 0); }));
+    const row = seg + 1; for (let j = 0; j < V.length - 1; j++) for (let i = 0; i < seg; i++) { const a = b + j * row + i, q = [a, a + row, a + row + 1, a, a + row + 1, a + 1]; if (s < 0) q.reverse(); I9.push(...q); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P9), 3)); g.setAttribute('anrm', new THREE.BufferAttribute(new Int8Array(A9), 4, true)); g.setIndex(I9); g.setAttribute('acol', new THREE.InstancedBufferAttribute(new Uint8Array(N * 4), 4, true)); g.setAttribute('room', new THREE.InstancedBufferAttribute(new Float32Array(N), 1)); const m = new THREE.InstancedMesh(g, MAT.inst, N); m.frustumCulled = false; m.count = 0; m.cap = N; m.sent = false; scene.add(m); return m;
+}
+const brolly9 = () => RAINWEAR.brolly ??= skin9([[.19, .002, .002, 0, 0], [.17, .17, .17, 0, 0], [.105, .36, .36, 0, 0], [0, .5, .5, 0, 0]], 8, 260);
+const cape9 = () => RAINWEAR.cape ??= skin9([[.735, .012, .012, .02, 0], [.718, .062, .07, .025, .5], [.655, .118, .13, .02, .85], [.575, .13, .142, .015, .8], [.5, .112, .12, .02, .5], [.455, .095, .1, .01, .02], [.4, .19, .145, .005, .02], [.29, .285, .205, 0, .02], [.13, .32, .235, 0, .02]], 11, 260);
+const fresh9 = m => { if (m.sent) { m.count = 0; m.sent = false; } return m; };
+/** Upright, but where the hand really is by the time it is drawn. H is the frame of whoever holds it. */
+const GRIP9 = new Float32Array(12);
+function gripped(H, c) { GRIP9.set(H); if (c.pose) { const q = handAt(c, c.grip9 ? 1 : 0, 0, 0, 0, 0), cy = H[3], sy = H[9]; GRIP9[0] += q[0] * cy + q[2] * sy; GRIP9[1] += q[1]; GRIP9[2] += -q[0] * sy + q[2] * cy; } return GRIP9; }
+HOLD.brolly = (H, r, c, f) => { H = gripped(H, c); const w = lerp(.1, 1, f), d = lerp(3.4, 1, f); pbox(H, 0, -.16, 0, .014, .86 + .1 * f, .014, 0x2a2e33, 11, r); pbox(H, 0, -.2, .012, .026, .1, .026, 0x6d4630, 3, r); putIn(fresh9(brolly9()), H, 0, .58 - .42 * (1 - f), 0, w, d, w, BROLLIES[c.id % 8], 4, r); };
+HOLD.folded = (H, r, c) => { pbox(H, 0, -.04, -.12, .024, .024, .1, 0x6d4630, 3, r); pbox(H, 0, -.05, .28, .05, .05, .6, BROLLIES[c.id % 8], 4, r); pbox(H, 0, -.032, .61, .012, .012, .08, STEEL, 11, r); };
+const SUIT9 = new Float32Array(12);
+HOLD.cape = (H, r, c) => { const p = c.pose, h = tall(c), cy = H[3], sy = H[9], E9 = SUIT9; if (!p) return; for (let i = 0; i < 4; i++) { trunkTo(p, i === 1 ? 1 : 0, i === 2 ? 1 : 0, i === 3 ? 1 : 0); const a = VT[0], b = VT[1], d = VT[2]; E9[i * 3] = a * cy + d * sy + (i ? 0 : H[0]); E9[i * 3 + 1] = b + (i ? 0 : H[1] + .95 * h - p[15]); E9[i * 3 + 2] = -a * sy + d * cy + (i ? 0 : H[2]); } putIn(fresh9(cape9()), E9, 0, 0, 0, h, h, h, CAPES[(c.id * 7) % 6], 0, r); };
+/** After the hands have been told what to do: who stands in the rain keeps it off, with a hand that has nothing else to do. */
+function rainwear(c, q, hold, amp, x, y, z, yaw) {
+  if (!WETTING.over || c.baby || amp < -1.05) return; const now = crowdNow.tick, wets = WETTING.rain && WETTING.over(x, y, z), k0 = c.open9 ?? 0; if (!wets && !k0 && !(q.a && WETTING.wet)) return; let hand = 0; const L = c.tools || []; for (let i = 0; i < c.toolN; i += TOOLN) if (L[i + 1] !== 3) hand = hand === 2 || L[i + 1] === 2 ? 2 : L[i + 1] === 0 ? 1 : hand === 1 ? 2 : hand;
+  if (hold === 'crate' || hold === 'basket' || hold === 'plate' || hold === 'dirty') hand = 2; const has = hash1(c.id * 2.7 + 1) < .55 && c.age > 9, use = has && hand < 2 && amp > -1.02; if (c.openT !== now) { c.open9 = c.openT < now - 40 || lapse > 5 ? (wets ? 1 : 0) : clamp(k0 + (wets ? 1 : -1) * Math.min(.1, 1 / 30) * 1.6, 0, 1); c.openT = now; }
+  if (!use) { if (wets || k0 > .5) give(c, 'cape', 3); return; } const s = hand ? 1 : -1, h = tall(c); if (c.open9 > .04) { armTo(hand, h, s * .13, .2, (amp < 0 ? .98 : 1.12) * h, .5); c.grip9 = hand; give(c, 'brolly', 3, 0, 0, 0, 0, c.open9); } else if (!hold) give(c, 'folded', hand);
+}
+/** Once all that is held has been drawn. */
+function rainwearDone() { for (const m of [RAINWEAR.brolly, RAINWEAR.cape]) if (m) { if (m.sent) m.count = 0; m.sent = true; m.visible = m.count > 0; if (!m.count) continue; for (const a of [m.instanceMatrix, m.geometry.attributes.acol, m.geometry.attributes.room]) a.needsUpdate = true; } }
