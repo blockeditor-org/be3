@@ -2895,7 +2895,6 @@ impl Refs {
     /// whatever it answered), and moves it between the listings of its old and new parent.
     pub fn revise(&self, mut summary: BlockSummary) -> Result<(), StoreError> {
         let block = summary.id;
-        let parent = summary.parent;
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
@@ -2903,20 +2902,10 @@ impl Refs {
             Self::put(&mut state, &summary, &mut rows);
             let listings: Vec<Listing> = state.listings.keys().copied().collect();
             for listing in listings {
-                let leaves = match listing {
-                    Listing::Children(under) => Some(under) != parent,
-                    Listing::Deleted => parent != Some(BlockParent::Detached),
-                    _ => false,
-                };
-                let joins = match listing {
-                    Listing::Children(under) => Some(under) == parent,
-                    Listing::Deleted => parent == Some(BlockParent::Detached),
-                    _ => false,
-                };
-                if leaves {
-                    Self::leave_listing(&mut state, listing, block, &mut rows);
-                } else if joins {
-                    Self::join_listing(&mut state, listing, block, &mut rows);
+                match lies_in(listing, &summary) {
+                    Some(true) => Self::join_listing(&mut state, listing, block, &mut rows),
+                    Some(false) => Self::leave_listing(&mut state, listing, block, &mut rows),
+                    None => {}
                 }
             }
         }
@@ -3007,42 +2996,43 @@ impl Refs {
     /// `Peer::listing`, as no summary names it).
     pub fn cached_listing(&self, listing: Listing) -> Option<Vec<BlockSummary>> {
         match listing {
-            Listing::Children(parent) => self.placed_in(listing, parent),
-            Listing::Deleted => self.placed_in(listing, BlockParent::Detached),
+            Listing::Children(_) | Listing::Deleted => self.placed_in(listing),
             _ => self.listing(&listing),
         }
     }
 
     /// A `Children` or `Deleted` listing this device fetched before, as summaries now place its
-    /// blocks: those it listed that are still under `parent`, then those whose summary is newer
+    /// blocks (`lies_in`): those it listed that are still there, then those whose summary is newer
     /// than the listing and puts them there (made or moved since, by this device online or
     /// pushed from the server, so in no listing it fetched). A block this device may no longer
     /// know of is left out.
-    fn placed_in(&self, listing: Listing, parent: BlockParent) -> Option<Vec<BlockSummary>> {
+    fn placed_in(&self, listing: Listing) -> Option<Vec<BlockSummary>> {
         let state = self.state.lock().unwrap();
         let listed = state.listings.get(&listing)?;
         let at = state.listed_at.get(&listing).copied().unwrap_or_default();
-        let empty = HashSet::new();
-        let there = state.placed.get(&parent).unwrap_or(&empty);
         // A block the server refused to make is kept only for its unsent row, not listed.
         let shown = |summary: &&BlockSummary| {
-            summary.access.can_know_exists()
+            lies_in(listing, summary) == Some(true)
+                && summary.access.can_know_exists()
                 && !state.unsent.get(&summary.id).is_some_and(|unsent| {
                     unsent.refused.is_some() && unsent.holds_creation_of(summary.id)
                 })
         };
         let mut placed: Vec<BlockSummary> = listed
             .iter()
-            .filter(|id| there.contains(id))
             .filter_map(|id| state.summaries.get(id))
             .filter(shown)
             .cloned()
             .collect();
+        let there: Box<dyn Iterator<Item = &BlockSummary>> = match listing {
+            Listing::Children(parent) => Box::new(
+                (state.placed.get(&parent).into_iter().flatten())
+                    .filter_map(|id| state.summaries.get(id)),
+            ),
+            _ => Box::new(state.summaries.values()),
+        };
         let mut since: Vec<BlockSummary> = there
-            .iter()
-            .filter(|id| !listed.contains(id))
-            .filter_map(|id| state.summaries.get(id))
-            .filter(|summary| summary.changed > at)
+            .filter(|summary| summary.changed > at && !listed.contains(&summary.id))
             .filter(shown)
             .cloned()
             .collect();
@@ -3053,24 +3043,14 @@ impl Refs {
 
     /// A local account's answer to `listing` (`Peer::local`), from every summary it holds, in
     /// the order of block ids as a server's is: with no other member, it may see every block,
-    /// and no settings are hidden from it to open.
+    /// and no settings are hidden from it to open. What blocks reference, and which the content
+    /// of their parents left out, is in that content, which the peer reads (`Peer::listing`).
     pub fn local_listing(&self, listing: Listing) -> Vec<BlockSummary> {
         let state = self.state.lock().unwrap();
-        let placed = |parent: BlockParent| -> Vec<BlockSummary> {
-            state
-                .summaries
-                .values()
-                .filter(|summary| summary.parent == Some(parent))
-                .cloned()
-                .collect()
-        };
-        let mut found = match listing {
-            Listing::Children(parent) => placed(parent),
-            Listing::Deleted => placed(BlockParent::Detached),
-            // From the blocks' content, which the peer reads (`Peer::listing`).
-            Listing::References(_) | Listing::Backrefs(_) => Vec::new(),
-            Listing::Shared | Listing::OpenSettings(_) => Vec::new(),
-        };
+        let mut found: Vec<BlockSummary> = (state.summaries.values())
+            .filter(|summary| lies_in(listing, summary) == Some(true))
+            .cloned()
+            .collect();
         found.sort_by_key(|summary| summary.id);
         found.dedup_by_key(|summary| summary.id);
         found
@@ -4933,15 +4913,15 @@ impl Refs {
         state.outbox.values().take(most).map(read).collect()
     }
 
-    /// Where each creation and move waiting in the outbox puts its block, in order.
-    pub fn placements(&self) -> Vec<(Uuid, BlockParent)> {
+    /// The block of each creation and move waiting in the outbox, in order.
+    pub fn placements(&self) -> Vec<Uuid> {
         let state = self.state.lock().unwrap();
         state
             .outbox
             .values()
             .filter_map(|op| match op {
-                Op::Create(creation) => Some((creation.block, creation.parent)),
-                Op::Move(moving) => Some((moving.block, moving.parent)),
+                Op::Create(creation) => Some(creation.block),
+                Op::Move(moving) => Some(moving.block),
                 Op::Publish(_)
                 | Op::Define(_)
                 | Op::Hold(_)
@@ -6159,6 +6139,20 @@ fn all_sent(summary: &BlockSummary, version: u64) -> Option<BlockSummary> {
         version: None,
         ..summary.clone()
     })
+}
+
+/// Whether `summary`'s block lies in `listing`, where a summary says it: none names what
+/// references a block. A deleted block keeps its parent, whose content names it no more, so the
+/// server holds it there no longer (`BlockSummary::held`), unless this device put it there since.
+pub(crate) fn lies_in(listing: Listing, summary: &BlockSummary) -> Option<bool> {
+    match (listing, summary.parent) {
+        (Listing::Children(under), parent) => Some(parent == Some(under)),
+        (Listing::Deleted, Some(BlockParent::Block(_))) => {
+            Some(!summary.held && summary.unplaced.is_none())
+        }
+        (Listing::Deleted, parent) => Some(parent == Some(BlockParent::Detached)),
+        _ => None,
+    }
 }
 
 fn newest(state: &State) -> u64 {
