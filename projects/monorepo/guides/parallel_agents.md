@@ -55,8 +55,8 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   builder has nothing else. Settle open design questions first, or make the question the task.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.
 - **`./scripts/factory run`** whenever it says to, a comment wakes you, or you marked something ready. It lands
-  the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch.
-  It prints the reports of what landed, and nothing keeps them: put what they say for the backlog there or in a task.
+  the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the
+  reports of what landed, which no later command does: put what they say for the backlog there, or in a task.
 - **Decisions.** `run` stops at a batch in which CI accepted snapshots no branch did. Look at them in the
   pull request's summary comment, then `approve`, or `return ID WHY` the task that caused them. Ask the user
   only what you cannot decide.
@@ -67,8 +67,8 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   fault it is, `return` that task instead of waiting for the search.
 - `./scripts/factory status` is everything there is to know after a restart or a compaction. It marks a task
   `STUCK` whose branch got no push for 3 hours: read the builder's latest `result` (`list_events` with
-  `kinds: ["result"]`), then message or replace it. It marks a builder `NO TASK` who is awake with nothing to do, as when the message a
-  command printed for it was never sent: send it.
+  `kinds: ["result"]`), then message or replace it. It marks a builder `NO TASK` who is awake with nothing
+  to do, as when the message a command printed for it was never sent: send it.
 - When the user reverses a decision that already landed, the task is a `git revert` of it alone.
 
 ### Builders

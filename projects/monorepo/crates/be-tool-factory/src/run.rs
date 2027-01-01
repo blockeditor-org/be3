@@ -148,10 +148,7 @@ impl Factory<'_> {
 
     fn landed(&self, number: u64, head: &str, said: &mut String) -> Result<Step> {
         let update = self.update("run: land", |state| Ok(state.land(number, head, self.now)))?;
-        let _ = writeln!(
-            said,
-            "Batch {number} is on main, with its builders' reports:"
-        );
+        let _ = writeln!(said, "Batch {number} is on main:");
         for task in &update.answer {
             let _ = writeln!(said, "  {}: {}", task.id, task.title);
             for line in task.report.lines() {

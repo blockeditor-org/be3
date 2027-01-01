@@ -161,7 +161,12 @@ fn read(sheet: &str) -> Result<Vec<Entry>> {
                 "builder" => entry.builder = some,
                 "hold" => entry.hold = some,
                 "branch" => entry.branch = some,
-                "ready" => entry.ready = some,
+                "ready" => {
+                    let why = some.ok_or_else(|| {
+                        format!("task {} does not say why it is ready", entry.key)
+                    })?;
+                    entry.ready = Some(why);
+                }
                 name => return Err(format!("task {} has no field {name:?}", entry.key)),
             }
         }
