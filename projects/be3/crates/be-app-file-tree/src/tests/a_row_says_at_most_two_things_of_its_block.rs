@@ -3,11 +3,12 @@ use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
 
 use super::*;
 
-const MARKS: [&str; 7] = [
-    "move", "unread", "access", "link", "share", "settings", "sorted",
+const MARKS: [&str; 13] = [
+    "try-again", "review", "restore", "move", "unread", "access", "link", "share", "settings",
+    "tag", "tags", "sorted", "generated",
 ];
 
-fn marks(fixture: &Fixture, block: Uuid) -> Vec<&'static str> {
+pub(super) fn marks(fixture: &Fixture, block: Uuid) -> Vec<&'static str> {
     let shown = |mark: &&str| fixture.test.shown(&format!("file-tree.{block}.{mark}"));
     MARKS.into_iter().filter(|mark| shown(&mark)).collect()
 }
