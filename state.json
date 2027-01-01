@@ -26,11 +26,11 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -123,16 +123,12 @@
         13
       ],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798792333,
-      "review": {
-        "commit": "16c47cc5c94de6d3ea7ebbf11d3310bfe55edb4e",
-        "passed": true,
-        "notes": "Reviewed 16c47cc5c9 by reading, against 9c74355db8, which passed; nothing was built or run, and the paintings were not looked at.\nThe rebase changes only what it should: by `git range-diff`, the commits before it are the same but for the file tree's menu.rs, which this task no longer touches, an import in ui.rs, and paintings. Main's one menu (`BlockMenu`) serves workspaces too, and offers Inspect under More (`MoreItems`), so where a workspace came from can still be reached; the test goes there by `choose_more`. Share stays at the head of the menu, where the host test of a local account clicks it. The host's three menu paintings and my_files_offers_no_delete.. are main's again. What main gained uses none of the calls that lost their organization. It is on main's tip (b4a14926f7). Nothing must be fixed.\nNot blocking: the report should no longer say that workspaces' menus did not offer Inspect before, nor list the file tree's workspace menu and the three host paintings of menus as accepted; its test counts are from before this rebase."
-      },
-      "commit": "16c47cc5c94de6d3ea7ebbf11d3310bfe55edb4e",
+      "stage": "returned",
+      "since": 1798795056,
+      "review": null,
+      "commit": null,
       "report": "Step 3 of attaching_an_account.md is done and removed from the plan, with the two faults first.\n\nFault 1: a place is kept only where attaching would make it (`lies_as_made`), else the next id, up to 32 (`PLACES`), then \"The server has no free place for these files. Use a different account.\"\nFault 2, what I chose: the waiting `Defining` keeps which local name it came from (`from: Option<DefinedIn>`, a critical field added to the frozen type). The local mark is cleared only when the server took the name, only if the name is still at that version, and only if no commit or definition of the block still waits. Comparing reads the outbox's name over the known one.\n\nLinks: a link shows and references its block whichever organization it names, if the block is here; no text is rewritten.\n\"You\": the account's block keeps each former account (`AccountBlock::former`, new frozen `FormerAccount`, `KeptContacts::former`): name, signing key, workspaces and when. This also fixed a bug: chat messages written offline were judged `Bad` after an attach, and hidden. An imported entry by an author nobody knows a key of is now `Unverified`, not `Bad`.\nWhere a workspace came from: in its Inspect dialog.\nThe page says which workspace new files go into, which workspace has the name of one there, and whose the files are that stop an attach.\nShare on a local account offers to attach it.\nFound by the new page test and fixed: the host was not told when edits were set aside, so the comparison could stay stale.\n\nRebased onto main twice, the last time after task 6, whose one menu offers Inspect on workspaces too (under More), so this task's own change to the menus is gone. Since the first review only a waiting commit or definition keeps a carried name from counting as sent, with two tests of it and one of a former account's record this build does not read.\n\nTests on the last commit, each suite whole and passing: be-app-desktop 126, be-app-file-tree 123, be-root-accounts-ui 11, be-app-workspace 151, be-host-blocks 130, be-host-stack 554. On main before its last 7 commits: be-block-client 617, be-block-type-host 220, be-host-core 53, be-root 32, be-sdk-root 190, be-sdk-type-guest 255, be-sdk-test 67, be-app-text 109, be-app-chat 34, be-tool-cli 61. Before task 6: be-block 21, be-type-chat 10, be-type-text 19, be-sdk-api 64, be-app-settings 85. `./scripts/verify` was not run.\n\nbe-host-tests ran whole on the last commit with --update, so what it shows is which paintings differ: 18 that this task doesn't draw (the report strip's: a_moment_is_marked.., a_report_holds.., a_root_that_stops.., on_a_phone_the_strip_is..; and on_a_phone_a_pages_bars_float..). I left main's. On main alone at 3eae1162e5 I ran three of those tests, and each failed. Main has landed batches since, so either CI doesn't check them or draws them otherwise than this VM; I don't know which.\n\nPaintings accepted: the accounts page (what is added, what stops it), a workspace's Inspect, and Share on a local account.\n\nFor a few minutes the pushed branch lacked its last five commits, as I pushed in the middle of a rebase; the whole of it is there now.\n\nUndone, for the backlog:\n- A link to an offline account's My files or Unfiled opens nothing once attached; the plan said it opens the reader's, and now says what it does.\n- An old name can come back over a newer one if a carried name still waits, the block is renamed in the server account, and the same local account is attached again before the outbox is empty.\n- `VersionCommit.author` and `VersionOperation.author` still give the local account's id. Nothing found shows them; map them with `Peer::is_now` if something does.\n- Another device's chat that is already open says \"You\" only once reopened.\n- `a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wrong` (be-host-stack) failed once on an earlier commit and passed every time since. It changes the graph by hand while the worker runs, so I take it for a race; not proven.\n\nTo know: references now also tell the server the ids of blocks in other organizations that a text links to.",
-      "returned": null
+      "returned": "Batch 37 (https://github.com/blockeditor-org/be3/actions/runs/53117757324/job/164485835192) failed in two places, both this task's. (1) be-tool-frozen:test, every_snapshot_of_a_servers_data_still_serves_what_it_held: 'has overflowed its stack', abort. Find out what grew (a future or a value held on the stack, or a recursion without an end over the new former accounts) and cure that, not the test's stack: threads on Android and in wasm have small ones too. If it is only size, say how much a call took before and after. (2) be-wasm-host/src/tests.rs:150 calls replicas::describe with four arguments, it takes three. Build the test-harness of every crate that names what you changed, be-wasm-host and be-tool-frozen among them, and run those two suites."
     },
     {
       "id": 32,
@@ -294,19 +290,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 38,
-    "pull": 1087,
-    "branch": "factory/batch/38",
-    "base": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
-    "built": "03231040c675323af778c891ca3c9af21abcb11b",
-    "tasks": [
-      25
-    ],
-    "approved": null,
-    "since": 1798795006,
-    "looked": 1798795006
-  },
+  "batch": null,
   "search": {
     "suspects": [
       25,
