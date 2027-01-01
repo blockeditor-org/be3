@@ -1,0 +1,41 @@
+use super::*;
+use thumbnails::{Thumb, Turn};
+
+/// Nothing a hidden page places is painted, so a render for it would hold its turn until that ran out.
+#[test]
+fn a_preview_takes_no_turn_while_nothing_shows_its_page() {
+    let executor = be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+        be_wasm_ops::guest::Serve::Done(be_wasm_ops::Outcome::Err(be_wasm_ops::OpError::Canceled))
+    }));
+    executor.enter(|| {
+        let child = queued(1);
+        let page = running("files", &[7]);
+        let placing = EditorInstanceId(7);
+        *child.editor.placer.borrow_mut() = Some((page.clone(), placing));
+        let shows = |hidden| {
+            let shown = EditorShown {
+                hidden,
+                ..EditorShown::default()
+            };
+            page.set_placed(placing, shown);
+        };
+        let next = || thumbnails::next_turn(&child, be_lib_geometry::vec2(100.0, 100.0), true);
+        let picture = || Some(picture((384.0, 384.0)));
+
+        shows(true);
+        assert_eq!(next(), Turn::Hide);
+        for thumb in [
+            Thumb::Unseen { stale: picture() },
+            Thumb::Kept(picture().unwrap()),
+            Thumb::Asking { stale: None },
+        ] {
+            *child.editor.thumbnail.borrow_mut() = thumb;
+            assert_eq!(next(), Turn::Stay, "nor is its block drawn live there");
+        }
+
+        shows(false);
+        assert_eq!(next(), Turn::Open);
+        *child.editor.thumbnail.borrow_mut() = Thumb::Unseen { stale: picture() };
+        assert_eq!(next(), Turn::Ask);
+    });
+}
