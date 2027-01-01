@@ -30,7 +30,6 @@ as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My file
   unless somebody opened My files, which then goes back to what opened it. The switcher lists the two as one.
 - A dock made wider from Home shows the tab its panes showed last.
 
-
 ## Touch and selection
 
 Hold selects, hold and move carries, on every size alike: it is the only way to order by finger. While something is

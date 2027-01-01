@@ -9,7 +9,7 @@ fn the_sidebar_shows_one_folder_alone_until_all_files_is_pressed() {
     } = listed();
     let shown = |fixture: &Fixture, id: Uuid| fixture.test.shown(&format!("file-tree.{id}.row"));
 
-    fixture.choose(folder.id, "Show only this in sidebar");
+    fixture.choose_more(folder.id, "Show only this in sidebar");
     assert!(shown(&fixture, folder.id));
     assert!(shown(&fixture, inside[0].id));
     assert!(!shown(&fixture, MY_FILES));

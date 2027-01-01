@@ -1,5 +1,5 @@
 //! The files' rows. Each container shown (a section, an open folder, Unfiled, Recently
-//! deleted) is a memo of what it lists, in order (`Container`); the pane's rows are the
+//! Deleted) is a memo of what it lists, in order (`Container`); the pane's rows are the
 //! containers' laid end to end (`Outlined`), and each row is a memo of its own (`Tree::find`). So a
 //! change to one block runs its own row, and the listing it is in only where that is ordered by
 //! what changed.

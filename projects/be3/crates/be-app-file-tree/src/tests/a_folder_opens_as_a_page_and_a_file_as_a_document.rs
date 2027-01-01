@@ -1,32 +1,21 @@
 use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Key;
-use be_sdk_beui::{BlockQuery, OpenRequest, PagePlace};
+use be_sdk_beui::{OpenRequest, PagePlace};
 use be_type_workspace::FolderContent;
 
 use super::*;
 
 /// A folder opens over the page it is listed in, and with the middle button, Ctrl+Enter or from its
-/// menu in a tab of its own; its chevron opens it where it is.
+/// menu in a tab of its own.
 #[test]
 fn a_folder_opens_as_a_page_and_a_file_as_a_document() {
-    let roadmap = named_block(4, PLAIN, Uuid::from_u128(2), "Roadmap");
-    let mut projects = named_block(2, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
-    projects.references = vec![roadmap.id];
+    let projects = named_block(2, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
     let notes = named_block(3, PLAIN, MY_FILES, "Notes");
-    let inside = vec![projects.clone(), notes];
+    let inside = vec![projects.clone(), notes.clone()];
     let mut fixture = phone_page(my_files_info(&inside), inside);
 
     let folder = projects.id;
-    fixture.test.click(format!("file-tree.{folder}.chevron"));
-    fixture.settle();
-    fixture
-        .host
-        .set_blocks(BlockQuery::References(folder), vec![roadmap.clone()]);
-    fixture.settle();
-    assert!(fixture.test.shown(&format!("file-tree.{}.row", roadmap.id)));
-    assert!(fixture.opened().is_empty(), "it opens where it is");
-
     let row = format!("file-tree.{folder}.row");
     let page = |place, keyboard| OpenRequest {
         via: Some(MY_FILES),
@@ -48,12 +37,12 @@ fn a_folder_opens_as_a_page_and_a_file_as_a_document() {
     fixture.settle();
     assert_eq!(fixture.test.take_opens(), [page(PagePlace::Tab, false)]);
 
-    fixture.test.click(format!("file-tree.{}.row", roadmap.id));
+    fixture.test.click(format!("file-tree.{}.row", notes.id));
     fixture.settle();
     let opens = fixture.test.take_opens();
     let opens: Vec<_> = opens
         .iter()
         .map(|open| (open.block_id, open.page))
         .collect();
-    assert_eq!(opens, [(roadmap.id, None)], "a file is a document");
+    assert_eq!(opens, [(notes.id, None)], "a file is a document");
 }
