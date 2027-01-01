@@ -7,7 +7,8 @@ use be_host_base::host;
 use be_host_stack::accounts::{self, Detached, ServerLocation};
 use be_host_stack::attach::Local;
 use be_host_stack::detach::{self, Going, Outcome};
-use be_wasm_stack_api::{LackingRow, Leaves};
+use be_wasm_stack_api::{LackingRow, Leaves, NotCarried};
+use uuid::Uuid;
 
 use crate::{Account, StackState};
 
@@ -19,7 +20,9 @@ pub struct Detaching {
     /// Whether the stack is asked what stays, or has the files had.
     asked: Option<host::Mailbox>,
     leaves: Option<Leaves>,
-    lacking: Option<Vec<LackingRow>>,
+    lacking: Option<Vec<(Uuid, LackingRow)>>,
+    /// The files that the person said to go on without, as far as the server lost them.
+    without: Vec<Uuid>,
     failed: Option<String>,
 }
 
@@ -31,6 +34,7 @@ impl Detaching {
             asked: None,
             leaves: None,
             lacking: None,
+            without: Vec::new(),
             failed: None,
         }
     }
@@ -100,13 +104,18 @@ impl StackState {
         detaching.to = Some((local(&kept, &detaching.account), Going::default()));
     }
 
-    /// Tries again what did not go on.
+    /// Tries again what did not go on, without what the server lost once that is all it lacks.
     pub fn detach_again(&mut self) {
         if let Some(detaching) = &mut self.detaching
             && detaching.asked.is_none()
         {
             detaching.failed = None;
-            detaching.lacking = None;
+            if let Some(lacking) = detaching.lacking.take()
+                && lacking.iter().all(|(_, row)| row.why == NotCarried::Lost)
+            {
+                let lost = lacking.into_iter().map(|(block, _)| block);
+                detaching.without.extend(lost);
+            }
             if self.organization.is_none() {
                 self.retry_organizations();
             }
@@ -166,7 +175,8 @@ impl StackState {
             Some((to, going)) => {
                 *going = Going::default();
                 let name = detaching.account.name.clone();
-                let detached = detach::detach(to.clone(), name, going.clone());
+                let without = detaching.without.clone();
+                let detached = detach::detach(to.clone(), name, without, going.clone());
                 crate::request(detached, StackState::detached)
             }
         });
@@ -248,7 +258,9 @@ impl StackState {
             None => Shown::Looking,
         };
         Some(match (&detaching.lacking, &detaching.failed) {
-            (Some(lacking), _) => Shown::Lacking(lacking.clone()),
+            (Some(lacking), _) => {
+                Shown::Lacking(lacking.iter().map(|(_, row)| row.clone()).collect())
+            }
             (None, Some(why)) => Shown::Failed(why.clone()),
             (None, None) if unlisted => match &self.organization_error {
                 Some(error) => Shown::Failed(error.why.clone()),

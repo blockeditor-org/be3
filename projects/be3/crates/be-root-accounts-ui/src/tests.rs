@@ -127,9 +127,13 @@ mod what_detaching_means_is_told_first;
 mod what_stops_an_attach_is_told;
 
 /// What the page of `attaching` shows, with `refused` edits kept back.
-fn attach_page(attaching: Attaching, refused: usize) -> impl Fn() -> NodeId + Clone + 'static {
+fn attach_page(
+    attaching: Attaching,
+    refused: usize,
+    beside: Vec<AccountRow>,
+) -> impl Fn() -> NodeId + Clone + 'static {
     move || {
-        let attaching = attaching.clone();
+        let (attaching, beside) = (attaching.clone(), beside.clone());
         view! {
             <AttachPage
                 to={create_memo(|| "ada@example.com".to_owned())}
@@ -138,6 +142,8 @@ fn attach_page(attaching: Attaching, refused: usize) -> impl Fn() -> NodeId + Cl
                 on_refused={|| {}}
                 on_add={|| {}}
                 on_again={|| {}}
+                beside={create_memo(move || beside.clone())}
+                on_move={|_: String| {}}
                 on_switch={|| {}}
                 on_cancel={|| {}}
             />
