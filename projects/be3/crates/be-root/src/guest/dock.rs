@@ -64,9 +64,9 @@ pub(super) struct RootDock {
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
     watched: WatchedScreen,
-    /// While something of it keeps the keyboard, the layer that had it before
-    /// (`keyboard_over_bodies`).
-    trapped: Option<Option<LayerId>>,
+    /// While something of it keeps the keyboard, the layer that had it before and the body of its
+    /// focused tab as it took it (`keyboard_over_bodies`).
+    trapped: Option<(Option<LayerId>, Option<ChildId>)>,
     /// Whether a field of its own had its focus when that was last asked.
     typed: bool,
     /// What each window shows of its surface.
@@ -502,8 +502,8 @@ impl RootDock {
 
     /// Where the keyboard, now in `focused`, goes if something the dock opened over its bodies (a tab's
     /// menu, or its page's) opened or closed since this was last asked. The press that opened it left the keyboard
-    /// where it was, and as it closes that gets it back, unless a tab in another body is the dock's
-    /// focused one by then (what a row of the menu did put it there), whose body `children` are asked to
+    /// where it was, and as it closes that gets it back, unless the dock's focused tab is another by
+    /// then (what a row of the menu did put it there), whose body `children` are asked to
     /// give it. Neither gets it if the keyboard went elsewhere, or a field of the dock's own has it.
     pub(super) fn keyboard_over_bodies(
         &mut self,
@@ -516,11 +516,18 @@ impl RootDock {
             let traps = document.layers().takes_keyboard();
             (traps, document.focused_ime_area().is_some())
         });
+        let shown = self
+            .held
+            .bodies
+            .borrow()
+            .iter()
+            .find(|body| body.focused.get())
+            .map(|body| body.id);
         let began = !std::mem::replace(&mut self.typed, types) && types;
         if traps {
             children.focus_docked(None);
             let opened = self.trapped.is_none();
-            self.trapped.get_or_insert(focused);
+            self.trapped.get_or_insert((focused, shown));
             return opened.then_some(DOCK_LAYER);
         }
         // A field of its own that opened (a tab's name edited in it) takes it from the page that the
@@ -532,16 +539,13 @@ impl RootDock {
                 return Some(DOCK_LAYER);
             }
         }
-        let before = self.trapped.take()?;
+        let (before, shown_before) = self.trapped.take()?;
         // One of the dock's own that had it, as a button gone to by Tab, has it again.
         if focused != Some(DOCK_LAYER) || before == Some(DOCK_LAYER) || types {
             return None;
         }
-        let bodies = self.held.bodies.borrow();
-        let shown = bodies.iter().find(|body| body.focused.get());
-        let shown = shown.map(|body| body.id);
         let within = before.and_then(|before| children.docked_into(before));
-        if shown.is_some() && shown != within {
+        if shown.is_some() && shown != within && (shown != shown_before || before.is_none()) {
             children.focus_docked(shown);
             return None;
         }
