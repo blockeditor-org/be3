@@ -26,6 +26,7 @@ Guides:
 - projects/be3/guides/canvas.md: the infinite canvas app and its block type: the model and raster layers, profiles, line binding, hand-drawn and freehand drawing, gestures, device input, export, and its tests and bench
 - projects/be3/guides/chat.md: the chat block: its header and log, merging, the editor and sending state, notifications, unread counts
 - projects/be3/guides/common_commands.md: for people too: running things as a person (a window, the VR simulator and an XR headset, the displays and the login session, an Android device) and as an agent (headless `:dev`, `drive`), and every buck2 target
+- projects/be3/guides/formulas.md: the formulas of database tables: how one is stored, what its text means, how be-sdk-formula works them out
 - projects/be3/guides/frozen_formats.md: which saved formats are frozen and which are not, what a frozen one may still change and how, how to freeze another, and the tests that hold them
 - projects/be3/guides/hosting.md
 - projects/be3/guides/desktop.md: be-host as a desktop, what every host shares: the `be3:desktop` package, DesktopHost and the mailbox, program windows as tabs, displays as one space, a shell that stops

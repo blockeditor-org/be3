@@ -1,0 +1,15 @@
+[package]
+name = "be-sdk-formula"
+description = "The formulas of database tables: reading, showing and working them out, without a UI"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-block-model = { path = "../be-block-model" }
+be-lib-datetime = { path = "../be-lib-datetime" }
+be-type-database = { path = "../be-type-database" }
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true
