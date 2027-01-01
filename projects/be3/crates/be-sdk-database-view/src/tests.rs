@@ -1,13 +1,10 @@
-use std::cell::Cell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::testing::Host;
 use be_sdk_beui::{BeuiRoot, Editor};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
@@ -49,7 +46,7 @@ impl BeuiRoot for TableRoot {
 const TABLE: Uuid = Uuid::from_u128(0xdb_1002);
 
 /// A table shown by its own view, with these fields, and their ids.
-fn table(fields: &[(&str, DatabaseFieldType)]) -> (BeuiTest<TableRoot>, TableView, Vec<Uuid>) {
+fn table(fields: &[(&str, DatabaseFieldType)]) -> (BeuiTest<TableRoot>, Vec<Uuid>) {
     let mut content = DatabaseContent::default();
     let mut add = |(name, kind): &(&str, DatabaseFieldType)| {
         let (id, edit) = Database::add_field(*name, *kind);
@@ -57,25 +54,10 @@ fn table(fields: &[(&str, DatabaseFieldType)]) -> (BeuiTest<TableRoot>, TableVie
         id
     };
     let ids = fields.iter().map(&mut add).collect();
-    let host = Host::default();
-    host.set_editable(true);
-    let owner = be_sdk_beui::testing::open(&host, TABLE);
-    let editor = *owner;
-    let held = Rc::new(Cell::new(None));
-    let keep = Rc::clone(&held);
-    let mut harness = BeuiTest::with_view(owner, move || {
-        let data = TableView::of_table(editor);
-        keep.set(Some(data));
-        view! {
-            <Root>
-                <Grid data={data} />
-            </Root>
-        }
-    });
+    let mut harness = BeuiTest::<TableRoot>::editing(TABLE);
     harness.hold(None, content);
     harness.run();
-    let data = held.get().expect("the view was built");
-    (harness, data, ids)
+    (harness, ids)
 }
 
 fn order(

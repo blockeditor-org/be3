@@ -129,14 +129,17 @@ fn main() {
     let typed = letters.map(|letter| frame(&mut test, vec![Input::Text(letter.to_string())]));
     report("type", typed.collect());
     let entered = (0..STEPS / 4).map(|index| {
-        frame(&mut test, vec![Input::Text(index.to_string())])
-            + frame(&mut test, press(Key::Enter))
+        frame(&mut test, vec![Input::Text(index.to_string())]) + frame(&mut test, press(Key::Enter))
     });
     report("enter", entered.collect());
     test.settle();
     let rows = test.content::<DatabaseContent>(None);
     let first = rows.ids(ObjectId::ROOT, Database::ROWS)[TYPED];
-    let held = rows.root().rows.get(first).and_then(|row| row.value(name).cloned());
+    let held = rows
+        .root()
+        .rows
+        .get(first)
+        .and_then(|row| row.value(name).cloned());
     assert!(
         matches!(&held, Some(DatabaseValue::String(text)) if text.contains("brown")),
         "what was typed is in the cell: {held:?}"
