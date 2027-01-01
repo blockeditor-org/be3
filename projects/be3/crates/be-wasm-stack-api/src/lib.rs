@@ -261,6 +261,8 @@ pub mod types {
         Offline,
         /// Why the two could not be compared, in words.
         Failed(String),
+        /// Files of another account are being moved to this one first: of the one of this name.
+        Moving(String),
         Done(Compared),
     }
 
@@ -1589,6 +1591,8 @@ pub mod types {
         AttachAccount,
         /// Add its files to the account open now, as `core-view.attaching` shows.
         AddAttached,
+        /// Have what the account of this key has of its files given to the account open now.
+        MoveFromAccount(String),
         /// Compare the two accounts again.
         CompareAgain,
         /// Attach nothing, and open the account kept on this device again.

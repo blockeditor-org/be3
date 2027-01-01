@@ -6159,6 +6159,13 @@ pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {
     }
 }
 
+/// Another account of this device, signed in beside the one open for as long as it is asked
+/// something.
+pub(super) async fn beside(config: &Config) -> Result<Peer<Store>, ClientError> {
+    let connected = connect(config, objects(config)?, super::refs(config)?);
+    Ok(connected.await?.0)
+}
+
 async fn connect(
     config: &Config,
     store: Store,

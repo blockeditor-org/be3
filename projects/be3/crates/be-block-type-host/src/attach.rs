@@ -272,6 +272,32 @@ pub async fn attach<S: ObjectStore>(
     }
 }
 
+/// Has My files of `peer`'s account, online, list none of `blocks`, which another account took over:
+/// it would go on showing each as one it may not open.
+pub async fn unlist<S: ObjectStore>(
+    peer: &Peer<S>,
+    modules: &mut impl Lists,
+    blocks: &[Uuid],
+) -> Result<(), NotAttached> {
+    let [files, _] = files(peer);
+    let there = known(peer, &[files]).await?;
+    if !there.contains_key(&files) {
+        return Ok(());
+    }
+    let mut into = Into {
+        to: peer,
+        modules,
+        there: &there,
+        leaves: HashMap::from([(files, blocks.to_vec())]),
+    };
+    let files = blank(files, WORKSPACE_TYPE, "My files");
+    if let Some(made) = into.listed(files, BlockParent::Root, &[]).await? {
+        peer.carry(peer, &[Goes::Writes(made)]).await?;
+        peer.drain(|_| false).await?;
+    }
+    Ok(())
+}
+
 /// My files and Unfiled of `peer`'s account.
 pub(crate) fn files<S: ObjectStore>(peer: &Peer<S>) -> [Uuid; 2] {
     let (organization, account) = (peer.organization(), peer.account());

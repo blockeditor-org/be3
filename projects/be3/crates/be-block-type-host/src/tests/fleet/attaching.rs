@@ -6,7 +6,7 @@ use be_block_protocol::Listing;
 use be_type_workspace::WorkspaceContent;
 
 use super::*;
-use crate::attach::{Arrives, Lists, Names, NotAttached, Row, Survey, attach, survey};
+use crate::attach::{Arrives, Lists, Names, NotAttached, Row, Survey, attach, survey, unlist};
 use crate::detach::{Found, Had, Lacking, Settles, detach, gather};
 use crate::transfer::Asked;
 
@@ -218,6 +218,15 @@ impl Attaching {
         signed_in(&self.server, &self.rounds, &phrase, &token)
     }
 
+    /// Has the device go on with another account, which has nothing yet: the one it had, on another
+    /// device of its own.
+    pub(in crate::tests) fn switch(&mut self, name: &str) -> Arc<Peer<MemoryStore>> {
+        self.token = self.server.token(self.server.account(name).id);
+        self.phrase = be_block_keys::RecoveryPhrase::generate();
+        let other = signed_in(&self.server, &self.rounds, &self.phrase, &self.token);
+        std::mem::replace(&mut self.elsewhere, Arc::new(other))
+    }
+
     /// Has `another` make the workspace `id`, whoever that id is kept for.
     pub(in crate::tests) fn plant(&mut self, another: &Peer<MemoryStore>, id: Uuid) {
         let account = self.elsewhere.account();
@@ -355,6 +364,12 @@ impl Accounts {
         attach(local, online, &mut modules, &names(), shown).await
     }
 
+    pub(in crate::tests) async fn unlist(&mut self, from: &Peer<MemoryStore>, blocks: &[Uuid]) {
+        let mut modules = ListsIn(&mut self.replicas, (&self.online, &self.shared));
+        let unlisted = unlist(from, &mut modules, blocks).await;
+        unlisted.expect("My files lists them no longer");
+    }
+
     /// Sends all that waits, merging what was changed on the server too, as the app does.
     pub(in crate::tests) async fn send(&mut self) {
         while self.online.outbox_front(1) != [] {
@@ -365,6 +380,7 @@ impl Accounts {
                     | Drained::Published { .. }
                     | Drained::Held { .. }
                     | Drained::Moved { .. }
+                    | Drained::Resealed { .. }
                     | Drained::Appended { .. } => {}
                     Drained::Diverged { block, remote, .. } => {
                         let ctx = (&self.online, &self.shared);
@@ -589,17 +605,14 @@ pub(in crate::tests) async fn files(peer: &Peer<MemoryStore>) -> Files {
     shown
 }
 
+pub(in crate::tests) fn card(peer: &Peer<MemoryStore>, name: &str) -> be_block_keys::ContactCard {
+    let (account, identity) = (peer.account(), peer.keys().identity());
+    be_block_client::contacts::card(account, identity, name, "someone@example.com")
+}
+
 /// Has the two accounts be each other's contact.
 pub(in crate::tests) async fn befriend(maker: &Peer<MemoryStore>, accepter: &Peer<MemoryStore>) {
-    use be_block_client::contacts::{Expected, accept_link, card, make_link};
-    let card = |peer: &Peer<MemoryStore>, name| {
-        card(
-            peer.account(),
-            peer.keys().identity(),
-            name,
-            "someone@example.com",
-        )
-    };
+    use be_block_client::contacts::{Expected, accept_link, make_link};
     let identity = |peer: &Peer<MemoryStore>| peer.keys().identity().clone();
     let code = make_link(&maker.connection(), &identity(maker), &card(maker, "Maker"))
         .await

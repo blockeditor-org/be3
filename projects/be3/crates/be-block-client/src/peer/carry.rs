@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use be_block_commit::{Commit, CommitId};
+use be_block_commit::{ChangeId, Commit, CommitId};
 use be_block_content::BlockMetadata;
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, KeyKind, KeySet};
@@ -42,6 +42,9 @@ pub struct Brings {
     /// Defined since it was made, where no commit holds that.
     defined: bool,
     commits: Vec<Pending>,
+    /// The commit that `commits` go on, where the account it goes to has it sealed again, with the
+    /// one it has.
+    again: Option<(CommitId, CommitId)>,
     /// What it holds for good, which no commit names.
     for_good: Vec<Hash>,
     /// Its data keys, oldest first.
@@ -336,7 +339,7 @@ impl<S: ObjectStore> Peer<S> {
         let block = summary.id;
         from.check_reads(block)?;
         let has = there.and_then(|there| self.head_of(there));
-        let commits = self.sent_after(from, summary, has).await?;
+        let (commits, again) = self.sent_after(from, summary, has).await?;
         let log = from.export_log(block).await?;
         let logged = match there {
             Some(there) if !log.is_empty() => self.logged_of(there, &log).await?,
@@ -382,6 +385,7 @@ impl<S: ObjectStore> Peer<S> {
             owner,
             defined,
             commits,
+            again,
             for_good,
             keys,
             log,
@@ -632,13 +636,27 @@ impl<S: ObjectStore> Peer<S> {
                 }),
             }));
         }
+        let mut commits = brings.commits.clone();
+        // On the one it has, or what it was sealed again from would count as an edit beside it.
+        if let Some(again) = brings.again {
+            let mut moved = HashMap::from([again]);
+            for commit in &mut commits {
+                let on = self
+                    .reseal_pending(key, commit, &moved, commit.time)
+                    .await?;
+                moved.insert(commit.commit, on.commit);
+                *commit = on;
+            }
+            let objects: Vec<_> = commits.iter().flat_map(Pending::objects).collect();
+            self.commits.vault().store().sync(&objects)?;
+        }
         let history = self.imported_history(block, &brings.log, brings.logged, key, &async || {});
         Ok(Carried {
             block,
             creation: None,
             moves: None,
             before,
-            commits: brings.commits.clone(),
+            commits,
             history: history.await?,
         })
     }
@@ -707,19 +725,22 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The commits `from` has of the block `summary` tells of, from its newest back to one that
     /// `has`, the newest of this account, holds, along the first parent of each, to be
-    /// sent oldest first: what a merge brought in goes with it.
+    /// sent oldest first: what a merge brought in goes with it. One that `has` holds sealed again
+    /// (`Peer::reseal`) ends them too, and is told with the one it became.
     async fn sent_after(
         &self,
         from: &Self,
         summary: &BlockSummary,
         has: Option<CommitId>,
-    ) -> Result<Vec<Pending>, ClientError> {
+    ) -> Result<(Vec<Pending>, Option<(CommitId, CommitId)>), ClientError> {
         let block = summary.id;
         if from.is_unsealed_here(block) {
             return Err(ClientError::NotYet(block));
         }
         let vault = from.commits.vault();
         let mut sent = Vec::new();
+        let mut changes = None;
+        let mut again = None;
         let mut at = from.newest(summary);
         while let Some(id) = at {
             if let Some(has) = has
@@ -728,6 +749,18 @@ impl<S: ObjectStore> Peer<S> {
                 break;
             }
             let commit = from.commits.get(id)?;
+            if let Some(has) = has {
+                let changes = match &mut changes {
+                    Some(changes) => changes,
+                    none => none.insert(self.changes_in(has)?),
+                };
+                if let Some(held) = changes.get(&commit.change_id(id))
+                    && self.says_the_same(*held, from, &commit).await?
+                {
+                    again = Some((id, *held));
+                    break;
+                }
+            }
             // What the device let go of ends what it can send.
             let expected = match commit.parents.first() {
                 Some(parent) => match from.commits.try_get(*parent)? {
@@ -759,7 +792,42 @@ impl<S: ObjectStore> Peer<S> {
             at = expected;
         }
         sent.reverse();
-        Ok(sent)
+        Ok((sent, again))
+    }
+
+    /// The commits in the history of `head` that were written in another's place, by the change
+    /// both are: of more than one, the newest.
+    fn changes_in(&self, head: CommitId) -> Result<HashMap<ChangeId, CommitId>, ClientError> {
+        let mut changes: HashMap<ChangeId, (i64, CommitId)> = HashMap::new();
+        for id in self.commits.ancestry(head)? {
+            if let Some(commit) = self.commits.try_get(id)?
+                && let Some(change) = commit.change
+            {
+                let at = changes.entry(change).or_insert((commit.time, id));
+                *at = (*at).max((commit.time, id));
+            }
+        }
+        let changes = changes.into_iter();
+        Ok(changes.map(|(change, (_, id))| (change, id)).collect())
+    }
+
+    /// Whether `held` has the content of `commit`, one of `from`: a change may be written again as
+    /// something else.
+    async fn says_the_same(
+        &self,
+        held: CommitId,
+        from: &Self,
+        commit: &Commit,
+    ) -> Result<bool, ClientError> {
+        if !self.try_hold(held).await? {
+            return Ok(false);
+        }
+        let held = self.commits.get(held)?;
+        let [here, there] = [&held.manifest, &commit.manifest];
+        // Not what it was saved in, which each is sealed in under a key of its own.
+        Ok(held.metadata == commit.metadata
+            && here.content_type == there.content_type
+            && self.load_manifest(here).await?.bytes == from.load_manifest(there).await?.bytes)
     }
 }
 

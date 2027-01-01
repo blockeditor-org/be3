@@ -85,20 +85,13 @@ impl Harness {
             token,
         } = sign_in;
         let phrase = be_block_keys::RecoveryPhrase::generate();
-        let organization = runtime()
-            .block_on(crate::accounts::create_organization(
-                url.clone(),
-                token.clone(),
-                crate::accounts::Me {
-                    account,
-                    identity: phrase.secret().to_bytes(),
-                    display_name: "Counter".to_owned(),
-                    email: email.clone(),
-                },
-                "Counters".to_owned(),
-            ))
-            .expect("the organization is created")
-            .id;
+        let me = crate::accounts::Me {
+            account,
+            identity: phrase.secret().to_bytes(),
+            display_name: "Counter".to_owned(),
+            email: email.clone(),
+        };
+        let organization = make_organization(url.clone(), token.clone(), me, "Counters");
         Self {
             directory,
             url,
@@ -480,6 +473,13 @@ pub fn damage_summary(directory: &std::path::Path, block: Uuid) {
         })
         .expect("the row is damaged");
     assert_eq!(damaged, 1);
+}
+
+/// Makes the organization `name` of the account `me`, whose keys its server has from then on.
+pub fn make_organization(url: String, token: String, me: crate::accounts::Me, name: &str) -> Uuid {
+    let made = crate::accounts::create_organization(url, token, me, name.to_owned());
+    let made = runtime().block_on(made);
+    made.expect("the organization is created").id
 }
 
 /// Saves `content` in `block`, made at the root where it is not there yet, of a local account whose

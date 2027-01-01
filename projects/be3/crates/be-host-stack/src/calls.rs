@@ -195,6 +195,14 @@ impl Ask {
         }
     }
 
+    /// Changes who reads what it is about, which the call finds itself.
+    pub(crate) fn rekeying(name: &'static str) -> Self {
+        Self {
+            rekeys: true,
+            ..Self::of(name)
+        }
+    }
+
     fn sharing(name: &'static str, block: Uuid, asked_for: &'static str) -> Self {
         Self {
             rekeys: true,
@@ -817,7 +825,7 @@ impl At {
         crate::invite_link::share_link(&self.link_base(), code)
     }
 
-    fn card(&self) -> ContactCard {
+    pub(crate) fn card(&self) -> ContactCard {
         contacts::card(
             self.peer.account(),
             self.peer.keys().identity(),

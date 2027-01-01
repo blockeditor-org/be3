@@ -174,22 +174,23 @@ impl<'a, S: ObjectStore> Places<'a, S> {
         self.moves.insert(block, to);
     }
 
-    /// Whether the block `summary` tells of was moved here since the two accounts parted, and the
-    /// other does not have it so: its log here begins where it lay then, and there it says each move
-    /// since.
+    /// Whether the place here of the block `summary` tells of is one that the account does not know:
+    /// it was moved there since the two accounts parted, or the other had the file from another
+    /// account. The log here begins where it lay then, and there it says each move since.
     async fn was_moved(&self, summary: &BlockSummary) -> Result<bool, ClientError> {
         let here = summary.parent;
         let was = self.from.lay_in(summary.id).await?;
         let was = was.first().copied().flatten();
-        if was.is_none() || was == here {
+        if was.is_none() {
             return Ok(false);
         }
         let there = self.to.lay_in(summary.id).await?;
-        let mut since = there.iter().rev().map(|lay| lay.map(|lay| self.here(lay)));
-        Ok(!since
-            .by_ref()
-            .take_while(|lay| *lay != was)
-            .any(|lay| lay == here))
+        let there: Vec<_> = (there.iter())
+            .map(|lay| lay.map(|lay| self.here(lay)))
+            .collect();
+        let parted = there.iter().rposition(|lay| *lay == was);
+        let since = &there[parted.map_or(0, |at| at + 1)..];
+        Ok((was != here || parted.is_none()) && !since.contains(&here))
     }
 
     async fn listed_first(&mut self) -> Result<&HashSet<Uuid>, ClientError> {
