@@ -1214,6 +1214,8 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
             .is_some_and(|picture| picture.of.shows.gone());
     match &*editor.thumbnail.borrow() {
         Thumb::Unseen { .. } if gone => Turn::Forget,
+        // Its editor was still opening as it was hidden.
+        Thumb::Unseen { .. } if hosted => Turn::Hide,
         Thumb::Unseen { .. } if unseen(place) || hidden => Turn::Stay,
         Thumb::Unseen { .. } => Turn::Ask,
         // Its label, which its editor draws no preview for, or one that is opening.
