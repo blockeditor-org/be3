@@ -80,17 +80,17 @@
       ],
       "hold": null,
       "no_review": true,
-      "stage": "submitted",
-      "since": 1798838463,
+      "stage": "returned",
+      "since": 1798840173,
       "review": {
         "commit": "20e200ebee53de0c68d7fcbd31797b2fea59f6eb",
         "passed": true,
         "notes": "The orchestrator's word."
       },
-      "commit": "20e200ebee53de0c68d7fcbd31797b2fea59f6eb",
+      "commit": null,
       "report": "",
       "pictures": null,
-      "returned": null
+      "returned": "It conflicts in projects/be3/plans/database_views.md. Rebase it onto main."
     },
     {
       "id": 106,
@@ -730,17 +730,17 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798838241,
+      "stage": "returned",
+      "since": 1798840173,
       "review": {
         "commit": "ab97eff7a076f4b97b61b311fc6624bfa2e94700",
         "passed": true,
         "notes": "Reviewed ab97eff7a0 by reading only. Both findings left from d8d70bf298 are fixed: text_lines.drive has its native test, and TextGapFixture has its doc comment back. Tracking use_font_changes() in the fixture is what lay_out_text's doc asks of its callers, not a workaround. The branch merges cleanly with main. No suggestions."
       },
-      "commit": "ab97eff7a076f4b97b61b311fc6624bfa2e94700",
+      "commit": null,
       "report": "`lay_out_text`, free and on `Painter`, takes runs (`TextRun`: a string and its font) on both cores, and every caller moved over. The first run is a `Text`'s own string, which may be empty, and the others are its `Span`s. Each line says its bytes, without the newline it ends at, its height and its baseline. `TextBlock::line_height` and `baseline` and beui-core's `Painter::layout_text` are gone.\n\nTests: a styled `Text` against what was measured, over random runs and widths, also from each line's start (6000 rounds once by hand, 60 in the suite); the HTML core's lines in a unit test; `text_lines.drive` on both cores.\n\nRun: beui-host, beui-demo, beui-tests (native and Chromium), beui-core, beui-core-html and the whole of be-host-tests on the rebased branch; the other callers' suites before the rebase. After the whole runs only beui-tests changed.\n\nFor you to know:\n- The painting `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main: the test fails there without this branch too (488 shapes, was 490; main's new notices). I did not accept it here.\n- A tab in a wrapped text: beui breaks the line by where tabs stand from the paragraph's start, but draws them from the line's start, so a line with a tab can break early or late, and a part that begins at a later line may break differently. It was so before. The plan now says that the reader shows spaces for a tab. A fix belongs in `RichLayout`.\n- A character that no font has is drawn as the missing box of the font beside it, so its width can change with what stands before it on its line.",
       "pictures": null,
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/beui-components-styled/src/data_grid.rs. Rebase it onto main. It was put on main after tasks 46 (`b/46-beui-platform-services-steps-2`), so it may conflict with one of those, which land first."
     },
     {
       "id": 89,
