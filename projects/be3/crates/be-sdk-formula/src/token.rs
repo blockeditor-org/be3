@@ -110,6 +110,34 @@ pub(crate) fn tokens(text: &str) -> Vec<(Token, Range<usize>)> {
     found
 }
 
+/// A word as far as it is typed.
+pub(crate) struct Unfinished {
+    /// The names before its last `.`.
+    pub names: Vec<String>,
+    /// Where what follows that begins, and what it is, without brackets.
+    pub at: usize,
+    pub last: String,
+}
+
+pub(crate) fn unfinished(word: &str) -> Unfinished {
+    let mut reader = Reader { text: word, at: 0 };
+    let mut names = Vec::new();
+    loop {
+        let at = reader.at;
+        match reader.part() {
+            Some(part) if reader.eat(".") => names.push(part.name),
+            _ => {
+                let last = word[at..].trim_start_matches('[').trim_end_matches(']');
+                return Unfinished {
+                    names,
+                    at,
+                    last: last.to_owned(),
+                };
+            }
+        }
+    }
+}
+
 struct Reader<'a> {
     text: &'a str,
     at: usize,
