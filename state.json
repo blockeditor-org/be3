@@ -573,15 +573,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798817447,
+      "stage": "submitted",
+      "since": 1798820450,
       "review": {
         "commit": "a9fb2bc0ce921a393ccc0da56545399ad024adb1",
         "passed": true,
         "notes": "Reviewed a9fb2bc0ce, the commit since 57b2e3a2b9, by reading; nothing was built or run. All three suggestions are answered:\n1. Back over the window it was lifted from, an item is read there, so over no place if that holds none, and no longer drops on the page beneath. A new test covers it and, beside it, another bar that still passes the item to the page. The guide and read_at's comment say so. A row lifted in the page itself is unaffected.\n2. A kept_in carry that can't be read in its window stops its edge scrolling. No test covers that; not blocking, as it is a small case from before this task.\n3. place returns the point it read, and track reads each point once; read_at is private.\nNothing further to fix."
       },
-      "commit": null,
-      "report": "",
+      "commit": "a9fb2bc0ce921a393ccc0da56545399ad024adb1",
+      "report": "Confirmed by a test first: a row carried over a bar in a window of its own left its list, and neither a list nor a canvas scrolled there.\n\nCure, once in the drag board (`Board::read_at`): over a window that holds no place for it, a carry is read in the last window that did, if the two relate. So every source has it without asking: tabs, kanban cards, clips, files' rows, a text's list items. A window that does hold places for it still takes it. An item brought back over the window it was lifted from (a palette) is over no place, so it can be called off there. Edge scrolling reads the same point. A value's thumb no longer needs `kept_in`; a dock's tool bar and a canvas's move keep it, as components.md says why.\n\nTests, new: a_row_over_a_bar_in_a_window_of_its_own_keeps_its_place, a_row_held_over_a_bar_at_the_edge_of_its_scroll_scrolls_it, an_item_brought_back_to_the_bar_it_was_lifted_from_is_over_no_place (beui-host), a_card_held_over_a_bar_at_the_canvass_edge_scrolls_the_world_under_it (canvas). The row, list scroll and canvas scroll ones were seen to fail without the cure.\nWhole suites, all passing with the final code: beui-components-unstyled 38, beui-host 1768, beui-dock-host 10, be-sdk-beui 53, be-app-infinite-canvas 292, be-app-database 75, be-app-file-tree 128, be-root 32. Passing before the last commit and not run again after it: beui-types 54, be-app-video 11, be-app-text 109, be-app-presentation 21, be-app-settings 85, be-app-map 25, be-app-deterministic-game 37, be-sdk-root 193, and those be-host-tests whose names hold drag, carried or dropped (at least 15; the output was cut at five for each word). `:fix` built for beui-components-unstyled, beui-types, beui-host and be-app-infinite-canvas. No painting changed.\n\nNot tested: that the other sources (tabs, cards, clips, files, text items) pass a bar was read in the code, they share the board; that a carry kept in a window it can't be read in stops its edge scrolling has no test. On the web windows don't relate (`to_host` is none there), so nothing changes there.",
       "returned": null
     },
     {
