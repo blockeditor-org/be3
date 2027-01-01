@@ -946,9 +946,8 @@ impl RichLayout {
                     lines.push(line);
                     break;
                 };
-                if line.width > options.wrap_width {
-                    line.width = line.width.min(ink + indent);
-                }
+                // The spaces it breaks at are no part of its width, whether or not they would fit.
+                line.width = line.width.min(ink + indent);
                 line.reach = reach + indent - WRAP_SLACK;
                 line.limit = limit + indent - WRAP_SLACK;
                 lines.push(line);
@@ -959,8 +958,8 @@ impl RichLayout {
             .iter()
             .map(|line| line.width.min(options.wrap_width))
             .fold(0.0, f32::max);
-        // Nor does it hold narrower than it is: spaces at a line's end that would hang past the edge
-        // there are counted here.
+        // Nor does it hold narrower than it is: the spaces a paragraph ends with count where they
+        // fit, and hang past the edge where they don't.
         let reach = lines
             .iter()
             .map(|line| line.reach)
