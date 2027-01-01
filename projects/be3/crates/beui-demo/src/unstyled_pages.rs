@@ -2053,13 +2053,18 @@ fn PlainNote() -> NodeId {
                     </unstyled::MenuPopup>
                     <unstyled::MenuToolbar>||
                         <ToolbarStrip>
-                            <List direction=Direction::Horizontal spacing=Space::None>
-                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
-                                    <ToolbarKey handle />
-                                </unstyled::MenuToolbarItems>
-                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
-                                    <ToolbarKey handle />
-                                </unstyled::MenuToolbarMore>
+                            <List spacing=Space::None>
+                                <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
+                                    <Text color=TextColor::Muted>{note.label}</Text>
+                                </unstyled::MenuToolbarNotes>
+                                <List direction=Direction::Horizontal spacing=Space::None>
+                                    <unstyled::MenuToolbarItems>|handle: ButtonHandle|
+                                        <ToolbarKey handle />
+                                    </unstyled::MenuToolbarItems>
+                                    <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                        <ToolbarKey handle />
+                                    </unstyled::MenuToolbarMore>
+                                </List>
                             </List>
                         </ToolbarStrip>
                     </unstyled::MenuToolbar>

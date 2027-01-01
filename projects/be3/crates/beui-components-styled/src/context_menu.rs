@@ -292,21 +292,29 @@ fn covers(card: NodeRef, rows: NodeRef) -> bool {
 fn SelectionToolbar() -> DynamicSegment<ListItem> {
     view! {
         <unstyled::MenuToolbar>||
-            <PanelFace radius=Radius::Md padding=MENU_PADDING>
-                <List spacing=Space::None>
-                    <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
-                        <ToolbarNote note />
-                    </unstyled::MenuToolbarNotes>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <unstyled::MenuToolbarItems>|handle: ButtonHandle|
-                            <ToolbarButton handle />
-                        </unstyled::MenuToolbarItems>
-                        <unstyled::MenuToolbarMore>|handle: ButtonHandle|
-                            <ToolbarButton handle />
-                        </unstyled::MenuToolbarMore>
-                    </List>
-                </List>
-            </PanelFace>
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <ListItem max=MENU_MAX_WIDTH shrink=1.0>
+                    <PanelFace radius=Radius::Md padding=MENU_PADDING>
+                        <List spacing=Space::None>
+                            <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
+                                <ToolbarNote note />
+                            </unstyled::MenuToolbarNotes>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::None
+                            >
+                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
+                                    <ToolbarButton handle />
+                                </unstyled::MenuToolbarItems>
+                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                    <ToolbarButton handle />
+                                </unstyled::MenuToolbarMore>
+                            </List>
+                        </List>
+                    </PanelFace>
+                </ListItem>
+            </List>
         </unstyled::MenuToolbar>
     }
 }
@@ -318,9 +326,11 @@ fn ToolbarNote(note: MenuRowHandle) -> NodeId {
     view! {
         <Frame padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg>
-                <Text size=TextSize::Sm color=TextColor::Muted overflow=Overflow::Ellipsis>
-                    {note.label}
-                </Text>
+                <ListItem shrink=1.0>
+                    <Text size=TextSize::Sm color=TextColor::Muted overflow=Overflow::Ellipsis>
+                        {note.label}
+                    </Text>
+                </ListItem>
                 <Show value={move || !detail.with(String::is_empty)}>
                     <Text size=TextSize::Sm color=TextColor::Muted>{detail}</Text>
                 </Show>
