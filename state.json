@@ -26,15 +26,15 @@
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
-      "waiting": true
+      "waiting": false
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -517,29 +517,6 @@
       "returned": null
     },
     {
-      "id": 77,
-      "title": "A held post: a client over posts hears what it did not ask for",
-      "body": "Step 1 as the plan has it, with its tests. Remove the step from the plan.",
-      "plan": "app_commands",
-      "branch": "b/77-a-held-post-a-client",
-      "builder": "one",
-      "after": [
-        55
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798823489,
-      "review": {
-        "commit": "b35aaa569554db66fc5398ca7d6e1e1154c2bf24",
-        "passed": true,
-        "notes": "Reviewed b35aaa569554 by reading, no builds. The logout fix is right: a post that a later one overtook is answered empty though the session has ended, and only a session that ended with no later post is a 404. a_logout_past_a_held_post_is_answered covers a held post and one that arrives after the logout, and would have failed before the fix. Both suggestions are taken. Nothing else must change.\n\nSuggestions, not blocking:\n- be-server http.rs `answer`: after the lock is taken again, an overtaken post is recognised in two places, `client.is_some() && (overtaken || has_changed)` and `gone(newest)`. One check before `signed_in()` would read more simply; keep in mind that a post sent again under its own number also bumps `turns`.\n- server.md: the rewrapped line beginning `MAX_HTTP_SESSIONS_PER_ADDRESS` is still longer than its paragraph."
-      },
-      "commit": "b35aaa569554db66fc5398ca7d6e1e1154c2bf24",
-      "report": "Step 1 of app_commands, and the step is gone from the plan. The server holds an empty post of a session, without the session's lock, until it has something to say, another post comes, the session ends or 20 s pass (`answer` in be-server's http.rs). be-block-client keeps one out on a second connection while it has nothing to send; frames go past it on the first, which is warm already. Posts are numbered in `be3-post` and a post with no number is refused, so what the server says is read in order though two answers cross.\n\nBeyond the step: an empty post that finds more is answered at once, so `Be3-More` is gone. A connection whose post is held counts as signed in from the start. A session the hub let go of (it did not collect its pushes) now ends; before, posts never noticed. A post overtaken by the one that logs out is answered empty, not 404.\n\nTests, new. be-server: a_held_post_gives_way_to_one_with_frames (held first, and arriving after the next), a_held_post_is_answered_empty_in_time_and_its_session_goes_on (paused clock), a_session_revoked_while_its_post_is_held_ends_at_once, a_logout_past_a_held_post_is_answered. be-block-client: a_device_over_posts_hears_another_devices_publish_with_nothing_to_send, what_the_server_says_is_read_in_the_order_of_the_posts.\nWhole suites passing: be-server 317 (final code), be-block-client 620 and be-tool-cli 61 (run with the last change to be-server's code; only a test of be-server changed after). Passing on the first commit, not run again: be-lib-net 7, be-block-sync 11, be-host-stack (exit 0). `:fix` of be-server, be-block-client and be-lib-net applied.\n\nNot done: nothing was run against the deployed server or through a cloud proxy, so that a proxy lets a post wait 20 s is not checked; step 2 measures there.\n\nFor the backlog:\n- As before this task: where a connection drops as an answer is on its way, the client sends the same post again and never learns that the first answer was lost, nor does the server. With numbers the server could tell, and end the session so the client connects anew.\n- Rare: the sweep (every 10 s) takes an ended session from the table. Between a logout and the arrival of the post it overtook, that post is still a 404. The window is milliseconds, and the second round of the logout test could fail by it once in a long while.\n- `be sync --watch` could now listen to the server's pushes instead of listing again each interval.",
-      "returned": null
-    },
-    {
       "id": 78,
       "title": "Apps' commands, and the text block's",
       "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan. The added surface is what the plan's table says and nothing more; if something else turns out to be needed, ask the orchestrator first. Report the times and the download the plan asks for.",
@@ -750,27 +727,6 @@
       "returned": null
     },
     {
-      "id": 85,
-      "title": "A book reader for EPUB files: the plan",
-      "body": "Asked for by the user, for whom KOReader is not good enough. Write projects/be3/plans/book_reader.md, have it reviewed, and put its steps on the board with `tasks apply` (plan: book_reader), the last one a comparison of the whole with this list; the user doesn't need to approve it. A **basic** reader: an EPUB file is converted to Markdown, and the app is then a fancy viewer of Markdown. What it must have:\n\n- beui's own components and its rules for wrapping lines. No fancy typography, no justified text.\n- Pages that are turned, not a scroll. On a landscape page two are shown side by side; a landscape picture may cover both, a portrait one covers one.\n- The place in the book is **the word at the top left of the page**, and the layout goes forwards and backwards from it; never the whole book at once. So opening anywhere, turning back, another text size, a turned device or a resized window keep that word, and a long book opens as fast as a short one. Say what page numbers mean then (a share of the book by its text, most likely), and what a turn back to a place laid out before shows.\n- **Look up** a selected word in a dictionary, as a feature of beui's text in the menu of a selection on touch and the one of a right click, in every app, not one of the reader's.\n- **What has been read**: the time a page stays open against how much is on it says how likely it was read. Flipping through marks nothing. It may be wrong at times, but should tell somebody who opened the book somewhere and lost their place where they were: the book's bar shows which parts were read, and there is a way back to the furthest place that was really read, or the likely ones. Keep it simple, and say what it stores. Nobody else sees it, and it is the same on all of a person's devices.\n- Choosing a chapter, from the book's own table of contents, with what has been read beside each.\n\nTo settle in the plan: what the block holds (the file as it is, as be-type-pdf does, converted as it is opened and kept, or the Markdown), where the conversion runs and how a book of 5 MB with 300 pictures stays quick; footnotes, links within the book, tables, and what Markdown can't say; whether the text editor's core (be-sdk-text) draws the pages read only or the styled Text does, by what is there; the keys, taps at the sides, swipes and e-paper, where a turned page is one clean redraw (it is where many books will be read: projects/be3/guides/pinenote.md); right-to-left books. For the dictionary: whether one comes with the app, works offline and under which licence and how large, for which languages, or whether the platform's own is asked (Android and macOS have one), behind one way in beui; a selected word is not sent anywhere without the person knowing. Files with copy protection are refused with a sentence. Every crate needed for zip and XML is likely in the lock file already.",
-      "plan": null,
-      "branch": "b/85-a-book-reader-for-epub",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798824319,
-      "review": {
-        "commit": "ec42fc2b0d3c3d66fc862ee12bbdbda5b6845bf0",
-        "passed": true,
-        "notes": "Reviewed ec42fc2b0d. All six points of the last review are settled in projects/be3/plans/book_reader.md, and so are its suggestions: a picture or rule counts as one byte of text, <br> and pictures in cells, the cover's path in Open, the single page at the book's beginning and the heading before a place, the bar filled in the turn's own frame with settles_at_once in step 7, and popovers that are sheets where a finger opened them. The tests of steps 1, 3, 5 and 7 cover them. The Gutenberg and WordNet figures were not checked. Not blocking: the steps are not on the board yet; put them there with tasks apply (plan: book_reader) before handing in, and keep step 8 from running beside the steps of a_smaller_app_protocol.md there too."
-      },
-      "commit": "ec42fc2b0d3c3d66fc862ee12bbdbda5b6845bf0",
-      "report": "projects/be3/plans/book_reader.md, reviewed twice (the first review's six points and its notes on the plan's text are in it). Only a document changed, so no tests ran. Its steps are on the board as tasks 87 to 95, plan book_reader, the last one the comparison with the user's list.\n\nWhat it settles:\n- The block is the EPUB file as it is. A worker converts one chapter at a time as it is read, and nothing converted is kept.\n- The place is a chapter and a byte of its text. Pages are laid out from it both ways. There are no page numbers but a share of the book, by its chapters' sizes.\n- beui's styled Text draws the pages, not the text editor.\n- Right-to-left books turn the right way, but their lines are only as good as beui's, which has no bidi (plans/deferred/i18n.md, not started).\n- The dictionary is ours: Open English WordNet 2025, CC BY 4.0, English alone, about 3.8 MB, the same on every platform and offline. The platform's own is not asked. It needs one new call of the app protocol, look-up.\n- What was read is an owner-only settings kind, as where chats were read is. Of a turned page's time a third of a usual reader's counts.\n\nMeasured here with scripts: the Gutenberg books' sizes, and the dictionary's from its release. Nothing was timed: steps 1, 3 and 9 do that.\n\nFor the orchestrator: task 94 must not run beside a step of a_smaller_app_protocol.md (none is on the board now). Task 90 gives beui links within a text, which chats and others could use too.\n\nFor the user, if they want it otherwise: lookups in other languages than English and search in a book are left out.",
-      "returned": null
-    },
-    {
       "id": 86,
       "title": "Embeds in a text go from edge to edge",
       "body": "In the text editor (be-app-text), a picture and every other embed standing alone in its paragraph is as wide as the page lets it be, and no longer only as wide as the lines of text (the user). Never wider than it is by itself: an image by its own pixels, as 100% is elsewhere, a canvas or another block by its own size. Nothing is scaled up to fill.\n\n- On a narrow page the embed goes beyond the text's margins to both edges of the page, with square corners, as its edge is the screen's. The page's insets (a cutout on a phone on its side) are not run under.\n- On a wide page, where the text is a column in the middle, it goes to the edges of that column, its padding included, and has rounded corners, as its edge lies within the page.\n- One rule for both, by the layout and never by the device: an edge that is the page's has square corners; else they are round. One that is narrower than the room stands where the text begins, as today, and is round.\n- An embed within a list, a quote or a fold keeps its indent at the start and goes to the same edge at the end; decide what looks right and say so.\n- The height follows from the width; what limits it today (so that a tall picture fits the window) stays. The embed's place is held before its picture has come, so nothing jumps, and moving the caret moves no text (projects/be3/AGENTS.md). The source that lies over a selected one keeps to the text's margins, so that it can be read. The selection's outline isn't cut off at the screen's edge.\nPaintings: a phone and a wide window, light and dark; a large image, one of 200 points, a canvas, one in a list; one selected.",
@@ -966,20 +922,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 66,
-    "pull": 1116,
-    "branch": "factory/batch/66",
-    "base": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
-    "built": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
-    "tasks": [
-      77,
-      85
-    ],
-    "approved": null,
-    "since": 1798828996,
-    "looked": 1798828996
-  },
+  "batch": null,
   "search": {
     "batch": {
       "14": "2b9f4e569e9c907007b60818f23fa27faa545924",
@@ -991,10 +934,7 @@
       77,
       85
     ],
-    "next": [
-      77,
-      85
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -1360,6 +1300,20 @@
       "batch": 64,
       "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
       "at": 1798826000
+    },
+    {
+      "id": 77,
+      "title": "A held post: a client over posts hears what it did not ask for",
+      "batch": 66,
+      "commit": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
+      "at": 1798829664
+    },
+    {
+      "id": 85,
+      "title": "A book reader for EPUB files: the plan",
+      "batch": 66,
+      "commit": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
+      "at": 1798829664
     }
   ]
 }
