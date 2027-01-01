@@ -199,9 +199,9 @@
       "stage": "working",
       "since": 1798760836,
       "review": {
-        "commit": "b785ed6e471b15d011724273de38e8a468c76927",
-        "passed": false,
-        "notes": "Reviewed b785ed6e47 (the commit after 1c7db29c5b), by reading only; nothing was built. All five items of the last review are done: no live child is scaled and the zoom is the preview's alone, EditorShown.size, on_resized, resize_first_frame and resize_embed are gone with their callers, FingerTap is gone and its tests tap with fingers, and the plans and drive.md are right. It merges with origin/main without conflicts. Two small things are left, both from this commit:\n\n1. projects/be3/crates/be-sdk-api/PROTOCOL.md:479-482 still says \"An instance the host resizes - one embedded where the user drags its corner, which the manifest's resize mode allows - is told the size it was given... Only an editor whose block records its size answers by writing it\". That was EditorShown.size and on_resized, removed here (and no manifest has a resize mode). Delete the paragraph. The last review did not name it.\n\n2. projects/be3/crates/be-sdk-root/src/children.rs:4178, shown_within: `..EditorShown::default()` now fills nothing, as presenting, on_phone and hidden are all of EditorShown's fields. That is clippy's needless_update, and a clippy warning fails ./scripts/verify. Drop the line, then run verify.\n\nSuggestion, not blocking:\n- plans/glass.md, Wallpaper: two of the rewritten lines run far past the paragraph's width; rewrap them."
+        "commit": "1ea5c0314b89678f65fa9bbd65b4ba99b3bcff15",
+        "passed": true,
+        "notes": "Reviewed 1ea5c0314b (the commit after b785ed6e47), by reading only; nothing was built. Both things the last review named are fixed: PROTOCOL.md no longer tells of an embed's new size, and shown_within names all of EditorShown's fields without a default to fill them. child_screen's FrameSpec had the same needless default and a needless clone, and both are gone too; the paragraph in plans/glass.md is rewrapped. With the earlier rounds, nothing of step 4 is left over that I found. It merges with origin/main without conflicts. No suggestions."
       },
       "commit": null,
       "report": "",
