@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "next_task": 117,
+  "next_task": 118,
   "next_batch": 76,
   "inbox": 1048,
   "members": {
@@ -1066,6 +1066,24 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 117,
+      "title": "The browser tests' paintings don't go stale with every change of beui's look",
+      "body": "71 paintings of be-server-portal-ui:test, beui:html-test and beui-view:html-test each hold beui's whole style sheet, so nearly any change of a component makes all of them out of date. These suites are thorough, which ordinary verify doesn't run, so nothing says so until a deploy or a run by hand (tasks 84 and 103 each remade them). Cure the cause, by what is smallest: a painting holds the rules that its own page uses, or none, with the sheet held once by one test; whatever it is, a change of a rule that a page doesn't use leaves its painting as it was. Look at how long each of the three suites takes too: one that is quick needn't be thorough.",
+      "plan": null,
+      "branch": "b/117-the-browser-tests-paintings-don",
+      "builder": "glass",
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798845305,
       "review": null,
       "commit": null,
       "report": "",
