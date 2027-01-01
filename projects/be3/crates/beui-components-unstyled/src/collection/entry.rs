@@ -26,7 +26,7 @@ pub struct CollectionEntryHandle<K: 'static> {
     pub item: Memo<CollectionItem>,
     /// How many others it is beneath.
     pub depth: Memo<usize>,
-    /// Whether it is selected, or the one highlighted.
+    /// Whether it is selected.
     pub selected: Memo<bool>,
     /// Whether this is the item that is open.
     pub current: Memo<bool>,
@@ -148,7 +148,6 @@ fn while_of<T: Clone + PartialEq + 'static>(
 #[derive(PartialEq)]
 struct Flags {
     chosen: bool,
-    highlighted: bool,
     current: bool,
     buries_current: bool,
     landing: bool,
@@ -173,7 +172,6 @@ where
             let named = Some(key.clone());
             Flags {
                 chosen: root.chosen.is_selected(key),
-                highlighted: root.highlighted.is_selected(&named),
                 current: root.opened.is_selected(&named),
                 buries_current: arrangement.buried.is_selected(&named),
                 landing: arrangement.landing.is_selected(&named),
@@ -339,7 +337,7 @@ where
                     key,
                     item,
                     depth,
-                    selected: create_memo(move || selected.get() || flags.with(|flags| flags.highlighted)),
+                    selected,
                     current,
                     buries_current: flag(|flags| flags.buries_current),
                     landing: flag(|flags| flags.landing),

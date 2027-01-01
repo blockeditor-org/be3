@@ -14,7 +14,7 @@ fn an_account_goes_on_without_its_server() {
         files_does(host, "host-menu");
         host.click("#host.menu.detach");
         host.wait("#detach.all");
-        host.gone("#file-tree.filter");
+        host.gone("#file-tree.host-menu");
     };
     detach(&mut host);
     host.snapshot("be_root_tells_what_detaching_means");

@@ -725,8 +725,9 @@ impl Roots {
     }
 }
 
-/// How many of the tabs shown last Home lists: the switcher has them all.
-const RECENT_SHOWN: usize = 5;
+/// How many of the tabs shown last Home lists, as rows or as cards: the switcher has them all.
+const RECENT_ROWS: usize = 5;
+const RECENT_CARDS: usize = 2;
 
 type Containers = Rc<KeyedItems<BlockQuery, Container>>;
 
@@ -885,7 +886,11 @@ impl Tree {
                 }
             }
             let recent = recent.and_then(|recent| recent.get()).unwrap_or_default();
-            outline.recent(recent, narrow || !folded.recent_closed);
+            let (most, open) = match narrow {
+                true => (RECENT_CARDS, true),
+                false => (RECENT_ROWS, !folded.recent_closed),
+            };
+            outline.recent(recent.into_iter().take(most), open);
             // Each block once, whichever workspaces pin it.
             let mut pinned: Vec<Uuid> = Vec::new();
             for id in pins
@@ -1017,6 +1022,25 @@ impl Tree {
     /// The one container the sidebar lists, for as long as its window is open.
     pub(crate) fn zoomed(&self) -> Signal<Option<Uuid>> {
         self.zoomed
+    }
+
+    /// Shows `id` alone, opened.
+    pub(crate) fn zoom(&self, id: Uuid) {
+        self.opened.set(id, Opened(true));
+        self.zoomed.set(Some(id));
+    }
+
+    /// Shows all the files again, unless what is in `parent` has a row under the block shown alone.
+    pub(crate) fn show_within(&self, parent: BlockParent) {
+        let within =
+            |row: &Outlined| matches!(parent, BlockParent::Block(id) if row.id == Some(id));
+        if self.zoomed.with_untracked(Option::is_some)
+            && !self
+                .outline
+                .with_untracked(|outline| outline.iter().any(within))
+        {
+            self.zoomed.set(None);
+        }
     }
 
     pub(crate) fn under_pointer(&self) -> Signal<bool> {
@@ -1253,11 +1277,14 @@ impl<'a> Outline<'a> {
 
     /// Container `id` alone, open.
     fn zoomed(&mut self, id: Uuid) {
+        let open = self.open.contains(&id);
         self.push(Outlined {
-            open: true,
+            open,
             ..Outlined::block(RowKey::Block(vec![id]), 0, id)
         });
-        self.holding(id);
+        if open {
+            self.holding(id);
+        }
     }
 
     /// What block `id`, at the top, holds.
@@ -1288,8 +1315,7 @@ impl<'a> Outline<'a> {
     }
 
     /// The tabs shown last: each by its document shown last, with the others.
-    fn recent(&mut self, tabs: Vec<Vec<SavedDocument>>, open: bool) {
-        let tabs = tabs.into_iter().take(RECENT_SHOWN);
+    fn recent(&mut self, tabs: impl Iterator<Item = Vec<SavedDocument>>, open: bool) {
         let rows = tabs.filter_map(|documents| {
             let (shown, others) = documents.split_first()?;
             Some(Outlined {

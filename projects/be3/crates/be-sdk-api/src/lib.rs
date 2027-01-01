@@ -4548,8 +4548,8 @@ pub mod account {
         pub link_base: String,
         /// The organization's name, where the account is in several.
         pub among: Option<String>,
-        /// Whether changes wait that can't be sent now: the device is offline, its
-        /// server takes none, or some were refused.
+        /// Whether syncing is held up, with changes waiting or none: the device is offline,
+        /// its server takes nothing, it stopped, or some changes were refused.
         pub held_up: bool,
     }
 

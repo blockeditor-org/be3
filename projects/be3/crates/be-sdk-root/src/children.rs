@@ -4685,8 +4685,8 @@ fn release(child: &Child, embedding: &mut Embedding, docks: Option<&mut Docks>) 
     close(&child.editor, embedding, docks);
 }
 
-/// Closes `editor` in its app, one still opening for it too, which stops once it runs no editor, lets go of its own children
-/// as embedded, and forgets its docks in `docks`.
+/// Closes `editor` in its app, which stops once it runs no editor, lets go of its own children
+/// as embedded, and forgets its docks in `docks`. An editor still opening for it closes as it opens.
 fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Docks>) {
     editor.opened.set(editor.opened.get() + 1);
     if let Some((app, opened)) = editor.hosted() {

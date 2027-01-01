@@ -18,8 +18,19 @@ fn the_sidebar_shows_one_folder_alone_until_all_files_is_pressed() {
         .test
         .snapshot("the_sidebar_shows_one_folder_alone_until_all_files_is_pressed");
 
+    // It folds as it does among the others.
+    let chevron = format!("file-tree.{}.chevron", folder.id);
+    fixture.test.click(&chevron);
+    fixture.settle();
+    assert!(shown(&fixture, folder.id));
+    assert!(!shown(&fixture, inside[0].id));
+    fixture.test.click(&chevron);
+    fixture.settle();
+    assert!(shown(&fixture, inside[0].id));
+
     fixture.test.click("file-tree.all-files");
     fixture.settle();
     assert!(shown(&fixture, MY_FILES));
     assert!(!fixture.test.shown("file-tree.all-files"));
+    assert!(shown(&fixture, inside[0].id), "it is open as it was alone");
 }

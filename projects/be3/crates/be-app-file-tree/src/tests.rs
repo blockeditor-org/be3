@@ -60,7 +60,6 @@ mod a_page_shown_sorted_takes_what_is_carried_in_as_one_place;
 mod a_page_that_shows_nothing_says_why;
 mod a_pages_menu_does_to_its_block_what_its_rows_does;
 mod a_phone_lists_what_is_shared_with_it;
-mod a_pinned_block_is_listed_first_in_its_workspace;
 mod a_press_before_the_view_is_read_replaces_nothing_it_kept;
 mod a_rename_ends_as_left_once_the_keyboard_goes_to_another_block;
 mod a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop;
@@ -142,6 +141,8 @@ mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
 mod unfileds_page_takes_what_is_new_and_what_is_moved_there;
 mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
+mod what_is_made_outside_the_folder_shown_alone_is_named_among_all_files;
+mod what_is_pinned_in_any_workspace_is_listed_once_until_it_is_folded;
 mod what_was_done_to_the_files_is_told_with_undo_beside_it;
 
 struct Fixture {
@@ -481,8 +482,6 @@ fn paste_into_folder(
 }
 
 const MY_FILES: Uuid = be_sdk_beui::be_block::my_files(Uuid::nil(), Uuid::nil());
-
-/// The block the page of Shared with me opens by.
 
 fn files_workspace(host: &Host, inside: &[be_sdk_beui::BlockInfo]) -> be_sdk_beui::BlockInfo {
     use be_sdk_beui::be_block_content::BlockContent;

@@ -120,6 +120,7 @@ impl Renaming {
 
     /// Has the name of `id`, made in `parent`, typed once its row shows, for which that opens.
     pub(crate) fn rename_when_shown(&self, id: Uuid, parent: BlockParent) {
+        self.tree.show_within(parent);
         let parent = match parent {
             BlockParent::Block(parent) => Some(RowKey::Block(vec![parent])),
             BlockParent::Unfiled => Some(RowKey::Section(FilesSection::Unfiled)),
