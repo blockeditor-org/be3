@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -90,27 +90,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 12,
-      "title": "A table's heading, tabs and search scroll away on narrow windows",
-      "body": "On a phone everything scrolls under the bar at the top, except the database's own heading, its tabs of views and its search, which stand still and take the room of the rows. On narrow windows they scroll away with the rows. An empty checklist's or table's tile in the large icons view on a phone is blank; show the kind's icon and the name.",
-      "branch": "b/12-the-heading-scrolls-away",
-      "builder": "glass",
-      "after": [
-        11
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798788019,
-      "review": {
-        "commit": "0df403e0413161b3c8955c57200bcf6dc332f1e0",
-        "passed": true,
-        "notes": "Reviewed the move to b/12-the-heading-scrolls-away at 0df403e041, by comparing its change with the one reviewed at 71b49890b4; no tests were run by the reviewer. The change is the same but for what was asked: heading() goes by narrow_chrome alone, chrome_shown is gone, Heading::None is for previews only. git merge-tree with origin/main exits 0, with no conflict. The paintings are the same files as before. Doesn't block landing: a preview that was empty and gets its first content has no test that its picture shows again; the scroll's edge fade dims weekdays that stick at the top."
-      },
-      "commit": "0df403e0413161b3c8955c57200bcf6dc332f1e0",
-      "report": "Task 12 is done on b/12-the-heading-scrolls-away.\nOn a narrow window a database's heading, tabs and search scroll away with the rows in every kind of view; column heads, a month's weekday names and a week's day heads stay. What the keyboard goes to stops clear of what sticks above it, natively and in the HTML core. A preview whose block has nothing to picture (no_picture_while, presented-frame.empty, ShownPreview::Empty) is shown by its icon and name: checklist, database and its views, text, canvas, video, presentation, at every width.\nRan on this branch, all pass: be-app-database 78, be-sdk-root 192, be-sdk-api 64, be-sdk-beui 53, be-host-tests on_a_phone_the_tile, on_a_phone_every_kind and a_views_tile, beui-tests:web-test (every script and check, in Chromium), the :fix targets of the crates changed and be-host:web. Ran before the move onto today's main, all pass, not since: beui-host 1751, beui-demo 212, beui-tests 87, be-host-blocks 129, be-sdk 115, be-block 21, be-app-text, -infinite-canvas, -video, -presentation, -checklist, -file-tree, be-host-stack's thumbnail and picture tests, be-host-tests named on_a_phone, tile, preview, thumbnail and picture. The paintings of be-host-tests a_report_holds_a_picture* and on_a_phone_a_pages_bars_float*, on_a_phone_the_strip* differed on my run and are not accepted here: they looked out of date on main, in text weight and line height.\nIt changes the same files as task 11 (b/look-3d), with the old token names: whichever lands second needs the new ones.\nAlso cured: beui-tests:web-test failed in hydrating_for_a_finger, which looked for a font without its weight; only verify --thorough runs it.\nUndone, for the backlog: the edge fade of a scroll dims what sticks at its edge (weekday names on a phone); no test of a preview that was empty, gets its first content and shows its picture again, other than a database view's tile; a clip of an empty block in a video shows its icon and name in the player.",
       "returned": null
     },
     {
@@ -245,25 +224,6 @@
       "returned": null
     },
     {
-      "id": 36,
-      "title": "A builder moves its task to another branch itself",
-      "body": "Builders may not force-push, so after a rebase they push a branch under a new name, and then wait for the orchestrator to change the task's `branch:`. Let `./scripts/factory` have one command for it, such as `branch NAME`, for the task the builder is working on: refused if the branch isn't on the remote, or belongs to another task, or the task is in a batch. A review stands or falls by the commit, as now. Update protocol.md, whose way around this goes away, and the tests.",
-      "branch": "b/36-a-builder-moves-its-task",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798787941,
-      "review": {
-        "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
-        "passed": true,
-        "notes": "Read, not run. The command does what the task asks: it refuses a branch that is not pushed, one that is another open task's, and a task in a batch (only a task being worked on can be moved), and it leaves the review to the commit; the test covers each, and protocol.md and the help are up to date. Suggestions that do not block: (1) 'branch main' or a factory/ branch is accepted, after which next tells the builder to switch to and push that branch; the sheet's branch: field has the same gap, so one check for both would do. (2) The test's in-a-batch case asserts only is_err(); checking for 'working on no task' would pin the reason. (3) next still says 'rebased onto main if it conflicts' without naming ./scripts/factory branch, where a builder would want it."
-      },
-      "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
-      "report": "Task 36: `./scripts/factory branch NAME` puts the task its caller works on onto another pushed branch. It is refused when the branch is not on the remote, is another open task's, or the caller works on no task, as while its task is handed in or in a batch. The review stays with the commit, so a pure rebase needs no new one. protocol.md and the help say so; its guide had no written way around, so nothing was removed there.\nTests: be-tool-factory's 29 pass, one of them new. Nothing else was run.\nFor the backlog, from the review: neither this command nor a sheet's branch: refuses main or a factory/ branch, and one check could cover both; the text of next says 'rebased onto main if it conflicts' without naming the command.",
-      "returned": null
-    },
-    {
       "id": 37,
       "title": "Notices lie at the bottom, in the middle, on one line",
       "body": "A notice stands at the top right, over the document's own Undo, Share, menu and close buttons, and on a phone over the top bar; with Undo in it after every rename, move and delete that is now often. The design puts it at the bottom in the middle: one line at least 48 high, as wide as its text with its one button beside it (wrapping only where the text needs it), and never over a control a person uses there.\n- Bottom middle of the window, above whatever holds the bottom edge: the phone's navigation inset, the on-screen keyboard, an app's floating bar at the bottom (canvas, text), a display's bar. The place is known from the insets and bars that are laid out already, or comes to the host by one general means; no list of apps. On a wide window too: one place everywhere.\n- Over an open sheet or dialog as today: not under it, and not over its buttons.\n- Several at once stack upwards, the newest at the bottom; a press in the margin around one goes to what is beneath. It swipes away downwards on touch.\n- Ground and text as the look has them for what hangs over a page (glass where there is glass, no shadow, e-paper solid with a line). Screen readers hear it as before.\n- The time it stays must suffice to press Undo, and doesn't run while it is pointed at or has the focus.\nSettle there too, from the backlog: notices covering the canvas's tool bars and its \"will be lost\" line. Paintings: a phone with a text's bar, a phone with the keyboard up, a canvas with its bars, a wide window, e-paper, two notices. Update the guides (overlays.md, desktop.md where they say where notices are); desktop notifications of other programs stay where they are if they are a thing of their own.",
@@ -281,20 +241,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 33,
-    "pull": 1082,
-    "branch": "factory/batch/33",
-    "base": "320a7ca690536bebfe0672394d420e3713c32762",
-    "built": "57c39689f83f6eb9d916d33f472780bdb55b8377",
-    "tasks": [
-      12,
-      36
-    ],
-    "approved": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
-    "since": 1798788072,
-    "looked": 1798789793
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -443,6 +390,20 @@
       "batch": 32,
       "commit": "320a7ca690536bebfe0672394d420e3713c32762",
       "at": 1798788072
+    },
+    {
+      "id": 12,
+      "title": "A table's heading, tabs and search scroll away on narrow windows",
+      "batch": 33,
+      "commit": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
+      "at": 1798789827
+    },
+    {
+      "id": 36,
+      "title": "A builder moves its task to another branch itself",
+      "batch": 33,
+      "commit": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
+      "at": 1798789827
     }
   ]
 }
