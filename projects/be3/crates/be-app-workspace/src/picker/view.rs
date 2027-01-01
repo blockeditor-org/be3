@@ -128,6 +128,10 @@ fn opens_listed(picker: Picker, held: Memo<Option<Pick>>) -> ReadSignal<bool> {
     opens.read_only()
 }
 
+/// Gives the frame the size of what is shown. What New offers never changes, so it is as high as
+/// that. A list is as high as it may be, however little it opens with: the next letter may find a
+/// screenful, and a frame that grew for it would move the field being typed in, as the frame stands
+/// on what opened it as often as it hangs from it.
 fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: NodeRef) {
     let shown = create_memo(move || {
         let surface = surface.get();

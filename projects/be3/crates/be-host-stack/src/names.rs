@@ -438,6 +438,7 @@ impl Names {
             .of_type
             .iter()
             .filter(|(kind, _)| types.is_empty() || types.contains(kind))
+            .filter(|(kind, _)| self.types.contains_key(kind))
         {
             let newest = blocks.iter().rev().filter_map(|(_, block)| there(*block));
             found.extend(newest.take(most + 1));
