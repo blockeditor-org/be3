@@ -64,6 +64,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 2. **Home.** Unfiled, Shared with me and Recently Deleted are pages already, by the block of each
    (`be_block::FilesSection`): Places opens those. The filter in the pane goes, which Search replaces.
+3. **Update on a row** whose block needs a newer app, where there is an update. An app cannot reach it yet:
+   it is be-root's (`Updating`, `run_update`).
 5. **The selection's bar, and what Panels says.** Depends on: step 2 (Pin).
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.

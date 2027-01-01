@@ -59,7 +59,8 @@ pub(crate) fn Cards(
     }
 }
 
-/// The name of a card's block with its marks and, on a large one, its icon and what it is.
+/// The name of a card's block with what its row alone says of it, such as why it can't be opened, and on
+/// a large one with its marks, its icon and what it is.
 #[component]
 fn CardFoot(
     tools: RowTools,
@@ -71,6 +72,9 @@ fn CardFoot(
         create_memo(move || row.with(|row| row.as_ref().map(|row| row.label.clone()).unwrap_or_default()));
     let (detail, ..) = detail(tools.editor, row);
     let large = create_memo(move || size.get() == TileSize::Large);
+    let said = create_memo(move || {
+        large.get() || row.with(|row| row.as_ref().is_some_and(|row| row.detail.is_some()))
+    });
     let theme = use_theme();
     let glyph = create_memo(move || row.with(|row| row.as_ref().map(glyph_of)));
     let color = create_memo(move || {
@@ -90,7 +94,7 @@ fn CardFoot(
                     >
                         {label}
                     </Text>
-                    <Show value={large}>
+                    <Show value={said}>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{detail}</Text>
                     </Show>
                 </List>
