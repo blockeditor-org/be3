@@ -1135,14 +1135,16 @@ impl Edits {
         Err(ended)
     }
 
-    /// Nothing is ready: the server holds what each device in its session made, if its network
-    /// carries everything.
+    /// Nothing is ready: the server holds what each device in its session made and shows, if its
+    /// network carries everything. A replacement is shown once the order has it.
     fn held(&mut self, fleet: &Fleet) {
-        self.waiting.retain(|(_, device)| {
+        self.waiting.retain(|(edit, device)| {
+            let shows = fleet.shown(*device) >> (4 * edit) & 15 != 0;
             let device = &fleet.devices[*device];
             let wire = &device.wire;
             let carries = [&wire.up, &wire.down].map(|carries| *carries.borrow());
-            !(device.shown.lock().unwrap().joined && carries == [Carries::Everything; 2])
+            let joined = device.shown.lock().unwrap().joined;
+            !(joined && shows && carries == [Carries::Everything; 2])
         });
     }
 

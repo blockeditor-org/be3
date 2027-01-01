@@ -14,7 +14,7 @@ use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::{
     CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, LoadError, Merging,
-    Recipients, ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
+    Recipients, Replaced, ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
 };
 use uuid::Uuid;
 
@@ -1219,8 +1219,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The last such, sent or not, which the session's order goes on beside until this replica is
     /// on another or the order starts from it.
     head_beside: Option<CommitId>,
-    /// The commit of the last replacement the order holds past the seal, and its number there.
-    replaced_by: Option<(CommitId, u64)>,
+    /// The last replacement the order holds past the seal.
+    replaced_by: Option<Replaced>,
     /// The last head another's seal made of the order that this replica took as its own unread,
     /// so this device may not hold it.
     head_unread: Option<CommitId>,
@@ -3439,7 +3439,7 @@ where
         self.sealed_at(sequence);
         self.base = Some(head);
         self.ordered = None;
-        self.replaced_by = self.replaced_by.filter(|(_, at)| *at > sequence);
+        self.replaced_by = (self.replaced_by).filter(|replaced| replaced.sequence > sequence);
         self.boundaries
             .retain(|boundary| boundary.through > sequence);
         while self
@@ -4354,8 +4354,27 @@ where
         }
     }
 
+    /// Seals are heard in the order the server took them: those heard before `own`, which this
+    /// replica published as they waited, are older than that.
+    fn drop_seals_before(&mut self, own: CommitId) {
+        let heard = |job: &Job<C>| match job {
+            Job::Input(Input::Sealed(seal)) => Some(seal.head),
+            _ => None,
+        };
+        if self.jobs.iter().any(|job| heard(job) == Some(own)) {
+            self.heard_seals.clear();
+            let mut before = true;
+            self.jobs.retain(|job| {
+                let head = heard(job);
+                before &= head != Some(own);
+                !before || head.is_none()
+            });
+        }
+    }
+
     fn published(&mut self, then: AfterPublish<C>, head: CommitId, held: bool) {
         self.published = Some(head);
+        self.drop_seals_before(head);
         match then {
             AfterPublish::Seal {
                 rest,
@@ -4996,7 +5015,8 @@ where
                     } => {
                         let lacks = self.replaced_lacks(op.id.origin, first, op.base);
                         let before = lacks.then(|| self.confirmed.clone());
-                        self.replay_replacement(commit, replaced, state, sequence);
+                        let edit = (op.id.origin, through);
+                        self.replay_replacement(commit, replaced, state, sequence, edit);
                         if let Some(content) = before {
                             self.dropped.push(Dropped {
                                 by: sequence,
@@ -5060,12 +5080,18 @@ where
         replaced: CommitId,
         state: Payload,
         sequence: u64,
+        (origin, edit): (u64, u64),
     ) {
         if let Some((_, content)) = self.replayed_reload(commit, state, sequence) {
             self.confirmed = content;
         }
         self.ordered = None;
-        self.replaced_by = Some((commit, sequence));
+        self.replaced_by = Some(Replaced {
+            by: commit,
+            sequence,
+            origin,
+            edit,
+        });
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
@@ -5342,7 +5368,7 @@ where
     /// replacement since, which starting over from before it would take back.
     fn superseded(&self, commit: CommitId, through: u64) -> bool {
         self.base != Some(commit) && self.sealed >= through
-            || self.replaced_by.is_some_and(|(_, at)| at > through)
+            || (self.replaced_by).is_some_and(|replaced| replaced.sequence > through)
     }
 
     /// `op` restarts the session from a seal another came after before the order had it (its
@@ -5586,7 +5612,12 @@ where
                     keep: None,
                 });
             }
-            self.replaced_by = Some((commit, op.sequence));
+            self.replaced_by = Some(Replaced {
+                by: commit,
+                sequence: op.sequence,
+                origin: op.id.origin,
+                edit: first - 1,
+            });
             self.clear_history();
             self.drop_unconfirmed();
             self.lacking.replaced();
@@ -7501,7 +7532,7 @@ where
             token,
             local,
             on: self.base,
-            replaced: self.replaced_by.filter(|(_, at)| *at <= sealed),
+            replaced: (self.replaced_by).filter(|replaced| replaced.sequence <= sealed),
             sealed,
             run: self.run,
             remote: None,
@@ -7655,17 +7686,23 @@ where
                 unanswered: None,
             });
         }
-        let own = !self.unsent.is_empty() || self.pending.iter().any(Sent::is_edit);
-        if own || holding.is_empty() {
-            let sent = self.pending.iter().rfind(|sent| sent.is_edit());
-            let unanswered = sent.and_then(|sent| {
+        let mut content = self.confirmed.clone();
+        for sent in &self.pending {
+            if let Some(operation) = &sent.operation {
+                content.apply(operation);
                 let run = sent.unanswered.or(sent.went.then_some(self.run));
-                held_unanswered(run, self.origin, sent.through)
-            });
+                holding.push_back(Holding {
+                    content: content.clone(),
+                    sealed_through: None,
+                    unanswered: held_unanswered(run, self.origin, sent.through),
+                });
+            }
+        }
+        if !self.unsent.is_empty() || holding.is_empty() {
             holding.push_back(Holding {
                 content: self.unheld().clone(),
                 sealed_through: None,
-                unanswered,
+                unanswered: None,
             });
         }
         (on, holding)

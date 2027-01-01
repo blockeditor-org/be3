@@ -366,6 +366,19 @@ pub mod types {
         pub since: Option<be_block_commit::CommitId>,
     }
 
+    /// A replacement of the content the session's order took, outright.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct Replaced {
+        /// The commit that holds the new content.
+        pub by: be_block_commit::CommitId,
+        /// Its entry's number in the order.
+        pub sequence: u64,
+        /// The edit it is, by who made it and its number there (`be_block_commit::Unanswered`).
+        pub origin: u64,
+        pub edit: u64,
+    }
+
     /// What a replica hands its session's order: its id (`origin`,
     /// `counter`), the last sequence number it had applied (`base`), whether
     /// nothing based before it applies once it is numbered (`barrier`), and
@@ -422,6 +435,7 @@ pub mod host {
     use super::types::Loaded;
     use super::types::Merging;
     use super::types::Recipients;
+    use super::types::Replaced;
     use super::types::Status;
     use super::types::Submission;
     use super::types::Written;
@@ -618,12 +632,11 @@ pub mod host {
         /// How `local`, which holds the order through `sealed` in its run `run`, relates to
         /// `remote`, or to the block's newest head for none: the host fetches both histories and
         /// runs be-block-type-host's `resume`. It is `on`, the commit the replica is on, or a stash
-        /// made on it, past which the last content `replaced` outright was this commit's, by the
-        /// entry of this number.
+        /// made on it, past which the order `replaced` the content last.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
             on: Option<be_block_commit::CommitId>,
-            replaced: Option<(be_block_commit::CommitId, u64)>,
+            replaced: Option<Replaced>,
             sealed: u64,
             run: be_block_commit::Run,
             remote: Option<be_block_commit::CommitId>,

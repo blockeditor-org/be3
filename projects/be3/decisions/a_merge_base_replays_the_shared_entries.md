@@ -41,9 +41,11 @@ the merge.
   longer names an origin, what waits is set aside (`Aside::Uncombined`).
 - **A replacement** (`Entry::Reload` naming what it replaced) may be made on a later head than the
   order goes on from, so what the order holds past it holds that head too. A merge with a side that
-  counts less of the order than the replacement starts from what the replacement's commit and that
-  side share (`replicas::Order::replaced`). Each commit under it says what it holds: the order by
-  itself, then its maker's edits still on their way, marked as unanswered (`Replica::holding`).
+  holds the replacement neither by the order's count nor as an unanswered edit starts from what the
+  replacement's commit and that side share (`replicas::Order::replaced`), which is no older than the
+  head the replacement was made on, where the server had it. Each commit under it says what it
+  holds: the order by itself, then each of its maker's edits still on their way by itself, marked as
+  unanswered, then those not sent yet (`Replica::holding`).
 - **Where the server thinned away what links the two sides,** the base is the newest head the
   waiting side went on from (`Peer::left_head`), whichever side waits here.
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or

@@ -287,6 +287,12 @@ enum Recipients
   1 One
   2 Peers
 
+struct Replaced
+  1 by
+  2 sequence
+  3 origin
+  4 edit
+
 struct ReplicasApplyArgs
   1 content_type
   2 bytes
@@ -428,7 +434,6 @@ struct ReplicasWithEditsArgs
   1 content_type
   2 content
   3 edits
-  4 organization
 
 struct SealedEdit
   1 before
