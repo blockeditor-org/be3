@@ -78,6 +78,8 @@ public class BeuiActivity extends Activity {
     static final class Kept {
         /** Set once a frame with something to see is on the window's surface (`BeuiView.reveal`). */
         volatile boolean revealed;
+        /** The activity that shows it: the last one made, while one before it may have yet to end. */
+        BeuiActivity by;
         /** The view whose surface beui draws the window into. */
         BeuiView drawn;
         /** What the dialogs that are open in its task are for. */
@@ -132,6 +134,7 @@ public class BeuiActivity extends Activity {
             runs = true;
         }
         kept = WINDOWS.computeIfAbsent(window, opened -> new Kept());
+        kept.by = this;
         alive++;
         super.onCreate(state);
         Window shown = getWindow();
@@ -206,7 +209,8 @@ public class BeuiActivity extends Activity {
     /** The task that shows `window`, if there is one: a card among the recent apps, at least. */
     private ActivityManager.AppTask taskOf(long window) {
         for (ActivityManager.AppTask task : tasks()) {
-            if (windowOf(baseIntent(task)) == window) return task;
+            Intent intent = baseIntent(task);
+            if (intent != null && windowOf(intent) == window) return task;
         }
         return null;
     }
@@ -442,8 +446,16 @@ public class BeuiActivity extends Activity {
             networkCallback = null;
         }
         // One the system ends to save memory is not finishing: its window stays, and has another
-        // activity once it is shown again.
-        if (isFinishing()) closed(window);
+        // activity once it is shown again. And one that finishes ends only once what is over it
+        // shows, which may be another activity of the same window: left with Back and shown again
+        // at once, or closed by the program and opened anew.
+        if (isFinishing() && kept.by == this && !reopened(window, kept)) closed(window);
+    }
+
+    /** Whether the program closed the window `kept` is of, and has opened it again since. */
+    static boolean reopened(long window, Kept kept) {
+        Kept now = WINDOWS.get(window);
+        return now != null && now != kept;
     }
 
     /** Hears that the person answered, by the activity that shows the window they were asked in. */
@@ -451,8 +463,12 @@ public class BeuiActivity extends Activity {
         void answered(BeuiActivity by);
     }
 
-    /** Asks the person for `permission` in this window, and tells `then` once they answered. */
+    /**
+     * Asks the person for `permission` in this window, and tells `then` once they answered, or once
+     * another is asked for.
+     */
     public void askPermission(String permission, Answered then) {
+        if (answered != null) answered.answered(this);
         answered = then;
         requestPermissions(new String[] {permission}, PERMISSION_REQUEST);
     }
