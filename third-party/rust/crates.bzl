@@ -37741,6 +37741,7 @@ third_party = {
             "wasi-guest": {
                 "features": [
                     "alloc",
+                    "default",
                     "std",
                 ],
             },
@@ -41441,6 +41442,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41452,6 +41454,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41463,6 +41466,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41485,6 +41489,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41496,8 +41501,17 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":memchr-2.8.3",
+                ],
+                "features": [
+                    "escape-html",
                 ],
             },
             "windows-arm64": {
@@ -41507,6 +41521,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -41518,6 +41533,7 @@ third_party = {
                 ],
                 "features": [
                     "default",
+                    "escape-html",
                     "serde",
                     "serialize",
                 ],
@@ -62446,6 +62462,12 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-guest": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "features": [
                     "default",
@@ -76045,6 +76067,19 @@ third_party = {
                     "deflate-flate2",
                     "deflate-flate2-zlib-rs",
                     "deflate-zopfli",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":crc32fast-1.5.0",
+                    ":flate2-1.1.9",
+                    ":indexmap-2.14.0",
+                    ":memchr-2.8.3",
+                    ":typed-path-0.12.3",
+                ],
+                "features": [
+                    "_deflate-any",
+                    "deflate-flate2",
                 ],
             },
             "windows-arm64": {

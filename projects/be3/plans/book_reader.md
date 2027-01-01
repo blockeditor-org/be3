@@ -32,58 +32,28 @@ quick.
 
 ## Conversion
 
-It runs in a worker of the app (projects/be3/guides/adding_an_app.md, Workers), be-worker-book-convert, with the types
-it shares with the app in be-worker-book. The app hands it the file's bytes once and it keeps them, as the PDF's
-renderer does (`Unopened` included). Then it answers three kinds of job:
-
-- `Open`: the zip's directory, the package file and the table of contents (EPUB 3's `nav`, else EPUB 2's `ncx`). It
-  answers the title, the cover's path (EPUB 3's `cover-image`, EPUB 2's `meta name="cover"`), the language, which way
-  pages go, the contents, and the chapters in reading order, each with its size in the zip's directory. A *chapter*
-  here is one document of the book's spine, whatever the book calls it.
-- `Chapter(index)`: that document alone, as below.
-- `Picture(path, largest size)`: that picture as RGBA, no larger than it is shown.
-
-So opening costs the directory and one chapter, whatever the book's length. Measured on Project Gutenberg's files:
-*War and Peace* is 1.8 MB with 4.1 MB of documents in 369 chapters, the largest 50 KB; the King James Bible 4.6 MB in
-71, the largest 261 KB; a picture book of 10 MB has 127 pictures and 290 KB of documents. A book of 5 MB and 300
-pictures therefore decodes only the pictures of the pages shown, the next and the previous, and lets the others go.
-
-A chapter's answer:
-
-- its Markdown, and where each block of it at the top level begins (a paragraph, a list, a table). Each block stands
-  alone: no reference links;
-- where each block begins in the chapter's **text**: what is read, in UTF-8 bytes, without the Markdown's own signs. A
-  block with no text of its own, a picture or a rule, counts as one byte, so that each has a place of its own and a
-  page of nothing else is not empty;
-- where each `id` of the document that a link or the contents names lies in that text;
-- each picture's path and its size, from the first bytes of its file.
+It is built: be-worker-book-convert, a worker (projects/be3/guides/adding_an_app.md, Workers) no app has yet, and
+be-worker-book, which says what it is sent and answers, what the Markdown holds and what a chapter's *text* is. A
+*chapter* is one document of the book's spine, whatever the book calls it. Opening costs the zip's directory and one
+chapter, whatever the book's length, and a picture is decoded when it is asked for: a book of 5 MB and 300 pictures
+decodes only those of the pages shown, the next and the previous, and lets the others go.
 
 The app parses a block with comrak (be-type-text has it) when a page comes to it, so a chapter of megabytes costs no
 more to show than a short one.
 
-The crates are in the lock file: `zip` with `flate2` for the container, quick-xml for the documents, read as a stream
-that forgives what real books get wrong (an element not closed, HTML's named entities, which XML does not know), and
-`image` for JPEG, PNG, GIF and WebP. Sizes a file claims are bounded before anything is allocated.
-
 ### What becomes of what Markdown can't say
 
-| In the book | In the Markdown, or on the page |
-|---|---|
-| Headings, emphasis, lists, quotes, code, line breaks, rules | Markdown's own |
-| Styles | Only italic, bold, hidden and preformatted are read from the style sheets, for selectors of an element, a class or both, since many books write emphasis as `<span class="i">`. All else is dropped: fonts, colours, sizes, alignment, indents |
-| Raised and lowered text | `<sup>` and `<sub>`, which the reader knows and draws smaller, without raising them; with a cell's `<br>` the only HTML it shows |
-| A link within the book | A Markdown link to `#chapter/id` |
-| A footnote | The same link. Pressed, a link marked as one (`epub:type="noteref"`, `role="doc-noteref"`) or whose text is a number, a letter or a sign of at most four characters shows what it leads to in a popover, with "Go there"; any other goes there |
-| A link out of the book | A Markdown link; the host opens it |
-| A table | A GFM table: a cell's blocks joined with `<br>`, its pictures as their alternative text, a merged cell's text in its first place and the others empty. One with a single row or column is laid out as paragraphs |
-| A picture, also as an SVG's single `<image>` | `![alt](path)`, always a block of its own, but in a table; a smaller one than a line of text becomes its alternative text |
-| Formulas, ruby | The formula's `alttext` or its picture; the reading in brackets after its characters |
-| SVG drawings, sound, video, scripts | Their alternative text, if any |
+The converter says it in the Markdown it has; what is left is how the reader shows that:
 
-**Copy protection.** A file with `META-INF/encryption.xml` naming anything but the two ways fonts are obfuscated
-(IDPF's and Adobe's), or with `META-INF/rights.xml`, `sinf.xml` or `license.lcpl`, is refused: "This book is
-copy-protected, so it can't be read here." A file that is no EPUB has a sentence too, shown where the page would be,
-as the PDF app's is. The block stays and exports either way.
+| In the Markdown | On the page |
+|---|---|
+| `<sup>`, `<sub>` | Smaller text, without raising or lowering it |
+| `<br>`, in a cell or a heading | A line break |
+| A link to `#chapter/id` | Pressed, it goes there. One titled `NOTE`, or whose text is a number, a letter or a sign of at most four characters, is a footnote's: it shows what it leads to in a popover, with "Go there" |
+| A link out of the book | The host opens it |
+
+A book the converter refuses (one that is copy-protected, and a file that is no EPUB) has its sentence where the page
+would be, as the PDF app's is. The block stays and exports either way.
 
 ## Places and pages
 
@@ -251,14 +221,6 @@ of a few words.
 
 ## Steps
 
-### 1. The converter
-
-be-worker-book and be-worker-book-convert, as "Conversion" has them, with no app yet. Tests call `run` on books made
-in the test: each row of the table, several pictures in a row without alternative text, both ways a cover is named, a
-broken document, both kinds of contents, every sign of copy protection, sizes that lie. One checks for each that the
-text the converter counted is the text comrak reads from the Markdown, block by block. Report how long `Open` and a
-chapter take for the Gutenberg books above (not checked in), in release.
-
 ### 2. Measuring runs
 
 `lay_out_text` takes runs, on both cores, as "Who draws them" has it; every caller moves over. Its tests: a styled
@@ -267,7 +229,7 @@ start.
 
 ### 3. The app, with its pages
 
-Depends on: steps 1 and 2.
+Depends on: step 2.
 
 be-type-book and be-app-book: opening, places, pages in both directions, two side by side, all ways of turning,
 right-to-left order, the line at the foot with the share and the bar without what was read, the text size, the two

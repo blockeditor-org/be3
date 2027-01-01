@@ -1,0 +1,23 @@
+[package]
+name = "be-worker-book-convert"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-picture-size = { path = "../be-lib-picture-size" }
+be-sdk-worker = { path = "../be-sdk-worker" }
+be-worker-book = { path = "../be-worker-book" }
+finl_unicode = { workspace = true, features = ["categories"] }
+flate2 = { workspace = true, features = ["default"] }
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+percent-encoding.workspace = true
+quick-xml = { workspace = true, features = ["escape-html"] }
+zip = { workspace = true, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+comrak.workspace = true
+rand = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true
