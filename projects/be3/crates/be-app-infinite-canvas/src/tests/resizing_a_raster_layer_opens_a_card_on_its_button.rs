@@ -16,6 +16,7 @@ fn resizing_a_raster_layer_opens_a_card_on_its_button() {
         card.left() <= button.center().x && button.center().x <= card.right(),
         "the card points at the button that opened it: {card:?} at {button:?}"
     );
+    editor.settle();
     editor.snapshot("resizing_a_raster_layer_opens_a_card_on_its_button");
 
     editor.click("infinite-canvas.raster.resize-width");

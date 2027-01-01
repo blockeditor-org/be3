@@ -11,7 +11,7 @@ use crate::base::list::ListNode;
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
 use beui_tree::callback::Callback;
-use beui_types::{JumpFrame, NodeId, OffsetMove};
+use beui_types::{JumpFrame, KeepsUp, NodeId, OffsetMove};
 
 use beui_types::ScrollPosition;
 
@@ -563,7 +563,9 @@ impl Element for OffsetNode {
         };
         doc.report_anchor_shift(outer);
         doc.jumps.push(host, held);
-        if self.jumps && revealed != 0.0 {
+        // What is revealed while someone types follows that, as a list does whose field is typed in.
+        let typed = doc.input.keeps_up == KeepsUp::Typing;
+        if self.jumps && revealed != 0.0 && !typed {
             doc.ask_jump(host, self.offset + held);
         }
         let shift = held + revealed;

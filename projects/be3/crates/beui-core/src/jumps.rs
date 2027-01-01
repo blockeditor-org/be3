@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use be_lib_stable_hash::HashMap;
-use beui_types::{JUMP_SETTLES, Jump, JumpFrame, KeepsUp, NodeId};
+use beui_types::{JUMP_LEAST, JUMP_SETTLES, Jump, JumpFrame, KeepsUp, NodeId};
 
 use crate::base::offset::OffsetNode;
 use crate::display::Display;
@@ -14,8 +14,6 @@ use crate::document::Document;
 
 /// How many pictures may be in one another where jumps come one on the other.
 const DEEPEST: u8 = 3;
-/// How near the place someone asked to see is there.
-const THERE: f32 = 0.5;
 
 #[derive(Default)]
 pub(crate) struct Jumps {
@@ -129,7 +127,7 @@ impl Document {
         let started = match held {
             Some(held) if !settled(held.began) => held,
             held => {
-                if (to - from).abs() < THERE {
+                if (to - from).abs() < JUMP_LEAST {
                     self.jumps.running.extend(held.map(|held| (scroll, held)));
                     return;
                 }
