@@ -15,7 +15,8 @@ the merge.
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
   replayed: as when a side is a seal the other holds all of. A seal the server let go of before
   the device could read it is made again: what it goes on from, with the entries it sealed
-  (`CommitStore::resealed`).
+  (`CommitStore::without_content`). Where that is gone too, the seal never arrived or it holds an
+  unanswered edit, nothing tells what it held, and nothing is merged.
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
   merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
   are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where
@@ -28,8 +29,8 @@ the merge.
   replica's origin), and what goes on from it does, until a seal of the run its merge started. A
   merge with a side that counts more of the order replays those of its further entries too
   (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
-  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does not know the field refuses the commit, as it would count
-  the edit twice in silence.
+  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does
+  not know the field refuses the commit, as it would count the edit twice in silence.
 - **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
   far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
   such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them

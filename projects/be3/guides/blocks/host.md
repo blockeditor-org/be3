@@ -307,7 +307,8 @@ its submissions from a fresh counter. A replacement of the content
 (`change.replace`, a file put over it) is an edit too, which the replica makes by a stash and a
 reload, in a made-up session as in the server's. In the server's it is sent only once the order
 goes on from what it was made on (`Replica::head_beside`): made on a commit this device's drain is
-still to merge, it would bring that in a second time. Until a replacement lands,
+still to merge, it would bring that in a second time. Made on a later head than the order goes on
+from, it holds that for everyone in the order (`replicas::Order::replaced`). Until a replacement lands,
 the replica's status is not clean (`replacing_from`). `Connection::is_closed` reads true as soon as `close` is called, a moment
 before `Connection::closed` says so, so be-host's link never hands a new stack
 the connection a stopping stack closed.

@@ -676,7 +676,7 @@ impl Graph {
                     answered: false,
                     kept: false,
                     failure: None,
-                    unanswered: None,
+                    unanswered: false,
                 },
             );
             changed = true;

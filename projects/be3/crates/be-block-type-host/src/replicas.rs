@@ -342,6 +342,7 @@ struct SealFetch {
     abort: futures_util::future::AbortHandle,
 }
 
+/// A head the session's holder sealed, as this device hears of it.
 struct HeardSeal {
     commit: CommitId,
     /// Where the server's journal starts from a merge: this device's does too once it holds the
@@ -2455,8 +2456,8 @@ impl<H: Host> Replicas<H> {
 
     /// Fetches a seal of `block`'s holder: the commit and its content, or for a type that loads
     /// its first part alone (`be_block_content::Loads::FirstPart`) the commit, whose manifest
-    /// names the parts, since its content may be far larger than what it reads. A merge on such
-    /// a seal pruned before its parts were read has no base (`Peer::reconcile`).
+    /// names the parts, since its content may be far larger than what it reads. A merge on a seal
+    /// pruned before its parts were read starts from what it sealed (`Peer::at_hand`).
     ///
     /// One that fails, offline or refused, is not tried again: what needs the commit is an
     /// offline edit's merge, and `Peer::reconcile` fetches its base itself (`Peer::try_hold`)
@@ -8789,7 +8790,7 @@ impl<H: Host> Replicas<H> {
     /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
     ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
-    ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
+    ///   (`Open::submitted_through`), or the block's edits were discarded): the opening the next join makes,
     ///   unless the order it joins holds them.
     /// - None, as its replica opened again since: that opening, which was given its edits.
     ///
@@ -8998,7 +8999,7 @@ impl<H: Host> Replicas<H> {
         else {
             return;
         };
-        // The server's word is that its order lacks it (`Open::went`).
+        // The server's word is that its order lacks it (`Open::submitted_through`).
         if let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload) {
             let before = submitted.first.saturating_sub(1);
             open.submitted_through = open.submitted_through.min(before);
@@ -10608,9 +10609,9 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
 }
 
 /// What the replica of `block` on `local`, which holds its order through `sealed` in its run
-/// `run`, is told of a head that holds all of `local`: of the seals of that
-/// order in the head's history past `sealed`, the one that holds the most (`Resume::Sealed`), which it takes
-/// once it applied as far. It then asks again, and merges what the head holds past the seal from
+/// `run`, is told of a head that holds all of `local`: of the seals of that order in the head's
+/// history past `sealed`, the one that holds the most (`Resume::Sealed`), which it takes once it
+/// applied as far. It then asks again, and merges what the head holds past the seal from
 /// there: merged from `local`, what both hold would count twice.
 ///
 /// In a session made up here, `made_up`, the server's numbers end where this device's begin:

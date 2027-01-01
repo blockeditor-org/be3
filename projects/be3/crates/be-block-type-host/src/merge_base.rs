@@ -1,6 +1,7 @@
 //! The base of a merge no commit makes (`be_block_store::MergeBase::Replayed`): a commit both
 //! sides hold, with the entries of the session's order both count replayed on it by the block's
-//! type, or the edits the order took that one side sealed by themselves merged into it (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
+//! type, or the edits the order took that one side sealed by themselves merged into it
+//! (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
 
 use be_block_client::{ClientError, Peer, SharedJournal, Write};
 use be_block_commit::{CommitId, Unanswered};
@@ -262,6 +263,12 @@ fn replays(
                         Entry::Reload { replaced, .. } => replaced.is_some(),
                         Entry::Keep { .. } => false,
                     };
+                    debug_assert!(
+                        sent.first > edits.through || sent.through <= edits.through,
+                        "{edits:?} ends amid an entry of {} through {}",
+                        sent.first,
+                        sent.through
+                    );
                     edit && sent.through <= edits.through
                 })
         })
