@@ -3883,6 +3883,12 @@ impl Refs {
         self.state.lock().unwrap().contacts.former.clone()
     }
 
+    /// Whether `account` is one of `former`.
+    pub fn is_former(&self, account: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        (state.contacts.former.iter()).any(|(former, _)| *former == account)
+    }
+
     pub fn set_former(&self, former: Vec<(Uuid, FormerAccount)>) -> Result<(), StoreError> {
         let kept = {
             let mut state = self.state.lock().unwrap();

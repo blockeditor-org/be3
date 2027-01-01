@@ -50,15 +50,15 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Who `account` is now: this account, for one whose files came to it.
     pub fn is_now(&self, account: Uuid) -> Uuid {
-        let former = self.refs.former();
-        match former.iter().any(|(former, _)| *former == account) {
+        match self.refs.is_former(account) {
             true => self.account(),
             false => account,
         }
     }
 
     /// Keeps that the files of `from`, an account kept on this device called `name`, come to this
-    /// one, `workspaces` among them. An account with no block keeps nothing (an agent).
+    /// one, `workspaces` among them. An account with no block keeps nothing (an agent), and what a
+    /// newer build kept of `from` that this one does not read stays as it is.
     pub async fn keep_former(
         &self,
         from: &Self,
@@ -76,18 +76,28 @@ impl<S: ObjectStore> Peer<S> {
         block
             .update(|content| {
                 let root = content.root();
-                let held = (root.former.get(&account)).and_then(|it| FormerAccount::decode(it));
-                let mut former = held.unwrap_or_else(|| FormerAccount {
-                    name: String::new(),
-                    signing,
-                    workspaces: Vec::new(),
-                    rest: Unknown::default(),
-                });
+                let mut kept = former_of(&root);
+                let held = root
+                    .former
+                    .get(&account)
+                    .map(|it| FormerAccount::decode(it));
+                let mut former = match held {
+                    Some(Some(former)) => former,
+                    Some(None) => {
+                        *all.lock().unwrap() = kept;
+                        return super::account_block::answered(Vec::new());
+                    }
+                    None => FormerAccount {
+                        name: String::new(),
+                        signing,
+                        workspaces: Vec::new(),
+                        rest: Unknown::default(),
+                    },
+                };
                 former.name = name.to_owned();
                 (former.workspaces).retain(|(block, _)| !workspaces.contains(block));
                 (former.workspaces).extend(workspaces.iter().map(|block| (*block, now)));
                 let edit = be_block::AccountBlock::set_former(account, Some(former.encode()));
-                let mut kept = former_of(&root);
                 kept.retain(|(kept, _)| *kept != account);
                 kept.push((account, former));
                 *all.lock().unwrap() = kept;
