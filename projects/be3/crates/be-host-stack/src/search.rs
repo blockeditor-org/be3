@@ -67,7 +67,7 @@ const FAILING_FIRST: Duration = Duration::from_secs(30);
 const FAILING_MOST: Duration = Duration::from_secs(300);
 
 /// Hits a search reads from each index, the best first: at first, and where too few of them are of
-/// what it asks for.
+/// what it asks for. Fewer in tests, which then write few blocks to have more hits than it reads.
 const HITS: usize = 50;
 const HITS_MOST: usize = if cfg!(test) { 100 } else { 400 };
 
