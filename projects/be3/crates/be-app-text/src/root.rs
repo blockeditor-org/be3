@@ -95,6 +95,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=FORMAT
                 parent=TEXT
+                title="Format"
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
             >
                 <FormatBar state={state} insert={insert.clone()} formats={formats.clone()} />

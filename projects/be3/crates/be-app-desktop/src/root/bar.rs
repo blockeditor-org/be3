@@ -69,6 +69,14 @@ enum BarKind {
 impl BarKind {
     const ALL: [Self; 3] = [Self::Programs, Self::Windows, Self::Status];
 
+    fn title(self) -> &'static str {
+        match self {
+            Self::Programs => "Apps",
+            Self::Windows => "Windows",
+            Self::Status => "Status",
+        }
+    }
+
     /// Where one starts: in a band they share along the foot.
     fn placement(self) -> DockBarPlacement {
         let align = match self {
@@ -153,9 +161,23 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
         let at = displays.with(|displays| displays.iter().position(|shown| shown.id == *home));
         at.filter(|at| *at > 0).map(|at| at as u32)
     });
+    // One of no display there now isn't listed.
+    let title = move || match on.get()? {
+        0 => Some(kind.title().to_owned()),
+        at => displays.with(|displays| {
+            let display = displays.get(at as usize)?;
+            Some(format!("{} ({})", kind.title(), display.connector))
+        }),
+    };
     let first = bar == ShellBar::STATUS;
     view! {
-        <DockBar id={tab} placement={kind.placement()} display={bar.home} like>
+        <DockBar
+            id={tab}
+            title={move || title().unwrap_or_default()}
+            placement={kind.placement()}
+            display={bar.home}
+            like
+        >
             <Layers>
                 <ForEach value={move || on.get().into_iter().collect::<Vec<_>>()}>|display: u32| {
                     match kind {
@@ -334,7 +356,7 @@ pub(crate) fn ProgramsBar(shell: Shell, bar: TabId, display: u32) -> NodeId {
     let control = use_dock_bar();
     let shown = create_memo(move || control.is_none_or(|bar| !bar.is_hidden()));
     view! {
-        <DockBarSurface label="Apps" @test_id={"desktop.bar.apps"}>||
+        <DockBarSurface label={BarKind::Programs.title()} @test_id={"desktop.bar.apps"}>||
             <DockBarGrip />
             <Show value={shown}>
                 <ProgramsPanelButton shell bar display />
@@ -348,7 +370,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
     keep_popups_clear();
     let direction = bar_direction();
     view! {
-        <DockBarSurface label="Windows" @test_id={"desktop.bar.windows"}>||
+        <DockBarSurface label={BarKind::Windows.title()} @test_id={"desktop.bar.windows"}>||
             <DockBarGrip />
             <ListItem shrink=1.0>
                 <WindowChips windows={shell.windows} direction display />
@@ -366,7 +388,7 @@ pub(crate) fn StatusBar(
 ) -> NodeId {
     keep_popups_clear();
     let bar = view! {
-        <DockBarSurface label="Status" @test_id={"desktop.bar.status"}>||
+        <DockBarSurface label={BarKind::Status.title()} @test_id={"desktop.bar.status"}>||
             <DockBarGrip />
             <StatusItems shell display />
         </DockBarSurface>

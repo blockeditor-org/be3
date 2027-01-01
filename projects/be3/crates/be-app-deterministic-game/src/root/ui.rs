@@ -371,6 +371,7 @@ fn GameDock(
             <DockBar
                 id=ACTIONS
                 parent=STAGE
+                title="Game"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <ActionBar panel play />
