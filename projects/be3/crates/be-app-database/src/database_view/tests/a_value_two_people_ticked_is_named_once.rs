@@ -1,5 +1,6 @@
 use super::*;
 use crate::database_view::root::filters::summary;
+use be_sdk_database_view::sort::BlockLabels;
 use be_type_database::database_view::{FilterCondition, ViewFilter};
 
 #[test]

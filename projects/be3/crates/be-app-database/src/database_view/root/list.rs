@@ -14,12 +14,12 @@ use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
 
-use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
 use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::root::row::RowPanel;
-use crate::database_view::sort::BlockLabels;
+use be_sdk_database_view::groups::{Group, GroupKey};
+use be_sdk_database_view::sort::BlockLabels;
 use beui::drag::Carry;
 use beui::{Align, Direction};
 

@@ -16,7 +16,6 @@ pub(crate) mod scatter;
 pub(crate) mod spreadsheet;
 pub(crate) mod ui;
 
-pub use data::value_block_filter;
 use ui::{DatabaseViewEditor, DatabaseViewPreview, Shown};
 
 /// A view of a table that is a block of its own.
