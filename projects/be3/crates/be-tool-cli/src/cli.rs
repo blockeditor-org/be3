@@ -233,7 +233,7 @@ pub async fn run<S: ObjectStore>(
         }
         return command(tracker, invocation).await.map(Outcome::Print);
     };
-    if crate::tracker::looks_like_row(target) {
+    if be_block::looks_like_row(target) {
         let database = tracker.database_of_row(target).await?;
         let mut arguments = vec![target.clone()];
         arguments.extend((!invocation.verb.is_empty()).then(|| invocation.verb.clone()));
@@ -356,17 +356,7 @@ async fn listing<S: ObjectStore>(
         Some(parent) => tracker.children(parent).await?,
         None => tracker.top().await?,
     };
-    let pages = match parent {
-        Some(parent)
-            if tracker.entry(parent).await?.block_type == DatabaseContent::CONTENT_TYPE =>
-        {
-            tracker.row_pages(parent).await?
-        }
-        _ => Vec::new(),
-    };
-    children.retain(|entry| {
-        !pages.contains(&entry.id) && !be_block::EDIT_KINDS.contains(&entry.block_type)
-    });
+    children.retain(|entry| !be_block::EDIT_KINDS.contains(&entry.block_type));
     if json {
         return Ok(Value::Array(
             children
@@ -380,33 +370,32 @@ async fn listing<S: ObjectStore>(
         )
         .to_string());
     }
-    if children.is_empty() && pages.is_empty() {
+    if children.is_empty() {
         return Ok("nothing here".to_owned());
     }
-    let paged = match pages.len() {
-        0 => String::new(),
-        count => format!("\n…and {count} row pages, which `be ROW page` reads"),
-    };
     let width = children
         .iter()
         .map(|entry| entry.short.len())
         .max()
         .unwrap_or(4);
+    // Counted only where people put blocks: a database may have a page for each row.
     let inside =
-        futures_util::future::try_join_all(children.iter().map(|entry| tracker.children(entry.id)))
-            .await?;
+        children.iter().map(
+            async |entry| match crate::apps::adds_children(entry.block_type) {
+                true => tracker.children(entry.id).await.map(|inside| inside.len()),
+                false => Ok(0),
+            },
+        );
+    let inside = futures_util::future::try_join_all(inside).await?;
     Ok(children
         .iter()
         .zip(inside)
         .map(|(entry, inside)| {
-            let extra = match (
-                &entry.prefix,
-                entry.block_type == DatabaseContent::CONTENT_TYPE,
-            ) {
-                (Some(prefix), true) if !prefix.is_empty() => format!("  rows {prefix}-…"),
-                _ => String::new(),
+            let extra = match entry.prefix.as_deref() {
+                None | Some("") => String::new(),
+                Some(prefix) => format!("  rows {prefix}-…"),
             };
-            let inside = match inside.len() {
+            let inside = match inside {
                 0 => String::new(),
                 count => format!("  ({count} inside)"),
             };
@@ -423,8 +412,7 @@ async fn listing<S: ObjectStore>(
             )
         })
         .collect::<Vec<_>>()
-        .join("\n")
-        + &paged)
+        .join("\n"))
 }
 
 fn entry_json(entry: &Entry) -> Value {

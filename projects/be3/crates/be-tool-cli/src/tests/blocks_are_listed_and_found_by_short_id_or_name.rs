@@ -54,8 +54,14 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
     )
     .await
     .unwrap();
-    let pages = run(&tracker, "Issues ls").await.unwrap();
-    assert!(pages.contains("1 row pages"), "{pages}");
+    let root = run(&tracker, "Tracker ls").await.unwrap();
+    let line = root.lines().find(|line| line.contains("Issues")).unwrap();
+    assert!(
+        !line.contains("inside"),
+        "only what people put blocks in is counted: {line}"
+    );
+    let top = run(&tracker, "ls").await.unwrap();
+    assert!(top.contains("inside)"), "{top}");
     let info = run(&tracker, &format!("{id} page info")).await.unwrap();
     assert!(
         info.contains("kind text"),
@@ -68,6 +74,11 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
     let database = tracker.find_database("Issues").await.unwrap();
     let shown = tracker.show(database, &id).await.unwrap();
     let page = tracker.entry(shown.page.unwrap()).await.unwrap().short;
+    let pages = run(&tracker, "Issues ls").await.unwrap();
+    assert!(
+        pages.starts_with(&page) && pages.contains("text"),
+        "a row's page is a child as any other: {pages}"
+    );
     assert_eq!(
         run(&tracker, &format!("{page} cat")).await.unwrap(),
         "Steps to reproduce."
@@ -98,10 +109,6 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
             .expect_err("a row's page takes only the text verbs");
         assert!(refused.contains("a row's page takes cat"), "{refused}");
     }
-    let refused = run(&tracker, &format!("{page} delete"))
-        .await
-        .expect_err("a row's page goes with its row");
-    assert!(refused.contains("goes with its row"), "{refused}");
     let refused = run(&tracker, &format!("{id} set --new"))
         .await
         .expect_err("--new is option's alone");

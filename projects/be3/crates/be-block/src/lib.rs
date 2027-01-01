@@ -36,7 +36,7 @@ pub use thumbnail::{
 pub use workspace_settings::{
     EDIT_KINDS, Home, HomeContent, PREFERRED_EDITOR, PREFIXES, PREFIXES_TYPE, PrefixRegistry,
     PrefixRegistryContent, TAG_COLOR, TAG_DEFINITIONS, TAGGED, TAGS_TYPE, Tag, TagColor,
-    TagContent, Tags, TagsContent, edit_kind_key, normal_prefix,
+    TagContent, Tags, TagsContent, edit_kind_key, looks_like_row, normal_prefix,
 };
 
 #[cfg(test)]

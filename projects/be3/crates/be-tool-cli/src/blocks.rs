@@ -169,8 +169,7 @@ fn is_settings(block_type: Uuid) -> bool {
 }
 
 pub fn type_name(block_type: Uuid) -> &'static str {
-    let known: [(Uuid, &str); 3] = [
-        (be_type_text::TextContent::CONTENT_TYPE, "text"),
+    let known: [(Uuid, &str); 2] = [
         (be_block::SettingsContent::CONTENT_TYPE, "settings"),
         (
             be_block::SettingsProfileContent::CONTENT_TYPE,
