@@ -96,6 +96,9 @@ fn a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped(
     host.run(&["drag", "Tab \"Second\"", &beside]);
     glide(&mut host);
     host.synced();
+    // The row has room for all its tabs.
+    host.run(&["resize", "1400x720"]);
+    glide(&mut host);
     let (first, second) = (host.place("Tab \"First\""), host.place("Tab \"Second\""));
     assert_eq!(second.1, first.1);
     assert!(second.0 < left + width * 0.4, "it is in the row of First");

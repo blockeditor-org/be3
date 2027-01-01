@@ -1368,13 +1368,20 @@ impl RootShell {
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
                 // and all, as if the frame had begun with it. Asked only of the last pass: between
                 // two, one field may have let go of the keyboard and the next not have it yet.
-                // Once: a field that lets go of the keyboard for the room it leaves is followed by
-                // the next frame.
+                // Again only for one that opened, as what was made in the room one left takes it: a
+                // field that lets go of the keyboard for the room it leaves is followed by the next
+                // frame.
                 let windows = self.shown_windows(context, area);
                 if windows == request.windows {
                     break window;
                 }
-                if made_room {
+                let opened = windows.iter().any(|now| {
+                    let mut asked = request.windows.iter();
+                    asked.any(|asked| {
+                        asked.window == now.window && now.size.height < asked.size.height
+                    })
+                });
+                if made_room && !opened {
                     context.request_repaint();
                     break window;
                 }
