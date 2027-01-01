@@ -9,6 +9,7 @@ be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 accesskit.workspace = true
+be-wasm-thread-priority = { path = "../be-wasm-thread-priority" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 beui-core = { path = "../beui-core" }
 beui-reactive = { path = "../beui-reactive" }

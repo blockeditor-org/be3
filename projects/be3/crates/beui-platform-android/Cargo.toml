@@ -9,6 +9,7 @@ accesskit.workspace = true
 accesskit_android = { workspace = true, features = ["embedded-dex"] }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-services = { path = "../be-lib-window-services" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 base64.workspace = true
 jni.workspace = true

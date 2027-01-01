@@ -45,7 +45,8 @@ pub fn name(case: usize) -> String {
 }
 
 /// The case's steps as page-test.mjs's putInput words, joined by `|`; `None` when a page
-/// cannot do one of them, as no page can ask its tab to close.
+/// cannot do one of them, as no page can ask its tab to close or hears that its
+/// browser stops.
 #[wasm_bindgen]
 pub fn steps(case: usize) -> Option<String> {
     let words = CASES[case]
@@ -59,20 +60,37 @@ pub fn steps(case: usize) -> Option<String> {
                 Step::Release => "release".to_owned(),
                 Step::WheelDown => "wheel-down".to_owned(),
                 Step::Resize(width, height) => format!("resize {width} {height}"),
-                Step::Close => return None,
+                Step::OpenLink => "open-link".to_owned(),
+                Step::TimeZone { name, .. } => format!("time-zone {name}"),
+                Step::Stop | Step::Close => return None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
     Some(words.join("|"))
 }
 
+/// Has the recorder open the link its cases open.
+#[wasm_bindgen]
+pub fn open_link() {
+    record().open_link();
+}
+
+/// The page was asked to open `url` in a tab.
+#[wasm_bindgen]
+pub fn opened(url: String) {
+    record().opened(url);
+}
+
 /// `None` until as many came as the case expects; then `""` if they are what it expects, else
 /// what differs.
 #[wasm_bindgen]
 pub fn check(case: usize) -> Option<String> {
-    record()
-        .try_check(&CASES[case])
-        .map(|checked| checked.err().unwrap_or_default())
+    let checked = record().try_check(&CASES[case]);
+    if checked.is_none() {
+        // No event tells a page of its time zone: it hears that in its next frame.
+        record().wake();
+    }
+    checked.map(|checked| checked.err().unwrap_or_default())
 }
 
 /// Forgets what was seen, and says it, when a case waited in vain.

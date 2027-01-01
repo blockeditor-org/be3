@@ -5,6 +5,7 @@ use std::error::Error;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use accesskit::TreeUpdate;
 use be_lib_ui_types::WindowId;
@@ -16,6 +17,7 @@ use crate::clip::Clip;
 use crate::clipboard::PasteAnswer;
 use crate::file_picker::{FilePickAnswer, FilePickRequest};
 use crate::file_saver::{FileSaveAnswer, FileSaveRequest};
+use crate::links::Unopened;
 use crate::window::{Resize, WindowState};
 
 /// A platform's run, which ends once its app exited, with how it ended.
@@ -153,6 +155,15 @@ pub trait PlatformHandle {
     /// `has_share_sheet` says there is one.
     fn share(&mut self, _clip: Clip) {}
 
+    /// Opens `url`, a page of the web (`links::is_web`), in the person's browser. Called at the
+    /// end of the frame whose input asked for it, as `share` is.
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        let _ = url;
+        Err(Unopened::Failed(
+            "Opening a link is unavailable here.".to_owned(),
+        ))
+    }
+
     /// True where the platform has the system's cursors to show for a window's `CursorIcon`
     /// (`WindowRequests::cursor`). Where it has none (a login session's displays), the runner
     /// hands it each icon drawn as an image (`WindowState::cursor_image`), and it shows that.
@@ -222,6 +233,15 @@ pub trait PlatformHandle {
     /// `window`'s size in physical pixels, once it exists.
     fn window_size(&self, _window: WindowId) -> Option<(u32, u32)> {
         None
+    }
+
+    /// The app's last frame had `threads` work for `worked`, of the `refresh` the display leaves one:
+    /// the window's own, which comes first, and those it waited for, by the system's ids. Answers
+    /// whether the system is told of them, so that it gives them the processor that takes, as
+    /// Android does. Called as each frame starts that presented something before.
+    fn frame_worked(&mut self, threads: &[i32], worked: Duration, refresh: Duration) -> bool {
+        let _ = (threads, worked, refresh);
+        false
     }
 
     /// Hands the app what the platform offers it beside the window (winit's window itself, a

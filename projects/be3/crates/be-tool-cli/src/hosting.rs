@@ -170,7 +170,7 @@ impl Hosting {
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap_or_default(),
                 ),
-                utc_offset: be_host_base::platform::utc_offset(),
+                utc_offset: be_lib_window_services::time_zone::utc_offset(),
                 device: Default::default(),
                 // It shows none, but lays out the host's own all the same.
                 windows: vec![ShownWindow {

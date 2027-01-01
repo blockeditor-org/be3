@@ -280,6 +280,7 @@ pub fn frame() {
         CLOCK.with(|clock| clock.set(Some(Instant::now())));
     }
     let now = now();
+    crate::page::follow_time_zone();
     IN_FRAME.with(|held| held.set(true));
     FRAMES.with(|frames| frames.set(frames.get() + 1));
     run_after_input();

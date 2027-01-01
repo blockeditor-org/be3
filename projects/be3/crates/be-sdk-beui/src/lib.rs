@@ -39,7 +39,7 @@ pub mod sections;
 pub mod version_control;
 mod zoom;
 
-pub use be_sdk_beui_platform_api::utc_offset;
+pub use beui::clock::utc_offset;
 pub use beui_frame::phone_layout;
 pub use block_row::{BlockDisplay, BlockRow, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};

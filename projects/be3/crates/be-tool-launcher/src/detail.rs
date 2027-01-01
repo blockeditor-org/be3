@@ -6,9 +6,10 @@ use beui::styled::*;
 use crate::commits::{BuildCard, BuildNote, InstallCommit};
 use crate::github::{Entry, InlineComment, Person, PullRequest, State, Tone, short};
 use crate::markdown::Block;
-use crate::model::{Loaded, Model, is_web};
+use crate::model::{Loaded, Model};
 use crate::time::{now, relative};
 use crate::view::{Labels, MERGED, PADDING, readable_on, state_glyph};
+use be_lib_window_system::links::is_web;
 use beui::TextAlign;
 use beui::{Align, Direction, Track};
 
@@ -92,7 +93,7 @@ fn Head(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
     });
     let labels = create_memo(move || pull_request.get().labels);
     let from_fork = create_memo(move || pull_request.with(|pull_request| pull_request.fork));
-    let open = move || model.open(&pull_request.get_untracked().url);
+    let open = move || open_link(pull_request.get_untracked().url);
     let refresh = move || model.refresh_timeline(&pull_request.get_untracked());
     view! {
         <Frame padding={Padding::ZERO.bottom(SPACING)}>
@@ -193,7 +194,7 @@ fn TimelineEntry(model: Model, entry: Memo<Option<Entry>>) -> NodeId {
                         <EventRow actor text when />
                     },
                     Entry::More(url) => view! {
-                        <Link label="More on GitHub" on_click={move || model.open(&url)} />
+                        <Link label="More on GitHub" href={Some(url)} />
                     },
                 }
             }</Dynamic>
@@ -220,7 +221,6 @@ fn CommentCard(
     });
     let heading = format!("{} {verb}", author.login);
     let time = relative(now(), when);
-    let open = move || model.open(&url);
     view! {
         <Frame padding={Padding::vertical(Space::Sm)}>
             <Frame
@@ -240,7 +240,7 @@ fn CommentCard(
                             <ListItem grow=1.0>
                                 <Text>{heading}</Text>
                             </ListItem>
-                            <Link label={time} size=TextSize::Detail on_click={open} />
+                            <Link label={time} size=TextSize::Detail href={Some(url)} />
                         </List>
                     </Frame>
                     <Frame padding=CARD_PADDING>
@@ -457,11 +457,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
         alt
     };
     let missing = format!("Picture: {described}");
-    let linked = is_web(&url);
-    let open = {
-        let url = url.clone();
-        move || model.open(&url)
-    };
+    let linked = is_web(&url).then(|| url.clone());
     let shown = use_context::<Shown>();
     let enlarge = move || {
         if let Some(Shown { number, .. }) = shown {
@@ -480,7 +476,7 @@ fn WebImage(model: Model, url: String, alt: String) -> NodeId {
                 }
             }</Show>
             <Show value={failed}>
-                <Link label={missing.clone()} disabled={!linked} on_click={open.clone()} />
+                <Link label={missing.clone()} disabled={linked.is_none()} href={linked.clone()} />
             </Show>
             <Pressable label={enlarge_label} on_click={enlarge}>
                 <Picture

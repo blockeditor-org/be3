@@ -30,7 +30,7 @@ fn input_reaches_a_document_at_the_time_it_happened() {
     .expect("the surface shows");
     surface.frame();
 
-    root.set_clock(Duration::from_millis(100), Duration::ZERO);
+    root.set_clock(Duration::from_millis(100), Duration::ZERO, 0);
     let back = |gesture, millis: u64| Delivery {
         target: LayerId(4),
         surface: Surface::Root(4),

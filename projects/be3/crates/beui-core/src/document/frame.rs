@@ -170,7 +170,7 @@ impl Document {
             ctx.intercept_keys(&[KeyChord::new(Key::Escape, Modifiers::NONE)]);
         }
 
-        if self.requests.send_clipboard(ctx) {
+        if self.requests.send_asked(ctx) {
             self.input.paste_for = Some(self.input.focused);
         }
         ctx.requests().accept_pastes(&self.paste_formats());

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::window::WindowPlacement;
 use be_lib_ui_types::{MainPointer, PreferenceLayer, WindowId};
@@ -6,15 +8,17 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
 
 /// The dummy platform's window: keeps the clip last copied, which pastes
 /// back every representation it holds, has a share sheet only when a test gives it
-/// one (`share_sheet`), keeping what is handed to it in `shared`, grows to `screen` for fullscreen, and reports its size,
-/// scale and fullscreen through `WindowReports` like a real window. It is the
-/// only window `PlatformHandle::resize` works on.
+/// one (`share_sheet`), keeping what is handed to it in `shared`, opens no link but keeps each in
+/// `opened` and answers as `unopened` says, grows to `screen` for fullscreen, and reports its
+/// size, scale and fullscreen through `WindowReports` like a real window. It is the only window
+/// `PlatformHandle::resize` works on.
 pub struct Simulation {
     pub window: WindowSize,
     pub screen: Vec2,
@@ -22,6 +26,11 @@ pub struct Simulation {
     pub clipboard: Option<Clip>,
     pub share_sheet: bool,
     pub shared: Vec<Clip>,
+    pub opened: Vec<String>,
+    /// Why a link does not open, as where a browser blocks the tab.
+    pub unopened: Option<Unopened>,
+    /// The threads the last frame that presented worked on, and for how long.
+    pub worked: Option<(Vec<i32>, Duration)>,
     reports: WindowReports,
     /// What wakes the app from another thread (`Dummy`'s run).
     waker: Option<Waker>,
@@ -42,6 +51,9 @@ impl Simulation {
             clipboard: None,
             share_sheet: false,
             shared: Vec::new(),
+            opened: Vec::new(),
+            unopened: None,
+            worked: None,
             reports,
             waker: None,
             displays: None,
@@ -49,7 +61,14 @@ impl Simulation {
             epaper: None,
         };
         simulation.report_size();
+        simulation.set_utc_offset(0);
         simulation
+    }
+
+    /// Is where the time is `seconds` ahead of UTC, which is UTC until this is called. `Dummy`
+    /// runs where the device is.
+    pub fn set_utc_offset(&self, seconds: i32) {
+        self.reports.utc_offset(seconds);
     }
 
     pub fn shown(&self) -> Vec2 {
@@ -165,6 +184,16 @@ impl PlatformHandle for Simulation {
 
     fn share(&mut self, clip: Clip) {
         self.shared.push(clip);
+    }
+
+    fn frame_worked(&mut self, threads: &[i32], worked: Duration, _refresh: Duration) -> bool {
+        self.worked = Some((threads.to_vec(), worked));
+        false
+    }
+
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        self.opened.push(url.to_owned());
+        self.unopened.clone().map_or(Ok(()), Err)
     }
 
     fn has_share_sheet(&self) -> bool {

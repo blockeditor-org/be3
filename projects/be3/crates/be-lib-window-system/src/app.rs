@@ -223,6 +223,15 @@ pub trait App {
     /// The window was asked to close from outside: whether the app agreed, and exited.
     fn close_requested(&mut self) -> bool;
 
+    /// The system stops the program (a shutdown, a service manager, its terminal closing), which
+    /// it cannot refuse: it has `left` to save what it holds and exit, and is ended soon after.
+    /// Where the system ends a program without a word, as Android does and a browser, none comes:
+    /// `Lifecycle::Background` says so before.
+    fn stopped(&mut self, left: Duration) {
+        let _ = left;
+        self.exit();
+    }
+
     fn accessibility(&mut self, request: AccessibilityRequest);
 
     /// How often the display refreshes, as the app paces to it, once known.

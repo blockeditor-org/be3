@@ -11,6 +11,7 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{Resize, WindowSize, WindowState};
 use beui_core::context::Context;
@@ -45,7 +46,6 @@ const CLOSED: &str = "The window closed.\n";
 const CHANGES: usize = 60;
 const NOTHING_OUTSIDE: &str = "this program has nothing outside its window to keep in step with";
 const NOTHING_RUNNING: &str = "this program lists nothing it runs";
-const NOTHING_KEPT: &str = "this program opens the pages it is asked to, and keeps none to list";
 const NO_MEMORY: &str = "this program reads no memory of its own";
 const NO_FRAMES_KEPT: &str = "this program keeps no report of its frames";
 const FRAME: Duration = Duration::from_micros(16_667);
@@ -128,8 +128,8 @@ Reading the program:
                             with its outline cut while its box shows
   running                   what the program runs, one per line: be-host's editors its root
                             opened, each as its app and block
-  opened                    the pages the program was asked to open in a browser, one per
-                            line, which a test's in-process be-host keeps rather than opens
+  opened                    the links the program had opened in the person's browser, one per
+                            line; no browser opens under a program run headless
   memory                    the memory the program holds, NAME BYTES per line: be-host's resident
                             memory, then each wasm guest's linear memory
   performance               how the program's last frames went, second by second and the worst
@@ -369,6 +369,13 @@ impl Layer for Drive {
 
     fn device_lost(&mut self, lost: bool) {
         self.session.borrow_mut().device_lost(lost);
+    }
+
+    fn open_link(&mut self, url: &str, below: &mut dyn PlatformHandle) -> Result<(), Unopened> {
+        if self.bottom() {
+            self.session.borrow_mut().opened.push(url.to_owned());
+        }
+        below.open_link(url)
     }
 
     fn pick_file(
@@ -620,6 +627,8 @@ struct Session {
     flush: Option<(usize, Vec<Incoming>)>,
     gestures: Vec<Gestures>,
     grabbed: Vec<DroppedFile>,
+    /// The links the program had opened, in order.
+    opened: Vec<String>,
     clock_stopped: bool,
     /// Whether the program had nothing to wait for as of the last frame. A pause moves a
     /// stopped clock on only then, so each frame it runs has been answered by the apps (which
@@ -735,6 +744,7 @@ impl Session {
             pending: None,
             flush: None,
             grabbed: Vec::new(),
+            opened: Vec::new(),
             clock_stopped: false,
             quiet: true,
             outside: false,
@@ -1976,12 +1986,9 @@ impl Session {
                 ))),
                 None => Err(NOTHING_RUNNING.to_owned()),
             },
-            "opened" => match frame.program.opened() {
-                Some(pages) => Ok(Started::Done(Reply::Text(
-                    pages.into_iter().map(|page| page + "\n").collect(),
-                ))),
-                None => Err(NOTHING_KEPT.to_owned()),
-            },
+            "opened" => Ok(Started::Done(Reply::Text(
+                self.opened.iter().map(|page| page.clone() + "\n").collect(),
+            ))),
             "memory" => match frame.program.memory() {
                 Some(memory) => Ok(Started::Done(Reply::Text(
                     memory.into_iter().map(|line| line + "\n").collect(),

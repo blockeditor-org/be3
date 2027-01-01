@@ -161,6 +161,9 @@ struct Reported {
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
     refresh: std::cell::Cell<Option<std::time::Duration>>,
     refreshed: std::cell::Cell<Option<Refreshed>>,
+    utc_offset: std::cell::Cell<Option<i32>>,
+    /// The offset last reported, which is reported again only once it changes.
+    zone: std::cell::Cell<Option<i32>>,
 }
 
 /// A refresh of the display, and how word of it came to the thread that draws.
@@ -241,6 +244,19 @@ impl WindowReports {
         self.0.touchscreen.take()
     }
 
+    /// Where the device is, its time is `seconds` ahead of UTC. A platform says so of the main
+    /// window as each frame starts, which costs nothing where it is as it was.
+    pub fn utc_offset(&self, seconds: i32) {
+        if self.0.zone.replace(Some(seconds)) != Some(seconds) {
+            self.0.utc_offset.set(Some(seconds));
+        }
+    }
+
+    /// The offset, if it changed.
+    pub fn take_utc_offset(&self) -> Option<i32> {
+        self.0.utc_offset.take()
+    }
+
     pub fn pending(&self) -> bool {
         self.0.fullscreen.get().is_some()
             || self.0.size.get().is_some()
@@ -249,6 +265,7 @@ impl WindowReports {
             || self.0.keyboard.get().is_some()
             || self.0.touchscreen.get().is_some()
             || self.0.preferences.get().is_some()
+            || self.0.utc_offset.get().is_some()
     }
 
     pub fn take_fullscreen(&self) -> Option<bool> {

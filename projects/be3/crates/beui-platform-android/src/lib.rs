@@ -1,6 +1,7 @@
 #![cfg(target_os = "android")]
 
 mod clipboard;
+mod hint_session;
 
 use std::error::Error;
 use std::ffi::CString;
@@ -42,6 +43,7 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
@@ -268,6 +270,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             light_bars: None,
             redraws: Vec::new(),
             surface: None,
+            hints: hint_session::Hints::default(),
         },
         window: None,
         density: 1.0,
@@ -329,6 +332,7 @@ struct AndroidPlatform {
     redraws: Vec<Global<JObject<'static>>>,
     /// The surface it was handed last, its lease and its size in pixels, while it lasts.
     surface: Option<(NativeWindow, u64, u32, u32)>,
+    hints: hint_session::Hints,
 }
 
 impl PlatformHandle for AndroidPlatform {
@@ -363,6 +367,27 @@ impl PlatformHandle for AndroidPlatform {
 
     fn share(&mut self, clip: Clip) {
         AndroidPlatform::share(self, &clip);
+    }
+
+    fn frame_worked(&mut self, threads: &[i32], worked: Duration, refresh: Duration) -> bool {
+        self.hints.worked(threads, worked, refresh)
+    }
+
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        let failed = |why: &str| Unopened::Failed(format!("Could not open a browser: {why}."));
+        let view = self.view.as_ref().ok_or_else(|| failed("no window"))?;
+        self.vm
+            .attach_current_thread(|env| -> Result<(), JniError> {
+                let url = env.new_string(url)?;
+                env.call_method(
+                    view.as_obj(),
+                    jni_str!("openLink"),
+                    jni_sig!("(Ljava/lang/String;)V"),
+                    &[JValue::Object(&url)],
+                )?;
+                Ok(())
+            })
+            .map_err(|error| failed(&error.to_string()))
     }
 
     fn has_share_sheet(&self) -> bool {
@@ -848,6 +873,8 @@ impl Runner {
                 if let Lifecycle::Background { .. } = change {
                     self.last_frame();
                     self.held = Modifiers::NONE;
+                    // None of its threads is waited on.
+                    self.platform.hints = hint_session::Hints::default();
                 }
                 self.app.lifecycle(change);
                 self.redraw = true;
@@ -1023,6 +1050,9 @@ impl Runner {
     }
 
     fn update(&mut self) -> bool {
+        self.app.windows()[0]
+            .reports
+            .utc_offset(be_lib_window_services::time_zone::utc_offset());
         let Some(frame) = self.app.frame(&mut self.platform, self.safe_area) else {
             self.next_update = None;
             if self.app.exited() {

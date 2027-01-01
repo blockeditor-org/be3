@@ -69,7 +69,7 @@ pub(crate) struct Power {
     abilities: LogindAbilities,
     logged_in: bool,
     ending: Option<Ending>,
-    /// Whether the system stops be-host (`crate::stopping`), which may be stopping the session's
+    /// Whether the system stops be-host (`RootShell::stopped`), which may be stopping the session's
     /// programs too: the session ends whatever the person says.
     stopped: bool,
 }

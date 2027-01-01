@@ -21,8 +21,8 @@ pub struct LinkHandle {
 }
 
 /// A link: read as a `Link` with its URL, activated by a press or Enter (not Space), which
-/// reports `on_click`. Given `href`, on the HTML core it is an `<a>` the browser follows (with no `href`
-/// while disabled); natively the URL is only read out, and `on_click` acts.
+/// reports `on_click`. Given `href`, it opens that too: on the HTML core it is an `<a>` the browser
+/// follows (with no `href` while disabled), natively it opens in the person's browser.
 #[component]
 pub fn Link(
     #[prop(default = String::new())] label: Prop<String>,
@@ -63,13 +63,17 @@ pub fn Link(
         label,
         glyph,
     });
-    let click = move || {
-        if !disabled.get_untracked() {
-            on_click.call(());
-        }
-    };
     // On the HTML core a link with a URL is the browser's `<a>`, which it activates itself.
     let browser = CORE == Core::Html && untrack(|| href.with(Option::is_some));
+    let click = move || {
+        if disabled.get_untracked() {
+            return;
+        }
+        if !browser && let Some(url) = href.get_untracked() {
+            open_link(url);
+        }
+        on_click.call(());
+    };
     let face = match browser {
         true => view! {
             <browser::Link href disabled>{face}</browser::Link>

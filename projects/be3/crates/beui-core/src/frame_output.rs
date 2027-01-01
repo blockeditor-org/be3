@@ -17,6 +17,7 @@ use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::{ClipboardRead, PasteRequest};
 use be_lib_window_system::file_picker::FilePickRequest;
 use be_lib_window_system::file_saver::FileSaveRequest;
+use be_lib_window_system::links::LinkOpen;
 use be_lib_window_system::window::WindowState;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -101,6 +102,7 @@ pub struct FrameOutput {
     pub shared: Option<Clip>,
     pub paste: Option<PasteRequest>,
     pub clipboard_reads: Vec<ClipboardRead>,
+    pub links: Vec<LinkOpen>,
     pub file_picks: Vec<FilePickRequest>,
     pub file_saves: Vec<FileSaveRequest>,
     pub repaint: bool,

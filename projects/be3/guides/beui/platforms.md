@@ -1,7 +1,7 @@
 # beui platforms
 
 What runs underneath a beui program: the runner every platform shares, how
-input is normalized, the clipboard, the share sheet, renderers, and what is particular to each
+input is normalized, the clipboard, the share sheet, links, renderers, and what is particular to each
 platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
@@ -20,12 +20,15 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
 - projects/be3/crates/be-lib-window-conformance: the cases every platform is held to
   (Conformance below), and beui-platform-web-conformance, the page that runs them on the web.
+- projects/be3/crates/be-lib-window-services: what the desktops' platforms ask the system for
+  alike, whichever event loop they run: a link opened (`links`), the local time zone
+  (`time_zone`) and being stopped (`stopping`).
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
   (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
   which beui's `Runner` is), `PlatformHandle` (what an app asks of the
-  platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
+  platform: the clipboard, files, the share sheet, a link opened, its windows' handles and sizes, a waker),
   `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
@@ -106,6 +109,11 @@ themselves. Fullscreen goes both ways: the program asks with
 `Windows::set_fullscreen`, and reads what the window did with
 `Windows::fullscreen`.
 
+**The time zone** is a report too, `WindowReports::utc_offset`: the seconds east of UTC now, which a
+platform looks up each frame and which comes only when it changed (the person travelled, summer time
+began). `beui::clock`'s `now()` and `today()` follow it, and whatever else reads
+`reactive::utc_offset()`. An app has its host's.
+
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
 circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors
 (`PlatformHandle::has_system_cursors`) shows the system's for the window's icon; elsewhere
@@ -141,6 +149,18 @@ surface comes or goes too: the program hears `exiting`, and `Runner::outcome` re
 the panic as an error. Any other panic on Android's program thread aborts the process,
 whose activity would stay with nothing to draw it.
 A program that can survive a panic in one part catches it there.
+
+**Being stopped.** The system ends the program itself (SIGTERM, SIGHUP, Ctrl+C, the end of a Windows
+session) with `App::stopped(left)`, which can't be refused: `Program::stopped` answers whether it
+closes itself within `left`, and the runner exits by then whatever it does; by default it exits at
+once. Where a program doesn't come to it in time the process ends all the same
+(be-lib-window-services' `stopping`). Android and the web say nothing as they end a program: it heard
+`Lifecycle::Background` before.
+
+**The threads a frame works on.** The runner tells the platform which they are and how long the last
+frame worked (`PlatformHandle::frame_worked`), and Android gives them the cores and clocks that takes
+(a `PerformanceHintManager` session, Android 12). They are the window's, and those of its own a
+program says its frames wait for, with the longest each worked at one go (`Pacing::waits_for`).
 
 ## Unseen windows
 
@@ -353,6 +373,21 @@ only compile-checked). Desktops and DRM have none, nor does beui inside an app
 yet: the app protocol does not carry a share. The headless `Simulation` has one
 when a test sets `share_sheet`, and keeps what was shared in `shared`.
 
+## Links
+
+`reactive::open_link(url)` has the platform open a web page where the person browses
+(`PlatformHandle::open_link`), and a `Link` with an `href` does as it is pressed. Only `http` and
+`https` addresses are opened: the runner refuses any other. It answers what kept the page from
+opening, `Unopened::Blocked` where the browser kept a tab from it, which a click of the person's own
+opens, or `Unopened::Failed` with why. Call it from the press, as the share sheet. The headless
+`Simulation` keeps what was opened in `opened`, and answers what a test sets in `unopened`.
+
+## Files
+
+A picked or dropped file (`FileSource`) lies where the platform left it: at a path, open, kept by the
+page, or in memory. A program reads any of them by range with beui-host's `native::files`, and lets
+go of it there.
+
 ## Renderers
 
 Platforms name no renderer crate: they draw through a
@@ -463,7 +498,7 @@ left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 60 Hz display would be, which beui-host-window draws with `OffscreenSurface` or, without
 `BEUI_RENDERER`, a renderer that draws nothing; it pins beui's wall clock itself when asked.
 `be_lib_window_dummy::Simulation` is the window: a `PlatformHandle` with a clipboard, a share
-sheet a test can turn on, and a screen to go fullscreen into, and the only window a driver can
+sheet a test can turn on, links it only keeps, a time zone a test sets and a screen to go fullscreen into, and the only window a driver can
 `resize`. beui's tests (beui-platform-headless's `testing`) drive a `Runner` on one directly,
 with a renderer that draws nothing.
 
@@ -471,8 +506,8 @@ with a renderer that draws nothing.
 
 Every platform is held to one list of what comes out of the contract for the same input at its
 OS side (`projects/be3/crates/be-lib-window-conformance`). `CASES` are a few cases, each of
-`Step`s (a key, a pointer move, a press and release, a wheel notch, a resize and a close from
-outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
+`Step`s (a key, a pointer move, a press and release, a wheel notch, a link opened, another time zone,
+a resize, and a stop and a close from outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
 draws nothing) on the platform, puts each case's steps in at its OS side, and checks what the
 `Record` saw. A difference between platforms is fixed in the platform, never by a case
 expecting it: winit hands a key's text only as it goes down and never a control character, as
@@ -487,7 +522,8 @@ logical pixels, once it differs from the size it was made at.
 
 - **winit under X11** (`the_window_contract_holds_under_x11` in beui-platform-winit) starts an
   Xvfb of its own (`xvfb.rs`, shared with the clipboard's tests), puts the steps in through
-  XTEST, and resizes and closes the window as a window manager would. All the cases run in one
+  XTEST, and resizes and closes the window as a window manager would. It runs in a process of its
+  own, whose browser, time zone and signals are the test's (`unix.rs`). All the cases run in one
   window, the close last, as it ends the loop. Xvfb is not on the build server's workers, so
   there the test says it skipped; run it where Xvfb is installed (`apt install xvfb`, as on an
   agent's VM): `./scripts/buck build //projects/be3/crates/beui-platform-winit:test-harness
@@ -499,8 +535,9 @@ logical pixels, once it differs from the size it was made at.
   page-test.mjs's `putInput`, trusted input from Playwright. A case with a step a page cannot do
   (the module's `steps` answers none for it: no page can close its tab) is skipped, and named
   as such.
-- **The dummy platform** has no OS side: what it delivers comes from layers above the contract
-  (drive), so it is not in the suite.
+- **The dummy platform** has no OS side for input: that comes from layers above the contract
+  (drive). Its loop is held to the rest: links, the time zone and being stopped
+  (`a_program_hears_where_it_is_and_that_the_system_stops_it`).
 
 A new case goes in `CASES`; a new kind of `Step` needs each platform's test to put it in.
 Wayland in a nested compositor, and the cases not written yet, are in

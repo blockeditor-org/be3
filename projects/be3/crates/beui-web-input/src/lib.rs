@@ -13,4 +13,10 @@ pub use agent::text_agent;
 pub mod preferences;
 
 #[cfg(target_arch = "wasm32")]
+pub mod links;
+
+#[cfg(target_arch = "wasm32")]
 pub mod share;
+
+#[cfg(target_arch = "wasm32")]
+pub mod time_zone;

@@ -3,6 +3,8 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use be_lib_geometry::{Pos2, Vec2};
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+use be_lib_window_services::stopping::Stopping;
 use be_lib_window_system::app::{App, SafeArea, Waker};
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::platform::{Platform, Running};
@@ -66,12 +68,17 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     }
     app.windows()[0].reports.refreshes_every(FRAME_INTERVAL);
     let (sender, receiver) = mpsc::channel();
-    window.wake_with(Waker::new(move || {
+    let waker = Waker::new(move || {
         let _ = sender.send(());
-    }));
+    });
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    let stopping = Stopping::listen(waker.clone());
+    window.wake_with(waker);
     app.resumed(&mut window)?;
     loop {
         let started = Instant::now();
+        #[cfg(not(target_arch = "wasm32"))]
+        window.set_utc_offset(be_lib_window_services::time_zone::utc_offset());
         let (next, held) = match app.frame(&mut window, SafeArea::default()) {
             Some(frame) => {
                 let presenting = app.present();
@@ -105,6 +112,10 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             break;
         }
         while receiver.try_recv().is_ok() {}
+        #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+        if let Some(left) = stopping.take() {
+            app.stopped(left);
+        }
     }
     Ok(app.outcome()?)
 }

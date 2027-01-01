@@ -15,6 +15,7 @@ struct PageSignals {
     viewport: Signal<Vec2>,
     pixels_per_point: Signal<f32>,
     share_sheet: Signal<bool>,
+    utc_offset: Signal<i32>,
     fonts_loaded: Trigger,
 }
 
@@ -28,6 +29,7 @@ thread_local! {
         viewport: crate::global_signal(Vec2::ZERO),
         pixels_per_point: crate::global_signal(1.0),
         share_sheet: crate::global_signal(false),
+        utc_offset: crate::global_signal(0),
         fonts_loaded: crate::global_trigger(),
     };
 }
@@ -207,9 +209,37 @@ pub fn share(clip: &be_lib_window_system::clip::Clip) {
     let _ = clip;
 }
 
+/// Opens `link` in a tab of its own, from the press that asks for it.
+pub fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    #[cfg(target_arch = "wasm32")]
+    let opened = beui_web_input::links::open(&link.url);
+    #[cfg(not(target_arch = "wasm32"))]
+    let opened = Ok(());
+    link.answer(opened);
+}
+
 /// Whether the browser has a share sheet for `share`.
 pub fn use_share_sheet() -> ReadSignal<bool> {
     signals().share_sheet.read_only()
+}
+
+/// How far the local time is ahead of UTC, in seconds, read tracked.
+pub fn utc_offset() -> i32 {
+    signals().utc_offset.get()
+}
+
+/// Takes in where the device is, as each frame starts.
+pub(crate) fn follow_time_zone() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let (held, now) = (
+            signals().utc_offset,
+            beui_web_input::time_zone::utc_offset(),
+        );
+        if held.get_untracked() != now {
+            held.set(now);
+        }
+    }
 }
 
 /// The clip this page copied, while `text`, the plain text a paste carries,

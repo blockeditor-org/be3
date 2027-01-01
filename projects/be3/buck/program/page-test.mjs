@@ -13,7 +13,7 @@
 // trusted as theirs is, through Playwright: `key CODE` presses and lets go of the key a DOM
 // `code` names, `move X Y` moves the mouse to that point of the viewport, `press` and `release`
 // its left button, `wheel-down` turns its wheel a notch towards the person, and `resize W H`
-// makes the viewport that size.
+// makes the viewport that size. `time-zone NAME` takes the browser to that time zone.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -77,6 +77,8 @@ try {
                 return await page.mouse.wheel(0, 100);
             case "resize":
                 return await page.setViewportSize({ width: numbers[0], height: numbers[1] });
+            case "time-zone":
+                return await session.send("Emulation.setTimezoneOverride", { timezoneId: rest[0] });
             default:
                 throw new Error(`putInput does not know ${words}`);
         }

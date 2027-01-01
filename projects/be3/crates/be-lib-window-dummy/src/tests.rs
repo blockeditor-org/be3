@@ -127,4 +127,6 @@ impl App for OnTheSecondDisplay {
     }
 }
 
+#[cfg(unix)]
+mod a_program_hears_where_it_is_and_that_the_system_stops_it;
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;

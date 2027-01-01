@@ -17,6 +17,7 @@ use std::{
 
 use be_host::testing::{SafeArea, WindowSize};
 use be_host_root::BE_ROOT;
+use be_lib_window_system::links::Unopened;
 use be_wasm_guest_host::thread::{Hold, Pacer as _};
 use beui_layer_drive::Reply;
 
@@ -405,6 +406,11 @@ impl InProcess {
         self.done(Job::BeTouched)
     }
 
+    /// Has its window open no link, answering `why`, or open each again.
+    pub(crate) fn open_no_link(&mut self, why: Option<Unopened>) -> Result<(), String> {
+        self.done(Job::OpenNoLink(why))
+    }
+
     /// Has its next start recorded into `dir`, and has the first call of a method in it that a
     /// guest starts (`hung`) hang, as `hang` says.
     pub(crate) fn record_start(
@@ -650,6 +656,7 @@ enum Job {
     PutOnPhone(Held),
     /// Is pointed at by finger from now on.
     BeTouched,
+    OpenNoLink(Option<Unopened>),
     /// Records its next start into a directory, and does something once the host before it closed.
     RecordStart(PathBuf, Before),
     /// Does something once it closed, before its next start.
@@ -787,6 +794,15 @@ fn run(
                     window.be_touched();
                 }
                 Answer::Done(Ok(()))
+            }
+            Job::OpenNoLink(why) => {
+                Answer::Done(match host.as_mut().and_then(|host| host.simulation()) {
+                    Some(window) => {
+                        window.unopened = why;
+                        Ok(())
+                    }
+                    None => Err("the host is not running".to_owned()),
+                })
             }
             Job::RecordStart(dir, before) => {
                 opening.recorded = Some(dir);

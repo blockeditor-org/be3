@@ -66,12 +66,6 @@ impl Device for Phone {
     fn open(&self, package: &str) -> Result<(), String> {
         tell(jni_str!("open"), &[package])
     }
-
-    fn open_url(&self, url: &str) {
-        if let Err(error) = tell(jni_str!("openUrl"), &[url]) {
-            eprintln!("{url}: {error}");
-        }
-    }
 }
 
 /// Calls a method of LauncherActivity that answers what went wrong.

@@ -10,7 +10,8 @@ pub(crate) use beui_core_html::focus::{
     focus_ancestry, focused_node, kept_focus_within, set_focus,
 };
 pub(crate) use beui_core_html::frame::{
-    Timer, create_timer, input_time, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
+    Timer, create_timer, input_time, now, pin_wall_clock, utc_offset, wall_clock,
+    wall_clock_is_pinned,
 };
 pub(crate) use beui_core_html::keys::held_modifiers;
 pub(crate) use beui_core_html::page::{
@@ -36,6 +37,10 @@ pub(crate) fn copy(clip: be_lib_window_system::clip::Clip) {
 
 pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     beui_core_html::page::share(&clip);
+}
+
+pub(crate) fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    beui_core_html::page::open_link(link);
 }
 
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {

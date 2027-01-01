@@ -411,6 +411,7 @@ impl Context {
             shared: self.inner.services.shared.borrow_mut().take(),
             paste: self.inner.services.paste.take(),
             clipboard_reads: std::mem::take(&mut *self.inner.services.clipboard_reads.borrow_mut()),
+            links: self.inner.services.links.take(),
             file_picks: std::mem::take(&mut *self.inner.services.file_pick_requests.borrow_mut()),
             file_saves: std::mem::take(&mut *self.inner.services.file_save_requests.borrow_mut()),
             repaint_after: self.inner.repaint_after.get(),

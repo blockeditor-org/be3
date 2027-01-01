@@ -1,11 +1,11 @@
-//! Reading the files dropped on the window or picked, which the root asks for by range
-//! (`host.read-dropped`), from wherever the platform left them (`FileSource`).
+//! Reading a file the person picked or dropped on a window, a range at a time, from wherever the
+//! platform left it (`FileSource`).
 
 use beui::FileSource;
 
 /// How many bytes `source` holds, or none for one that cannot be read by range: a folder, a pipe,
-/// or a file the host may not read.
-pub(crate) fn size(source: &FileSource) -> Option<u64> {
+/// or a file the program may not read.
+pub fn size(source: &FileSource) -> Option<u64> {
     match source {
         FileSource::Path(path) => file_size(&std::fs::metadata(path).ok()?),
         FileSource::Open(file) => file_size(&file.metadata().ok()?),
@@ -18,9 +18,10 @@ fn file_size(metadata: &std::fs::Metadata) -> Option<u64> {
     metadata.is_file().then_some(metadata.len())
 }
 
-/// Reads up to `length` bytes of `source` from `offset`, off the frame's thread where the disk
-/// holds them.
-pub(crate) fn read(
+/// Reads up to `length` bytes of `source` from `offset` and hands them to `deliver`, fewer only where
+/// it ends: on a thread of its own where the disk holds them, and on the web once the browser read
+/// them.
+pub fn read(
     source: FileSource,
     offset: u64,
     length: u32,
@@ -46,11 +47,11 @@ pub(crate) fn read(
     }
 }
 
-/// Lets go of what the platform keeps of `source`, which the root let go of.
-pub(crate) fn let_go(source: FileSource) {
+/// Lets go of what the platform keeps of `source`, which the program reads no more.
+pub fn let_go(source: FileSource) {
     match source {
-        #[cfg(target_arch = "wasm32")]
-        FileSource::Kept(kept) => beui_host::native::let_go_kept(kept.id),
+        #[cfg(all(feature = "web", target_arch = "wasm32"))]
+        FileSource::Kept(kept) => beui_platform_web::let_go_kept(kept.id),
         source => drop(source),
     }
 }
@@ -106,18 +107,18 @@ fn some_at(_file: &std::fs::File, _into: &mut [u8], _offset: u64) -> std::io::Re
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-/// Reads a file the page keeps for the host (beui-platform-web's `read_kept`).
-#[cfg(target_arch = "wasm32")]
+/// Reads a file the page keeps for the program.
+#[cfg(all(feature = "web", target_arch = "wasm32"))]
 fn read_kept(
     id: u64,
     offset: u64,
     length: u32,
     deliver: impl FnOnce(Result<Vec<u8>, String>) + Send + 'static,
 ) {
-    beui_host::native::read_kept(id, offset, length, deliver);
+    beui_platform_web::read_kept(id, offset, length, deliver);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(all(feature = "web", target_arch = "wasm32")))]
 fn read_kept(
     _id: u64,
     _offset: u64,
