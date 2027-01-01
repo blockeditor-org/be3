@@ -10549,7 +10549,10 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         peer.fetch_history(head).await?;
     }
     // Of a stash the server took no more than of what it was made on.
-    let left = on.and_then(|on| peer.left_head(block, on));
+    // And of a head that waits here itself, what it was made on: the head this replica is on
+    // came after that, though what the server thinned away may have said so.
+    let waiting = remote.filter(|remote| peer.left_head(block, *remote) != Some(*remote));
+    let left = (waiting.or(on)).and_then(|head| peer.left_head(block, head));
     let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
     // A replacement may have been made on a later head than the order goes on from, which what the
     // order holds past it holds too: merged with that one, it is the base.
@@ -10561,7 +10564,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         let counted = commits.counted(theirs, run.order)?;
         peer.fetch_history(by).await?;
         if counted.is_none_or(|counted| counted < (run.number, at))
-            && let Some((base, entries)) = match commits.common_ancestor(by, theirs, None)? {
+            && let Some((base, entries)) = match commits.common_ancestor(by, theirs, left)? {
                 MergeBase::Base(base) => Some((base, None)),
                 MergeBase::Behind => Some((theirs, None)),
                 MergeBase::Replayed { on: Some(on), shared } => Some((on, Some(shared))),
