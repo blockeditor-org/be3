@@ -25,17 +25,17 @@ pub enum Heading {
     None,
     /// Above the rows, standing still.
     Above,
-    /// First in what scrolls the rows, and scrolled away with them: in a narrow place.
+    /// First in what scrolls the rows, and scrolled away with them: in a narrow window.
     Scrolled,
 }
 
-/// Where the heading goes in the nearest `Container`, if it is `shown`.
-pub fn heading(shown: Signal<bool>) -> Memo<Heading> {
-    let chrome = narrow_chrome();
-    let squeezed = narrower_than(WIDE_WIDTH);
+/// Where the heading goes, if it is `shown`. A pane beside the rows, which makes their place narrow in
+/// a wide window, leaves it where it is: what scrolls is built anew as that changes.
+pub fn heading(shown: Memo<bool>) -> Memo<Heading> {
+    let narrow = narrow_chrome();
     create_memo(move || match shown.get() {
         false => Heading::None,
-        true if chrome.get() || squeezed.get() => Heading::Scrolled,
+        true if narrow.get() => Heading::Scrolled,
         true => Heading::Above,
     })
 }
@@ -44,10 +44,22 @@ pub fn heading(shown: Signal<bool>) -> Memo<Heading> {
 #[component]
 pub fn HeadingAbove(data: Data) -> NodeId {
     view! {
-        <List spacing=Space::None>
-            <WideHeader data={data} />
-            <Separator />
-        </List>
+        <Container>|_| {
+            let squeezed = narrower_than(WIDE_WIDTH);
+            view! {
+                <List spacing=Space::None>
+                    <Show
+                        value={squeezed}
+                        fallback={move || view! {
+                            <WideHeader data={data} />
+                        }}
+                    >
+                        <NarrowHeader data={data} />
+                    </Show>
+                    <Separator />
+                </List>
+            }
+        }</Container>
     }
 }
 

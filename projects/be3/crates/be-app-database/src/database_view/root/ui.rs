@@ -113,6 +113,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             .map(|row| short_id(&data.prefix.get(), row.as_uuid()))
             .unwrap_or_default()
     };
+    let heading = heading(chrome);
     let content = NodeRef::new();
     editor.frame(&content);
     let layout = data.layout;
@@ -121,9 +122,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             <DockSplit size={SplitSize::Second(ROW_WIDTH)}>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <Container>|_| {
-                            let heading = heading(chrome);
-                            view! {
                                 <List spacing=Space::None>
                                     <Show value={move || heading.get() == Heading::Above}>
                                         <HeadingAbove data={data} />
@@ -134,8 +132,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                                         </Frame>
                                     </ListItem>
                                 </List>
-                            }
-                        }</Container>
                     </DockTab>
                 </DockPane>
                 <Show value={beside}>

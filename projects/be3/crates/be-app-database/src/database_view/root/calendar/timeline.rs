@@ -4,6 +4,7 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::narrow_chrome;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 
 use crate::database_view::root::header::{Heading, Part};
@@ -93,14 +94,21 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
                 .collect::<Vec<ObjectId>>()
         })
     });
-    let label = format!("{} {}", weekday_abbreviation(day), Date::from_days(day).day);
+    let narrow = narrow_chrome();
+    let label = create_memo(move || {
+        // A day of a week on a phone is narrower than the two beside each other.
+        let between = if narrow.get() { "\n" } else { " " };
+        let number = Date::from_days(day).day;
+        format!("{}{between}{number}", weekday_abbreviation(day))
+    });
     let color = move || match day == today() {
         true => TextColor::Accent,
         false => TextColor::Default,
     };
+    let height = use_text_room(HEADER_HEIGHT);
     view! {
         <List spacing=Space::Xs2>
-            <Frame height={use_text_room(HEADER_HEIGHT)}>
+            <Frame height={move || Length::AtLeast(height.get())}>
                 <Text align=TextAlign::Center color={color}>{label}</Text>
             </Frame>
             <ForEach value={rows}>|row: ObjectId|

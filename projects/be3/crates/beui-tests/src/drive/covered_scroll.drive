@@ -8,3 +8,8 @@ key pagedown
 wait 'Header 12 in, option 4 focused'
 key pagedown
 wait 'Header 12 in, option 8 focused'
+# Gone back to, a row is shown clear of the header, not under it.
+key pageup
+wait 'Header 12 in, option 4 focused'
+key up
+wait 'Header 12 in, option 3 focused'

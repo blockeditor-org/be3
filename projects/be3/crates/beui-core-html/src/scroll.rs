@@ -454,6 +454,26 @@ mod web {
         off
     }
 
+    /// How far in from the start edge what sticks there in the lists around `target`, up to
+    /// `scroller`, lies over it once it is scrolled to, as natively.
+    fn stuck_over(target: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
+        let along = if axis.horizontal { "left" } else { "top" };
+        let (mut over, mut at) = (0.0f32, Some(target.clone()));
+        while let Some(element) = at.filter(|at| at != scroller) {
+            let mut before = element.previous_element_sibling();
+            while let Some(sibling) = before {
+                let sticks = styled(&sibling, "position") == "sticky";
+                if sticks && !styled(&sibling, along).is_empty() {
+                    let (start, end) = axis.span(&sibling);
+                    over = over.max(end - start);
+                }
+                before = sibling.previous_element_sibling();
+            }
+            at = element.parent_element();
+        }
+        over
+    }
+
     /// Where `anchor` starts in the content of `scroller`, but for the translations of the
     /// frames it is in, which move what is drawn and not where the reader is, and for their
     /// padding, which a scroll makes up for no more than CSS does.
@@ -615,6 +635,7 @@ mod web {
             let (start, end) = axis.span(&target);
             let (start, end) = axis.part((start - off, end - off), part);
             let (before, after) = scroller.insets.get().along(direction);
+            let before = before + stuck_over(&target, &element, &axis);
             // As natively, what is as near the followed end as counts as it is shown there.
             let revealed =
                 revealed_offset(start - before, end + after, scroller.offset.get(), viewport)
