@@ -46,15 +46,15 @@
       "builder": "files",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798760143,
+      "stage": "submitted",
+      "since": 1798795346,
       "review": {
         "commit": "c5f6a29207abda9c7a14a3aede663287fcc6e568",
         "passed": true,
         "notes": "Reviewed c5f6a29207 by reading: 6bc1affbff, which passed, and one line of a web test after it, where a drag starts lower, clear of the toolbar on the canvas. What the test checks is unchanged. I built and ran nothing: the results are the coordinator's.\n\nNot blocking:\n- Of the web tests, popover, workspace, previews, paste, keyboard and tab-switches are reported to pass on the rebased branch. The other seven and the benches have not run since the rebase, though the branch changes scripts among them: what CI does not run of these stays unproven.\n- The one conflict with main is a painting, be-host-tests/snapshots/files_found_by_their_words_on_a_phone.paint, which the batch settles.\n- I read no painting as a picture. The task says \"without paintings\" and the branch carries accepted ones, as the protocol has it.\n- The bench's *.in-files now times the count in the sidebar's Folder row, so it may not compare with earlier numbers.\n- beui-demo has no example of first_page_of.\n- The bench's row_button nearly repeats row_part of be-host-tests."
       },
-      "commit": null,
-      "report": "",
+      "commit": "c5f6a29207abda9c7a14a3aede663287fcc6e568",
+      "report": "/tmp/claude-0/s/652356627969/scratchpad/report.md",
       "returned": null
     },
     {
