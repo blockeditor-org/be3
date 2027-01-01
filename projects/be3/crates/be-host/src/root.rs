@@ -2323,6 +2323,8 @@ impl beui::native::Program for RootShell {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.frame_over(context, time, area);
+            // Before a mark, whose picture is of this frame.
+            self.record_frame(context);
             self.frame_reports(context, time, rect);
         }
         self.note_steps(context);
@@ -2758,6 +2760,12 @@ impl beui::native::Program for RootShell {
     }
 
     fn framed(&mut self, frame: &beui::native::FrameTiming) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &mut self.reports
+            && !frame.presented.is_zero()
+        {
+            reports.presented();
+        }
         self.report.framed(frame);
     }
 

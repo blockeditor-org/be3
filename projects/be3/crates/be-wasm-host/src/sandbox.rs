@@ -486,6 +486,12 @@ impl Instance {
         self.presented.get(&surface)
     }
 
+    /// Whether what its surface `surface` shows is not its latest: it presented again since, and
+    /// its host did not hear of that yet, or it let the surface go and its host keeps it.
+    pub fn is_behind(&self, surface: u32) -> bool {
+        self.presents.holds(surface) || self.released.contains(&surface)
+    }
+
     /// All the frames `receive` answered so far were handed to who names its surfaces.
     pub fn handed_on(&mut self) {
         self.presents.handed_on();

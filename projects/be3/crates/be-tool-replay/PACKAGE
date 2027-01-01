@@ -24,6 +24,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -53,6 +54,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -88,6 +90,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -117,6 +120,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -152,6 +156,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -181,6 +186,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -216,6 +222,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -245,6 +252,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -280,6 +288,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -309,6 +318,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -344,6 +354,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -373,6 +384,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -408,6 +420,7 @@ write_package_value("rust.crate", {
                 "be-tool-replay": [
                     "//projects/be3/crates/be-host-base:be-host-base",
                     "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                    "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                     "//projects/be3/crates/be-lib-layers:be-lib-layers",
                     "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                     "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
@@ -437,6 +450,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-host-base:be-host-base",
                 "//projects/be3/crates/be-host-recorder:be-host-recorder",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",

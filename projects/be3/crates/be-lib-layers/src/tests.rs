@@ -23,6 +23,7 @@ fn layer(id: u64, at: Pos2, size: (u32, u32)) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }

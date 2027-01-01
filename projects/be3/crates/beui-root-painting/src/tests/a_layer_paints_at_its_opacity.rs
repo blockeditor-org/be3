@@ -32,6 +32,7 @@ fn a_layer_paints_at_its_opacity() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: Default::default(),
     };
