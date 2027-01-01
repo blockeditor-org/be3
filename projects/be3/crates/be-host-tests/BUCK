@@ -387,6 +387,7 @@ APPS = {
     "on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames": [],
     "on_a_phone_the_strip_is_above_the_floating_bar": ["text"],
     "on_a_phone_the_strip_is_in_the_theme_the_person_chose": ["settings"],
+    "on_a_phone_the_tile_of_a_block_with_nothing_in_it_shows_its_icon": ["checklist", "database", "infinite-canvas", "text"],
     "on_a_phone_two_fingers_that_tap_a_canvas_undo_and_three_redo": ["infinite-canvas"],
     "on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it": ["text"],
     "on_a_phone_two_quick_backs_go_from_the_menu_past_the_folder_beneath_it": [],

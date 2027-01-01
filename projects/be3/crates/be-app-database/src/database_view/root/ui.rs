@@ -6,7 +6,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, Sp
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_ui_database::DatabaseValueChange;
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
 use crate::database_view::root::data::{Data, FIELDS, Line, ROW, ViewData};
-use crate::database_view::root::header::ViewHeader;
+use crate::database_view::root::header::{Heading, HeadingAbove, heading};
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
@@ -112,6 +112,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             .map(|row| short_id(&data.prefix.get(), row.as_uuid()))
             .unwrap_or_default()
     };
+    let heading = heading();
     let content = NodeRef::new();
     editor.frame(&content);
     let layout = data.layout;
@@ -121,10 +122,12 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                 <DockPane stage=true>
                     <DockTab id=STAGE>
                         <List spacing=Space::None>
-                            <ViewHeader data={data} />
+                            <Show value={move || heading.get() == Heading::Above}>
+                                <HeadingAbove data={data} />
+                            </Show>
                             <ListItem grow=1.0>
                                 <Frame @node_ref={&content}>
-                                    <Content data={data} />
+                                    <Content data={data} heading={heading} />
                                 </Frame>
                             </ListItem>
                         </List>
@@ -205,15 +208,25 @@ pub fn DatabaseViewPreview(editor: Editor, shown: Shown) -> NodeId {
 #[component]
 fn PreviewContent(editor: Editor, shown: Shown) -> NodeId {
     let data = shown.data(editor);
+    let heading = create_memo(|| Heading::None);
     view! {
         <Readable data={data}>
-            <Content data={data} />
+            <Pictured data={data} heading={heading} />
         </Readable>
     }
 }
 
+/// The rows in a preview, which has no picture while there are none.
 #[component]
-fn Content(data: Data) -> NodeId {
+fn Pictured(data: Data, heading: Memo<Heading>) -> NodeId {
+    no_picture_while(move || data.rows.keys().with(Vec::is_empty));
+    view! {
+        <Content data={data} heading={heading} />
+    }
+}
+
+#[component]
+fn Content(data: Data, heading: Memo<Heading>) -> NodeId {
     let kind = data.kind;
     view! {
         <List spacing=Space::None>
@@ -221,27 +234,27 @@ fn Content(data: Data) -> NodeId {
                 match kind {
                     DatabaseViewKind::Spreadsheet => view! {
                         <ListItem grow=1.0>
-                            <Spreadsheet data={data} />
+                            <Spreadsheet data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Kanban => view! {
                         <ListItem grow=1.0>
-                            <Kanban data={data} />
+                            <Kanban data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Scatter => view! {
                         <ListItem grow=1.0>
-                            <Scatter data={data} />
+                            <Scatter data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::List => view! {
                         <ListItem grow=1.0>
-                            <ListView data={data} />
+                            <ListView data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Calendar => view! {
                         <ListItem grow=1.0>
-                            <CalendarView data={data} />
+                            <CalendarView data={data} heading={heading} />
                         </ListItem>
                     },
                 }
