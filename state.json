@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 44,
+  "next_task": 51,
   "next_batch": 48,
   "inbox": 1048,
   "members": {
@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -206,6 +206,128 @@
       "hold": null,
       "stage": "queued",
       "since": 1798799656,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 44,
+      "title": "Plans: what beui's platforms do for any program, and several activities on Android",
+      "body": "The two plans alone, docs only.",
+      "branch": "b/platform-plans",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "submitted",
+      "since": 1798802255,
+      "review": {
+        "commit": "84aa1ae4c8f92e1b0ed620fd456c696127c6c772",
+        "passed": true,
+        "notes": "yes"
+      },
+      "commit": "84aa1ae4c8f92e1b0ed620fd456c696127c6c772",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 45,
+      "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
+      "body": "projects/be3/plans/beui_platform_services.md, step 1, all five. Move, don't copy: be-host's and the launcher's own versions go. Follow The shape: each is a request, a reported condition or an event of the contract, and the dummy platform and the conformance suite have it too. Compile-check Windows, macOS, Android and the web. Say in the report how many lines went from be-host and how many came to beui. No option nobody uses.",
+      "branch": "b/45-beui-platform-services-step-1",
+      "builder": "picker",
+      "after": [
+        44
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 46,
+      "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
+      "body": "projects/be3/plans/beui_platform_services.md, steps 2 and 3. The event names the window it came to, which projects/be3/plans/android_activities.md needs; read that plan first. Move, don't copy.",
+      "branch": "b/46-beui-platform-services-steps-2",
+      "builder": "picker",
+      "after": [
+        45
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 47,
+      "title": "Android: beui opens windows as activities",
+      "body": "projects/be3/plans/android_activities.md, step 1. Read The shape, and projects/be3/plans/deferred/desktop_multiple_windows.md: the contract must serve both. Start with what the runner and the contract already do for several windows (WindowHosting, App::windows, the dummy platform's displays) and use it rather than a second way. Everything above the Java is tested on Linux with the dummy platform; the emulator job in ci.yml opens two windows of the demo or of be-host and its picture shows it. A surface attached or detached while another draws is where the risk lies: the crash in Surface::configure fixed just before this is of that kind.",
+      "branch": "b/47-android-beui-opens-windows-as",
+      "builder": "files",
+      "after": [
+        44
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 48,
+      "title": "Android: each outermost tab is an activity",
+      "body": "projects/be3/plans/android_activities.md, steps 2 and 3.",
+      "branch": "b/48-android-each-outermost-tab-is",
+      "builder": "files",
+      "after": [
+        47,
+        46
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 49,
+      "title": "beui platform services, steps 4 and 5: notifications and receiving a push",
+      "body": "projects/be3/plans/beui_platform_services.md, steps 4 and 5. Move, don't copy. What be-host keeps: registering with be3's server, decrypting, and what a press opens. Notifications that must show with the app closed work as before (be-host-stack's a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped and its like).",
+      "branch": "b/49-beui-platform-services-steps-4",
+      "builder": "accounts",
+      "after": [
+        46
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 50,
+      "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
+      "body": "projects/be3/plans/beui_platform_services.md, step 6. No saved data moves.",
+      "branch": "b/50-beui-platform-services-step-6",
+      "builder": null,
+      "after": [
+        44
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798802255,
       "review": null,
       "commit": null,
       "report": "",
