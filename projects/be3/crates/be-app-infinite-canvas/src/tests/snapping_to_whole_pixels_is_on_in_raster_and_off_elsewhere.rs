@@ -43,14 +43,17 @@ fn snapping_to_whole_pixels_is_on_in_raster_and_off_elsewhere() {
     );
     assert!((snapped.x - moved.x - 10.3).abs() <= 0.5);
 
-    editor.click("infinite-canvas.mode.prototyping");
+    editor.pick_menu("canvas.profile.prototyping");
+    editor.run();
     assert!(!snaps(&editor), "each profile keeps its own choice");
-    editor.click("infinite-canvas.mode.raster");
+    editor.pick_menu("canvas.profile.raster");
+    editor.run();
     assert!(snaps(&editor), "the raster profile starts snapping");
     assert!(pressed(&editor, "infinite-canvas.raster.snap"));
     editor.click("infinite-canvas.raster.snap");
     assert!(!snaps(&editor));
-    editor.click("infinite-canvas.mode.vector");
+    editor.pick_menu("canvas.profile.vector");
+    editor.run();
     assert!(
         snaps(&editor),
         "the vector profile kept the choice made in it"

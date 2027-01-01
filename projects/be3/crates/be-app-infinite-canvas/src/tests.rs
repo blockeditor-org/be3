@@ -171,6 +171,7 @@ mod a_size_told_after_an_add_is_undone_and_redone_adds_no_step;
 mod a_stand_in_is_drawn_until_a_shape_is_built;
 mod a_stroke_drawn_in_pieces_has_the_outline_of_the_whole_stroke;
 mod a_stroke_ends_where_it_was_seen_though_its_frame_is_deleted;
+mod a_template_makes_an_empty_canvas_ready_for_what_one_makes;
 mod a_text_area_keeps_its_box_when_entered_and_typed_into;
 mod a_text_box_and_a_stroke_begun_on_a_frame_are_in_it;
 mod a_text_box_begun_goes_along_with_its_frame;
@@ -850,7 +851,10 @@ fn raster_canvas(entities: &[CanvasEntity]) -> Canvas {
 fn raster_editor(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
     let mut editor = open(&raster_canvas(entities), false, &[]);
     let center = editor.rect_of("infinite-canvas.canvas").center();
-    zoom_at(&mut editor, center, RASTER_ZOOM);
+    look(&mut editor, center, RASTER_ZOOM);
+    editor.run();
+    // One with nothing painted on it opens with the pencil.
+    editor.click("infinite-canvas.dock.tool.Cursor");
     editor
 }
 

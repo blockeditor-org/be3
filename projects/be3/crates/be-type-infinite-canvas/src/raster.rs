@@ -111,6 +111,12 @@ impl CanvasRaster {
             .map(CanvasPixel::from_rgba)
     }
 
+    /// Whether nothing is painted on it.
+    pub fn is_blank(&self) -> bool {
+        let mut points = self.bounds().points();
+        points.all(|(x, y)| (self.pixels.get(x, y)).is_none_or(|[.., alpha]| alpha == 0))
+    }
+
     pub(crate) fn bounds(&self) -> Bounds {
         self.pixels.bounds()
     }

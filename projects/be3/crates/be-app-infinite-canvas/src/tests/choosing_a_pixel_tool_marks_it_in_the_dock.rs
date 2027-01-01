@@ -39,7 +39,8 @@ fn choosing_a_pixel_tool_marks_it_in_the_dock() {
     assert!(pressed(&editor, "infinite-canvas.raster.filled"));
     assert_eq!(editor.label("infinite-canvas.raster.brush-size"), "2");
 
-    editor.click("infinite-canvas.mode.prototyping");
+    editor.run_action("canvas.profile.prototyping");
+    editor.run();
     editor.key(Key::R, Modifiers::NONE);
     assert!(
         pressed(&editor, "infinite-canvas.dock.tool.Rectangle"),
