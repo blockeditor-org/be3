@@ -1,6 +1,6 @@
 //! What is done to many of a table's cells at once.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use be_sdk_beui::be_block_content::{Edit, ObjectId};
 use be_sdk_beui::be_sdk::ContentGesture;
@@ -208,16 +208,18 @@ impl TableView {
         let named = cells.iter().map(|(line, _, _)| *line);
         let named = named.chain(selected.map(|selected| selected.row));
         let named = named.chain(reach.and_then(|reach| reach.row));
-        let named: HashSet<ObjectId> = named
+        let mut named: Vec<ObjectId> = named
             .filter_map(|line| match line {
                 Line::Row(row) => Some(row),
                 Line::New(_) => None,
             })
             .collect();
+        named.sort_unstable();
+        named.dedup();
         let places: HashMap<ObjectId, usize> = rows
             .iter()
             .enumerate()
-            .filter(|(_, row)| named.contains(row))
+            .filter(|(_, row)| named.binary_search(row).is_ok())
             .map(|(place, row)| (*row, place))
             .collect();
         let place = |line: Line| match line {
