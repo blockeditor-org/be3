@@ -1,7 +1,7 @@
 use super::*;
 use crate::native::Document;
 use be_lib_window_dummy::Simulation;
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::window::{Readiness, WindowSize};
 use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
@@ -107,7 +107,7 @@ fn a_window_with_nothing_to_show_yet_is_first_presented_whole() {
     let mut step = |title_now: &str, ready_now: Readiness| {
         title.set(title_now.to_owned());
         ready.set(ready_now);
-        let frame = runner.frame(&mut window, SafeArea::default());
+        let frame = runner.frame(&mut window);
         // A platform presents where the frame has something pending, and whenever the system asks.
         runner.present();
         (

@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use super::*;
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
@@ -59,9 +59,9 @@ fn a_program_that_takes_its_input_leaves_the_on_screen_keyboard_its_own() {
         )
         .expect("the renderer loads");
     let mut window = Window;
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     runner.context().software_keyboard().toggle();
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     let keyboard = runner
         .context()
         .software_keyboard()
@@ -74,7 +74,7 @@ fn a_program_that_takes_its_input_leaves_the_on_screen_keyboard_its_own() {
         }
         // A press and its release each run a frame, and what the keys type is a later one's input.
         for _ in 0..8 {
-            runner.frame(&mut window, SafeArea::default());
+            runner.frame(&mut window);
         }
         taken.take()
     };

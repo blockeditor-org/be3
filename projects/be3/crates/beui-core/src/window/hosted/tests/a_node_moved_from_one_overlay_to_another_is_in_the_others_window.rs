@@ -10,6 +10,7 @@ fn spec(id: WindowId) -> WindowSpec {
         size: Vec2::splat(100.0),
         placement: WindowPlacement::AtPointer,
         title: None,
+        icon: None,
         notice: None,
         role: Default::default(),
         level: WindowLevel::Normal,

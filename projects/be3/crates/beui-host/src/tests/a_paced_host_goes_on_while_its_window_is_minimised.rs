@@ -1,6 +1,5 @@
 use super::*;
 use be_lib_window_system::app::Frame;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -48,11 +47,11 @@ fn frames_while_minimised(paces: bool) -> Vec<Vec2> {
     runner
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     framed.borrow_mut().clear();
     runner.windows()[0].reports.resized(0, 0);
     for _ in 0..3 {
-        runner.frame(&mut Nowhere, SafeArea::default());
+        runner.frame(&mut Nowhere);
     }
     framed.take()
 }

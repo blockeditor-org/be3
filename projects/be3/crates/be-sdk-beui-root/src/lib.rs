@@ -822,7 +822,8 @@ impl BeuiSurface {
             // The host tells the root of it, for its apps (`Window`): nothing it draws goes by it.
             keyboard: 0.0,
         };
-        let frame = self.runner.frame(&mut window, safe_area);
+        self.runner.windows()[0].reports.covered(safe_area);
+        let frame = self.runner.frame(&mut window);
         self.runner.present();
         if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);

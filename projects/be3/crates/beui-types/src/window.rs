@@ -14,6 +14,8 @@ pub struct WindowSpec {
     pub size: Vec2,
     pub placement: WindowPlacement,
     pub title: Option<String>,
+    /// What stands for it beside its title where the system lists windows.
+    pub icon: Option<beui_lucide::Glyph>,
     pub notice: Option<String>,
     pub role: WindowRole,
     pub level: WindowLevel,

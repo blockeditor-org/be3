@@ -13,6 +13,7 @@ fn the_headless_platform_is_an_e_paper_tablet_when_told() {
                 window,
                 screen: None,
                 displays: Vec::new(),
+                top_levels: false,
                 epaper: true,
                 pinned_clock: false,
             },
