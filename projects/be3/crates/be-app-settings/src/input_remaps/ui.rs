@@ -60,12 +60,11 @@ pub fn InputRemapsView(editor: Editor) -> NodeId {
         .to_owned()
     });
     view! {
-        <Page>
-            <Section
-                grouped=true
-                title="Input remaps"
-                description="Change what keys, mouse buttons and the wheel do in a Linux session, everywhere or only in the programs you choose."
-            >
+        <Page
+            title="Input remaps"
+            description="Change what keys, mouse buttons and the wheel do in a Linux session, everywhere or only in the programs you choose."
+        >
+            <Section grouped=true>
                 <Show value={offered}>
                     <SettingsRow label="This device">||
                         <Text style=TextStyle::CAPTION>{status}</Text>

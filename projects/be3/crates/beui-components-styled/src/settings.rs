@@ -23,9 +23,9 @@ const CONTENT_INSET: Space = Space::Lg;
 const GROUPED_ROW_PADDING: Padding = Padding::vertical(Space::Xs).right(Space::Xs);
 const MENU_INSET: Space = Space::Md;
 
-/// A row of a grouped `Section` that sets one value: laid out as a `Field` is, beside what
-/// only a setting has, a mark while it is `modified`, a `note` on where its value comes from
-/// and a `menu` of what can be done with it.
+/// A row of a grouped `Section` that sets one value, or tells of one thing and holds what can be
+/// done with it (a member, a link): laid out as a `Field` is, with a mark while it is `modified`, a
+/// `note` on where its value comes from, a `warning` and a `menu`.
 #[component]
 pub fn SettingsRow(
     label: Prop<String>,
@@ -34,6 +34,7 @@ pub fn SettingsRow(
     #[prop(default = false)] modified: Prop<bool>,
     #[prop(default = false)] locked: Prop<bool>,
     #[prop(default = String::new())] note: Prop<String>,
+    #[prop(default = String::new())] warning: Prop<String>,
     #[prop(default = String::new())] menu_test_id: Prop<String>,
     menu: Children<MenuItem>,
     #[prop(children)] children: Option<Build<Children<ListItem>>>,
@@ -75,7 +76,7 @@ pub fn SettingsRow(
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
-                        <Labelled label description note weights stacked={stacked}>
+                        <Labelled label description note warning weights stacked={stacked}>
                             <List
                                 direction=Direction::Horizontal
                                 align=Align::Center
