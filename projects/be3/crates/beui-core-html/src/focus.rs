@@ -190,6 +190,9 @@ pub(crate) fn watch_document(document: &web_sys::Document) -> Vec<crate::dom::Li
         signals.focused.set(node);
         signals.visible.set(visible);
         beui_reactive::flush();
+        if let Some(node) = node.filter(|_| visible) {
+            crate::scroll::reveal_focused(node);
+        }
     };
     vec![
         crate::dom::listen(
