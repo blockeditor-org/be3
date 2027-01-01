@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -218,25 +218,6 @@
       "returned": null
     },
     {
-      "id": 41,
-      "title": "A builder takes up a returned task while it works on another",
-      "body": "A task sent back while its builder already works on the next can't be taken up, handed in or reviewed: `next` gives the one being worked on, and the orchestrator has to land it by hand (task 33). Let `next` put a task of theirs that was sent back first: the one being worked on goes back to the queue as it is, with its branch, and comes again after; `run` wakes the builder for it, as it does one without a task. `review` on a task nobody works on must say that nothing was recorded and what to run first. One behaviour, no option. Update protocol.md and the tests.",
-      "branch": "b/41-a-builder-takes-up-a",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798794408,
-      "review": {
-        "commit": "531c01f7f2fadd49b86a1675677e117902a90526",
-        "passed": true,
-        "notes": "Reviewed 531c01f7f2, the fixes since e822cca4d2, by reading only; no tests were run. Both must-fix items are settled: a task that itself came back is not set aside for another, which follows once it is handed in, with a test; and the timeline drops only the queued step before a task began. `next` and `wake` now share one rule, State::takes, which is simpler than before.\n\nSuggestion, which doesn't block: the doc comment of State::next still says \"its own that came back, else the one it has\" without the exception that `takes` states."
-      },
-      "commit": "531c01f7f2fadd49b86a1675677e117902a90526",
-      "report": "Task 41 is done on b/41-a-builder-takes-up-a.\nnext gives a builder its own task that came back before the one it works on, which goes back to the queue with its branch and review and is the next of its own after. A task that itself came back is not set aside for another: they follow one after another. To make the set-aside one come straight after, a builder now takes tasks given to it (builder:) before those anyone may take; the sheet's head says so.\nA builder at work is woken for each task of its that came back, by run and by return, and for a held one once it is released. Its message is the usual one, and the protocol says to commit and push first.\nreview on a task nobody works on says that nothing was recorded and what to run first.\nThe dashboard's timeline shows a task set aside as a gap, and a builder's lane names what it takes next. Only its script's syntax and that one filter were checked, not the page in a browser; it changes with the next deploy of the build server.\nRan: be-tool-factory:test, 32 pass, 3 of them new; its :fix builds. No conflict with main. Left: the doc comment of State::next does not repeat the exception State::takes states.",
-      "returned": null
-    },
-    {
       "id": 42,
       "title": "One grid for both apps, part 2: its abilities",
       "body": "What task 39 left, on top of its branch b/39-sheets-on-a-canvas-step (don't wait for it to land; rebase onto main once it has): selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, a click on a header selecting the column with sorting in its menu, undo, touch, a screen reader, and the plan's three points (widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone shown as such).\nTask 39's rules hold: nothing new is stored without asking first; a tap selects, a drag scrolls, handles widen the range, no context menu on touch and nothing that only one offers; nothing moves or resizes as something is selected; quiet fills, e-paper solid; scrolling and typing with 5,000 rows measured before and after, three runs each. Everything works by the keyboard alone, as guides/beui_keyboard.md has it and as spreadsheets do. Undo takes a paste or a fill back in one step.",
@@ -267,26 +248,12 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 43,
-    "pull": 1092,
-    "branch": "factory/batch/43",
-    "base": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
-    "built": "9fa95090c5fed7e74c65a5e684f82bb9f2c16b16",
-    "tasks": [
-      41
-    ],
-    "approved": null,
-    "since": 1798799589,
-    "looked": 1798799589
-  },
+  "batch": null,
   "search": {
     "suspects": [
       41
     ],
-    "next": [
-      41
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -477,6 +444,13 @@
       "batch": 42,
       "commit": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
       "at": 1798799589
+    },
+    {
+      "id": 41,
+      "title": "A builder takes up a returned task while it works on another",
+      "batch": 43,
+      "commit": "9fa95090c5fed7e74c65a5e684f82bb9f2c16b16",
+      "at": 1798799753
     }
   ]
 }
