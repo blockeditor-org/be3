@@ -104,8 +104,10 @@ pub fn take(
     };
     let taken = pictures.iter().map(|(source, says)| {
         let (before, after) = match source {
-            Source::Painting { path, frame } => drawn(&images.join(path), *frame)
-                .ok_or_else(|| format!("{path} is gone: show what took its place"))?,
+            Source::Painting { path, frame } => {
+                drawn(&images.join(project_of(path)?).join(path), *frame)
+                    .ok_or_else(|| format!("{path} is gone: show what took its place"))?
+            }
             Source::Files { before, after } => (before.map(PathBuf::from), PathBuf::from(after)),
         };
         Ok(Picture {
@@ -117,16 +119,21 @@ pub fn take(
     taken.collect()
 }
 
-/// Has each project draw its own paintings, with its `changed` command.
+fn project_of(path: &str) -> Result<&str> {
+    path.strip_prefix("projects/")
+        .and_then(|rest| rest.split('/').next())
+        .ok_or_else(|| format!("{path} is not a path from the root"))
+}
+
+/// Has each project draw its own paintings, with its `changed` command, into a directory of its
+/// own, which the command empties first.
 fn draw(checkout: &Git, base: &str, pictures: &[(Source, &str)], images: &Path) -> Result<()> {
     let mut projects: Vec<(&str, Vec<String>)> = Vec::new();
     for (source, _) in pictures {
         let Source::Painting { path, frame } = source else {
             continue;
         };
-        let mut parts = path.split('/');
-        let project = parts.nth(1).filter(|_| path.starts_with("projects/"));
-        let project = project.ok_or_else(|| format!("{path} is not a path from the root"))?;
+        let project = project_of(path)?;
         let painting = match frame {
             Some(frame) => format!("{path}#{frame}"),
             None => (*path).to_owned(),
@@ -144,7 +151,7 @@ fn draw(checkout: &Git, base: &str, pictures: &[(Source, &str)], images: &Path) 
                 &format!("//projects/{project}:changed"),
             ])
             .args(["--", "--base", base, "--images"])
-            .arg(images)
+            .arg(images.join(project))
             .args(paintings)
             .current_dir(&checkout.root)
             .stdin(Stdio::null())
