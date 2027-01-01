@@ -214,7 +214,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798789980,
-      "review": null,
+      "review": {
+        "commit": "29bbf7eebdd3e90d908abcdaecae430ba571bd15",
+        "passed": false,
+        "notes": "Must be fixed:\n1. projects/be3/crates/be-app-file-tree/src/root/ui.rs, `open` in FilesPage: a double click on a section's row also flips its fold. The first click (clicks 1) falls through to `tree.toggle`, which is kept in the view state, and the second opens the page without taking that back. So opening Shared with me, which is open by default, leaves it folded on Back, and opening Unfiled or Recently Deleted leaves it unfolded; every double click flips it again. Opening the page should leave the fold as it was before the double click (the second click undoes the first's toggle; Enter also arrives as clicks 2 and never toggled, so it must not toggle either). a_section_of_the_files_opens_as_a_page_of_its_own checks only the opens: have it check the fold after a double click and after Enter.\n2. projects/be3/guides/blocks/workspaces.md, the new paragraph: \"two devices, or an account used offline and then attached, make the same one\" is not so for attaching. A local account's ids come from its own account and organization, so they differ from the server account's, and the branch's own test (attaching_an_account_adds_no_second_section_of_the_files) asserts that the local ones stay behind and the server account's are used. Say that: two devices of an account make the same one; attaching leaves the local account's behind with its settings, as the account has its own.\n\nSuggestions, not blocking:\n- be-block-client peer.rs, the doc of `held_listing`, and workspaces.md at \"reads a block in it back as `unfiled`. Until the graph has it\": lines left unwrapped after the edit.\n- be-app-file-tree tests.rs `section_page` repeats the match of rows.rs `section_query`; make that pub(crate) and use it.\n- be-sdk-shell panel.rs: `session` is now also true for a section of the files; a name for what it means (nothing to say of the block) would read better than the comment.\n- No test sees a section in Recent, which the task names; the host test closes none of the pages it opens, so it could look there cheaply."
+      },
       "commit": null,
       "report": "",
       "returned": null
