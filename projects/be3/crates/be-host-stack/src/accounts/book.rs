@@ -164,8 +164,9 @@ impl Book {
         saved: &SavedAccount,
         identity: [u8; 32],
     ) -> Result<(), be_host_base::host_state::HostStateError> {
-        store.save_account(saved)?;
+        // Listed last, as one without its identity would not open.
         store.set_identity(saved, identity)?;
+        store.save_account(saved)?;
         self.refresh(store);
         Ok(())
     }

@@ -126,6 +126,14 @@ impl StackState {
     }
 
     fn forget_detaching(&mut self) {
+        if let Some(kept) = self.store.detaching() {
+            let listed = |account: &Account| {
+                account.server == ServerLocation::Local && account.id == kept.local
+            };
+            if !self.book.accounts().iter().any(listed) {
+                self.events.push(crate::StackEvent::GivenUp(kept.local));
+            }
+        }
         if let Err(error) = self.store.set_detaching(None) {
             self.book.error = Some(error.to_string());
         }
@@ -213,6 +221,10 @@ impl StackState {
         if let Err(error) = self.book.keep_local(&self.store, &made, identity) {
             if let Some(detaching) = &mut self.detaching {
                 detaching.failed = Some(error.to_string());
+                // It can be given up again, or tried.
+                if let Some((_, going)) = &mut detaching.to {
+                    *going = Going::default();
+                }
             }
             return;
         }

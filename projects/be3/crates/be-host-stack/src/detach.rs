@@ -112,10 +112,13 @@ pub fn detach(to: Local, name: String, going: Going) -> impl Request<Result<Outc
         }
         crate::changes::wake();
         let config = to.config(&at.config);
-        let refs = crate::refs(&config).map_err(ClientError::from)?;
-        (refs.forget("", config.account, config.organization)).map_err(ClientError::from)?;
-        let to = worker::local(&config)?;
-        let given = detach::detach(&*at.peer, &*to, &found, &name).await;
+        let given = async {
+            let refs = crate::refs(&config)?;
+            refs.forget("", config.account, config.organization)?;
+            let to = worker::local(&config)?;
+            detach::detach(&*at.peer, &*to, &found, &name).await
+        };
+        let given = given.await;
         // Once it is given them nothing is left to cancel.
         going.state().giving = matches!(given, Ok(Ok(())));
         match given {
