@@ -54,7 +54,7 @@ function go(what: string, program: string, fresh = true) {
     if (!errs.length) { write(c, o.outs); sweep(c, o.outs); const d = audit(file, c, o.outs, []); c.use(); same = !d.length; if (!same) errs = d }
   } catch (e) { if (!(e instanceof RunProblem)) throw e; errs = [e.message] }
   for (const f of fs.existsSync(path.join(dir, 'out')) ? fs.readdirSync(path.join(dir, 'out')) : []) files[f] = fs.readFileSync(path.join(dir, 'out', f), 'utf8')
-  const ran = c.store.ran.filter(k => k.startsWith('call ')).map(k => c.store.term(k.slice(5)).g.slice(2)).sort(), images = c.store.ran.filter(k => k.startsWith('image ')).length, folder = c.store.ran.some(k => k.startsWith('folder ')) && JSON.stringify(c.store.facts.get('folder a|[]')!.value)
+  const ran = c.store.ran.filter(k => k.startsWith('call ')).map(k => c.store.term(k.slice(5)).g.slice(2)).sort(), images = c.store.ran.filter(k => k.startsWith('image ')).length, folder = c.store.ran.some(k => k.startsWith('folder ')) && JSON.stringify(c.store.old('folder a|[]'))
   const was = { files, errs, ran, images, folder }
   ok(what + ': same as a build from nothing', same, errs); c.store.save(); c.store.close(); return was
 }

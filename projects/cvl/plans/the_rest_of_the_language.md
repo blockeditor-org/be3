@@ -21,7 +21,7 @@ written in the language, kept facts and outputs patched in place. This is what i
    adds the cleanup of what goes out of scope.
 5. **More of `build`.** Calls that wait only for what they look at (projects/cvl/guides/compiler.md, Unfinished values) don't
    yet:
-   - Run at the same time. The facts say what depends on what; Node runs one at a time. Do it in step 10's compiler.
+   - Run at the same time. The facts say what depends on what; Node runs one at a time.
    - Start from a function made while compiling, such as a game for four players. Its key is a hash of its code, as a
      made `unit`'s is.
    - Put off a call that only takes long. One that looks at no unfinished text runs with the fact that it is in.
@@ -35,4 +35,3 @@ written in the language, kept facts and outputs patched in place. This is what i
    Following Lean's rules exactly lets Lean check the same terms.
 9. **What an instruction means.** `emit` takes a `meaning`, the value it has while compiling, so that a theorem about a
    library's `I32` is one about 32-bit arithmetic. Its operands are checked against the instruction.
-10. **Speed.** Compile what runs while compiling. It has to give exactly what the interpreter gives.

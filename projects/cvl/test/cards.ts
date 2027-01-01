@@ -8,7 +8,7 @@ import vm from 'node:vm'
 
 const root = path.join(import.meta.dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), from = path.join(root, 'examples/cards')
 fs.cpSync(from, dir, { recursive: true, dereference: true, filter: f => !['out', '.cvl'].includes(path.basename(f)) })
-const cvl = (...args: string[]) => { const r = spawnSync(process.execPath, [path.join(root, 'src/main.ts'), ...args], { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
+const cvl = (...args: string[]) => { const r = spawnSync(process.execPath, [path.join(root, 'src/main.mjs'), ...args], { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
 const read = (f: string) => fs.readFileSync(path.join(dir, 'out', f), 'utf8')
 let bad = 0, n = 0
 const ok = (what: string, yes: boolean, got: unknown = '') => { n++; if (!yes) { bad++; console.log(`WRONG: ${what}\n  ${got}`) } }
