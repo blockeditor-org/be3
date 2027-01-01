@@ -448,6 +448,8 @@ pub(crate) fn searches(
     adds: Memo<Option<BlockParent>>,
 ) -> impl Fn() + Copy + 'static {
     let recent = recent_tabs(tools.editor, create_memo(|| false));
+    // Asked for before the press, which has nothing to offer until it is read.
+    create_effect(move || recent.track());
     move || {
         let tabs = recent.get_untracked().unwrap_or_default();
         let recent = tabs.into_iter().flatten().map(|held| held.block);
