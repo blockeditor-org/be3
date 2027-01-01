@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -127,27 +127,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 65,
-      "title": "Reports: what each frame of the window was put together from, and replaying it frame by frame",
-      "body": "A person saw a picture jump elsewhere and back for single frames as they dragged it, and their report can't show whether it did. A recording holds what each guest was given, so what each app drew can be worked out again (projects/be3/guides/running/replay.md), but not which app's present went with which of the root's in a frame the person saw, where the host placed each layer, or when the frame was shown. `window --to` puts together what all of them had done by a moment, which needn't be what was on the screen then. That is the host's own work, and single wrong frames are mostly made there.\n\n- **Record it.** With recording on, a small recording of the host's own for each window: for every frame it presents, the time, and for each layer in order which surface of which guest and which present of it, its matrix, clip, corners and opacity, and whether it is an old picture or place held on to. Also when the frame was due and, where the platform says so, when it was shown. Write only what changed since the frame before: a window at rest costs nothing, and a drag some tens of bytes a frame. Measure what it costs as the recorder's bench does. Pixels and paintings are not recorded: they come from the replay. It goes with the report's other recordings, from its mark back as far as those reach, under the same rules for secrets.\n- **Replay it.** `window --frames FROM..TO` writes the window for each frame shown between two times as numbered pictures, each app at the very present that frame had. One pass: the guests are played once, kept at the presents needed, and not started over for every frame.\n- **List it.** `window --places` prints, for each frame, where each layer was, and marks any that is off and comes back within three frames, or that moved while neither the root nor its app said so. That is what to look at first.\n- What it still can't show, said in the guide: the phone's compositor and the gpu's own faults, and glass if the replay doesn't draw it. Draw it if what the host's glass needs is at hand.\n- Tests: a host test whose app answers late, recorded and replayed, comes out as the frames the window painted, each compared; one with a layer that jumps for a frame is marked.\n\nTake as little as does this: no option beyond those, and no second way to record. Update replay.md and runtime.md (Recording a guest, Reports).",
-      "plan": null,
-      "branch": "b/65-each-frame-shown",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798827596,
-      "review": {
-        "commit": "5348cdfa92172e22de001d3a6f9c5a929139e81a",
-        "passed": true,
-        "notes": "Reviewed 5348cdfa92 by reading; nothing was built or run. All five are fixed: a window's close is recorded and ends its last frame, with tests in the recorder and the tool; the host test asserts that the late canvas is held and then is not; the copy test shares the loop of its sibling and no longer sleeps; replay.md's section is after what is of any replay; a frame written whole sets LAYERS, tested. Not clearing log.windows while the disk is behind is right: the next frame differs from the last one written, and a window closed meanwhile is said to be then. The suggestions are done too. The rebase changed only the lock hash, and it merges with main cleanly. Doesn't block: the comment over told() in be-tool-replay/src/places.rs is one overlong line."
-      },
-      "commit": "5348cdfa92172e22de001d3a6f9c5a929139e81a",
-      "report": "Each frame of be-host's windows is recorded in the root's recording, between the root's steps (Keeper::framed), so it goes where that goes and under the same rules for secrets; no new files and no second way to record. be-tool-replay has 'window --frames FROM..TO' and 'window --places'. Guides: replay.md, runtime.md, performance.md.\nCost (host-bench recorder, release, a host that draws and is filmed): 25 B a frame for a shape dragged in its canvas, 83 B for the canvas dragged out to a window, 98 B for that window dragged about; a window at rest writes nothing. The bench's passes that compare CPU with recording on and off draw nothing and so record no frames: the CPU time of recording frames is not measured.\nTests after the rebase: all of be-host-recorder (38 ok) and be-tool-replay (6 ok); be-host-tests a_recorded_window_replays_frame_by_frame_as_it_showed (an app that presents late, every shot compared with the frame replayed, held while late and not after), a_recorded_window_replays_whole_as_it_showed, a_report_replays_from_its_zip_alone. Before the last rebase and the review's fixes, all ok: be-host, be-wasm-host, be-sdk-root, be-lib-layers, be-root, be-wasm-gpu-host, be-wasm-sandbox-host, beui-runner, beui-paint-format, and the host tests named record, report, replay and secret. be-host was compile-checked for Windows, Android and the web before the review's fixes, and for macOS before the first rebase only. No full verify was run.\nLeft open: when a frame was shown is only known on a display be-host drives (DRM), and nothing tests that on one; winit, Android and the web don't say. Glass is drawn as plain panes. Windows in space are not recorded, nor is the reports strip. Layer::held for a place held on to (be-sdk-root, four places) is tested by the one host test of a late app only.\nNotes: a headless window counts as seen only while drive films or takes a shot, so a bench or test that needs frames recorded must film ('record start DIR'). lock.sha256 conflicts with main whenever another branch changes a Cargo.toml.",
       "returned": null
     },
     {
@@ -896,19 +875,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 69,
-    "pull": 1119,
-    "branch": "factory/batch/69",
-    "base": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
-    "built": "f2fc572efaaa733008be0ae3205407da2d543c8e",
-    "tasks": [
-      65
-    ],
-    "approved": null,
-    "since": 1798831643,
-    "looked": 1798831643
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1302,6 +1269,13 @@
       "batch": 68,
       "commit": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
       "at": 1798831643
+    },
+    {
+      "id": 65,
+      "title": "Reports: what each frame of the window was put together from, and replaying it frame by frame",
+      "batch": 69,
+      "commit": "810dca3a2cdb2073a7a3ab061b008b5fbe7f1025",
+      "at": 1798833160
     }
   ]
 }
