@@ -8,14 +8,14 @@ use std::collections::VecDeque;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{
-    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport,
+    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowPlacement, WindowReport,
     WindowRequest,
 };
 
 use crate::display::Layer;
 use crate::frame_output::{EscapedOutput, Moved};
 use crate::window::WindowHosting;
-use be_lib_window_system::window::{Appearance, WindowState};
+use be_lib_window_system::window::{Appearance, Icon, WindowState};
 
 #[derive(Clone, Default)]
 pub(crate) struct KnownWindow {
@@ -24,6 +24,9 @@ pub(crate) struct KnownWindow {
     pub(crate) scale: Option<f32>,
     pub(crate) raster: Option<f32>,
     pub(crate) origin: Option<Pos2>,
+    /// How far in from each side its platform keeps it clear: what a window of the program's other
+    /// than the main one is laid out within (`WindowReport::Covered`).
+    pub(crate) covered: Sides,
     /// The effect its host draws under it, by name.
     pub(crate) effect: Option<&'static str>,
 }
@@ -46,6 +49,7 @@ pub(crate) struct ShownWindow {
     pub(crate) damage: Region,
     pub(crate) moved: Option<Moved>,
     pub(crate) title: Option<String>,
+    pub(crate) icon: Option<Icon>,
     pub(crate) notice: Option<String>,
     pub(crate) appearance: Option<Appearance>,
 }
@@ -65,9 +69,15 @@ pub(crate) struct WindowsState {
     /// The window the pointer is in, as a program that takes its input says (`Windows::direct`).
     pub(crate) pointer_window: Cell<Option<WindowId>>,
     pub(crate) every_sample: RefCell<Vec<WindowId>>,
+    /// The shape of each icon a window has had.
+    pub(crate) icons: RefCell<be_lib_stable_hash::HashMap<beui_lucide::Glyph, Option<Icon>>>,
     /// The windows a drag that keeps its finger is under way in (`FingerClaim::keeps`).
     pub(crate) finger_kept: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
+    /// Where a top-level window opens under `WindowHosting::Placed`, if the platform opens them.
+    pub(crate) top_level: RefCell<Option<WindowPlacement>>,
+    /// The window the host last said the keyboard went to (`Windows::front`).
+    pub(crate) front: Cell<WindowId>,
     pub(crate) shows_main: Cell<bool>,
     pub(crate) layer_spaces: RefCell<be_lib_stable_hash::HashMap<WindowId, LayerSpace>>,
     pub(crate) layer_dismissals: RefCell<Vec<u64>>,
@@ -95,6 +105,16 @@ impl WindowsState {
 
     pub(crate) fn set_window_hosting(&self, hosting: WindowHosting) {
         self.window_hosting.set(hosting);
+    }
+
+    /// Where a window opens to be a top-level one, beside the main one: none where the platform
+    /// opens none.
+    pub(crate) fn top_level(&self) -> Option<WindowPlacement> {
+        match self.window_hosting.get() {
+            WindowHosting::Any => Some(WindowPlacement::AtPointer),
+            WindowHosting::Placed => self.top_level.borrow().clone(),
+            WindowHosting::None => None,
+        }
     }
 
     pub(crate) fn shows_main(&self) -> bool {
@@ -129,8 +149,11 @@ impl WindowsState {
             keyboard_window: Cell::new(WindowId::MAIN),
             pointer_window: Cell::new(None),
             every_sample: RefCell::new(Vec::new()),
+            icons: RefCell::default(),
             finger_kept: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
+            top_level: RefCell::new(None),
+            front: Cell::new(WindowId::MAIN),
             shows_main: Cell::new(true),
             layer_spaces: RefCell::new(be_lib_stable_hash::HashMap::default()),
             layer_dismissals: RefCell::new(Vec::new()),
@@ -164,6 +187,7 @@ impl WindowsState {
             state.appearance.clear_color = own.clear_color;
             state.appearance.system_bars = own.system_bars;
             state.appearance.title.clone_from(&window.title);
+            state.appearance.icon.clone_from(&window.icon);
             state.appearance.notice.clone_from(&window.notice);
             if pointer == window.id {
                 state.requests.cursor = main.requests.cursor;
@@ -241,12 +265,31 @@ impl WindowsState {
                 let known = &mut windows.entry(*window).or_default().origin;
                 known.replace(*origin) != Some(*origin)
             }
+            WindowReport::Covered {
+                window,
+                left,
+                top,
+                right,
+                bottom,
+            } => {
+                let covered = Sides::new(*left, *top, *right, *bottom);
+                let known = &mut windows.entry(*window).or_default().covered;
+                std::mem::replace(known, covered) != covered
+            }
             WindowReport::Closed(window) => {
+                if self.front.get() == *window {
+                    self.front.set(WindowId::MAIN);
+                }
                 windows.remove(window);
                 self.set_layer_space(*window, None);
                 true
             }
-            WindowReport::Focused { .. } => true,
+            WindowReport::Focused { window, focused } => {
+                if *focused {
+                    self.front.set(*window);
+                }
+                true
+            }
         };
         if changed {
             self.window_reports.borrow_mut().push(report);
@@ -378,6 +421,11 @@ impl WindowsState {
             .borrow()
             .get(&window)
             .and_then(|known| known.origin)
+    }
+
+    pub(crate) fn covered(&self, window: WindowId) -> Sides {
+        let known = self.known.borrow();
+        known.get(&window).map_or(Sides::ZERO, |known| known.covered)
     }
 
     /// The pixels per point the platform reports `window` to be laid out at, when it reported

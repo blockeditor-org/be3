@@ -1,6 +1,5 @@
 use super::*;
 use be_lib_window_system::app::Frame;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -63,7 +62,7 @@ fn a_layer_sees_the_time_of_the_frame_it_is_in() {
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
     for _ in 0..3 {
-        runner.frame(&mut Nowhere, SafeArea::default());
+        runner.frame(&mut Nowhere);
         let seen = std::mem::take(&mut *log.borrow_mut());
         let [
             Seen::Input(input),

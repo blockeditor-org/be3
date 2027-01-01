@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use beui_view::layers;
 use beui_view::reactive::*;
-use beui_view::types::{BackGesture, Dismiss, LayerLevel, LayerReport};
+use beui_view::types::{BackGesture, BackReach, Dismiss, LayerLevel, LayerReport};
 
 use crate::layer_policy::{LayerEvent, LayerFacts, LayerPolicy, Target, targets};
 use crate::presence::{OverlayPresence, OverlaysWithin};
@@ -123,6 +123,7 @@ impl LayerStack {
             dismissable: false,
             back_handler: self.handler_in(None, true),
             dismiss_handler: None,
+            reach: BackReach::Within,
         }];
         let mut overlays = vec![None];
         for layer in &open {
@@ -158,6 +159,7 @@ impl LayerStack {
                 dismissable,
                 back_handler: handler_in(true),
                 dismiss_handler: handler_in(false),
+                reach: layer.reach,
             });
             overlays.push(Some(layer.overlay));
         }

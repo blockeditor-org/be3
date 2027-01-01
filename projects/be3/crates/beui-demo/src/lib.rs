@@ -51,6 +51,7 @@ use styled_pages::{
 use unstyled_pages::{
     DraggingPage, PopupsPage, PressingPage, ScrollingPage, SelectingPage, ValuesPage,
 };
+use windows_page::WindowsPage;
 
 mod base_pages;
 mod collaboration;
@@ -58,6 +59,7 @@ mod rich_text;
 mod sample;
 mod styled_pages;
 mod unstyled_pages;
+mod windows_page;
 
 const CATALOG: TabId = TabId::new(1);
 const DIALOG_TABS: u64 = 1 << 40;
@@ -82,6 +84,7 @@ enum Page {
     DockBars,
     DockPages,
     WindowManager,
+    Windows,
     Text,
     Buttons,
     Inputs,
@@ -114,12 +117,13 @@ enum Page {
     Paths,
 }
 
-const STYLED_PAGES: [Page; 22] = [
+const STYLED_PAGES: [Page; 23] = [
     Page::Docking,
     Page::NestedDocks,
     Page::DockBars,
     Page::DockPages,
     Page::WindowManager,
+    Page::Windows,
     Page::Text,
     Page::Buttons,
     Page::Inputs,
@@ -158,12 +162,13 @@ const BASE_PAGES: [Page; 7] = [
     Page::Layering,
 ];
 
-const PAGES: [Page; 35] = [
+const PAGES: [Page; 36] = [
     Page::Docking,
     Page::NestedDocks,
     Page::DockBars,
     Page::DockPages,
     Page::WindowManager,
+    Page::Windows,
     Page::Text,
     Page::Buttons,
     Page::Inputs,
@@ -204,6 +209,7 @@ impl Page {
             Page::DockBars => "Dock bars",
             Page::DockPages => "Dock pages",
             Page::WindowManager => "Window manager",
+            Page::Windows => "Windows",
             Page::Text => "Text",
             Page::Buttons => "Buttons",
             Page::Inputs => "Inputs",
@@ -244,6 +250,7 @@ impl Page {
             Page::DockBars => ICON_PANEL_BOTTOM,
             Page::DockPages => ICON_FOLDER_TREE,
             Page::WindowManager => ICON_APP_WINDOW,
+            Page::Windows => ICON_COPY,
             Page::Text => ICON_TYPE,
             Page::Buttons => ICON_MOUSE_POINTER_CLICK,
             Page::Inputs => ICON_TOGGLE_RIGHT,
@@ -284,6 +291,7 @@ impl Page {
             Page::DockBars => "A tool bar on any edge of its pane, or in a window",
             Page::DockPages => "Folders gone into and back from in one tab",
             Page::WindowManager => "Floating windows hidden, snapped and moved between displays",
+            Page::Windows => "Windows of their own, opened, named and closed",
             Page::Text => "Text styles, sizes, colour roles, icons in text, links",
             Page::Buttons => "Buttons, icon buttons, tooltips",
             Page::Inputs => "Fields, switches, sliders, progress",
@@ -676,6 +684,9 @@ fn PageView(page: Page) -> NodeId {
         Page::WindowManager => view! {
             <WindowManagerPage />
         },
+        Page::Windows => view! {
+            <WindowsPage />
+        },
         Page::Text => view! {
             <TextPage />
         },
@@ -950,6 +961,27 @@ fn EmptyPanel() -> NodeId {
             </List>
         </Frame>
     }
+}
+
+/// The demo on Android, which its activity calls in the library.
+// unsafe(ffi)
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(_: beui_host_window::AndroidApp) {
+    let options = beui_host_window::RunOptions::default();
+    let run = beui_host_window::run(options, || {
+        view! {
+            <DemoRoot today={beui::clock::today()} />
+        }
+    });
+    let stopped = beui_host_window::block_on(run);
+    std::process::exit(match stopped {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("The demo stopped: {error}");
+            1
+        }
+    });
 }
 
 #[cfg(test)]

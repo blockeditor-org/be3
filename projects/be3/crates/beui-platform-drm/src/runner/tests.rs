@@ -262,7 +262,7 @@ impl App for Filling {
         Ok(())
     }
 
-    fn suspended(&mut self) {}
+    fn suspended(&mut self, _window: WindowId) {}
 
     fn event(&mut self, event: Event) {
         let mut asked = self.asked.borrow_mut();
@@ -280,7 +280,7 @@ impl App for Filling {
         self.windows.iter().any(|window| window.reports.pending())
     }
 
-    fn frame(&mut self, _platform: &mut dyn PlatformHandle, _area: SafeArea) -> Option<Frame> {
+    fn frame(&mut self, _platform: &mut dyn PlatformHandle) -> Option<Frame> {
         let displays = {
             let mut asked = self.asked.borrow_mut();
             asked.frames += 1;
@@ -345,7 +345,7 @@ impl App for Filling {
         false
     }
 
-    fn accessibility(&mut self, _request: AccessibilityRequest) {}
+    fn accessibility(&mut self, _window: WindowId, _request: AccessibilityRequest) {}
 
     fn refresh_interval(&self) -> Option<Duration> {
         None

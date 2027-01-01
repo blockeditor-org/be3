@@ -171,11 +171,12 @@ pub trait Layer {
 
     fn show_window(
         &mut self,
-        window: &WindowState,
+        window: WindowId,
+        state: &WindowState,
         shown: &WindowState,
         below: &mut dyn PlatformHandle,
     ) {
-        below.show_window(window, shown);
+        below.show_window(window, state, shown);
     }
 
     fn resize(&mut self, resize: Resize, below: &mut dyn PlatformHandle) -> Result<(), String> {
@@ -186,16 +187,17 @@ pub trait Layer {
         below.set_fullscreen(fullscreen);
     }
 
-    fn raise_window(&mut self, below: &mut dyn PlatformHandle) {
-        below.raise_window();
+    fn raise_window(&mut self, window: WindowId, below: &mut dyn PlatformHandle) {
+        below.raise_window(window);
     }
 
     fn publish_accessibility(
         &mut self,
+        window: WindowId,
         tree: &mut dyn FnMut() -> TreeUpdate,
         below: &mut dyn PlatformHandle,
     ) {
-        below.publish_accessibility(tree);
+        below.publish_accessibility(window, tree);
     }
 
     fn frame_worked(
@@ -306,10 +308,10 @@ impl PlatformHandle for Below<'_> {
         self.beneath().has_system_cursors()
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
+    fn show_window(&mut self, window: WindowId, state: &WindowState, shown: &WindowState) {
         match self.split() {
-            Some((top, mut below)) => top.show_window(window, shown, &mut below),
-            None => self.platform.show_window(window, shown),
+            Some((top, mut below)) => top.show_window(window, state, shown, &mut below),
+            None => self.platform.show_window(window, state, shown),
         }
     }
 
@@ -327,17 +329,17 @@ impl PlatformHandle for Below<'_> {
         }
     }
 
-    fn raise_window(&mut self) {
+    fn raise_window(&mut self, window: WindowId) {
         match self.split() {
-            Some((top, mut below)) => top.raise_window(&mut below),
-            None => self.platform.raise_window(),
+            Some((top, mut below)) => top.raise_window(window, &mut below),
+            None => self.platform.raise_window(window),
         }
     }
 
-    fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
+    fn publish_accessibility(&mut self, window: WindowId, tree: &mut dyn FnMut() -> TreeUpdate) {
         match self.split() {
-            Some((top, mut below)) => top.publish_accessibility(tree, &mut below),
-            None => self.platform.publish_accessibility(tree),
+            Some((top, mut below)) => top.publish_accessibility(window, tree, &mut below),
+            None => self.platform.publish_accessibility(window, tree),
         }
     }
 
@@ -548,11 +550,12 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
 
     fn show_window(
         &mut self,
-        window: &WindowState,
+        window: WindowId,
+        state: &WindowState,
         shown: &WindowState,
         below: &mut dyn PlatformHandle,
     ) {
-        self.borrow_mut().show_window(window, shown, below);
+        self.borrow_mut().show_window(window, state, shown, below);
     }
 
     fn resize(&mut self, resize: Resize, below: &mut dyn PlatformHandle) -> Result<(), String> {
@@ -563,16 +566,17 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         self.borrow_mut().set_fullscreen(fullscreen, below);
     }
 
-    fn raise_window(&mut self, below: &mut dyn PlatformHandle) {
-        self.borrow_mut().raise_window(below);
+    fn raise_window(&mut self, window: WindowId, below: &mut dyn PlatformHandle) {
+        self.borrow_mut().raise_window(window, below);
     }
 
     fn publish_accessibility(
         &mut self,
+        window: WindowId,
         tree: &mut dyn FnMut() -> TreeUpdate,
         below: &mut dyn PlatformHandle,
     ) {
-        self.borrow_mut().publish_accessibility(tree, below);
+        self.borrow_mut().publish_accessibility(window, tree, below);
     }
 
     fn frame_worked(

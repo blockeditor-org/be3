@@ -1,5 +1,5 @@
 use beui_types::Pos2;
-use beui_types::{WindowId, WindowRequest};
+use beui_types::{WindowId, WindowPlacement, WindowRequest};
 
 use crate::reactive::ReadSignal;
 use beui_core::current::with_document;
@@ -14,6 +14,10 @@ pub(crate) fn opens_windows() -> ReadSignal<bool> {
 
 pub(crate) fn placed_windows() -> ReadSignal<bool> {
     with_document(|document| document.windows().watch_placed())
+}
+
+pub(crate) fn top_level_placement() -> ReadSignal<Option<WindowPlacement>> {
+    with_document(|document| document.windows().watch_top_level())
 }
 
 pub(crate) fn window_origin(window: WindowId) -> Option<Pos2> {

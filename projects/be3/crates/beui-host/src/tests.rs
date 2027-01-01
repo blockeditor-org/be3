@@ -504,6 +504,7 @@ mod a_long_text_area_only_builds_the_lines_in_view;
 mod a_long_text_drawn_larger_is_as_high_as_one_opened_that_large;
 mod a_long_title_in_a_phones_bar_ends_at_the_cut_as_that_moves;
 mod a_lowered_sheet_whose_content_gets_shorter_ends_where_it_does;
+mod a_modal_in_one_top_level_window_leaves_the_other_usable;
 mod a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line;
 mod a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes;
 mod a_measured_row_inside_a_scroll_follows_it_without_laying_its_content_out_again;
@@ -1081,6 +1082,12 @@ mod a_window_of_only_a_toolbar_takes_the_keyboard_and_focuses_nothing;
 mod a_window_opened_beneath_an_overlays_within_holds_it;
 mod a_window_placed_on_a_second_display_is_drawn_to_its_own_surface;
 mod a_window_placed_on_a_second_display_opens_there_at_its_size_and_scale;
+mod a_covered_window_lets_go_of_its_surface_and_the_others_draw_on;
+mod a_top_level_window_closed_by_the_person_is_gone_and_its_owner_hears_of_it;
+mod a_top_level_window_keeps_clear_of_what_covers_its_own_edges;
+mod back_and_what_the_system_is_asked_go_with_the_top_level_window_in_front;
+mod drawn_surfaces;
+mod each_top_level_window_is_raised_and_described_by_itself;
 mod a_window_released_past_the_edge_of_the_dock_springs_back_and_comes_to_rest;
 mod a_window_shown_again_shows_what_it_last_ran_never_what_it_showed_before;
 mod a_window_shows_as_an_overlay_where_nothing_opens_windows;
@@ -4166,9 +4173,7 @@ impl Intaken {
         }
         loop {
             self.runner.frame(
-                &mut self.platform,
-                be_lib_window_system::app::SafeArea::default(),
-            );
+                &mut self.platform);
             if !self.runner.has_events() {
                 break;
             }

@@ -243,7 +243,9 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 - Back (Android's gesture, the Back key or mouse button): the topmost layer
   with an enabled `on_back` handler or an `on_dismiss`, stopping at the first
   layer that blocks everything; the root's handlers come last. Within a layer,
-  a step back (`steps_back`) counts for back alone.
+  a step back (`steps_back`) counts for back alone. In a top-level window beside the
+  main one (platforms.md) it reaches only what is in that window, and what nothing there
+  takes the system does, which closes the window.
 - A press outside: every layer it is outside of, top down, until it lands in
   one or one that blocks everything shuts it out; then up the chain of blocking
   layers that one is nested in, so a press outside a submenu closes the whole

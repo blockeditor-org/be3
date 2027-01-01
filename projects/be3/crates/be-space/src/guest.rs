@@ -290,6 +290,7 @@ impl Root {
                         }
                         WindowReport::Placed { .. }
                         | WindowReport::Moved { .. }
+                        | WindowReport::Covered { .. }
                         | WindowReport::Focused { .. } => {}
                     }
                     self.0.reports.borrow_mut().push(report);
