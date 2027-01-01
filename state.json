@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 84,
+  "next_task": 85,
   "next_batch": 62,
   "inbox": 1048,
   "members": {
@@ -48,6 +48,23 @@
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
+    {
+      "id": 84,
+      "title": "Three thorough tests fail on main, so the next deploy would",
+      "body": "They fail every time, on main 5ab888716e too, and the deploy runs them; the next one starts by itself after 21:23 UTC, so this is urgent.\n- `//projects/be3/crates/be-host:push-web-host-test` and `:own-memory-web-host-test`: `drive wait Label value=\"ada@localhost\"` times out after the press on `Button \"Ada (ada@localhost)\"` (web-test/a_push_shows….mjs:76, two_pages_write….mjs:93): the page or the menu says it otherwise now.\n- `//projects/be3/crates/beui-tests:web-test`, `docking.drive`: after the click on `#dock.tab.2` Alpha is still the shown tab. It failed at b4a14926f7 already. Find out whether the script or the dock is wrong on the HTML core; if the dock is, cure the dock.\nLook for the commit that broke each, and say it. Then run every other thorough test of be-host and beui-tests once, and name what else fails. Nothing heavy on this machine: build on the build server, one command at a time.",
+      "plan": null,
+      "branch": "b/84-three-thorough-tests-fail-on",
+      "builder": "helper",
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798818146,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
     {
       "id": 8,
       "title": "Step 3 of files_pages.md",
@@ -296,7 +313,7 @@
       "after": [
         53
       ],
-      "hold": "a helper of the orchestrator's is making the branch",
+      "hold": null,
       "no_review": true,
       "stage": "submitted",
       "since": 1798818131,
