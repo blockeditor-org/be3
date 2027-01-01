@@ -10,6 +10,7 @@ fn what_covers_a_screens_edge_counts_only_beside_bounds_that_reach_it() {
         top: 24.0,
         right: 0.0,
         bottom: 20.0,
+        keyboard: 0.0,
     };
     let clear = covered.inside(screen);
     assert_eq!(Insets::beside(screen, clear, clear), covered);

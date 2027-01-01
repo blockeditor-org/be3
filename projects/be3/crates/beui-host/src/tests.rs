@@ -5706,6 +5706,7 @@ const BARS: SafeArea = SafeArea {
     top: 47.0,
     right: 0.0,
     bottom: 34.0,
+    keyboard: 0.0,
 };
 
 /// A menu in a sheet on a phone: thirty rows, with one that opens a page among them, `copy`, and one

@@ -352,6 +352,7 @@ mod on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen;
 mod on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu;
 mod on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was;
 mod on_a_phone_a_swipe_on_the_title_goes_to_the_next_document_of_the_tab;
+mod on_a_phone_a_tall_picture_in_a_text_stays_as_high_as_the_keyboard_comes_up;
 mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage;
 mod on_a_phone_an_opened_texts_bar_is_in_pieces_from_its_first_picture;
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
@@ -555,10 +556,17 @@ fn lies_clear_of(host: &mut HostTest, notice: &str, size: (f32, f32), controls: 
 
 /// The path of a file, `Blue.png`, holding `BLUE`.
 fn blue_picture() -> String {
+    picture_file("Blue.png", |path| {
+        std::fs::write(path, BLUE).expect("the test writes the image it picks");
+    })
+}
+
+/// The path of a file called `name`, which `write` writes.
+fn picture_file(name: &str, write: impl FnOnce(&std::path::Path)) -> String {
     let folder = std::env::temp_dir().join(format!("be3-embedded-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("the test makes a folder for the image it picks");
-    let file = folder.join("Blue.png");
-    std::fs::write(&file, BLUE).expect("the test writes the image it picks");
+    let file = folder.join(name);
+    write(&file);
     file.to_string_lossy().into_owned()
 }
 

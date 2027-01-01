@@ -39,6 +39,7 @@ fn a_root_keeps_clear_of_what_covers_its_windows_edges() {
         top: 24.0,
         right: 10.0,
         bottom: 48.0,
+        keyboard: 0.0,
     };
     let done = frame(NO_SESSION + 1, covered);
     let button = button(&done);

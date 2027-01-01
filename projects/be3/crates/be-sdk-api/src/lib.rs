@@ -725,6 +725,9 @@ pub mod types {
         pub top: f32,
         pub right: f32,
         pub bottom: f32,
+        /// How much lower that, or the whole window the view is in, is for the on-screen keyboard:
+        /// 0 while none is up. A view that shares the window with others may be lower by less.
+        pub keyboard: f32,
     }
 
     /// An edge of an anchor space's bounds.
@@ -6284,6 +6287,7 @@ impl Insets {
             top: inner.min.y - outer.min.y,
             right: outer.max.x - inner.max.x,
             bottom: outer.max.y - inner.max.y,
+            keyboard: 0.0,
         }
     }
 
@@ -6308,6 +6312,7 @@ impl Insets {
             top: kept(around.top, short.top),
             right: kept(around.right, short.right),
             bottom: kept(around.bottom, short.bottom),
+            keyboard: 0.0,
         }
     }
 }

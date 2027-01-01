@@ -77,6 +77,7 @@ pub(crate) struct WindowsState {
     /// How far in from each side the program's own window is kept clear, and the window and what
     /// is clear of it as its document was last shown there (`Windows::show_in`).
     pub(crate) safe_area: Cell<Sides>,
+    pub(crate) keyboard_takes: Cell<f32>,
     pub(crate) cleared: Cell<(Rect, Rect)>,
     pub(crate) fullscreen: Cell<Option<bool>>,
     pub(crate) fullscreen_shown: Cell<bool>,
@@ -138,6 +139,7 @@ impl WindowsState {
             escaped_targets: RefCell::new(Vec::new()),
             keyboard_in_a_window: Cell::new(false),
             safe_area: Cell::default(),
+            keyboard_takes: Cell::default(),
             cleared: Cell::new((Rect::NOTHING, Rect::NOTHING)),
             fullscreen: Cell::new(None),
             fullscreen_shown: Cell::new(false),

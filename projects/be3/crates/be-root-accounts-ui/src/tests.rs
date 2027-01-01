@@ -41,6 +41,7 @@ const NO_BARS: SafeArea = SafeArea {
     top: 0.0,
     right: 0.0,
     bottom: 0.0,
+    keyboard: 0.0,
 };
 const PHONE_BARS: SafeArea = SafeArea {
     top: 48.0,

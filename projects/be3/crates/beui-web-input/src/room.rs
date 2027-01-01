@@ -11,10 +11,10 @@ pub struct Room {
 }
 
 impl Room {
-    /// Whether an on-screen keyboard covers some of the page, of which `width` by `height` shows,
-    /// in pixels no zoom counts in, while a keyboard is `wanted`: none is up otherwise. One that
-    /// floats over the page covers none of it.
-    pub fn covered(&mut self, width: f64, height: f64, wanted: bool) -> bool {
+    /// How much of the page an on-screen keyboard covers, of which `width` by `height` shows, in
+    /// pixels no zoom counts in, while a keyboard is `wanted`: none is up otherwise, which is 0. One
+    /// that floats over the page covers none of it.
+    pub fn covered(&mut self, width: f64, height: f64, wanted: bool) -> f64 {
         if !wanted || (width - self.width).abs() > 1.0 {
             self.width = width;
             // A page turned under a keyboard keeps it: its room there is not known until it goes.
@@ -25,7 +25,10 @@ impl Room {
         }
         self.height = self.height.max(height);
         self.covered = height < self.height - BARS;
-        self.covered
+        match self.covered {
+            true => self.height - height,
+            false => 0.0,
+        }
     }
 }
 

@@ -209,7 +209,9 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
             }
         }
-        nativeInsets(left, top, right, bottom);
+        // Nothing but the keyboard covers more than is covered at rest.
+        int keyboard = Math.max(0, bottom - insets.getStableInsetBottom());
+        nativeInsets(left, top, right, bottom, keyboard);
         return insets;
     }
 
@@ -217,7 +219,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         Insets safe = insets.getInsets(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
         Insets ime = insets.getInsets(WindowInsets.Type.ime());
-        nativeInsets(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime.bottom));
+        int keyboard = Math.max(0, ime.bottom - safe.bottom);
+        nativeInsets(safe.left, safe.top, safe.right, safe.bottom + keyboard, keyboard);
     }
 
     // Reports the insets of each frame of the keyboard's slide, so the layout moves
@@ -565,7 +568,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     private static native void nativeRefresh(long nanosecondsAgo, float rate);
 
-    private static native void nativeInsets(int left, int top, int right, int bottom);
+    private static native void nativeInsets(int left, int top, int right, int bottom, int keyboard);
 
     private static native void nativePreferences(boolean dark, boolean light, boolean reduceMotion,
             float fontScale);

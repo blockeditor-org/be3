@@ -197,8 +197,8 @@ pub use text_area::{
 };
 pub use text_input::TextInput;
 pub use theme::{
-    SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens, ThemedDefinitions,
-    define_themed_colors, use_tap_height, use_tap_room, use_theme,
+    SCROLL_FADE, SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens,
+    ThemedDefinitions, define_themed_colors, use_tap_height, use_tap_room, use_theme,
 };
 pub use tile_button::TileButton;
 pub use toast::{TOAST_MARGIN, Toasts};

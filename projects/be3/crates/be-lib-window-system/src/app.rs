@@ -18,6 +18,9 @@ pub struct SafeArea {
     pub top: f32,
     pub right: f32,
     pub bottom: f32,
+    /// How much higher the room between them, or the window itself, would be without the soft
+    /// keyboard: 0 while none is up.
+    pub keyboard: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

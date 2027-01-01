@@ -21,6 +21,8 @@ pub struct View {
     pub fit: bool,
     /// How far from each edge its placer draws over it.
     pub insets: Sides,
+    /// How much lower its window is for the on-screen keyboard.
+    pub keyboard: f32,
     /// Nothing shows its editor (`editor-shown.hidden`).
     pub hidden: bool,
 }

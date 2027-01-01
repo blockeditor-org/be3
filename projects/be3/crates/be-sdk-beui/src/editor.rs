@@ -144,6 +144,10 @@ pub trait EditorExt {
     /// The frame's zoom actions, while the editor pans and zooms.
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>>;
 
+    /// How much lower the window its page is in is for the on-screen keyboard, 0 while none is up.
+    /// It changes as the page's size does, for what keeps the size it has without a keyboard.
+    fn keyboard_takes(&self) -> ReadSignal<f32>;
+
     /// Has its view sized to `node` where it is placed to fit its content, or, with none, to the
     /// size it wants or else its content.
     fn fit_to(&self, node: Option<NodeRef>);
@@ -226,6 +230,10 @@ impl EditorExt for Editor {
 
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {
         state(*self).zoom.read_only()
+    }
+
+    fn keyboard_takes(&self) -> ReadSignal<f32> {
+        state(*self).keyboard_takes.read_only()
     }
 
     fn fit_to(&self, node: Option<NodeRef>) {
@@ -395,6 +403,8 @@ pub(crate) struct EditorState {
     pub(crate) picker_size: Cell<Option<Vec2>>,
     /// The node its view is sized to where it is placed to fit its content (`fit_to`).
     fitted: Signal<Option<NodeRef>>,
+    /// `EditorExt::keyboard_takes`.
+    pub(crate) keyboard_takes: Signal<f32>,
     /// The camera of its own (`EditorExt::camera`).
     pub(crate) camera: Signal<Option<beui::canvas::Camera>>,
     /// The frame's zoom actions, while it pans and zooms (`zoom.rs`).
@@ -443,6 +453,7 @@ impl EditorState {
             next_pick: Cell::default(),
             picker_size: Cell::default(),
             fitted: create_signal(None),
+            keyboard_takes: create_signal(0.0),
             camera: create_signal(None),
             zoom: create_signal(None),
             fit: create_signal(None),
@@ -742,7 +753,10 @@ impl EditorState {
                 fullscreen: record.fullscreen.get_untracked(),
                 stands: record.stands,
                 keyboard_ask: record.keyboard.get_untracked(),
-                insets: Insets::between(to_placed(rect), to_placed(clear)),
+                insets: Insets {
+                    keyboard: self.keyboard_takes.get_untracked(),
+                    ..Insets::between(to_placed(rect), to_placed(clear))
+                },
             });
             child
         };

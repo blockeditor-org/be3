@@ -665,6 +665,17 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.safe_area.set(area)
     }
 
+    /// How much higher the room the safe area leaves, or the program's own window, would be without
+    /// the platform's soft keyboard, in points: 0 while none is up.
+    pub fn keyboard_takes(&self) -> f32 {
+        self.context.inner.windows.keyboard_takes.get()
+    }
+
+    /// Sets `keyboard_takes`, as the platform reports it.
+    pub fn set_keyboard_takes(&self, height: f32) {
+        self.context.inner.windows.keyboard_takes.set(height)
+    }
+
     /// Shows the program in its own window `rect`: what the safe area leaves of it, which
     /// `insets_beside` measures from.
     pub(crate) fn show_in(&self, rect: Rect) -> Rect {

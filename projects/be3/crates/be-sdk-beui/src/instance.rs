@@ -518,6 +518,15 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         if let Some(cover) = cover.filter(|cover| cover.get_untracked() != view.insets) {
             beui::native::with_reactive_scope(document, || cover.set(view.insets));
         }
+        // Where its dock's tabs are placed by themselves, they have its pages.
+        let page = match view.placement {
+            ViewPlacement::Parent(ParentView::Main) => !view.docked,
+            placement => placement == ViewPlacement::Dock,
+        };
+        let takes = state(self.editor).keyboard_takes;
+        if page && takes.get_untracked() != view.keyboard {
+            beui::native::with_reactive_scope(document, || takes.set(view.keyboard));
+        }
         let Shows::Editor {
             preview, chrome, ..
         } = &self.shows

@@ -26,6 +26,7 @@ fn two_pages_together_share_what_the_keyboard_leaves_of_the_window() {
         top: 0.0,
         right: 0.0,
         bottom: KEYBOARD,
+        keyboard: 0.0,
     };
     stack.harness.settle();
     let clear = PHONE_VIEWPORT.y - KEYBOARD;
