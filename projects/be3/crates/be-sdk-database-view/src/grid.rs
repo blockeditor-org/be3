@@ -19,8 +19,6 @@ use crate::styles::style_actions;
 use crate::table::{Line, TableView};
 
 const PARTS: &str = "database-view";
-/// How much of what is behind a highlighted cell is the colour it was given, for its text to be read.
-const HIGHLIGHT: f32 = 0.25;
 
 /// The table as a grid of cells, whose head stays in view as the scroll around it goes down.
 #[component]
@@ -56,7 +54,7 @@ pub fn CellsMenu(data: TableView) -> NodeId {
 }
 
 fn source(data: TableView) -> GridSource<Line, Uuid> {
-    let looks = (use_theme(), use_choice_colors());
+    let colors = use_choice_colors();
     GridSource {
         column: Func::new(move |id: Uuid| column(data, id)),
         value: Func::new(move |(line, id): (Line, Uuid)| {
@@ -66,7 +64,7 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
             };
             let value = data.with_field(id, |field| {
                 data.labels
-                    .with(|labels| value(row.as_deref(), field, labels, looks))
+                    .with(|labels| value(row.as_deref(), field, labels, colors))
             });
             value.unwrap_or_default()
         }),
@@ -121,7 +119,7 @@ fn value(
     row: Option<&DatabaseRow>,
     field: &DatabaseField,
     labels: &BlockLabels,
-    (theme, colors): (ThemeStore, ChoiceColors),
+    colors: ChoiceColors,
 ) -> GridValue {
     let held = row.and_then(|row| row.cell(field));
     let wrong = held.as_ref().and_then(|held| misfit(held, field));
@@ -161,10 +159,7 @@ fn value(
                 CellAlign::Auto | CellAlign::Later(_) => number.then_some(TextAlign::End),
             },
             color: style.color.map(|color| colors.get(&color)),
-            fill: style.highlight.map(|color| {
-                let ground = theme.background.get();
-                ground.mix(colors.get(&color), HIGHLIGHT)
-            }),
+            highlight: style.highlight.map(|color| colors.get(&color)),
         },
     }
 }

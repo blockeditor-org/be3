@@ -352,7 +352,7 @@ struct Look {
     marked: bool,
     style: TextStyle,
     align: Option<TextAlign>,
-    fill: Option<Color>,
+    highlight: Option<Color>,
 }
 
 impl Look {
@@ -361,10 +361,13 @@ impl Look {
             marked: value.wrong.is_some() || value.ticked.is_some() || value.swatch.is_some(),
             style: cell_style(value),
             align: value.look.align,
-            fill: value.look.fill,
+            highlight: value.look.highlight,
         }
     }
 }
+
+/// How much of what is behind a highlighted cell is the colour it was given, for its text to be read.
+const HIGHLIGHT: f32 = 0.25;
 
 #[component]
 fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
@@ -385,11 +388,17 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
     // Where what is picked is another ground, as on e-paper, it is that alone, and its text that
     // ground's: no other colour can be read on it.
     let turned = move || filled() && Theme::on_picked(theme.kind.get()).is_some();
-    let fill = move || match look.get().fill.filter(|_| !turned()) {
-        Some(fill) if filled() => ColorRole::Custom(theme.picked.get().mix(fill, 0.5)),
-        Some(fill) => ColorRole::Custom(fill),
-        None if filled() => ColorRole::Picked,
-        None => ColorRole::Background,
+    let fill = move || match (look.get().highlight.filter(|_| !turned()), filled()) {
+        (Some(color), picked) => {
+            let ground = if picked {
+                theme.picked
+            } else {
+                theme.background
+            };
+            ColorRole::Custom(ground.get().mix(color, HIGHLIGHT))
+        }
+        (None, true) => ColorRole::Picked,
+        (None, false) => ColorRole::Background,
     };
     let style = move || match (look.get().style, turned()) {
         (style, true) => style.color(TextColor::Default),

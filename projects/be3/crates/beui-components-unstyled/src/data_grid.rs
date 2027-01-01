@@ -64,8 +64,8 @@ pub struct GridLook {
     pub align: Option<TextAlign>,
     /// The colour of its text, where not the usual.
     pub color: Option<Color>,
-    /// What is behind it, where not the usual.
-    pub fill: Option<Color>,
+    /// What tints the ground behind it.
+    pub highlight: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
