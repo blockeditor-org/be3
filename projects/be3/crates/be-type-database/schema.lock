@@ -2,6 +2,12 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct CellPlace
+  1 column
+  2 row
+  3 column_fixed
+  4 row_fixed
+
 enum CellValue
   1 Value
   2 Links
@@ -39,6 +45,11 @@ enum ColumnRef
 struct ColumnWidth
   1 column
   2 width
+
+enum ColumnWritten
+  1 Name
+  2 Letter
+  3 FixedLetter
 
 struct Database
   1 prefix
@@ -132,6 +143,41 @@ enum FilterCondition
 
 struct FilterValue
   1 wanted
+
+struct Formula
+  1 pieces
+
+struct FormulaCell
+  1 table
+  2 at
+  3 named
+
+struct FormulaChoice
+  1 table
+  2 column
+  3 option
+
+struct FormulaColumn
+  1 table
+  2 column
+  3 rows
+  4 written
+
+enum FormulaPiece
+  1 Text
+  2 Column
+  3 Cell
+  4 Range
+  5 Choice
+
+struct FormulaRange
+  1 table
+  2 from
+  3 to
+
+enum FormulaRows
+  1 This
+  2 All
 
 struct InverseRef
   1 database
