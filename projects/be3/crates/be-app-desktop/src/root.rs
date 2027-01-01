@@ -122,6 +122,9 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
             </Container>
         }
     }));
+    // Keeps what the dock adds to its menu, its bars, out of the editor's: a session has none of its
+    // own, so that would be behind each window's tab.
+    menu_scope();
     let toasts = create_memo(move || shell.clear_of_status(status.get(), area.get()));
     view! {
         <Frame @node_ref={&surface}>
