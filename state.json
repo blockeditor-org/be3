@@ -80,17 +80,17 @@
       ],
       "hold": null,
       "no_review": true,
-      "stage": "returned",
-      "since": 1798840173,
+      "stage": "submitted",
+      "since": 1798840405,
       "review": {
-        "commit": "20e200ebee53de0c68d7fcbd31797b2fea59f6eb",
+        "commit": "5938807678775d4749d4a5576d2c270aafe300fb",
         "passed": true,
         "notes": "The orchestrator's word."
       },
-      "commit": null,
+      "commit": "5938807678775d4749d4a5576d2c270aafe300fb",
       "report": "",
       "pictures": null,
-      "returned": "It conflicts in projects/be3/plans/database_views.md. Rebase it onto main."
+      "returned": null
     },
     {
       "id": 106,
