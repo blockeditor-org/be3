@@ -253,15 +253,15 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798764470,
+      "stage": "submitted",
+      "since": 1798765522,
       "review": {
         "commit": "9dbe2306a1a1f1836f42b3f2547d4aab591aba88",
         "passed": true,
         "notes": "The comparison is git patch-id --verbatim now, over the diff's raw bytes, and a change of line ends alone is tested to need a new review. The suggestions were taken too: next says a rebase alone needs no review, and a task whose title or text changed loses its review, with a test. Nothing left to fix. Read only; no tests were run."
       },
-      "commit": null,
-      "report": "",
+      "commit": "9dbe2306a1a1f1836f42b3f2547d4aab591aba88",
+      "report": "A failed batch is never run again: one of several tasks goes straight to the search, a task alone goes back with the log. rerun, and what remembered the second run, are gone. submit takes the review a task has when git patch-id says that the branch was only rebased; return clears the review, and so does editing a task's title or text (that last was the reviewer's suggestion). A builder sent back by a flake adds the flake's task itself with 'tasks add' (protocol.md, Flaky tests), so that no agent has to be woken for it.\n\nTests: be-tool-factory, all 20 passed. That covers a flake's whole way back and a change of line ends alone. Nothing was run against the real GitHub with the new code.\n\nThe dropped part, CI landing by itself, was written and its tests passed before it was put off, but it was never reviewed in full nor run as a workflow. It is commit 515309f4, now on no branch, so GitHub may drop it some day; branch from it soon if it is wanted. Learnt for it: a session's repository_dispatch is accepted (I sent one event of type 'factory', to which nothing listens), and always runs main's workflow. The app would need pull requests: write besides contents, as a pull request that GITHUB_TOKEN opens starts no CI. Whether it may push a commit that changes .github/workflows was not tried. Anyone who can push a branch can push a workflow that reads the app's key, so an environment limited to main, as deploy has, would be worth it; autofix uses the same key on pull requests and would need another way.\n\nFor the backlog, all in be-tool-factory as it is on main: (1) State::land takes whatever batch is under way, so two runs at once could record a newer batch as landed; it should check the number. (2) check looks at every 'ci' check run on a commit, so a fork's pull request of a batch's commit could add a failing one, which now sends a task back at once; it should take only the run of the batch's own pull request. 515309f4 has both fixes. (3) Landed keeps no report, so what reports say for the backlog is easily missed once a task lands.",
       "returned": null
     }
   ],
