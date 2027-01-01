@@ -1236,7 +1236,7 @@ impl Transfers {
         if child == parent || after == Some(child) || refused_offline(parent) {
             return false;
         }
-        if !may_edit(parent) {
+        if !be_host_stack::may_fill(parent) {
             refuse_reorder(parent, child);
             return false;
         }
@@ -1312,7 +1312,7 @@ impl Transfers {
     /// Restores `root`, the deleted block at the top of what Restore put back, where
     /// `restore_to` says: refused when the account may not edit it.
     fn restore_root(&mut self, host: &mut impl TransferHost, change: Change, root: Uuid) {
-        if !may_edit(root) {
+        if !be_host_stack::access(root).can_edit() {
             refuse_restore(root);
             return;
         }
@@ -1352,7 +1352,7 @@ impl Transfers {
             .and_then(|parent| parent.refers_to(root))
             .unwrap_or(node.held && node.parent == Some(BlockParent::Block(destination)));
         match listed {
-            true if may_edit(destination) => {
+            true if be_host_stack::may_fill(destination) => {
                 self.reappear(change, root, BlockParent::Block(destination));
             }
             true => refuse_transfer(
@@ -1494,7 +1494,10 @@ impl Transfers {
                 }
                 // The account's access may have changed since it was queued: checked again
                 // before the destination and the source are changed.
-                if let Some(refusing) = transfer.containers().find(|block| !may_edit(*block)) {
+                if let Some(refusing) = transfer
+                    .containers()
+                    .find(|block| !be_host_stack::may_fill(*block))
+                {
                     self.refused_transfer(transfer, refusing, Refusal::Type);
                     continue;
                 }
@@ -1655,7 +1658,7 @@ impl Transfers {
         if refused_offline(container) {
             return;
         }
-        if !may_edit(container) {
+        if !be_host_stack::may_fill(container) {
             refuse_copy(container);
             return;
         }
@@ -1775,15 +1778,6 @@ impl Transfers {
     }
 }
 
-/// Whether the account may change what `block` holds, as moving a block into, out of or along it, or
-/// restoring one, does: at the access the stack gives it, under any simulated
-/// (`be_host_stack::access`). The signed-in account's own Unfiled (`be_host_stack::unfiled`),
-/// which lists nothing, is its own; another Unfiled is not (`is_unfiled` says only what type a
-/// block is).
-fn may_edit(block: Uuid) -> bool {
-    be_host_stack::unfiled() == Some(block) || be_host_stack::access(block).can_edit()
-}
-
 /// Whether a transfer that gives `child` another parent (`reparents`) waits to check the
 /// account's access to it (`refused_reparenting`) until the graph lists it: a block its editor
 /// just made (a creation committed, `commit_child`) can be placed before the stack has made it.
@@ -1815,7 +1809,7 @@ fn refused_reparenting(child: Uuid) -> bool {
 /// Refuses moving `child` into `container` (`into`) or out of it when the account may not edit
 /// the container, saying so as its type's refusal does (`refuse_transfer`).
 fn refused_editing(container: Uuid, child: Uuid, into: bool) -> bool {
-    if may_edit(container) {
+    if be_host_stack::may_fill(container) {
         return false;
     }
     refuse_transfer(
@@ -2605,10 +2599,10 @@ pub fn drag_source(location: be_sdk_api::BlockParent) -> SidebarDragSource {
     }
 }
 
-/// Whether Restore may put a block back in `parent`: the account may edit it
-/// (`may_edit`, under any simulated access) and it is not deleted itself.
+/// Whether Restore may put a block back in `parent`: the account may change what it
+/// holds (`be_host_stack::may_fill`) and it is not deleted itself.
 fn restorable_into(parent: Uuid) -> bool {
-    may_edit(parent)
+    be_host_stack::may_fill(parent)
         && be_host_stack::with_graph(|graph| graph.deletions().root(parent).is_none())
             .unwrap_or(false)
 }
