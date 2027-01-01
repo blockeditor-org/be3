@@ -80,10 +80,14 @@
       ],
       "hold": null,
       "no_review": true,
-      "stage": "queued",
-      "since": 1798838440,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798838463,
+      "review": {
+        "commit": "20e200ebee53de0c68d7fcbd31797b2fea59f6eb",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "20e200ebee53de0c68d7fcbd31797b2fea59f6eb",
       "report": "",
       "pictures": null,
       "returned": null
