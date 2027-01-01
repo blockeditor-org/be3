@@ -234,14 +234,29 @@ fn Pictured(editor: Editor, row: Memo<Option<Row>>, at: PictureAt) -> NodeId {
             preview.set(state.preview);
         }
     };
-    // E-paper flashes where a picture takes the place of an icon: the place is left empty for it.
-    let stands_in = create_memo(move || match preview.get() {
-        ChildPreview::Image(_) => false,
-        ChildPreview::Label => true,
-        // One the host has said nothing of yet reads as hosted.
-        ChildPreview::Waiting | ChildPreview::Hosted => {
-            !theme.lined.get() || target.with(Option::is_none)
+    // One the host has said nothing of yet reads as hosted.
+    let waits = create_memo(move || {
+        let waiting = matches!(preview.get(), ChildPreview::Waiting | ChildPreview::Hosted);
+        waiting && target.with(Option::is_some)
+    });
+    let late = create_signal(false);
+    let grace = create_timer(move || {
+        late.set(true);
+        None
+    });
+    let hidden = paused();
+    create_effect(move || {
+        late.set(false);
+        // From when the page shows: a picture is asked for only then.
+        match waits.get() && !hidden.is_some_and(|hidden| hidden.get()) {
+            true => grace.start(LOADING_GRACE),
+            false => grace.stop(),
         }
+    });
+    // E-paper flashes where a picture takes the place of an icon: the place is empty for one that comes soon.
+    let stands_in = create_memo(move || match waits.get() {
+        true => !theme.lined.get() || late.get(),
+        false => !matches!(preview.get(), ChildPreview::Image(_)),
     });
     let layers = view! {
         <Layers>
