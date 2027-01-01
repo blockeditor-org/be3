@@ -49,17 +49,34 @@ Order := enum(.any, .fixed)
 // The padding fills the spare room after each piece. Pieces in any order can move; the others stay in a row.
 slots := struct(padding: Text, order: Order)
 
-Target := (Op: Type) Type :: struct(
-  unit: (Function(Op)) Chunk
-  layout: slots
-  first: Chunk = ""
-  last: (Reference) Chunk = (_) ""
+Target := (Op: Type) Type :: type(
+  struct(
+    unit: (Function(Op)) Chunk
+    layout: slots
+    first: Chunk = ""
+    last: (Reference) Chunk = (_) ""
+  )
+  compile: (Op: Type = _, Main: Type = _, target: Target(Op), main: Main) Content :: .compiled(#compile(Op, target, main))
 )
 
-Output := struct(path: Text)
+// What a file holds: text, or a definition and everything it uses, compiled by a target.
+Content := type(
+  enum(
+    written: (Text) Content
+    compiled: (#Compiled) Content
+  )
+  text: (text: Text) Content :: .written(text)
+)
 
-// Used in `build`. The target and the definition to start from have to be named directly.
-output := (Op: Type = _, Main: Type = _, path: Text, target: Target(Op), main: Main) Output :: Output(path)
+// A path may name folders: "web/index.html".
+File := struct(path: Text, content: Content)
+
+// What `build` returns.
+Folder := type(
+  struct(files: List(File))
+  add: (a: Folder, b: Folder) Folder :: Folder(a.files + b.files)
+  inside: (folder: Folder, name: Text) Folder :: Folder(folder.files.map((file) File("\(name)/\(file.path)", file.content)))
+)
 
 error := (Op: Type = _, node: Node(Op), message: Text) Never :: #failAt(node, message)
 

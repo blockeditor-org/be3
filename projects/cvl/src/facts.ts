@@ -1,7 +1,7 @@
 // Every question the compiler asks, as a fact in the store. This file says how each one is answered.
 import fs from 'node:fs'
 import path from 'node:path'
-import { apply, env0, ev, ext, inMode, isolated, paramTy, quote, resultTy, RunProblem, setWorld, short, vVar, whnf, world, type Term, type Value } from './core.ts'
+import { apply, env0, ev, ext, inMode, isolated, paramTy, quote, resultTy, RunProblem, setWorld, short, vVar, whnf, world, vList, vStr, type Term, type Value } from './core.ts'
 import { bind, Elab, emptyCtx, Poison, Problem, type Ctx, type Facts } from './elab.ts'
 import { prims, steps, typeNames } from './prims.ts'
 import { chunk, reference, reflect } from './reflect.ts'
@@ -41,6 +41,7 @@ export class Compiler {
       direct: g => this.direct(g),
       needs: g => this.needs(g),
       check: g => this.checkDef(g),
+      folder: k => this.folder(k),
       unit: k => this.unit(k),
     }
     Object.assign(store.kinds, kinds)
@@ -131,7 +132,7 @@ export class Compiler {
       if (e instanceof Problem) return { err: { g, id: e.id, message: e.message, notes: e.notes } }
       if (e instanceof Poison) return { err: { poison: true } }
       if (e instanceof Loop) return { err: { g, id: 0, message: `\`${short(g)}\` depends on its own type`, notes: ['write its type down to break the circle'] } }
-      if (e instanceof RunProblem) return { err: { g, id: 0, message: e.message, notes: [] } }
+      if (e instanceof RunProblem) return { err: { g: e.at?.g ?? g, id: e.at?.id ?? 0, message: e.message, notes: [] } }
       if (e instanceof RangeError && /stack/.test(e.message)) return { err: { g, id: 0, message: 'working this out goes too deep', notes: [] } }
       throw e
     }
@@ -319,28 +320,33 @@ export class Compiler {
   }
 
   // ---- targets
-  /** Runs one target on one definition. The key is target|definition. */
-  unit(k: string): any {
-    const [t, g] = k.split('|')
-    try {
-      return this.run(() => {
-        const T = this.sig(t).ty, op = T.as[0].id, tv = world.value(t), fields = this.want('data', T.id).fields
-        const field = (n: string) => tv.as[fields.findIndex((f: any) => f.n === n)]
-        if (g === '^first') return { chunk: chunk(field('first')) }
-        if (g.startsWith('^last ')) return { chunk: chunk(apply(field('last'), [reference(this.facts, g.slice(6))])) }
-        return { chunk: chunk(apply(field('unit'), [reflect(this, g, op)])) }
-      })
-    } catch (e) {
-      if (e instanceof RunProblem) return { err: { g: e.at?.g ?? (g.startsWith('^') ? t : g), id: e.at?.id ?? 0, message: e.message, notes: [`found by the target ${short(t)}`] } }
-      if (e instanceof Poison) return { err: { poison: true } }
-      if (e instanceof RangeError && /stack/.test(e.message)) return { err: { g, id: 0, message: 'compiling this goes too deep', notes: [] } }
-      throw e
-    }
+  /** Functions of targets that aren't simply a definition, by the hash they are named by in the key of a unit. */
+  made = new Map<string, Term>()
+  /**
+   * Runs `build` with some arguments. The key is module|arguments. The answer names what to compile and doesn't hold it, so it
+   * stays the same while the program changes; text around the pieces is part of it.
+   */
+  folder(k: string): any {
+    const i = k.indexOf('|'), g = k.slice(0, i) + '#build'
+    return this.guard(g, () => this.run(() => {
+      const T = this.sig(g).ty, wrong = () => { throw new RunProblem('`build` has to be `(arguments: List(Text)) Folder`') }
+      if (T.t !== 'Pi' || T.ps.length !== 1 || T.r.id !== 'std/target#Folder' || T.ps[0].ty.f?.p !== '#List' || T.ps[0].ty.as[0].p !== '#Text') wrong()
+      const files = apply(world.value(g), [vList(JSON.parse(k.slice(i + 1)).map(vStr))]).as[0].xs, made: Record<string, Term> = {}
+      return { files: files.map((f: Value) => this.output(f.as[0].s, f.as[1], made)), made }
+    }))
   }
-
-  layout(t: string): { padding: string; fixed: boolean } {
-    const T = this.sig(t).ty, fields = this.want('data', T.id).fields, l = world.value(t).as[fields.findIndex((f: any) => f.n === 'layout')]
-    return { padding: l.as[0].s, fixed: l.as[1].c === 'fixed' }
+  private output(path: string, content: Value, made: Record<string, Term>): any {
+    if (content.c === 'written') return { path, text: content.as[0].s }
+    const { op, target, main } = content.as[0], [unit, layout, first, last] = target.as
+    if (main.v !== 'Lam' || !main.top) throw new RunProblem(`${path} has to start from a function that is defined at the top of a file`)
+    const [padding, order] = layout.as; let by = unit.g
+    if (!unit.top) { const t = inMode(false, () => quote(0, unit)); by = hash(JSON.stringify(t)); made[by] = t }
+    return { path, op, unit: by, main: main.g, padding: padding.s, fixed: order.c === 'fixed', first: chunk(first), last: chunk(apply(last, [reference(this.facts, main.g)])) }
+  }
+  /** Compiles one definition. The key is the target's unit function|its instructions|definition. */
+  unit(k: string): any {
+    const [by, op, g] = k.split('|'), t = this.made.get(by) ?? { t: 'Glob', g: by }
+    return this.guard(g, () => this.run(() => ({ chunk: chunk(apply(ev(t, env0), [reflect(this, g, op)])) })))
   }
 
   // ---- mistakes
@@ -362,7 +368,7 @@ export class Compiler {
   }
   /** Checks a file and every file it imports. */
   problems(mod: string): Report[] {
-    const out: Report[] = [], seen = new Set<string>(), go = (m: string) => {
+    const out: Report[] = [], seen = new Set<string>(), quiet: string[] = [], go = (m: string) => {
       if (seen.has(m)) return; seen.add(m)
       const p = this.store.get('parse', m); out.push(...p.errs)
       if (p.missing) { out.push({ g: m + '#', id: 0, message: `there is no file for "${m}"`, notes: [] }); return }
@@ -372,11 +378,14 @@ export class Compiler {
         if (it.look.k === 'import' && !this.store.get('parse', from).missing && !this.store.get('parse', from).errs.length && this.canon(m, n) === null) out.push({ g: m + '#', id: it.look.id, message: `"${from}" has no \`${n}\``, notes: [] })
       }
       for (const n of p.order) {
-        const g = m + '#' + n; out.push(...this.store.get('check', g))
+        const g = m + '#' + n; out.push(...this.store.get('check', g)); if (this.store.get('body', g)?.err?.poison) quiet.push(g)
         for (const x of this.store.get('shape', g)?.statics ?? []) out.push(...this.store.get('check', g + '.' + x))
       }
     }
-    go(mod); return out
+    go(mod)
+    // Something depends on a mistake, so one has to be reported.
+    if (!out.length) for (const g of quiet) out.push({ g, id: 0, message: 'this depends on something with a mistake', notes: [] })
+    return out
   }
   run<T>(f: () => T): T { steps.left = 50_000_000; return inMode(true, f) }
 }

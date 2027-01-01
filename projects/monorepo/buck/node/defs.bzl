@@ -41,7 +41,8 @@ _node_test_names = rule(
 
 # A test: a program that exits with a failure when it fails. `args` come before what ./scripts/test
 # adds (libtest's --nocapture and a name), which the program may ignore.
-def node_test(name, main, srcs, args = [], flags = []):
+# A costly one is labelled THOROUGH (projects/monorepo/buck/dev/test.bzl).
+def node_test(name, main, srcs, args = [], flags = [], labels = []):
     node_binary(name = name + "-harness", flags = flags, main = main, srcs = srcs)
     _node_test_names(name = name + "-names", test = "{}::{}".format(native.package_name().split("/")[-1], name))
-    be_test(name = name, args = args, harness = ":" + name + "-harness", names = ":" + name + "-names")
+    be_test(name = name, args = args, harness = ":" + name + "-harness", labels = labels, names = ":" + name + "-names")

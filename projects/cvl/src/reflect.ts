@@ -12,6 +12,8 @@ type X = { k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: T
 export const reference = (f: Facts, g: string): Value => con('Reference', '', vStr(short(g)), vStr(f.title(g) ?? ''), vStr(g))
 export function chunk(v: Value): any[] { return v.as[0].xs.map((p: Value) => p.c === 'text' ? p.as[0].s : { r: p.as[0].as[2].s }).reduce((o: any[], p: any) => { if (typeof p === 'string' && typeof o.at(-1) === 'string') o[o.length - 1] += p; else o.push(p); return o }, []) }
 
+const from = (d: string) => `${short(d)} in ${d.slice(0, d.indexOf('#'))}`
+
 export function reflect(c: Compiler, g: string, op: string): Value {
   let next = 0
   const node = (at: At, k: string, ...as: Value[]) => ({ ...con('Node', k, ...as), at })
@@ -90,7 +92,7 @@ export function reflect(c: Compiler, g: string, op: string): Value {
       case 'Proj': { const x = go(t.e, env, at); if (x.k === 'parts') return x.xs[t.i]; if (x.k === 'known') return known((x.v.xs ?? x.v.as)[t.i]); throw new RunProblem('a target can\'t take a value apart yet', here) }
       case 'Emit': {
         const o = go(t.op, env, at); if (o.k !== 'known') throw new RunProblem('an instruction has to be known while compiling', here)
-        if (o.v.d !== op) throw new RunProblem(`this uses an instruction from ${short(o.v.d)}, but the target only knows ${short(op)}`, here)
+        if (o.v.d !== op) throw new RunProblem(`this uses an instruction from ${from(o.v.d)}, but the target only knows ${from(op)}`, here)
         return { k: 'node', v: node(here, 'emit', o.v, vList(t.xs.map((x: Term) => toNode(go(x, env, here), here)))) }
       }
       case 'Match': {

@@ -69,6 +69,8 @@ def('#fail', '(message: #Text) #Never', ([m]) => { throw new RunProblem(m.s) }, 
 def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { throw new RunProblem(m.s, a.at) }, { eff: true })
 export const printed: string[] = []
 def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
+// A file to be compiled. It only names what to compile: the pieces are worked out one definition at a time (Compiler.unit).
+def('#compile', '(Op: #Type, Target: #Type = _, Main: #Type = _, target: Target, main: Main) #Compiled', ([Op, , , target, main]) => ({ v: 'Compiled', op: Op.id, target, main }), { eff: true })
 def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, v))), { loose: [0, 1], eff: true })
 
 /** Names that work on built-in types: x.map(f), a + b. */
@@ -80,4 +82,4 @@ export const methods: Record<string, Record<string, string>> = {
 }
 /** Parts of the language that look like calls but decide for themselves how to read their arguments. */
 export const special = new Set(['#import', '#enum', '#struct', '#type', '#match', '#emit', '#context', '#with', '#needs', '#file'])
-export const typeNames: Record<string, string> = { '#Integer': '', '#Text': '', '#Never': '', '#List': '(A: #Type) #Type', '#Mut': '(T: #Type) #Type', '#Context': '(T: #Type) #Type' }
+export const typeNames: Record<string, string> = { '#Integer': '', '#Text': '', '#Never': '', '#Compiled': '', '#List': '(A: #Type) #Type', '#Mut': '(T: #Type) #Type', '#Context': '(T: #Type) #Type' }

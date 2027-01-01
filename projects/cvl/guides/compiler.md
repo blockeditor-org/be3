@@ -10,7 +10,7 @@
 | `src/store.ts` | Keeps the facts, and what each one read, in `.cvl/store.db` beside the file being built |
 | `src/reflect.ts` | Turns a definition into the tree a target is given |
 | `src/link.ts` | Places pieces in a file and works out what to write |
-| `src/build.ts` | Collects the pieces of each output, writes them, finishes an interrupted build |
+| `src/build.ts` | Collects the pieces of each file in the folder, writes them, finishes an interrupted build |
 | `src/cli.ts`, `src/main.ts` | The commands |
 | `lib/` | The library, in the language |
 
@@ -33,9 +33,27 @@ their definition, and looked up only to print a mistake, so that a comment redoe
 A fact that reads everything below it makes the reads grow with the square of the project. Build it from the same fact
 of its neighbours.
 
+## Building a folder
+
+`build` is an ordinary function, run as one fact (`folder`) for each list of arguments. Its answer doesn't hold compiled
+text. For each compiled file it names the target's `unit` function, the padding, the definition to start from and the
+text at both ends. So it comes out the same while the program changes, and is redone only when something it read does.
+
+Each piece is a fact of its own (`unit`), whose key is the target's `unit` function, its instructions and one definition.
+The files of a folder are the pieces reached from their start, so:
+
+- Changing a definition compiles that one again, once for each target, and nothing else.
+- Changing what `build` does, a title or a path, compiles nothing again.
+- Two files compiled by targets with the same `unit` share their pieces.
+- A `unit` that is made while compiling, not defined at the top of a file, is named by a hash of its code.
+
+`out` holds what the last build returned: a file it no longer has is removed, unless someone changed it since. A build
+with a mistake writes and removes nothing.
+
 ## Outputs
 
-An output is a row of slots, each a piece with padding after it: spaces for JavaScript, blank lines for Markdown.
+An output is a row of slots, each a piece with padding after it: spaces for JavaScript, blank lines for Markdown. Plain text
+has one slot with no padding, and is written whole.
 
 - In any order, a piece that outgrows its slot moves to a free one or the end, under a new fixed-width name, and
   whatever mentions it is written again.
@@ -47,7 +65,8 @@ An output is a row of slots, each a piece with padding after it: spaces for Java
 ## Tests
 
 - `test/edits.ts` makes random edits to an example, breaking it often, and after each compares every fact, mistake and
-  output with a build from nothing. It also plays the patched game against an unpadded one. `SHOW=1` prints both.
+  output with a build from nothing, and `out` with what `build` returned. It also plays the patched game against an unpadded one. `SHOW=1` prints both.
+  `./scripts/verify` runs a short one; the long ones are thorough tests (projects/cvl/BUCK).
 - `test/mistakes.ts` has small programs and the mistake each should give. Add one for every mistake the checker learns.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.
 - `test/format.ts` checks that formatting is stable and changes no meaning.

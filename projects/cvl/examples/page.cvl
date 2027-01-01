@@ -1,0 +1,36 @@
+// A very small language for web pages: its words, and the compiler that turns them into HTML.
+
+(List, Text, emit, enum, match) := #import("std")
+(Chunk, Function, Node, Target, error, ref, slots) := #import("std/target")
+
+Op := enum(.heading, .paragraph, .link)
+
+heading := (text: Text) () :: emit(Op.heading, (text))
+
+paragraph := (text: Text) () :: emit(Op.paragraph, (text))
+
+link := (address: Text, text: Text) () :: emit(Op.link, (address, text))
+
+html := (title: Text) Target(Op) :: Target(Op)(
+  unit: (f) "<section id=\"\(ref(f.self))\">\(element(f.body))</section>\n"
+  layout: slots(padding: "\n", order: .fixed)
+  first: "<!doctype html>\n<meta charset=\"utf-8\">\n<title>\(escape(title))</title>\n"
+)
+
+element := (node: Node(Op)) Chunk :: match(node
+  (.steps(list)) Chunk.joined(list.map(element))
+  (.call(function, _)) "<a href=\"#\(ref(function))\">\(escape(function.title))</a>"
+  (.emit(op, xs)) match(op
+    (.heading) "<h1>\(content(xs.get(0)))</h1>"
+    (.paragraph) "<p>\(content(xs.get(0)))</p>"
+    (.link) "<p><a href=\"\(content(xs.get(0)))\">\(content(xs.get(1)))</a></p>"
+  )
+  (_) error(node, "a page can't have this in it")
+)
+
+content := (node: Node(Op)) Chunk :: match(node
+  (.text(text)) "\(escape(text))"
+  (_) error(node, "this has to be text")
+)
+
+escape := (text: Text) Text :: text.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")

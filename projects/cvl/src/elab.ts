@@ -291,7 +291,8 @@ export class Elab {
     return this.call(c, this.method(c, a, 'not') ?? this.fail(`${this.show(c, T)} can't be used with !`, at), [], null, at)
   }
   text(c: Ctx, e: Node, T: Value | null): { tm: Term; ty: Value } {
-    const own = T?.v === 'Data' && this.f.shape(T.id)!.statics.includes('text')
+    const has = (n: string) => T?.v === 'Data' && this.f.shape(T.id)!.statics.includes(n), own = has('text')
+    if (own && !has('joined') && e.parts.length > 1) return this.static(c, T, 'text', this.text(c, e, null), e)   // text first, then the type
     const lit = (s: string) => ({ tm: { t: 'Str', v: s }, ty: TEXT }), lift = (x: { tm: Term; ty: Value }) => own ? this.static(c, T, 'text', x, e) : x
     if (e.parts.length === 1) return lift(lit(e.parts[0]))
     const xs: Term[] = []
