@@ -422,7 +422,12 @@ fn TabPiece(
                 <Layers>
                     {children}
                     <Frame padding=line_padding align=line_align>
-                        <Frame width=line_width height=line_height fill={line} radius=Radius::Full />
+                        <Frame
+                            width=line_width
+                            height=line_height
+                            fill={line}
+                            radius=Radius::Full
+                        />
                     </Frame>
                     <Frame border={taking(takes)} radius=SHOWN_TAB_RADIUS corners inert=true />
                 </Layers>
