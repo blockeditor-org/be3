@@ -21,7 +21,8 @@ set different numbers or rules for a run; where it does, it wins over this guide
   on its tip is refused and the change made again. The repository is public, and so are the tasks, reviews and
   reports in it: what the user wants kept private stays out of them.
 - **Waking an agent** that ended its turn, however long ago, takes a message from another agent: a command
-  prints the `send_message` call for whoever waits and now has something to do, and its caller makes it.
+  prints the `send_message` call for whoever waits and now has something to do, and its caller makes it. So is
+  a builder woken whose task came back while it works on another: it takes up that one first.
 - **The inbox** is a draft pull request (`factory/inbox/orchestrator`) the orchestrator subscribes to, where CI
   says that it is done with a batch. Only a bot's comment, as CI's is, wakes a session: one an agent writes is
   posted as the user, whose own comments are not delivered. Anyone can comment on a public repository, so
@@ -47,9 +48,9 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 
 - **Tasks** are edited as one sheet, any number at once: `./scripts/factory tasks > FILE`, edit it, then
   `./scripts/factory tasks apply FILE`. Moving a task reorders it, deleting it drops it, and fields hold it
-  (`hold:`), order it (`after:`) or give it to a builder (`builder:`); the sheet's head explains them. Only
-  what the edit changed is applied, so what happened meanwhile stays. `./scripts/factory tasks add FILE` adds a
-  sheet of new tasks alone. A new one with `ready: WHY` lands its `branch:` as it is, and no builder is woken for
+  (`hold:`), order it (`after:`) or give it to a builder (`builder:`), who takes it before those
+  anyone may; the sheet's head explains them. Only what the edit changed is applied, so what happened meanwhile
+  stays. `./scripts/factory tasks add FILE` adds a sheet of new tasks alone. A new one with `ready: WHY` lands its `branch:` as it is, and no builder is woken for
   it. A task under way whose text changed prints the message to send its builder.
 - Every task stands alone: the work, the files, what is known or ruled out and the decisions already made. A
   builder has nothing else. Settle open design questions first, or make the question the task.
