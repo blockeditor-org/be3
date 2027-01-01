@@ -410,6 +410,16 @@ impl DatabaseView {
         Self::set_of_column(Self::HIDDEN, &self.hidden, view, column, set)
     }
 
+    /// Has the column as wide as this, in logical pixels.
+    pub fn set_width(&self, view: ObjectId, column: ColumnRef, width: f64) -> Edit {
+        let set = ColumnWidth {
+            column,
+            width,
+            rest: Unknown::default(),
+        };
+        Self::set_of_column(Self::WIDTHS, &self.widths, view, column, Some(&set))
+    }
+
     pub fn set_list_shows_empty_groups(view: ObjectId, shown: bool) -> Edit {
         Self::LIST_SHOWS_EMPTY_GROUPS.set(view, &shown).into()
     }
