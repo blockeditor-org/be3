@@ -134,7 +134,7 @@
       "id": 40,
       "title": "The look: what is left of the pages",
       "body": "What projects/be3/plans/the_look.md leaves after task 35: a repository's page (version control), the database's page around its grid (views' tabs, filter and display, the board, lists, a row's page), chat's attached blocks (plain links now), the video's clips (outlined now), the calendar's week (ruled by lines now). The grid of a table itself belongs to task 'One grid for both apps': leave spreadsheet.rs alone.\nThe same rules as task 35: light, dark, e-paper, wide and phone, large text; no app sets a colour, radius or size of its own; what several do by hand becomes one styled component; nothing moves as something is chosen; no new settings or functions. The step goes from the plan, and the plan with it if nothing is left.",
-      "branch": "b/40-the-look-on-task-35",
+      "branch": "b/40-the-look-on-main",
       "builder": "glass",
       "after": [],
       "hold": null,
