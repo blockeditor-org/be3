@@ -151,27 +151,16 @@ pub(crate) fn is_block(name: &str) -> bool {
 
 /// The document `bytes` are, as its elements within one without a name.
 pub(crate) fn read(bytes: &[u8]) -> Node {
-    let text = decoded(bytes);
-    let mut rest = text.as_str();
-    let mut reader = reader(rest);
+    let text = without_lone_signs(&decoded(bytes));
+    let mut reader = Reader::from_str(&text);
+    let config = reader.config_mut();
+    config.allow_dangling_amp = true;
+    config.allow_unmatched_ends = true;
+    config.check_end_names = false;
     let mut open = vec![Node::default()];
     // What is past a tag that can't be read is no more than what is before it.
     while let Ok(event) = reader.read_event() {
         match event {
-            // A `<` with no name after it is a text's own, and what follows is read anew.
-            Event::Start(ref tag) | Event::Empty(ref tag)
-                if !tag.name().as_ref().starts_with(char::is_alphabetic) =>
-            {
-                let end = reader.buffer_position() as usize;
-                let closed = if matches!(event, Event::Empty(_)) {
-                    2
-                } else {
-                    1
-                };
-                say(&mut open, "<");
-                rest = &rest[end - closed - tag.len()..];
-                reader = self::reader(rest);
-            }
             Event::Start(tag) => {
                 start(&mut open, &tag);
                 if VOID.contains(&open[open.len() - 1].name.as_str()) {
@@ -205,13 +194,29 @@ pub(crate) fn read(bytes: &[u8]) -> Node {
     open.remove(0)
 }
 
-fn reader(text: &str) -> Reader<&[u8]> {
-    let mut reader = Reader::from_str(text);
-    let config = reader.config_mut();
-    config.allow_dangling_amp = true;
-    config.allow_unmatched_ends = true;
-    config.check_end_names = false;
-    reader
+/// `text` with each `<` that no tag, comment or the like begins at as the entity it should be.
+fn without_lone_signs(text: &str) -> String {
+    let mut mended = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        mended += &rest[..at];
+        rest = &rest[at..];
+        let past = |end: &str| rest.find(end).map_or(rest.len(), |at| at + end.len());
+        // What is in these is no tag, whatever it looks like.
+        let whole = match rest {
+            _ if rest.starts_with("<!--") => past("-->"),
+            _ if rest.starts_with("<![CDATA[") => past("]]>"),
+            _ => 1,
+        };
+        let name = rest[1..].strip_prefix('/').unwrap_or(&rest[1..]);
+        let begins = |it: char| it.is_alphabetic() || matches!(it, '_' | ':');
+        match name.starts_with(begins) || rest[1..].starts_with(['!', '?']) {
+            true => mended += &rest[..whole],
+            false => mended += "&lt;",
+        }
+        rest = &rest[whole..];
+    }
+    mended + rest
 }
 
 /// The text `bytes` are, in UTF-8 or UTF-16, the two an EPUB may have.
