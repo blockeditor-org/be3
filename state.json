@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -128,27 +128,6 @@
       },
       "commit": "16c47cc5c94de6d3ea7ebbf11d3310bfe55edb4e",
       "report": "Step 3 of attaching_an_account.md is done and removed from the plan, with the two faults first.\n\nFault 1: a place is kept only where attaching would make it (`lies_as_made`), else the next id, up to 32 (`PLACES`), then \"The server has no free place for these files. Use a different account.\"\nFault 2, what I chose: the waiting `Defining` keeps which local name it came from (`from: Option<DefinedIn>`, a critical field added to the frozen type). The local mark is cleared only when the server took the name, only if the name is still at that version, and only if no commit or definition of the block still waits. Comparing reads the outbox's name over the known one.\n\nLinks: a link shows and references its block whichever organization it names, if the block is here; no text is rewritten.\n\"You\": the account's block keeps each former account (`AccountBlock::former`, new frozen `FormerAccount`, `KeptContacts::former`): name, signing key, workspaces and when. This also fixed a bug: chat messages written offline were judged `Bad` after an attach, and hidden. An imported entry by an author nobody knows a key of is now `Unverified`, not `Bad`.\nWhere a workspace came from: in its Inspect dialog.\nThe page says which workspace new files go into, which workspace has the name of one there, and whose the files are that stop an attach.\nShare on a local account offers to attach it.\nFound by the new page test and fixed: the host was not told when edits were set aside, so the comparison could stay stale.\n\nRebased onto main twice, the last time after task 6, whose one menu offers Inspect on workspaces too (under More), so this task's own change to the menus is gone. Since the first review only a waiting commit or definition keeps a carried name from counting as sent, with two tests of it and one of a former account's record this build does not read.\n\nTests on the last commit, each suite whole and passing: be-app-desktop 126, be-app-file-tree 123, be-root-accounts-ui 11, be-app-workspace 151, be-host-blocks 130, be-host-stack 554. On main before its last 7 commits: be-block-client 617, be-block-type-host 220, be-host-core 53, be-root 32, be-sdk-root 190, be-sdk-type-guest 255, be-sdk-test 67, be-app-text 109, be-app-chat 34, be-tool-cli 61. Before task 6: be-block 21, be-type-chat 10, be-type-text 19, be-sdk-api 64, be-app-settings 85. `./scripts/verify` was not run.\n\nbe-host-tests ran whole on the last commit with --update, so what it shows is which paintings differ: 18 that this task doesn't draw (the report strip's: a_moment_is_marked.., a_report_holds.., a_root_that_stops.., on_a_phone_the_strip_is..; and on_a_phone_a_pages_bars_float..). I left main's. On main alone at 3eae1162e5 I ran three of those tests, and each failed. Main has landed batches since, so either CI doesn't check them or draws them otherwise than this VM; I don't know which.\n\nPaintings accepted: the accounts page (what is added, what stops it), a workspace's Inspect, and Share on a local account.\n\nFor a few minutes the pushed branch lacked its last five commits, as I pushed in the middle of a rebase; the whole of it is there now.\n\nUndone, for the backlog:\n- A link to an offline account's My files or Unfiled opens nothing once attached; the plan said it opens the reader's, and now says what it does.\n- An old name can come back over a newer one if a carried name still waits, the block is renamed in the server account, and the same local account is attached again before the outbox is empty.\n- `VersionCommit.author` and `VersionOperation.author` still give the local account's id. Nothing found shows them; map them with `Peer::is_now` if something does.\n- Another device's chat that is already open says \"You\" only once reopened.\n- `a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wrong` (be-host-stack) failed once on an earlier commit and passed every time since. It changes the graph by hand while the worker runs, so I take it for a race; not proven.\n\nTo know: references now also tell the server the ids of blocks in other organizations that a text links to.",
-      "returned": null
-    },
-    {
-      "id": 28,
-      "title": "Files that match a search equally well have an order that stays",
-      "body": "be-host-tests' painting `files_found_by_their_words_on_a_phone` shows hundreds of files that match \"rent\" equally well. CI accepted another order of them twice without a branch having changed it (c173478fa6 and batch 21), and each time the factory stops for somebody to look. Find what the order comes from (random ids, or the order in which the files were indexed), and break ties by something a person understands and that stays: the newest change first, then the place or the name. The same for hits in names. Show with a test that two runs, and two devices, give one order, and run the painting's test several times.",
-      "branch": "b/28-files-that-match-a-search",
-      "builder": "picker",
-      "after": [
-        5
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798790982,
-      "review": {
-        "commit": "792dd7e285e267d12a985bb28061c15307f5d9c4",
-        "passed": true,
-        "notes": "Review of 792dd7e285, by reading only: the rebase of 5df0f95e26, which passed, onto main b4a14926f7. `git range-diff` shows the three commits with no change but around the conflicts, and both are settled right: `Row` and `Row::of` in names.rs have main's `can_edit` beside this branch's `changed`, and the list of modules in tests.rs keeps both sides' lines. What main changed meanwhile in be-host-stack (`can_edit` of a block found by name, who may view a block that is moved) does not touch how matches are ordered, and no new caller of what this branch changed came with it. That the tests and the painting's host test pass at this tip is the builder's word.\n\nThe suggestions of the reviews before stand, none blocking."
-      },
-      "commit": "792dd7e285e267d12a985bb28061c15307f5d9c4",
-      "report": "Task 28: files that match a search equally well have an order that stays.\n\nWhat the order came from: hits in contents went by the millisecond of their commits, then by commit ids, and an import's commits were milliseconds apart; hits in names went by block ids, and of what lies in a match, a random choice was shown. Now the newest change comes first, then the name, then the folders. An import is committed at one time.\n\nAlso fixed: a search with more than 20 hits was never complete while the mirror did not hold the 21st.\n\nTests, all passing: be-host-stack `search` 28, `found` 17, `name` 37, `hits_` 2, `import` 6; be-block-client `import` 10, `carr` 13 (before the second commit, which does not touch that crate); be-host-tests one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_beside_it, run 5 times uncached on the first commit with one and the same painting, and once more on the last. The painting was looked at.\n\nRebased onto main b4a14926f7: conflicts in be-host-stack's names.rs (a row now has both `can_edit`, from task 6, and `changed`) and its list of test modules. All the tests above, and a_device_that_writes_a_move_late_does_not_write_over_the_next, pass after it, with the painting as it was.\n\nBatch 31's failure, be-host-stack a_device_that_writes_a_move_late_does_not_write_over_the_next, was a flake older than this task, cured in a commit of its own. One test, 32 copies at once on 4 cores: origin/main (1434fad1be) failed 14 of 1000, this branch 4 of 300 before the cure and 0 of 2000 after it. The cause is a check that came too early: the test read the count of changes once, as soon as main's text showed, while the status was still to be worked out, or the late write had yet to land and be written over. Of 400 more runs that went on looking, 6 failed, and all 6 settled by themselves within 3 s with no change, nothing unwritten and main's text, so no unsaved change is left. The test now waits for that, and for the note's head to be the one the checkout knows. This task's own three be-host-stack tests: 0 of 150 each under the same load. For a moment, though, the page can be told of one changed file where there is none (the status isn't `busy` while it is behind).\n\nLimits: of more than 400 equal hits in one index, which 400 are read goes by commit ids (the same on every device, not for two imports). In names each block of an import is its own change, so they come in the reverse of the order they were sent; in contents an import is one change and goes by name. A block edited offline counts as changed only once the server has the edit.\n\nBacklog: a search `within` a block misses hits whose folder the mirror does not hold (`Graph::is_within` answers false for an unknown parent), and is then never complete; nothing in the apps asks for one, the command line may.\n- A block made without content in a local account, or offline, has `BlockSummary::changed` 0 until something counts it, and is taken as the newest: one made and then edited offline (`Refs::revise` counts that) goes behind one left alone. Counting a creation as `revise` does (`record_creation`) would settle it.",
       "returned": null
     },
     {
@@ -292,27 +271,13 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 36,
-    "pull": 1085,
-    "branch": "factory/batch/36",
-    "base": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
-    "built": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
-    "tasks": [
-      28
-    ],
-    "approved": null,
-    "since": 1798792583,
-    "looked": 1798792583
-  },
+  "batch": null,
   "search": {
     "suspects": [
       28,
       35
     ],
-    "next": [
-      28
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -475,6 +440,13 @@
       "batch": 33,
       "commit": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
       "at": 1798789827
+    },
+    {
+      "id": 28,
+      "title": "Files that match a search equally well have an order that stays",
+      "batch": 36,
+      "commit": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
+      "at": 1798793094
     }
   ]
 }
