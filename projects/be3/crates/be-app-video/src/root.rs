@@ -4,7 +4,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{
-    DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize, use_dock_bar,
+    DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize, use_dock_bar,
 };
 use be_sdk_beui::beui::icons::{
     ICON_CORNER_DOWN_RIGHT, ICON_FILE_PLUS_CORNER, ICON_PAUSE, ICON_PLAY, ICON_SCAN, ICON_SCISSORS,
@@ -86,27 +86,26 @@ impl be_sdk_beui::BeuiRoot for VideoRoot {
 #[component]
 fn VideoEditor(editor: Editor) -> NodeId {
     let state = VideoState::new(editor);
-    let layout = DockingLayout::<&'static str>::new();
     view! {
-        <Docking layout focus=PLAYER>
+        <Docking>
             <DockSplit
                 id="video"
                 direction=Direction::Vertical
                 size={SplitSize::Fraction(1.0 - TIMELINE_SHARE)}
             >
                 <DockSplit id="upper" size={SplitSize::First(EFFECTS_WIDTH)}>
-                    <DockPane id="effects" locked=true>
-                        <DockTab id=EFFECTS title="Effects">
+                    <DockPane id="effects">
+                        <DockTab id=EFFECTS title="Effects" bare=true>
                             <EffectsColumn state={state} />
                         </DockTab>
                     </DockPane>
-                    <DockPane id="player" locked=true bare=true>
-                        <DockTab id=PLAYER title="Player">
+                    <DockPane id="player" stage=true>
+                        <DockTab id=PLAYER>
                             <Player state={state} />
                         </DockTab>
                     </DockPane>
                 </DockSplit>
-                <DockPane id="timeline" locked=true bare=true>
+                <DockPane id="timeline" bare=true>
                     <DockTab id=TIMELINE title="Timeline">
                         <Timeline state={state} />
                     </DockTab>
@@ -115,6 +114,7 @@ fn VideoEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=FRAME_RATE_BAR
                 parent=PLAYER
+                title="Frame rate"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <FrameRateBar state={state} />
@@ -122,6 +122,7 @@ fn VideoEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=PLAYBACK_BAR
                 parent=PLAYER
+                title="Playback"
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
             >
                 <PlaybackBar state={state} />
@@ -129,6 +130,7 @@ fn VideoEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=TIMELINE_BAR
                 parent=TIMELINE
+                title="Timeline"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <TimelineTools state={state} />

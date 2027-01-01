@@ -135,6 +135,7 @@ fn PdfDock(
             <DockBar
                 id=TOOLBAR
                 parent=STAGE
+                title="Pages"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <PdfToolbar controls />

@@ -1,10 +1,11 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPlacement, DockMapping, DockMode, DockSpec, DockSpecNode, DockState, TabId, is_made,
-    joined_host, joined_key, joined_prefix,
+    DockBarPlacement, DockMapping, DockMode, DockSpec, DockSpecNode, DockState, SplitSize, TabId,
+    is_made, joined_host, joined_key, joined_prefix,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -401,19 +402,40 @@ pub struct DockKept {
     pub restore: Callback<DockState>,
 }
 
+/// What the person turned on and off of the panes a dock lists in its frame's menu, which isn't in
+/// its `DockState`: to that one turned off is not declared.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DockTurned {
+    /// By the panes' keys, whether they show.
+    pub shown: BTreeMap<String, bool>,
+    /// The sizes of the splits the person dragged, as a pane was last turned off, which they have
+    /// again with the pane.
+    pub sizes: BTreeMap<String, SplitSize>,
+}
+
+/// A dock's `DockTurned`, as its keeper saves it.
+#[derive(Clone, Copy)]
+pub struct DockTurnedKept {
+    pub turned: ReadSignal<DockTurned>,
+    /// Declares the dock with those, at once: a layout restored next finds the panes it has.
+    pub restore: Callback<DockTurned>,
+}
+
+type Keep = dyn Fn(DockTurnedKept, Option<DockKept>);
+
 /// Saves the layout of the first `Docking` below it that joins no other dock, which claims it. It
-/// is handed what that dock's `DockHost` holds, or `None` where the platform hosts the dock
+/// is handed the panes turned on and off, and what that dock's `DockHost` holds, or `None` where the platform hosts the dock
 /// elsewhere (`DockHostSlot::new`), whose layout the platform knows. be-sdk-beui provides one in
 /// every editor's frame; an owner that saves its dock itself provides `DockKeeper::none()` above
 /// it.
 #[derive(Clone)]
 pub struct DockKeeper {
-    keep: Option<Rc<dyn Fn(Option<DockKept>)>>,
+    keep: Option<Rc<Keep>>,
     claimed: Rc<Cell<bool>>,
 }
 
 impl DockKeeper {
-    pub fn new(keep: impl Fn(Option<DockKept>) + 'static) -> Self {
+    pub fn new(keep: impl Fn(DockTurnedKept, Option<DockKept>) + 'static) -> Self {
         Self {
             keep: Some(Rc::new(keep)),
             claimed: Rc::default(),
@@ -427,7 +449,7 @@ impl DockKeeper {
         }
     }
 
-    pub(crate) fn claim(&self) -> Option<Rc<dyn Fn(Option<DockKept>)>> {
+    pub(crate) fn claim(&self) -> Option<Rc<Keep>> {
         if self.claimed.replace(true) {
             return None;
         }

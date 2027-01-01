@@ -14,6 +14,10 @@ fn a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_their_grip_of
     test.click("grip.dock.bar.over.bottom.right");
     test.frame(Vec::new());
     test.settle();
+    test.click_with("dock.grip.side", PointerButton::Secondary);
+    test.frame(Vec::new());
+    test.click("dock.pane.locked");
+    test.frame(Vec::new());
     test.click_with(Target::text("Tab \"Layers\""), PointerButton::Secondary);
     test.frame(Vec::new());
     test.click("dock.tab.pop-out");
