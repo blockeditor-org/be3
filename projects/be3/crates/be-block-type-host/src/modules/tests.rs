@@ -21,7 +21,6 @@ fn types(content_type: Uuid) -> Vec<TypeInfo> {
         tag: be_sdk_type_api::SessionTag::default(),
         undo: false,
         plain: Plain::None,
-        first_part: false,
         merges_parts: false,
         log: false,
         secrets: false,

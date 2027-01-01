@@ -42,8 +42,6 @@ pub struct Kind {
     pub content_type: Uuid,
     pub frozen: bool,
     pub plain: Plain,
-    /// Loads only its first part (`be_block_content::Loads::FirstPart`): `Kind::load`.
-    pub first_part: bool,
     pub merges_parts: bool,
     /// Keeps a signed log beside its content (`type-info.log`): an export carries it.
     pub log: bool,
@@ -55,19 +53,13 @@ pub struct Kind {
     pub reads: Option<Uuid>,
 }
 
-impl Kind {
-    /// A commit's stored form as the type loads it, to hand a stateless request: only its
-    /// first part for a type that loads only that, which reads the rest with `read-part`.
-    pub async fn load<S: ObjectStore>(
-        &self,
-        peer: &Peer<S>,
-        manifest: &be_lib_parts::Manifest,
-    ) -> Result<Loaded, ClientError> {
-        Ok(Loaded::of(match self.first_part {
-            true => peer.load_first_part(manifest).await?,
-            false => peer.load_manifest(manifest).await?,
-        }))
-    }
+/// A commit's stored form as a replica of it loads it, to hand a stateless request, which reads
+/// the rest with `read-part`.
+pub async fn load_content<S: ObjectStore>(
+    peer: &Peer<S>,
+    manifest: &be_lib_parts::Manifest,
+) -> Result<Loaded, ClientError> {
+    Ok(Loaded::of(peer.load_content(manifest).await?))
 }
 
 static REGISTRY: std::sync::Mutex<BTreeMap<Uuid, Kind>> = std::sync::Mutex::new(BTreeMap::new());
@@ -755,7 +747,6 @@ impl Modules {
                 content_type: info.content_type,
                 frozen: info.frozen,
                 plain: info.plain,
-                first_part: info.first_part,
                 merges_parts: info.merges_parts,
                 log: info.log,
                 secrets: info.secrets,

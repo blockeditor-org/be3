@@ -540,17 +540,9 @@ impl Inner {
                 let commit = self.write_written(content_type, content.bytes, &content.parts);
                 reply.send(&mut self.host, &Ok(commit));
             }
-            Call::Load {
-                reply,
-                commit,
-                first_part,
-            } if self.manifests.contains_key(&commit) => {
+            Call::Load { reply, commit } if self.manifests.contains_key(&commit) => {
                 let manifest = &self.manifests[&commit];
-                let loaded = match first_part {
-                    true => self.vault.load_first(manifest),
-                    false => self.vault.load(manifest),
-                };
-                let result = loaded
+                let result = (self.vault.load_content(manifest))
                     .map(be_sdk_type_guest::api::Loaded::of)
                     .map_err(|error| be_sdk_type_guest::api::LoadError::Unreadable {
                         why: error.to_string(),

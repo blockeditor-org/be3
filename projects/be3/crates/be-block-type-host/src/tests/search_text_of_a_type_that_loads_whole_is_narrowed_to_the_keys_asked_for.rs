@@ -33,12 +33,6 @@ fn search_text_of_a_type_that_loads_whole_is_narrowed_to_the_keys_asked_for() {
         };
 
         let whole = search(None).await;
-        assert!(
-            !crate::kind_of(TextContent::CONTENT_TYPE)
-                .expect("text is known")
-                .first_part,
-            "text loads whole"
-        );
         assert_eq!(
             whole.documents,
             vec![SearchDocument {

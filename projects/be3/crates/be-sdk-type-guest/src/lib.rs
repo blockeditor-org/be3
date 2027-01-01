@@ -7,7 +7,7 @@ use std::{
 
 use be_block_commit::MergeResult;
 use be_block_content::{
-    BlockContent, ChildChange, LiveEdit, Loads, Merge, MergeParts, Misread, PartReader, PartRef,
+    BlockContent, ChildChange, LiveEdit, Merge, MergeParts, Misread, PartReader, PartRef,
     SearchDocument, Undo, Unread, history::History,
 };
 use be_block_protocol::{Journal, JournalEntry};
@@ -162,7 +162,6 @@ impl Registration {
                 tag: wire::session_tag::<C>(),
                 undo: false,
                 plain: Plain::None,
-                first_part: C::LOADS == Loads::FirstPart,
                 merges_parts: false,
                 log: false,
                 secrets: C::HOLDS_SECRETS,
@@ -209,11 +208,9 @@ impl Registration {
         self
     }
 
-    /// Merges by parts (`MergeParts`) outside a session; the content must load only its first
-    /// part.
+    /// Merges by parts (`MergeParts`) outside a session.
     pub fn merge_parts<C: MergeParts + Default>(mut self) -> Self {
         assert_eq!(self.info.content_type, C::CONTENT_TYPE);
-        assert_eq!(C::LOADS, Loads::FirstPart);
         self.info.merges_parts = true;
         self.merge_parts = Some(merge_parts::<C>);
         self.replica_merge = Some(std::rc::Rc::new(
@@ -992,9 +989,8 @@ impl Module {
                 replica,
                 token,
                 commit,
-                first_part,
             } => {
-                let pending = ops::with_parent(replica, || host::load(commit, first_part));
+                let pending = ops::with_parent(replica, || host::load(commit));
                 self.answer_later(replica, pending, move |result| Input::Read {
                     token,
                     // A call the host did not answer (unsupported, refused, cancelled with the

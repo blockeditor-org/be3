@@ -103,8 +103,8 @@ pub enum FromEditor {
 #[schema(unfrozen)]
 pub struct Snapshot {
     pub content_type: Uuid,
-    /// `encode()`: for a type that loads only its first part (`be_block_content::Loads::FirstPart`),
-    /// only that part's bytes, the rest read with `FromEditor::Read`.
+    /// `encode()`: without a payload left in the store (`Stored::is_head`), which is read with
+    /// `FromEditor::Read`.
     pub bytes: Vec<u8>,
     pub session: Vec<u8>,
     pub unsettled: Vec<Vec<u8>>,

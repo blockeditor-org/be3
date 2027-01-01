@@ -6,7 +6,7 @@ use be_wasm_schema::Schema;
 
 /// Segments added by an operation that names each by the part it was put as, with the hash of
 /// its bytes and what to rebuild them from, as chat closes a segment. Its first part is the
-/// number of segments; each segment is a part of its own, kept as it was put. Its refs come
+/// head of a payload of every segment, holding their lengths; each segment is a part of its own, kept as it was put. Its refs come
 /// from the parts it loaded (`from_stored`), never from its own bytes: a save after a rotation
 /// reseals a reused part under a new ref.
 #[derive(Clone, Debug, Default)]
@@ -16,6 +16,7 @@ pub(super) struct Shelf {
 
 #[derive(Clone, Debug)]
 struct Segment {
+    length: u64,
     /// None only in an editor's copy, decoded from the first part alone.
     part: Option<PartRef>,
     /// The bytes this replica rebuilt, kept only when they hash to what the operation said.
@@ -46,24 +47,26 @@ fn encoded_elsewhere(recipe: &[u8]) -> Vec<u8> {
 
 impl BlockContent for Shelf {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7368_656c_662d_6669_7874_7572_6500_0001);
-    const LOADS: be_block_content::Loads = be_block_content::Loads::FirstPart;
 
     fn encode(&self) -> Vec<u8> {
-        be_wasm_schema::encode(&(self.segments.len() as u32)).unwrap()
+        let lengths: Vec<u64> = self.segments.iter().map(|segment| segment.length).collect();
+        let length = lengths.iter().sum();
+        be_wasm_schema::encode_head(&lengths, length).unwrap()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
         if bytes.is_empty() {
             return Ok(Self::default());
         }
-        let count: u32 =
-            be_wasm_schema::decode(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
-        let unknown = Segment {
+        let (lengths, _): (Vec<u64>, _) =
+            be_wasm_schema::decode_head(bytes).map_err(|_| ContentError::Malformed("shelf"))?;
+        let unknown = |length| Segment {
+            length,
             part: None,
             held: None,
         };
         Ok(Self {
-            segments: vec![unknown; count as usize],
+            segments: lengths.into_iter().map(unknown).collect(),
         })
     }
 
@@ -120,6 +123,7 @@ impl LiveEdit for Shelf {
         let rebuilt = encoded(recipe);
         let held = (*Hash::of(&rebuilt).as_bytes() == *hash).then_some(rebuilt);
         self.segments.push(Segment {
+            length: part.length(),
             part: Some(*part),
             held,
         });
@@ -203,6 +207,7 @@ fn an_operation_adds_a_part_by_its_hash() {
     );
     let mut expected = Shelf {
         segments: vec![Segment {
+            length: first.length(),
             part: Some(first),
             held: None,
         }],
@@ -223,10 +228,12 @@ fn an_operation_adds_a_part_by_its_hash() {
     let mut expected = Shelf {
         segments: vec![
             Segment {
+                length: first.length(),
                 part: Some(first),
                 held: None,
             },
             Segment {
+                length: second.length(),
                 part: Some(second),
                 held: None,
             },

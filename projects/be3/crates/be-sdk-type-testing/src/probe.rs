@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use be_block_commit::MergeResult;
 use be_block_content::{
-    BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, PartReader, PartRef,
+    BlockContent, ContentError, LiveEdit, Merge, MergeParts, PartReader, PartRef,
     SearchDocument,
 };
 use be_sdk_type_api::host::guest as host;
@@ -25,8 +25,6 @@ pub struct Probe {
 
 impl BlockContent for Probe {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x9e0b_e000_0000_4000_8000_7e57_0000_0011);
-
-    const LOADS: Loads = Loads::FirstPart;
 
     fn encode(&self) -> Vec<u8> {
         be_wasm_schema::encode(self).unwrap_or_default()

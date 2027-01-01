@@ -859,10 +859,19 @@ impl<S: ObjectStore> Vault<S> {
         manifest.root.map(|root| self.loaded(root, 0)).transpose()
     }
 
-    /// Like `load`, but `Stored::bytes` holds only the root's first part (all of a stored
-    /// form that has one part), for content that loads the rest on demand
-    /// (`be_block_content::Loads::FirstPart`).
-    pub fn load_first(&self, manifest: &Manifest) -> Result<Stored, StoreError> {
+    /// The stored form as a replica loads it: all of it, or its first part alone where that is the
+    /// head of a payload (`Stored::is_head`).
+    pub fn load_content(&self, manifest: &Manifest) -> Result<Stored, StoreError> {
+        let first = self.load_first(manifest)?;
+        match first.is_whole() || Stored::is_head(&first.bytes) {
+            true => Ok(first),
+            false => self.load(manifest),
+        }
+    }
+
+    /// Like `load`, but `Stored::bytes` holds only the root's first part, which is all of a stored
+    /// form that has one part.
+    fn load_first(&self, manifest: &Manifest) -> Result<Stored, StoreError> {
         let root = self.outline(manifest)?;
         let end = root.as_ref().map_or(0, LoadedPart::first_end);
         let bytes = self.read_range(manifest, 0, end)?;

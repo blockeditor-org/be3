@@ -17,13 +17,13 @@ async fn a_large_image_is_read_by_span_without_downloading_all_of_it() {
 
     let reader = harness.second(&author).await;
     let manifest = reader.manifest(block).await.unwrap().unwrap();
-    let stored = reader.load_first_part(&manifest).await.unwrap();
+    let stored = reader.load_content(&manifest).await.unwrap();
     let loaded = ImageContent::from_stored(&stored).unwrap();
     assert!(!loaded.is_loaded(), "only the header was loaded");
     assert_eq!(loaded.header().source_name, "panorama.png");
     assert_eq!(loaded.header().size(), Some((1920, 1080)));
     assert_eq!(loaded.payload_length(), original.data().len() as u64);
-    // Loading the first part fetches the commit, the content's root node and the header's
+    // Loading it fetches the commit, the content's root node and the header's
     // chunk, a constant: none of the nodes the payload was split over, nor its chunks.
     let held = reader.commits().vault().store().count();
     assert!(

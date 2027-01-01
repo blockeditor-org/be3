@@ -23,7 +23,8 @@ pub mod transfer;
 pub use be_sdk_type_api::{Plain, PlainFile};
 pub use modules::{
     CLAIMED_BYTES, Checked, Kind, Modules, OUTSIDE_REQUEST, PartRead, Scope, Source, Unchecked,
-    Under, in_process, is_known, kind_of, known, known_revision, plain_of, started,
+    Under, in_process, is_known, kind_of, known, known_revision, load_content, plain_of,
+    started,
 };
 pub use outbox::Sent;
 pub use replicas::{

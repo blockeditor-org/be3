@@ -337,7 +337,6 @@ enum Moved {
 struct SealFetch {
     id: u64,
     seal: HeardSeal,
-    first_part: bool,
     /// The latest seal heard while it was in flight, fetched once it is done.
     next: Option<HeardSeal>,
     abort: futures_util::future::AbortHandle,
@@ -2454,30 +2453,24 @@ impl<H: Host> Replicas<H> {
         !self.seal_fetches.is_empty()
     }
 
-    /// Fetches a seal of `block`'s holder: the commit and its content, or for a type that loads
-    /// its first part alone (`be_block_content::Loads::FirstPart`) the commit, whose manifest
-    /// names the parts, since its content may be far larger than what it reads. A merge on a seal
-    /// pruned before its parts were read starts from what it sealed (`Peer::at_hand`).
+    /// Fetches a seal of `block`'s holder: the commit and what a replica loads of its content
+    /// (`Peer::try_hold_content`).
     ///
     /// One that fails, offline or refused, is not tried again: what needs the commit is an
-    /// offline edit's merge, and `Peer::reconcile` fetches its base itself (`Peer::try_hold`)
+    /// offline edit's merge, and `Peer::reconcile` fetches its base itself (`Peer::at_hand`)
     /// once the device is back online, as much as the server still has.
     fn fetch_seal(
         &mut self,
         (peer, shared): Ctx<'_, H>,
         block: Uuid,
         seal: HeardSeal,
-        first_part: bool,
     ) {
         let commit = seal.commit;
         self.seal_fetch_ids += 1;
         let id = self.seal_fetch_ids;
         let holding = Arc::clone(peer);
         let (fetch, abort) = futures_util::future::abortable(async move {
-            match first_part {
-                true => holding.try_fetch(commit.hash()).await,
-                false => holding.try_hold(commit).await,
-            }
+            holding.try_hold_content(commit).await
         });
         let (io, shared) = (self.io.clone(), Arc::clone(shared));
         H::spawn(async move {
@@ -2502,7 +2495,6 @@ impl<H: Host> Replicas<H> {
         let fetch = SealFetch {
             id,
             seal,
-            first_part,
             next: None,
             abort,
         };
@@ -5610,7 +5602,7 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Merges three stored forms of a block (none is the type's default) as its type does:
-    /// by parts, loading only each side's first part, for a type that merges by parts, and
+    /// by parts, each side as a replica loads it, for a type that merges by parts, and
     /// otherwise over whole bytes. None when the type has no module or the merge failed; a side
     /// that does not read is an error (`ClientError::misread`).
     pub async fn merge(
@@ -5630,7 +5622,7 @@ impl<H: Host> Replicas<H> {
             let mut loaded = Vec::new();
             for side in sides {
                 loaded.push(match side {
-                    Some(manifest) => Some(kind.load(peer, manifest).await?),
+                    Some(manifest) => Some(types::load_content(peer, manifest).await?),
                     None => None,
                 });
             }
@@ -5714,7 +5706,7 @@ impl<H: Host> Replicas<H> {
             .await
             .ok_or_else(no_module)?;
         let module = self.modules.module_of(content_type).ok_or_else(no_module)?;
-        let content = kind.load(peer, manifest).await.map_err(NotSearched::Read)?;
+        let content = types::load_content(peer, manifest).await.map_err(NotSearched::Read)?;
         let scope = types::Scope::of([&content]);
         let asked = keys.clone();
         let indexed = scope.with_hashes(indexed);
@@ -5813,7 +5805,7 @@ impl<H: Host> Replicas<H> {
 
     /// How many things in `block` the account has not read, by its place (`places`; none: the
     /// type's default place): `be_block_content::Unread`. Its type counts its commit's
-    /// `content`, as the type loads it (`Kind::load`), which a caller reads beforehand, away
+    /// `content`, as a replica loads it (`types::load_content`), which a caller reads beforehand, away
     /// from the replicas, and, for a type with a signed log, the log's latest entries
     /// (`be_block_content::UNREAD_ENTRIES`), read and verified here, so one signed as nobody's
     /// is told so (`Bad`).
@@ -6655,9 +6647,7 @@ impl<H: Host> Replicas<H> {
                         Some(fetch) if fetch.seal.commit != *commit => fetch.next = Some(seal),
                         Some(_) => {}
                         None => {
-                            let first_part = crate::modules::kind_of(open.content_type)
-                                .is_some_and(|kind| kind.first_part);
-                            self.fetch_seal((peer, shared), *block, seal, first_part);
+                            self.fetch_seal((peer, shared), *block, seal);
                         }
                     }
                 }
@@ -7350,7 +7340,7 @@ impl<H: Host> Replicas<H> {
                     let (_, open) = self.replica_of(block).unzip();
                     if let Some(open) = open.filter(|open| !open.made_up)
                         && let Some((run, base)) = fetch.seal.starts.take()
-                        && !fetch.first_part
+                        && peer.holds(held)
                     {
                         let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
                         if let Err(error) = peer.follow_journal(block, tag, run, base) {
@@ -7358,9 +7348,8 @@ impl<H: Host> Replicas<H> {
                         }
                     }
                 }
-                let (next, first_part) = (fetch.next.take(), fetch.first_part);
-                if let Some(next) = next.filter(|next| Some(next.commit) != held) {
-                    self.fetch_seal((peer, shared), block, next, first_part);
+                if let Some(next) = (fetch.next).filter(|next| Some(next.commit) != held) {
+                    self.fetch_seal((peer, shared), block, next);
                 }
             }
             Io::Left(block) => {
@@ -9210,11 +9199,7 @@ impl<H: Host> Replicas<H> {
                 }
                 false
             }
-            Call::Load {
-                reply,
-                commit,
-                first_part,
-            } => {
+            Call::Load { reply, commit } => {
                 // The head this device knows as it loads, which the wait for a missing object
                 // waits to move on from; and whether this commit's missing object opened the
                 // replica again already and a join has answered since (or it opened as many
@@ -9242,15 +9227,12 @@ impl<H: Host> Replicas<H> {
                     let arrivals = peer.arrivals();
                     let read = async {
                         let loaded = peer.load_head(block, commit).await?;
-                        let read = match first_part {
-                            true => peer.load_first_part(&loaded.manifest).await,
-                            false => peer.load_manifest(&loaded.manifest).await,
-                        };
+                        let read = peer.load_content(&loaded.manifest).await;
                         // A replacement's commit, or a stash, is no head of the block.
                         let head = loaded.sealed_through.is_some()
                             || loaded.kind == be_block_commit::CommitKind::Merge
                             || peer.is_known_head(block, commit);
-                        if read.is_ok() && !first_part && head {
+                        if head && read.as_ref().is_ok_and(be_lib_parts::Stored::is_whole) {
                             peer.read_whole(block, commit);
                         }
                         read
@@ -9764,7 +9746,6 @@ impl<H: Host> Replicas<H> {
                                 None => peer.remote_head(block).await?,
                             },
                         };
-                        let first_part = kind.as_ref().is_some_and(|kind| kind.first_part);
                         let order = Order {
                             local,
                             on,
@@ -9772,7 +9753,7 @@ impl<H: Host> Replicas<H> {
                             run,
                         };
                         let (resumed, shared) =
-                            relates(&peer, block, order, remote, named.is_some(), first_part)
+                            relates(&peer, block, order, remote, named.is_some())
                                 .await?;
                         if let Resume::Merge {
                             base,
@@ -10517,8 +10498,7 @@ pub(crate) struct Order {
 /// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
 /// `remote`, and the entries to replay on a merge's base, with the commit of this side that holds
 /// them. Of a seal it `named`, the replica asks only whether that holds the commit it is on, and
-/// merges nothing: there are none. Of a type that loads by its `first_part`, what a base lacks is
-/// fetched as it is read.
+/// merges nothing: there are none.
 pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
@@ -10530,7 +10510,6 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     }: Order,
     remote: Option<CommitId>,
     named: bool,
-    first_part: bool,
 ) -> Result<(Resume, Option<(CommitId, be_block_store::SharedEntries)>), ClientError> {
     use be_block_store::{Descent, MergeBase};
     for head in [remote, local].into_iter().flatten() {
@@ -10575,7 +10554,6 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         },
         None,
     ) = (&mut resume, &shared)
-        && !first_part
         && let Some(on) = *base
     {
         match peer.at_hand(MergeBase::Base(on)).await? {

@@ -10,7 +10,7 @@ use be_block_content::{
 use be_block_protocol::{ClientId, Journal, SessionState};
 use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Positions, Resume, SessionMessage, SessionOp, Submission};
-use be_lib_parts::{Hash, PartRef};
+use be_lib_parts::{Hash, PartRef, Stored};
 use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::{
     CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, LoadError, Merging,
@@ -3072,15 +3072,13 @@ where
                 self.closing.get_or_insert(self.now);
             }
             Input::Change { id, change } => self.change(id, change),
-            Input::Content { id } => match C::LOADS {
-                be_block_content::Loads::Whole => {
-                    let bytes = self.unheld().encode();
-                    self.reply(id, Answer::Content(bytes));
+            Input::Content { id } => {
+                let bytes = self.unheld().encode();
+                match Stored::is_head(&bytes) {
+                    true => self.read_range(Reader::Content(id), 0, u64::MAX),
+                    false => self.reply(id, Answer::Content(bytes)),
                 }
-                be_block_content::Loads::FirstPart => {
-                    self.read_range(Reader::Content(id), 0, u64::MAX)
-                }
-            },
+            }
             Input::Seal { id, force } => self.jobs.push_front(Job::Seal {
                 sealing: match force {
                     true => Sealing::Rekey,
@@ -3482,7 +3480,6 @@ where
                         replica: self.id,
                         token,
                         commit,
-                        first_part: C::LOADS == be_block_content::Loads::FirstPart,
                     });
                     Slot::Waiting(token)
                 }
@@ -3528,10 +3525,10 @@ where
             Ok(stored) => match C::from_stored(&stored) {
                 Ok(content) => {
                     // The first read is of the commit opened on; what is read beside it is not
-                    // shown. A type that loads only its first part has little to encode.
+                    // shown. The head of a payload is little to encode.
                     if let Then::Load { stored: kept } = then
                         && index == 0
-                        && C::LOADS == be_block_content::Loads::Whole
+                        && !Stored::is_head(&stored.bytes)
                     {
                         *kept = Some(stored);
                     }
@@ -6710,8 +6707,8 @@ where
     }
 
     /// Reads `length` bytes of the visible content's stored form from `offset`: the bytes it
-    /// holds, and the parts it left in the store through `read-part`. An editor of a type that
-    /// loads only its first part reads the rest this way.
+    /// holds, and the parts it left in the store through `read-part`. An editor of content
+    /// left in the store reads it this way.
     fn read_range(&mut self, reader: Reader, offset: u64, length: u64) {
         let end = offset.saturating_add(length);
         let mut planned = Vec::new();

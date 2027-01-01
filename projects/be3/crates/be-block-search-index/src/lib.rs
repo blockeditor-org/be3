@@ -2,7 +2,7 @@
 //! block's parts. It is stored as a message of two fields: a header, which is the index's own and the
 //! length of every part it names, in `Index::parts` order, and those parts' bytes, one after another.
 //! The first part is all that comes before those bytes (`be_wasm_schema::encode_head`); each of
-//! the index's parts is a child after it, so a replica loads only the header (`Loads::FirstPart`) and
+//! the index's parts is a child after it, so a replica loads only the header (`Stored::is_head`) and
 //! a query or a batch reads the rest by range.
 //!
 //! Hand-written rather than a `Document`, which loads whole. Two sides merge by parts
@@ -17,7 +17,7 @@ use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{
-    BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, Misread, Part, PartReader,
+    BlockContent, ContentError, LiveEdit, Merge, MergeParts, Misread, Part, PartReader,
     PartRef, Stored,
 };
 
@@ -366,8 +366,6 @@ impl SavedParts for Unsaved {
 
 impl BlockContent for SearchIndexContent {
     const CONTENT_TYPE: Uuid = be_block_graph::SEARCH_INDEX_TYPE;
-
-    const LOADS: Loads = Loads::FirstPart;
 
     fn schema() -> String {
         be_wasm_schema::Descriptor::of::<Header>().to_string()

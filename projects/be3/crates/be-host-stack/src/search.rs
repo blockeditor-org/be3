@@ -3050,7 +3050,7 @@ async fn load<S: ObjectStore>(
     head: CommitId,
 ) -> Result<SearchIndexContent, Unwritten> {
     let commit = peer.load_head(index, head).await?;
-    let stored = peer.load_first_part(&commit.manifest).await?;
+    let stored = peer.load_content(&commit.manifest).await?;
     SearchIndexContent::from_stored(&stored).map_err(|error| match error.misread() {
         Misread::Damaged => Unwritten::Damaged(error.to_string()),
         Misread::Newer => Unwritten::Failed(error.to_string()),

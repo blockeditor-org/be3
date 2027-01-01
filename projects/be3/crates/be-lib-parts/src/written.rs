@@ -7,7 +7,7 @@ use be_wasm_password::HoldsSecrets;
 use crate::{Part, PartRef};
 
 /// One part of a written form, in pre-order: a part of its next this-many bytes, a node, or a
-/// saved part kept as it is, whose bytes the form leaves out (`be_block::Loads::FirstPart`).
+/// saved part kept as it is, whose bytes the form leaves out (`Stored::is_head`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum WrittenPart {

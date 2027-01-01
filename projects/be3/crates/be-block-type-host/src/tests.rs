@@ -944,7 +944,7 @@ async fn section_parts(
     manifest: &Manifest,
 ) -> Vec<be_lib_parts::PartRef> {
     let stored = peer
-        .load_first_part(manifest)
+        .load_content(manifest)
         .await
         .expect("the first part loads");
     let content = Sections::from_stored(&stored).expect("the sections decode");

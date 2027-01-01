@@ -2578,26 +2578,36 @@ impl<S: ObjectStore> Peer<S> {
             .await
     }
 
-    /// The stored form's first part, without the rest (`be_block_content::Loads::FirstPart`).
-    /// It fetches the content's own nodes and the objects on the path to the first part's
-    /// end, never the nodes the vault split a large part over, so opening a large blob costs
-    /// the tree's depth.
-    pub async fn load_first_part(&self, manifest: &Manifest) -> Result<Stored, ClientError> {
+    /// The stored form as a replica loads it (`Vault::load_content`), fetching no more than that:
+    /// opening a large payload costs the tree's depth.
+    pub async fn load_content(&self, manifest: &Manifest) -> Result<Stored, ClientError> {
+        self.fetch_content(manifest).await?;
+        self.retrying(|| Ok(self.commits.vault().load_content(manifest)?))
+            .await
+    }
+
+    /// Fetches what `load_content` reads: the content's own nodes and the objects on the path to
+    /// its first part's end, never the nodes the vault split a large part over, and the rest where
+    /// that part is no head of a payload.
+    async fn fetch_content(&self, manifest: &Manifest) -> Result<(), ClientError> {
+        let vault = self.commits.vault();
         loop {
-            let missing = self.commits.vault().missing_outline(manifest)?;
+            let missing = vault.missing_outline(manifest)?;
             if missing.is_empty() {
                 break;
             }
             self.fetch(&missing).await?;
         }
-        let end = self
-            .commits
-            .vault()
-            .outline(manifest)?
-            .map_or(0, |root| root.first_end());
+        let end = (vault.outline(manifest)?).map_or(0, |root| root.first_end());
         self.fetch_range(manifest, 0, end).await?;
-        self.retrying(|| Ok(self.commits.vault().load_first(manifest)?))
-            .await
+        if end == manifest.length() {
+            return Ok(());
+        }
+        let first = self.retrying(|| Ok(vault.read_range(manifest, 0, end)?));
+        match Stored::is_head(&first.await?) {
+            true => Ok(()),
+            false => self.fetch_range(manifest, end, u64::MAX).await,
+        }
     }
 
     /// Whether `part`'s top object is sealed under a key of `block`, as this device placed that
@@ -4934,6 +4944,21 @@ impl<S: ObjectStore> Peer<S> {
     /// now: whether it loads as a merge's base. One the server pruned may be held nowhere.
     pub async fn try_hold(&self, commit: CommitId) -> Result<bool, ClientError> {
         self.try_hold_telling(commit, &|_| {}).await
+    }
+
+    /// `try_hold` of what a replica loads of it (`load_content`): a payload left in the store is
+    /// fetched as it is read.
+    pub async fn try_hold_content(&self, commit: CommitId) -> Result<bool, ClientError> {
+        if !self.try_fetch(commit.hash()).await? {
+            return Ok(false);
+        }
+        let held = self.commits.try_get(commit)?;
+        let held = held.ok_or(ClientError::MissingObject(commit.hash()))?;
+        match self.fetch_content(&held.manifest).await {
+            Ok(()) => Ok(true),
+            Err(ClientError::MissingObject(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// `try_hold`, which tells `got` the bytes of each object of its content as this device has it.

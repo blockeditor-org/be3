@@ -4786,7 +4786,7 @@ async fn resealed(
 /// `content` as a write carries it, with what the type says it references and derives; none
 /// when no type module describes it. A part it reuses by its ref is written again under the
 /// block's key (`Vault::write_part`), and the type describes its bytes without that part's, as
-/// it loads content saved in parts (`Loads::FirstPart`).
+/// it loads the head of a payload (`Peer::load_content`).
 async fn described(
     peer: &Arc<Peer<Store>>,
     replicas: &mut Replicas,

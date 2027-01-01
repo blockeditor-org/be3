@@ -13,7 +13,7 @@ use be_sdk_type_api::{Failure, Loaded, LoadedCommit, SealedEdit, Ticket, Written
 use be_sdk_type_guest::wire::{BaseState, Entry, Submitted};
 use uuid::Uuid;
 
-use crate::modules::{Kind, Scope};
+use crate::modules::{Scope, load_content};
 
 #[cfg(test)]
 mod tests;
@@ -61,7 +61,6 @@ impl Base {
     pub(crate) async fn found<S: ObjectStore>(
         self,
         peer: &Peer<S>,
-        kind: &Kind,
         tag: be_lib_parts::Hash,
         (ours, theirs): (CommitId, CommitId),
         shared: &SharedEntries,
@@ -78,9 +77,9 @@ impl Base {
                     .journal
                     .entries
                     .retain(|entry| replays(shared, numbered, &held, entry));
-                self.replaying(peer, kind, journal).await
+                self.replaying(peer, journal).await
             }
-            None => self.with_edits(peer, kind, (ours, theirs), shared).await,
+            None => self.with_edits(peer, (ours, theirs), shared).await,
         };
         match made {
             Err(ClientError::MissingObject(_)) => Ok(Found::Unknown),
@@ -94,7 +93,6 @@ impl Base {
     async fn with_edits<S: ObjectStore>(
         self,
         peer: &Peer<S>,
-        kind: &Kind,
         (ours, theirs): (CommitId, CommitId),
         shared: &SharedEntries,
     ) -> Result<Found, ClientError> {
@@ -136,14 +134,14 @@ impl Base {
                 continue;
             }
             edits.push(SealedEdit {
-                before: self.load_any(peer, kind, before).await?,
-                after: self.load(peer, kind, edit).await?,
+                before: self.load_any(peer, before).await?,
+                after: self.load(peer, edit).await?,
             });
         }
         if edits.is_empty() {
             return Ok(Found::Held(base));
         }
-        let content = self.load_any(peer, kind, base).await?;
+        let content = self.load_any(peer, base).await?;
         let sides = (edits.iter()).flat_map(|edit| edit.before.iter().chain([&edit.after]));
         let scope = Scope::of(sides.chain(&content));
         let base = Base { on: base, ..self };
@@ -158,21 +156,19 @@ impl Base {
     async fn load<S: ObjectStore>(
         self,
         peer: &Peer<S>,
-        kind: &Kind,
         commit: CommitId,
     ) -> Result<Loaded, ClientError> {
         let manifest = peer.load_head(self.block, commit).await?.manifest;
-        kind.load(peer, &manifest).await
+        load_content(peer, &manifest).await
     }
 
     async fn load_any<S: ObjectStore>(
         self,
         peer: &Peer<S>,
-        kind: &Kind,
         commit: Option<CommitId>,
     ) -> Result<Option<Loaded>, ClientError> {
         Ok(match commit {
-            Some(commit) => Some(self.load(peer, kind, commit).await?),
+            Some(commit) => Some(self.load(peer, commit).await?),
             None => None,
         })
     }
@@ -180,7 +176,6 @@ impl Base {
     async fn replaying<S: ObjectStore>(
         self,
         peer: &Peer<S>,
-        kind: &Kind,
         shared: SharedJournal,
     ) -> Result<Found, ClientError> {
         let journal = &shared.journal;
@@ -208,10 +203,10 @@ impl Base {
         named.dedup();
         let mut commits = Vec::new();
         for commit in named {
-            let content = self.load(peer, kind, commit).await?;
+            let content = self.load(peer, commit).await?;
             commits.push(LoadedCommit { commit, content });
         }
-        let content = self.load_any(peer, kind, self.on).await?;
+        let content = self.load_any(peer, self.on).await?;
         let loaded = commits.iter().map(|commit| &commit.content);
         let mut scope = Scope::of(loaded.chain(&content));
         for part in parts {

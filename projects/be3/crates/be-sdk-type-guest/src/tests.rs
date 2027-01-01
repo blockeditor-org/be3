@@ -2162,29 +2162,18 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 self.to(device, |host| reply.send(host, &Ok(commit)));
             }
             call @ Call::Load { .. } if self.load_stalled => self.held.push((device, call)),
-            Call::Load {
-                reply,
-                commit,
-                first_part,
-            } if self.not_yet_loads > 0 || self.not_yet_commit == Some(commit) => {
+            Call::Load { reply, commit }
+                if self.not_yet_loads > 0 || self.not_yet_commit == Some(commit) => {
                 self.not_yet_loads = self.not_yet_loads.saturating_sub(1);
-                let _ = first_part;
                 let result: Result<be_sdk_type_api::Loaded, _> = Err(
                     be_sdk_type_api::LoadError::NotYet("not to be had yet".to_owned()),
                 );
                 self.to(device, |host| reply.send(host, &result));
             }
-            Call::Load {
-                reply,
-                commit,
-                first_part,
-            } => {
+            Call::Load { reply, commit } => {
                 let result = match self.commits.get(&commit) {
                     Some(stored) => {
-                        let loaded = match first_part {
-                            true => self.vault.load_first(&stored.manifest),
-                            false => self.vault.load(&stored.manifest),
-                        };
+                        let loaded = self.vault.load_content(&stored.manifest);
                         loaded.map(be_sdk_type_api::Loaded::of).map_err(|error| {
                             be_sdk_type_api::LoadError::Unreadable {
                                 why: error.to_string(),

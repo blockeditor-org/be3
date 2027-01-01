@@ -764,8 +764,8 @@ impl<S: ObjectStore> Pass<'_, S> {
     /// `FromFile`, theirs the server's. Text conflicts come out between
     /// `<<<<<<< local` and `>>>>>>> remote`; a blob both changed keeps the
     /// disk's bytes, the other stays in the block's history. Neither side is
-    /// lost. A type that merges by parts is handed base and theirs as the
-    /// first parts of their commits (`heads`) and reads the rest it needs.
+    /// lost. A type that merges by parts is handed base and theirs as a
+    /// replica loads their commits (`heads`) and reads the rest it needs.
     async fn merge(
         &mut self,
         block: Uuid,
@@ -806,7 +806,7 @@ impl<S: ObjectStore> Pass<'_, S> {
     }
 
     /// `merge` for a type that merges by parts: base and theirs loaded from
-    /// their commits as the type loads them (by their first parts), ours as the bytes made from the
+    /// their commits as a replica loads them, ours as the bytes made from the
     /// file. The merged content's reused parts are read whole, since it
     /// becomes a file.
     async fn merge_parts(
@@ -817,22 +817,21 @@ impl<S: ObjectStore> Pass<'_, S> {
         ours: Vec<u8>,
     ) -> Result<(Vec<u8>, bool), String> {
         let peer = self.peer;
-        let kind = be_block_type_host::kind_of(block_type).ok_or("its type is not known")?;
-        let first_part = async |head: Option<CommitId>| match head {
+        let loaded = async |head: Option<CommitId>| match head {
             Some(head) => {
                 let commit = peer.load_head(block, head).await.map_err(explain)?;
-                let loaded = kind.load(peer, &commit.manifest).await.map_err(explain)?;
-                Ok::<_, String>(Some(loaded))
+                let loaded = be_block_type_host::load_content(peer, &commit.manifest).await;
+                loaded.map(Some).map_err(explain)
             }
             None => Ok(None),
         };
         let sides = [
-            first_part(base).await?,
+            loaded(base).await?,
             Some(be_sdk_type_api::Loaded {
                 bytes: ours,
                 parts: Vec::new(),
             }),
-            first_part(theirs).await?,
+            loaded(theirs).await?,
         ];
         let (written, conflicts) = self.types.merge_parts(peer, block_type, sides).await?;
         let mut bytes = Vec::new();

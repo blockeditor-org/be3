@@ -535,7 +535,7 @@ async fn holding(
     if commit.manifest.length() > MAX_THUMBNAIL_BYTES {
         return None;
     }
-    let header = peer.load_first_part(&commit.manifest).await.ok()?;
+    let header = peer.load_content(&commit.manifest).await.ok()?;
     let held = ThumbnailContent::from_stored(&header).ok()?;
     if held.payload_length() != length as u64 {
         return None;

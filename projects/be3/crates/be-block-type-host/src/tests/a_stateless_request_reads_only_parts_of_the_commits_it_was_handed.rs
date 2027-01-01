@@ -46,7 +46,7 @@ fn a_stateless_request_reads_only_parts_of_the_commits_it_was_handed() {
             .await
             .expect("the probe is written");
         let loaded = Loaded::of(
-            peer.load_first_part(&manifest)
+            peer.load_content(&manifest)
                 .await
                 .expect("the probe loads"),
         );

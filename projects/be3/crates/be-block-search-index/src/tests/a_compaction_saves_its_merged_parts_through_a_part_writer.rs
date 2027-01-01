@@ -128,7 +128,7 @@ fn a_compaction_saves_its_merged_parts_through_a_part_writer() {
     let manifest = vault
         .write(key, be_block_graph::SEARCH_INDEX_TYPE, compacted.parts())
         .unwrap();
-    let loaded = SearchIndexContent::from_stored(&vault.load_first(&manifest).unwrap()).unwrap();
+    let loaded = SearchIndexContent::from_stored(&vault.load_content(&manifest).unwrap()).unwrap();
     for (n, word) in words.iter().enumerate() {
         assert_eq!(search(&content, word), [n as u8 + 1]);
         assert_eq!(search(&compacted, word), [n as u8 + 1]);

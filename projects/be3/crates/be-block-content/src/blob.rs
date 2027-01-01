@@ -5,7 +5,7 @@ use be_wasm_schema::{Decode, Descriptor, Encode, Schema};
 use uuid::Uuid;
 
 use crate::{
-    BlockContent, BlockMetadata, ContentError, LiveEdit, Loads, Merge, Part, PartRef, Stored,
+    BlockContent, BlockMetadata, ContentError, LiveEdit, Merge, Part, PartRef, Stored,
 };
 
 pub trait BlobKind: Send + Sync + 'static {
@@ -156,8 +156,6 @@ impl<K: BlobKind> BlockContent for Blob<K> {
     const CONTENT_TYPE: Uuid = K::CONTENT_TYPE;
 
     const FROZEN: bool = <K::Header as Encode>::FROZEN;
-
-    const LOADS: Loads = Loads::FirstPart;
 
     fn schema() -> String {
         format!("blob {}", Descriptor::of::<K::Header>())

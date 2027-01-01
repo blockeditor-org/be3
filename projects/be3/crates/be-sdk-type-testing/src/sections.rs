@@ -1,13 +1,13 @@
 //! `Sections`, a block type for tests of types that load and merge by parts: ten sections of
-//! bytes, each saved as a part of its own after a header of their lengths, which is the first
-//! part and all a replica loads. Its plain file is one line per section (`*.sections`), and
+//! bytes, each saved as a part of its own after a header of their lengths, the head of a payload
+//! of them all (`be_wasm_schema::encode_head`), which is the first part and all a replica loads. Its plain file is one line per section (`*.sections`), and
 //! its searchable text one document per section, keyed by its index.
 
 use std::collections::{HashMap, HashSet};
 
 use be_block_commit::MergeResult;
 use be_block_content::{
-    BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, Part, PartReader, PartRef,
+    BlockContent, ContentError, LiveEdit, Merge, MergeParts, Part, PartReader, PartRef,
     SearchDocument, Stored,
 };
 use be_sdk_type_api::PlainFile;
@@ -17,8 +17,6 @@ use uuid::Uuid;
 use be_sdk_type_guest::FileForm;
 
 pub const SECTIONS: usize = 10;
-
-const HEADER: usize = SECTIONS * 4;
 
 #[derive(Clone, Debug)]
 enum Section {
@@ -103,17 +101,14 @@ impl Sections {
     }
 
     fn header(&self) -> Vec<u8> {
-        self.sections
-            .iter()
-            .flat_map(|section| (section.length() as u32).to_le_bytes())
-            .collect()
+        let lengths: Vec<u64> = self.sections.iter().map(Section::length).collect();
+        let length = lengths.iter().sum();
+        be_wasm_schema::encode_head(&lengths, length).unwrap_or_default()
     }
 }
 
 impl BlockContent for Sections {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x5ec7_1095_0000_4000_8000_7e57_0000_0010);
-
-    const LOADS: Loads = Loads::FirstPart;
 
     /// Leaves out the bytes of sections not loaded: only `parts` writes such content whole.
     fn encode(&self) -> Vec<u8> {
@@ -127,11 +122,15 @@ impl BlockContent for Sections {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        let header = bytes.get(..HEADER).ok_or(ContentError::Truncated)?;
-        let mut at = HEADER;
+        let (lengths, payload): (Vec<u64>, _) =
+            be_wasm_schema::decode_head(bytes).map_err(|_| ContentError::Malformed("sections"))?;
+        if lengths.len() != SECTIONS {
+            return Err(ContentError::Malformed("sections"));
+        }
+        let mut at = payload.start as usize;
         let mut sections = Vec::with_capacity(SECTIONS);
-        for length in header.as_chunks::<4>().0 {
-            let length = u32::from_le_bytes(*length) as usize;
+        for length in lengths {
+            let length = length as usize;
             let held = bytes.get(at..at + length).ok_or(ContentError::Truncated)?;
             at += length;
             sections.push(Section::Held {

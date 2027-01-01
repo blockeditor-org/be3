@@ -397,13 +397,11 @@ async fn load(
 ) {
     for (block, content_type, head, place) in heads {
         let loaded = async {
-            let kind = be_block_type_host::kind_of(content_type)
-                .ok_or_else(|| format!("no module describes the type {content_type}"))?;
             let commit = peer
                 .load_head(block, head)
                 .await
                 .map_err(|error| error.to_string())?;
-            kind.load(peer, &commit.manifest)
+            be_block_type_host::load_content(peer, &commit.manifest)
                 .await
                 .map_err(|error| error.to_string())
         }

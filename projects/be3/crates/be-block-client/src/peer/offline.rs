@@ -1207,7 +1207,7 @@ impl<S: ObjectStore> Peer<S> {
         Err(ClientError::Contended)
     }
 
-    /// What a merge whose sides meet at `meets` starts from, with that commit's content held here;
+    /// What a merge whose sides meet at `meets` starts from, with what a replica loads of that commit held here;
     /// none where nothing tells what both sides hold, which merged would count twice. The content
     /// may be gone: the server prunes the head a publish replaces, with the parts no other commit
     /// holds, and this device may have built on it as a head it heard of and could not fetch. A
@@ -1217,12 +1217,12 @@ impl<S: ObjectStore> Peer<S> {
         let MergeBase::Base(base) = meets else {
             return Ok(Some(meets));
         };
-        if self.try_hold(base).await? {
+        if self.try_hold_content(base).await? {
             return Ok(Some(meets));
         }
         let meets = self.commits.without_content(base)?;
         if let Some(MergeBase::Replayed { on: Some(on), .. }) = meets
-            && !self.try_hold(on).await?
+            && !self.try_hold_content(on).await?
         {
             return Ok(None);
         }

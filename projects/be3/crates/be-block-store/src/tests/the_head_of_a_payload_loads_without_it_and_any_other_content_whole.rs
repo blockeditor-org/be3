@@ -2,11 +2,11 @@ use super::*;
 use be_lib_parts::Part;
 
 #[test]
-fn a_first_part_loads_without_the_rest() {
+fn the_head_of_a_payload_loads_without_it_and_any_other_content_whole() {
     let store = CountingStore::default();
     let vault = Vault::new(store.clone(), keys(9)).with_chunker(ChunkerConfig::SMALL);
-    let header = pseudorandom(48, 1);
     let payload = pseudorandom(64 * 1024, 2);
+    let header = be_wasm_schema::encode_head(&"a header", payload.len() as u64).unwrap();
     let manifest = vault
         .write(
             id(9),
@@ -16,7 +16,7 @@ fn a_first_part_loads_without_the_rest() {
         .unwrap();
 
     let before = store.reads();
-    let stored = vault.load_first(&manifest).unwrap();
+    let stored = vault.load_content(&manifest).unwrap();
     assert_eq!(stored.bytes, header);
     assert_eq!(stored.length(), (header.len() + payload.len()) as u64);
     let root = stored.root.clone().unwrap();
@@ -35,5 +35,13 @@ fn a_first_part_loads_without_the_rest() {
     );
 
     let whole = vault.write(id(9), CONTENT, &payload).unwrap();
-    assert_eq!(vault.load_first(&whole).unwrap().bytes, payload);
+    assert_eq!(vault.load_content(&whole).unwrap().bytes, payload);
+
+    // A first part that is a message of its own says nothing of what comes after it.
+    let first = be_wasm_schema::encode(&"a message").unwrap();
+    let parts = Part::node(vec![Part::from(&first), Part::from(&payload)]);
+    let manifest = vault.write(id(9), CONTENT, parts).unwrap();
+    let stored = vault.load_content(&manifest).unwrap();
+    assert_eq!(stored.bytes, [first, payload].concat());
+    assert_eq!(stored, vault.load(&manifest).unwrap());
 }

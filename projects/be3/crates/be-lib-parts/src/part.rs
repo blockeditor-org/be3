@@ -242,8 +242,8 @@ impl LoadedPart {
 
 /// A block's stored form as read from a manifest: the bytes `BlockContent::decode` reads, and
 /// the parts they were saved in, so content can hand unchanged ones back as `Part::Reused`.
-/// Content that loads part of itself (`be_block_content::Loads::FirstPart`) gets only the stored
-/// form's start in `bytes`; `holds` says which parts it has.
+/// Content whose first part is the head of a payload gets only that part in `bytes`
+/// (`Stored::is_head`); `holds` says which parts it has.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Stored {
     pub bytes: Vec<u8>,
@@ -266,6 +266,20 @@ impl Stored {
         self.root
             .as_ref()
             .map_or(self.bytes.len() as u64, |root| root.reference.length())
+    }
+
+    /// Whether `bytes` is all of the stored form.
+    pub fn is_whole(&self) -> bool {
+        self.bytes.len() as u64 == self.length()
+    }
+
+    /// Whether `bytes`, the start of a stored form, is all of it that a replica loads: a message
+    /// that says it goes on with a payload it holds no more of (`be_wasm_schema::encode_head`),
+    /// which is left in the store and read a range at a time
+    /// (projects/be3/guides/blocks/apps.md, "Reading a range"). The content says so itself, so
+    /// one type may keep some of its blocks each way.
+    pub fn is_head(bytes: &[u8]) -> bool {
+        be_wasm_schema::payload_range(bytes).is_some_and(|payload| payload.end > bytes.len() as u64)
     }
 
     pub fn bytes_of(&self, part: &LoadedPart) -> &[u8] {

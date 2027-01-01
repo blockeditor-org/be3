@@ -44,11 +44,8 @@ pub mod types {
         pub tag: crate::SessionTag,
         pub undo: bool,
         pub plain: Plain,
-        /// The type loads only its first part (`be_block::Loads::FirstPart`), so a
-        /// request handed `loaded` content gets only that part's bytes.
-        pub first_part: bool,
         /// The type merges by parts (`replicas.merge-parts`) rather than whole bytes
-        /// (`replicas.merge3`). Only a type with `first-part` does.
+        /// (`replicas.merge3`).
         pub merges_parts: bool,
         /// The type keeps a signed log beside its content
         /// (projects/be3/guides/type_modules.md, "Signed logs"): its replicas read it with `host.read-log`, hear it with
@@ -551,14 +548,11 @@ pub mod host {
         /// again whenever it changes. A read's retry is not such work. A host that
         /// holds its clock still moves it here to let that work happen.
         fn in_step_at(at: Option<u64>);
-        /// A commit's stored form; with `first-part`, only the bytes of its root's
-        /// first part (`be_block::Loads::FirstPart`).
-        async fn load(
-            commit: be_block_commit::CommitId,
-            first_part: bool,
-        ) -> Result<Loaded, LoadError>;
-        /// A range of the bytes of a saved part, which a replica that loaded only
-        /// its first part reads on demand. Under a stateless request, only a part
+        /// A commit's stored form: all of it, or its root's first part alone where
+        /// that is the head of a payload (`be_lib_parts::Stored::is_head`).
+        async fn load(commit: be_block_commit::CommitId) -> Result<Loaded, LoadError>;
+        /// A range of the bytes of a saved part, which a replica that loaded the
+        /// head of a payload reads on demand. Under a stateless request, only a part
         /// of the `loaded` content that request was handed; any other is refused.
         async fn read_part(
             part: be_lib_parts::PartRef,
@@ -932,7 +926,7 @@ pub mod replicas {
             theirs: Option<Vec<u8>>,
         ) -> Result<Merged, Failure>;
         /// `merge3` for a type that merges by parts (`type-info.merges-parts`): each side as
-        /// `host.load` with `first-part` answers it, or for content not saved yet, its bytes and
+        /// `host.load` answers it, or for content not saved yet, its bytes and
         /// no parts. The module reads the other parts it needs with `read-part` under this
         /// request.
         async fn merge_parts(
@@ -949,8 +943,7 @@ pub mod replicas {
         ) -> Result<Option<PlainFile>, Failure>;
         /// The content's searchable text (`be_block::BlockContent::search_text`); empty for a
         /// type that is not content-searchable. `content` is a commit as `host.load` answers it,
-        /// only its first part for a type that loads only that (`type-info.first-part`), which
-        /// reads the others with `read-part` under this request. `keys` (none for every
+        /// and a payload that leaves in the store is read with `read-part` under this request. `keys` (none for every
         /// document) and `indexed` (parts whose text the index holds) let the type spare work:
         /// it need not answer other documents nor read those parts. The host checks the answer
         /// itself: it drops documents outside `keys`, sources that are no part of `content` and
@@ -979,8 +972,7 @@ pub mod replicas {
         ) -> Result<Vec<(u64, be_block_content::LogSearch)>, Failure>;
         /// How many things in `content` and `log` the account has not read, by its
         /// `place` from `places` (none: the default place). `content` is a commit of
-        /// the block as `host.load` answers it (only its first part for a type with
-        /// `first-part`), and `log` its signed log's latest entries for a type with
+        /// the block as `host.load` answers it, and `log` its signed log's latest entries for a type with
         /// `type-info.log` (`be_block_content::UNREAD_ENTRIES` at most; who signed
         /// each is not told, `unknown`).
         async fn unread(

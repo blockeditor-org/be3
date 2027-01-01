@@ -21,6 +21,24 @@ pub fn encode_head<H: Encode>(header: &H, length: u64) -> Result<Vec<u8>, Error>
     Ok(w.into_bytes())
 }
 
+/// Where the bytes are of a message that starts with `prefix`, of any header: none for a message of
+/// no such two fields.
+pub fn payload_range(prefix: &[u8]) -> Option<Range<u64>> {
+    let mut reader = Reader::new(prefix);
+    loop {
+        match reader.tag().ok()? {
+            (Key { id: PAYLOAD, .. }, Wire::Bytes) => {
+                let length = reader.long_length().ok()?;
+                let start = (prefix.len() - reader.remaining()) as u64;
+                return Some(start..start.checked_add(length)?);
+            }
+            (_, wire) => {
+                reader.value(wire).ok()?;
+            }
+        }
+    }
+}
+
 /// The header, and where in the message the bytes are, from what `encode_head` wrote or anything
 /// that starts with it.
 pub fn decode_head<'de, H: Decode<'de>>(prefix: &'de [u8]) -> Result<(H, Range<u64>), Error> {

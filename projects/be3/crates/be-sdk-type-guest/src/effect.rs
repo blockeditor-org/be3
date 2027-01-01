@@ -49,7 +49,6 @@ pub(crate) enum Effect {
         replica: ReplicaId,
         token: Token,
         commit: CommitId,
-        first_part: bool,
     },
     ReadPart {
         replica: ReplicaId,
