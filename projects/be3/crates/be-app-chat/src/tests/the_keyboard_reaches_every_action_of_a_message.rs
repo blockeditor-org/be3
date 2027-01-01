@@ -25,7 +25,10 @@ fn the_keyboard_reaches_every_action_of_a_message() {
     press(&mut chat, Key::Tab);
     press(&mut chat, Key::ArrowRight);
     press(&mut chat, Key::Enter);
-    assert!(chat.editor.shown(&format!("chat.message.{question}.react.heart")));
+    assert!(
+        chat.editor
+            .shown(&format!("chat.message.{question}.react.heart"))
+    );
     press(&mut chat, Key::Escape);
     assert!(chat.editor.shown(&format!("chat.message.{question}.react")));
     press(&mut chat, Key::Enter);
@@ -45,6 +48,10 @@ fn the_keyboard_reaches_every_action_of_a_message() {
     press(&mut chat, Key::Enter);
     chat.type_text("Almost");
     press(&mut chat, Key::Enter);
-    let reply = chat.log().messages().last().map(|shown| (shown.body.clone(), shown.reply_to));
+    let reply = chat
+        .log()
+        .messages()
+        .last()
+        .map(|shown| (shown.body.clone(), shown.reply_to));
     assert_eq!(reply, Some((Some("Almost".to_owned()), Some(question))));
 }

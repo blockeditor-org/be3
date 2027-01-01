@@ -3,14 +3,14 @@ use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Align, Direction, Overflow, TextAlign};
+use beui_view::types::{Align, Align2, Direction, Overflow, TextAlign};
 
 use crate::focus_ring::FocusRing;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextSize};
-use crate::tokens::{Padding, Space, Stroke};
+use crate::tokens::{Length, Padding, Size, Space, Stroke};
 
 const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs2);
 
@@ -69,6 +69,8 @@ pub fn ToggleChip(
             view! {
                 <FocusRing focused radius=Radius::Row offset=Stroke::Focus>
                     <Frame
+                        height=Length::AtLeast(Size::Md)
+                        align={Align2::CENTER}
                         fill={fill}
                         border={move || checked.get().then(|| Border::new(ColorRole::Accent))}
                         radius=Radius::Row

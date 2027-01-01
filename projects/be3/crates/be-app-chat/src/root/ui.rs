@@ -61,7 +61,10 @@ enum RowKey {
 enum Line {
     /// The day and the run that start with a message, `parted` where that is for the messages
     /// missing before it: read, they may take it over.
-    Head { key: RowKey, parted: bool },
+    Head {
+        key: RowKey,
+        parted: bool,
+    },
     Message(RowKey),
     /// Messages not loaded between those shown, by the first place of them, which stays as
     /// they are read from the last on.
@@ -144,12 +147,7 @@ impl RowKey {
 /// Parts `rows` into days and runs: messages in a row by one author, with the same to say of who
 /// signed them and when they came, none of them long after the one before. Answers the lines they
 /// show in, with the messages missing in `gaps`, and before the first of them where `older` ones are.
-fn in_runs(
-    rows: &mut [(RowKey, Row)],
-    older: bool,
-    gaps: &[Range<u64>],
-    today: i64,
-) -> Vec<Line> {
+fn in_runs(rows: &mut [(RowKey, Row)], older: bool, gaps: &[Range<u64>], today: i64) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut under = None;
     let mut gaps = gaps.iter().peekable();
@@ -165,9 +163,7 @@ fn in_runs(
             lines.push(Line::Gap(gap.start));
             parted = true;
         }
-        let heads = new_day
-            || parted
-            || !before.last().is_some_and(|(_, last)| row.follows(last));
+        let heads = new_day || parted || !before.last().is_some_and(|(_, last)| row.follows(last));
         if heads {
             lines.push(Line::Head { key: *key, parted });
         }
@@ -202,7 +198,9 @@ impl State {
             Self::Logged(signer) | Self::Deleted(signer) => match signer {
                 Signer::Unverified => Some((NOT_VERIFIED, TextColor::Muted)),
                 Signer::Changed => Some(("key changed", TextColor::Warning)),
-                Signer::Replaced if deleted => Some(("deleted with an old key", TextColor::Warning)),
+                Signer::Replaced if deleted => {
+                    Some(("deleted with an old key", TextColor::Warning))
+                }
                 Signer::Replaced => Some(("sent with an old key", TextColor::Warning)),
                 Signer::Bad => Some(("forged", TextColor::Danger)),
                 _ => None,

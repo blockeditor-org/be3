@@ -33,7 +33,14 @@ fn what_is_to_be_said_of_a_message_is_one_quiet_line() {
     chat.send("One it is");
     chat.editor.leave();
     chat.run();
-    for said in ["key changed", "Removed, not by its author", "edited", "Not deleted: no access", "Not sent", "Sending"] {
+    for said in [
+        "key changed",
+        "Removed, not by its author",
+        "edited",
+        "Not deleted: no access",
+        "Not sent",
+        "Sending",
+    ] {
         assert!(chat.says(said), "{said}");
     }
     chat.editor.snapshot_looks("the_states_of_a_message");

@@ -15,8 +15,5 @@ fn a_draft_stays_in_the_editor_until_it_is_sent() {
 
     chat.click("chat.send");
     assert_eq!(chat.bodies(), ["Lunch?", "Or one?", "Sure, at noon"]);
-    assert!(
-        !chat.draft().contains("Sure"),
-        "sending empties the draft"
-    );
+    assert!(!chat.draft().contains("Sure"), "sending empties the draft");
 }

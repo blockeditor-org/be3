@@ -1,13 +1,14 @@
-use crate::frame::Radius;
+use crate::frame::{Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::icons::Glyph;
 
 use crate::focus_ring::FocusRing;
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::tokens::Stroke;
+use crate::tokens::{Length, Size, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::{Align, Align2};
 
 #[component]
 pub fn Link(
@@ -51,7 +52,13 @@ pub fn TextButton(
                 glyph: handle.glyph,
             };
             view! {
-                <LinkFace handle size />
+                // With a finger's reach above and below it, as much as one is given to tap.
+                <Frame
+                    height=Length::AtLeast(Size::Md)
+                    align={Align2::new(Align::Start, Align::Center)}
+                >
+                    <LinkFace handle size />
+                </Frame>
             }
         }</unstyled::Button>
     }

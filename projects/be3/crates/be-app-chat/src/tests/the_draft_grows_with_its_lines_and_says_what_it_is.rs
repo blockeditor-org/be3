@@ -15,7 +15,11 @@ fn the_draft_grows_with_its_lines_and_says_what_it_is() {
         chat.editor.key(Key::Enter, Modifiers::SHIFT);
         chat.type_text(line);
     }
-    assert!(height(&chat) > one, "{} is no more than {one}", height(&chat));
+    assert!(
+        height(&chat) > one,
+        "{} is no more than {one}",
+        height(&chat)
+    );
     chat.editor.snapshot_looks("a_reply_of_several_lines");
     chat.editor.key(Key::Enter, Modifiers::NONE);
     chat.run();

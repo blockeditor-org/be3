@@ -9,7 +9,8 @@ fn a_message_pointed_at_has_its_actions_over_it_and_the_reactions_in_their_place
         (ROSA, "Great, I'll check the installers once they're up."),
     ]);
     let (first, mine, last) = (chat.seq(0), chat.seq(2), chat.seq(3));
-    let tops = |chat: &Harness| [first, mine, last].map(|seq| chat.top(&format!("chat.message.{seq}")));
+    let tops =
+        |chat: &Harness| [first, mine, last].map(|seq| chat.top(&format!("chat.message.{seq}")));
     let before = tops(&chat);
     assert!(!chat.editor.shown(&format!("chat.message.{mine}.reply")));
 
@@ -20,7 +21,10 @@ fn a_message_pointed_at_has_its_actions_over_it_and_the_reactions_in_their_place
             "{act}"
         );
     }
-    assert!(chat.says("09:06"), "the message's own time, which its run doesn't say");
+    assert!(
+        chat.says("09:06"),
+        "the message's own time, which its run doesn't say"
+    );
     assert_eq!(tops(&chat), before, "nothing moves");
     chat.snapshot("a_message_pointed_at_has_its_actions_over_it");
     chat.editor.snapshot_looks("a_message_pointed_at");
@@ -34,7 +38,11 @@ fn a_message_pointed_at_has_its_actions_over_it_and_the_reactions_in_their_place
 
     // Leaving the message lets go of them.
     chat.point_at(last);
-    assert!(!chat.editor.shown(&format!("chat.message.{mine}.react.heart")));
+    assert!(
+        !chat
+            .editor
+            .shown(&format!("chat.message.{mine}.react.heart"))
+    );
     chat.point_at(mine);
     assert!(chat.editor.shown(&format!("chat.message.{mine}.reply")));
 }

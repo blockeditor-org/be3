@@ -116,13 +116,17 @@ pub(super) fn MessageRow(
             true => format!(": {}", excerpt(&body.get_untracked())),
             false => String::new(),
         };
-        let caption = format!("{}, {}{start}", author.get_untracked(), time.get_untracked());
+        let caption = format!(
+            "{}, {}{start}",
+            author.get_untracked(),
+            time.get_untracked()
+        );
         let caption = view! {
             <MenuCaption label={caption} />
         };
         view! {
             {caption}
-            {message_menu(acts)}
+            <MessageMenu acts />
         }
     };
     view! {
@@ -157,12 +161,23 @@ pub(super) fn RunHead(names: Names, key: RowKey, row: ReadSignal<Row>) -> NodeId
     let notes = create_memo(move || {
         let unverified = unverified.get().then(|| "unverified name".to_owned());
         row.with(|row| {
-            let notes = [Some(row.spot.time.clone()), unverified, row.spot.arrived.clone()];
-            notes.into_iter().flatten().map(|note| format!("  {note}")).collect::<String>()
+            let notes = [
+                Some(row.spot.time.clone()),
+                unverified,
+                row.spot.arrived.clone(),
+            ];
+            notes
+                .into_iter()
+                .flatten()
+                .map(|note| format!("  {note}"))
+                .collect::<String>()
         })
     });
-    let signed =
-        create_memo(move || said.get().map(|(said, _)| format!("  {said}")).unwrap_or_default());
+    let signed = create_memo(move || {
+        said.get()
+            .map(|(said, _)| format!("  {said}"))
+            .unwrap_or_default()
+    });
     view! {
         <List spacing=Space::None>
             <Show value={day}>|day: ReadSignal<String>|
@@ -205,10 +220,13 @@ fn MessageContent(
     after: Memo<&'static str>,
     gone: Memo<bool>,
 ) -> NodeId {
-    let Acts { chat, key, body, .. } = acts;
+    let Acts {
+        chat, key, body, ..
+    } = acts;
     let state = create_memo(move || row.with(|row| row.state.clone()));
     let pending = create_memo(move || gone.get() || matches!(state.get(), State::Sending));
-    let quote = create_memo(move || row.with(|row| row.reply.as_ref().map(|quote| names.quote(quote))));
+    let quote =
+        create_memo(move || row.with(|row| row.reply.as_ref().map(|quote| names.quote(quote))));
     let attachments = create_memo(move || row.with(|row| row.attachments.clone()));
     let has_attachments = create_memo(move || attachments.with(|ids| !ids.is_empty()));
     let attachment = move |id: Uuid| {
@@ -222,9 +240,8 @@ fn MessageContent(
         }
     };
     // A message of attachments alone has no line of text.
-    let has_line = create_memo(move || {
-        body.with(|body| !body.is_empty()) || !after.get().is_empty()
-    });
+    let has_line =
+        create_memo(move || body.with(|body| !body.is_empty()) || !after.get().is_empty());
     let trailing = create_memo(move || match after.get() {
         "" => String::new(),
         after if body.with(String::is_empty) => after.to_owned(),
@@ -293,9 +310,7 @@ fn MessageContent(
                     }}
                 >
                     {body}
-                    <Span size=TextSize::Detail color=TextColor::Muted>
-                        {trailing}
-                    </Span>
+                    <Span size=TextSize::Detail color=TextColor::Muted>{trailing}</Span>
                 </Text>
             </Show>
             <Show value={has_attachments}>
@@ -353,9 +368,7 @@ fn MessageContent(
 fn Trouble(said: Prop<String>, id: String, children: Children<ListItem>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg wrap=true>
-            <Text style=TextStyle::CAPTION color=TextColor::Danger @test_id={id}>
-                {said}
-            </Text>
+            <Text style=TextStyle::CAPTION color=TextColor::Danger @test_id={id}>{said}</Text>
             {children}
         </List>
     }
@@ -514,7 +527,8 @@ fn MessageTools(acts: Acts, time: Memo<String>) -> NodeId {
 }
 
 /// What a finger held on a message opens, under who wrote it and when.
-fn message_menu(acts: Acts) -> Children<MenuItem> {
+#[component]
+fn MessageMenu(acts: Acts) -> Children<MenuItem> {
     let id = move |act: &str| format!("chat.message.{}.menu.{act}", acts.key);
     let logged = acts.logged.is_some();
     let own = logged && acts.mine.get_untracked();

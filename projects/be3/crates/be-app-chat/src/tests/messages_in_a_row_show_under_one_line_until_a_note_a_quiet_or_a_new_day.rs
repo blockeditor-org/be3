@@ -2,7 +2,11 @@ use super::*;
 
 /// The keys of the messages that start a run.
 fn heads(chat: &Harness) -> Vec<u64> {
-    let keys = chat.log().messages().map(|shown| shown.seq).collect::<Vec<_>>();
+    let keys = chat
+        .log()
+        .messages()
+        .map(|shown| shown.seq)
+        .collect::<Vec<_>>();
     keys.into_iter()
         .filter(|key| chat.editor.shown(&format!("chat.head.{key}")))
         .collect()
@@ -14,13 +18,38 @@ fn messages_in_a_row_show_under_one_line_until_a_note_a_quiet_or_a_new_day() {
     let mut chat = Harness::new(&[]);
     for (author, time, arrival, body) in [
         (ROSA, MORNING - DAY, None, "The installers are signed."),
-        (ROSA, MORNING - DAY + 2 * MINUTE, None, "I left them on the release page."),
+        (
+            ROSA,
+            MORNING - DAY + 2 * MINUTE,
+            None,
+            "I left them on the release page.",
+        ),
         (ME, MORNING - DAY + 3 * MINUTE, None, "Thank you!"),
-        (ROSA, MORNING, None, "Morning! Is the release still on for today?"),
-        (ROSA, MORNING + 4 * MINUTE, None, "I can check the installers once they are up."),
+        (
+            ROSA,
+            MORNING,
+            None,
+            "Morning! Is the release still on for today?",
+        ),
+        (
+            ROSA,
+            MORNING + 4 * MINUTE,
+            None,
+            "I can check the installers once they are up.",
+        ),
         (ROSA, MORNING + 20 * MINUTE, None, "No hurry."),
-        (ROSA, MORNING + 21 * MINUTE, Some(MORNING + 30 * MINUTE), "Written in the lift."),
-        (ME, MORNING + 31 * MINUTE, None, "It is. I'm writing the notes now."),
+        (
+            ROSA,
+            MORNING + 21 * MINUTE,
+            Some(MORNING + 30 * MINUTE),
+            "Written in the lift.",
+        ),
+        (
+            ME,
+            MORNING + 31 * MINUTE,
+            None,
+            "It is. I'm writing the notes now.",
+        ),
     ] {
         let arrival = Some(arrival.unwrap_or(time));
         (chat.editor.store()).log_entry(None, author, message(time, body).encode(), arrival);
