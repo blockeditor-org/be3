@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_beui::testing::{Host, open};
+use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockSplit, DockTab, Docking, SplitSize};
 
@@ -37,16 +38,24 @@ impl BeuiRoot for ListingRoot {
                     </DockSplit>
                     <DockBar
                         id=4u64
-                        title="Tools"
+                        title="Notes"
                         placement={Placement::Over(Edge::Top, beui::dock::DockAlign::Center)}
                     >
-                        <Text @test_id="tools">"Tools"</Text>
+                        <DockBarSurface label="Tools" @test_id="tools">||
+                            <Frame @test_id="tools.grip">
+                                <DockBarGrip />
+                            </Frame>
+                        </DockBarSurface>
                     </DockBar>
                     <DockBar
                         id=5u64
                         placement={Placement::Over(Edge::Bottom, beui::dock::DockAlign::Center)}
                     >
-                        <Text @test_id="unnamed">"Unnamed"</Text>
+                        <DockBarSurface label="Unnamed" @test_id="unnamed">||
+                            <Frame @test_id="unnamed.grip">
+                                <DockBarGrip />
+                            </Frame>
+                        </DockBarSurface>
                     </DockBar>
                 </Docking>
             </Root>
@@ -77,7 +86,25 @@ fn what_the_frames_menu_turned_off_is_kept_and_every_instance_follows_it() {
         ["2", "3", "4"],
         "the panes and then the bars, without the stage and the bar with no name"
     );
+    let label = |id: &str| first.menu_entry(id).label;
+    assert_eq!(
+        [label("dock.show.2"), label("dock.show.4")],
+        ["Notes", "Notes bar"],
+        "a pane and a bar of one name are told apart"
+    );
     assert!(first.shown("notes") && !first.shown("history"));
+    for (grip, hides) in [("tools.grip", true), ("unnamed.grip", false)] {
+        first.click(grip);
+        first.settle();
+        assert!(first.shown("grip.dock.bar.over.bottom") || first.shown("grip.dock.bar.pop-out"));
+        assert_eq!(
+            first.shown("grip.dock.bar.hide"),
+            hides,
+            "only one the menu shows again is hidden from its grip, {grip}"
+        );
+        first.key(be_sdk_api::Key::Escape, be_sdk_api::Modifiers::NONE);
+        first.settle();
+    }
     let narrow = first.rect_of("stage").width();
 
     // The person drags the side pane wider, then turns it off.

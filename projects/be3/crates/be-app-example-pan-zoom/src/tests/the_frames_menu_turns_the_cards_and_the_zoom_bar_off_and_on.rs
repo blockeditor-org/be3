@@ -16,6 +16,7 @@ fn the_frames_menu_turns_the_cards_and_the_zoom_bar_off_and_on() {
     );
     assert!(ticked(&test, "dock.show.cards") && ticked(&test, "dock.show.zoom"));
     assert_eq!(test.menu_entry("dock.show.cards").label, "Cards");
+    assert_eq!(test.menu_entry("dock.show.zoom").label, "Zoom bar");
     assert_eq!(test.described_action("dock.show.cards").label, "Show Cards");
     assert_eq!(
         test.described_action("dock.show.zoom").label,

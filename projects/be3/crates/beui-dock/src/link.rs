@@ -424,10 +424,10 @@ pub struct DockTurnedKept {
 type Keep = dyn Fn(DockTurnedKept, Option<DockKept>);
 
 /// Saves the layout of the first `Docking` below it that joins no other dock, which claims it. It
-/// is handed the panes turned on and off, and what that dock's `DockHost` holds, or `None` where the platform hosts the dock
-/// elsewhere (`DockHostSlot::new`), whose layout the platform knows. be-sdk-beui provides one in
-/// every editor's frame; an owner that saves its dock itself provides `DockKeeper::none()` above
-/// it.
+/// is handed the panes turned on and off, and what that dock's `DockHost` holds, or `None` where the
+/// platform hosts the dock elsewhere (`DockHostSlot::new`), whose layout the platform knows.
+/// be-sdk-beui provides one in every editor's frame; an owner that saves its dock itself provides
+/// `DockKeeper::none()` above it.
 #[derive(Clone)]
 pub struct DockKeeper {
     keep: Option<Rc<Keep>>,
