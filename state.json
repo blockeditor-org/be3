@@ -674,7 +674,7 @@
       "title": "Attaching an account again, and handing files over (step 5)",
       "body": "Step 5 of projects/be3/plans/attaching_an_account.md, the last one: remove the plan as it lands, with what its guides and decisions don't say moved there. What step 4's builder found for it: a file that is on both sides stays where it is on each today, and one in the trash there stays there with what was changed here. Where a file was at the detach can be read from the local account's own signed log (its first record places it there, local moves add none), so a move on one side can be told from one on the other with nothing new kept. No id is ever rewritten.\n\nTwo gaps of step 4 with it:\n- A file whose content the server has lost blocks detaching for good. The page names it and offers to go on without it; nobody can have it any more on either side.\n- A block that opens but whose edits no seal takes is waited for with no word: say which, as for a block whose app is missing.",
       "plan": null,
-      "branch": "b/83-attaching-an-account-again-and",
+      "branch": "b/83-attaching-an-account-again-and-2",
       "builder": "accounts",
       "after": [],
       "hold": null,
