@@ -96,7 +96,7 @@ function draw(){
  }
  if(d.search)al.push([d.search.suspects[0],'A batch failed. Looking for the task that broke it among '+num(d.search.suspects.length,'task')]);
  put('alerts',al.map(([i,s])=>`<button data-t="${+i}">${esc(s)}</button>`).join(''));
- put('lanes',names.map(n=>{const t=build.find(t=>t.builder===n),m=d.members[n],s=String(m.session);
+ put('lanes',names.map(n=>{const t=build.find(t=>t.builder===n),m=d.members[n],s=[m,d.members.orchestrator].map(m=>String(m?.session)).find(s=>s.startsWith('session_'))||'';
   const next=d.tasks.find(t=>t.builder===n&&t.stage==='returned')||d.tasks.find(t=>t.builder===n&&t.stage==='queued');
   return `<div class="lane ${t?'on':''}"><a href="https://claude.ai/code/${esc(s)}">${esc(n)}</a>`+(t?`<button data-t="${+t.id}"><b>${esc(t.title)}</b><span class="small soft">${ago(t.since)}${t.push?', '+num(t.push.commits,'commit')+', last '+ago(t.push.at)+' ago':', nothing uploaded yet'}${t.review&&!t.review.passed?', review asked for changes':''}</span></button>`
    :`<p class="soft">${next?'Next: '+esc(next.title):m.waiting?'Idle, woken when there is a task':'Between tasks'}</p>`)+'</div>'}).join(''));
@@ -129,7 +129,7 @@ function show(i){
  $('dt').textContent=(t||l).title;
  const names={queued:'queued',working:'begun',submitted:'handed in',ci:'into CI',landed:'on main',returned:'sent back'};
  const part=(h,b)=>b?`<h3>${h}</h3><p class="text small">${esc(b)}</p>`:'';
- $('db').innerHTML=`<p class="small soft">Task ${i}${t?.builder?', '+esc(t.builder):''}${s?'. '+s.steps.map(x=>(names[x.stage]||esc(x.stage))+' '+clock(x.at)).join(', '):''}</p>`+
+ $('db').innerHTML=`<p class="small soft">Task ${i}${t?.builder?', '+esc(t.builder):''}${t?.no_review?', no review':''}${s?'. '+s.steps.map(x=>(names[x.stage]||esc(x.stage))+' '+clock(x.at)).join(', '):''}</p>`+
  (t?`<p class="small"><a href="https://github.com/blockeditor-org/be3/compare/main...${encodeURI(t.branch)}">Changes on ${esc(t.branch)}</a>${t.push?'. Last: '+esc(t.push.what):''}</p>`+part('Sent back because',t.returned)+part(t.review?.passed?'Review: passed':'Review: changes asked for',t.review?.notes)+part('The builder’s report',t.report)+part('The task',t.body)
  :`<p class="small"><a href="https://github.com/blockeditor-org/be3/commit/${esc(l.commit)}">What landed, in batch ${+l.batch}</a></p>`);
  if(!$('dlg').open)$('dlg').showModal();

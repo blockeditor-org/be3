@@ -8,7 +8,7 @@ use crate::Result;
 
 /// The state's format. A checkout refuses a state of another version, so change it with any
 /// change an older `factory` would misread or drop.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The member that plans, decides and lands.
 pub const ORCHESTRATOR: &str = "orchestrator";
@@ -54,13 +54,22 @@ impl Default for State {
     }
 }
 
-/// An agent's session: the orchestrator or a builder.
+/// An agent: the orchestrator or a builder.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
+    /// What a message to it is addressed to: its session's id, or that of a subagent of the
+    /// orchestrator's (`is_subagent`).
     pub session: String,
     /// It is to be woken: it ended its turn with nothing to do, or a task of its that came back is to
     /// be taken up before the one it works on.
     pub waiting: bool,
+}
+
+impl Member {
+    /// Whether it runs in the orchestrator's session, on its machine, rather than in one of its own.
+    pub fn is_subagent(&self) -> bool {
+        !self.session.starts_with("session_")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -75,6 +84,8 @@ pub struct Task {
     pub after: Vec<u64>,
     /// Why it is neither handed out nor landed for now.
     pub hold: Option<String>,
+    /// It is handed in without a review.
+    pub no_review: bool,
     pub stage: Stage,
     /// When it came to this stage, in seconds since 1970.
     pub since: u64,
@@ -95,7 +106,7 @@ pub enum Stage {
     Working,
     /// Sent back to its builder, or left by one, and not picked up again yet.
     Returned,
-    /// Handed in with a passing review: ready to land.
+    /// Handed in, with a passing review unless it takes none: ready to land.
     Submitted,
 }
 
@@ -127,6 +138,8 @@ pub struct Batch {
 /// The search for which of a failed batch's tasks broke it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Search {
+    /// The batch that failed: each task's commit in it.
+    pub batch: BTreeMap<u64, String>,
     pub suspects: Vec<u64>,
     /// Those to verify next.
     pub next: Vec<u64>,
@@ -261,6 +274,7 @@ impl State {
     pub fn submit(&mut self, id: u64, commit: &str, report: &str, now: u64) -> Result<()> {
         let task = self.task_mut(id)?;
         match &task.review {
+            _ if task.no_review => {}
             Some(review) if review.commit == commit && review.passed => {}
             Some(review) if review.commit == commit => {
                 return Err(format!("the review of {commit} failed: {}", review.notes));
@@ -380,11 +394,37 @@ impl State {
         } else {
             without
         };
+        let commit = |id: &u64| Some((*id, self.task(*id).ok()?.commit.clone()?));
         self.search = Some(Search {
+            batch: batch.tasks.iter().filter_map(commit).collect(),
             suspects: batch.tasks,
             next,
         });
         None
+    }
+
+    /// What the member `from`, or whoever runs this, calls to tell `to` something. Only who runs in
+    /// the orchestrator's session reaches its subagents, so it passes on what others tell one.
+    pub fn message(&self, from: Option<&str>, to: &str, text: &str) -> Option<String> {
+        let is_subagent = |name: &str| self.members.get(name).is_some_and(Member::is_subagent);
+        let beside = from.is_some_and(|name| name == ORCHESTRATOR || is_subagent(name));
+        let member = self.members.get(to)?;
+        let to_subagent = format!("SendMessage with to {} and message: {text}", member.session);
+        let to_session = |session: &str, text: &str| {
+            format!("send_message with priority \"now\", session_id {session} and message: {text}")
+        };
+        let call = match (member.is_subagent(), beside) {
+            (true, true) => to_subagent,
+            (true, false) => to_session(
+                &self.members.get(ORCHESTRATOR)?.session,
+                &format!("Call {to_subagent}"),
+            ),
+            (false, true) if to == ORCHESTRATOR => {
+                format!("SendMessage with to main and message: {text}")
+            }
+            (false, _) => to_session(&member.session, text),
+        };
+        Some(format!("Now call {call}\n"))
     }
 
     /// A builder is gone. What it had is anyone's.
