@@ -3,11 +3,18 @@ use be_type_example_counter::{Counter, CounterContent};
 
 /// The server rejects an open replica's seal for the head another device wrote, and the outbox's
 /// drain merges the two before that is heard. The seal leaves the outbox, the merge holding it
-/// still, so the replica counts its edit as sealed; then the server refuses the merge for good.
-/// Neither is on the server: the replica opens on the server's head, and the edit its journal
-/// holds goes in the next seal, rather than be dropped as part of a head the server went on from.
+/// still, so the replica counts its edit as sealed; then the server takes the merge no more than
+/// the seal, refused for good or rejected for a newer head. The replica opens on the server's
+/// head, and the edit its journal holds goes in the next seal, rather than be dropped as part of
+/// a head the server went on from.
 #[test]
 fn a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_sent() {
+    for refused in [true, false] {
+        merged_then_taken_back(refused);
+    }
+}
+
+fn merged_then_taken_back(refused: bool) {
     with_another_device(|peer, phone, shared, mut replicas| async move {
         let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
         let on = peer.local_head(block);
@@ -43,15 +50,21 @@ fn a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_
         };
         peer.withdraw(block, seal, on)
             .expect("the rejected seal leaves the outbox");
-        let refused = Err(ClientError::Refused(
-            be_block_protocol::ErrorCode::InvalidRequest,
-            "a test".to_owned(),
-        ));
-        assert!(
-            peer.take_back_refused(block, merge, &refused)
-                .expect("the merge is taken back"),
-            "the server's journal holds its edits"
-        );
+        if refused {
+            let refused = Err(ClientError::Refused(
+                be_block_protocol::ErrorCode::InvalidRequest,
+                "a test".to_owned(),
+            ));
+            assert!(
+                peer.take_back_refused(block, merge, &refused)
+                    .expect("the merge is taken back"),
+                "the server's journal holds its edits"
+            );
+        } else {
+            // Its head goes back on what it was made on, as `Peer::write` has it.
+            peer.withdraw(block, merge, Some(seal))
+                .expect("the rejected merge leaves the outbox");
+        }
         assert_eq!(peer.pending_commits(block), []);
         assert_eq!(
             peer.left_head(block, seal),
@@ -60,7 +73,7 @@ fn a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_
         );
 
         let commits = crate::replicas::unsent_commits(&peer, block);
-        replicas.drained((&peer, &shared), block, true, commits);
+        replicas.drained((&peer, &shared), block, refused, commits);
         replicas.heard_head((&peer, &shared), block, theirs);
         pump_until(
             &peer,

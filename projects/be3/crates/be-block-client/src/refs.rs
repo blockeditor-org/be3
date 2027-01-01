@@ -1458,9 +1458,9 @@ struct State {
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
-    /// What a merge among those (`withdrawn`) brought in, which may have left the outbox before it:
-    /// a replica may have taken it for sent, by that merge.
-    brought_to_withdrawn: HashSet<CommitId>,
+    /// The commits taken out of the outbox as the server's head was another (`withdraw`). Unlike
+    /// those refused for good (`withdrawn`), what goes on one or brings it in may still be taken.
+    rejected: HashSet<CommitId>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -1865,7 +1865,7 @@ impl State {
 
     /// `Refs::taken_back`.
     fn taken_back(&self, commit: CommitId) -> bool {
-        self.withdrawn.contains_key(&commit) || self.brought_to_withdrawn.contains(&commit)
+        self.withdrawn.contains_key(&commit) || self.rejected.contains(&commit)
     }
 
     /// Whether the server's journal holds every edit in the waiting `commits`
@@ -2530,18 +2530,6 @@ impl Refs {
         let mut batch = self.batch();
         batch.set_head(block, head);
         batch.write()
-    }
-
-    pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
-        match head {
-            Some(head) => self.set_head(block, head),
-            None => {
-                if self.state.lock().unwrap().heads.remove(&block).is_none() {
-                    return Ok(());
-                }
-                self.write(vec![gone_row(Table::Head, &block)])
-            }
-        }
     }
 
     /// Moves the remote head to `head`, unless it is `behind` the one known
@@ -4427,6 +4415,7 @@ impl Refs {
             }
             let op = Op::Publish(pending);
             let sequence = state.take();
+            state.rejected.remove(&head);
             let rows = vec![outbox_row(sequence, &op), row!(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -5673,7 +5662,6 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             let mut commits = HashSet::from([commit]);
             let mut taken = Vec::new();
-            let mut brought_in = HashSet::new();
             let brought = state.brought_in(block, commit);
             if state.all_journaled(block, &brought) {
                 commits.extend(brought);
@@ -5689,7 +5677,6 @@ impl Refs {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);
-                brought_in.extend(pending.brings_in());
                 taken.push(*sequence);
             }
             // Taken back already, by whichever of its own publish and the drain heard first.
@@ -5703,7 +5690,6 @@ impl Refs {
             state
                 .withdrawn
                 .extend(commits.iter().map(|commit| (*commit, why)));
-            state.brought_to_withdrawn.extend(brought_in);
             let head = state.heads.get(&block);
             if head.is_some_and(|head| commits.contains(head)) {
                 Self::head_falls_back(&mut state, block, &mut rows);
@@ -5713,8 +5699,43 @@ impl Refs {
         Ok(true)
     }
 
-    /// Whether `commit` was taken back (`withdraw_numbered`), itself or as what a merge brought in:
-    /// the server does not have it, though it waits no more.
+    /// Takes `commit` of `block`, which the server rejected for the head it has, out of the
+    /// outbox, and the block's head back on `before`, or on what is left where that was taken back
+    /// meanwhile. One that waits there no more, settled or set aside, stays as it is.
+    pub fn withdraw(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        before: Option<CommitId>,
+    ) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let waits = state.outbox.of(block).find_map(|(sequence, op)| match op {
+                Op::Publish(pending) if pending.commit == commit => Some(*sequence),
+                _ => None,
+            });
+            let Some(sequence) = waits else {
+                return Ok(());
+            };
+            state.outbox.remove(&sequence);
+            rows.push(gone_row(Table::Outbox, &sequence));
+            state.rejected.insert(commit);
+            if state.heads.get(&block) == Some(&commit) {
+                match before.filter(|before| !state.taken_back(*before)) {
+                    Some(before) => {
+                        state.heads.insert(block, before);
+                        rows.push(row!(Table::Head, &block, &before));
+                    }
+                    None => Self::head_falls_back(&mut state, block, &mut rows),
+                }
+            }
+        }
+        self.write(rows)
+    }
+
+    /// Whether `commit` was taken back from the outbox (`withdraw`, `withdraw_numbered`): the
+    /// server does not have it, unless a merge that brings it in was taken since.
     pub fn taken_back(&self, commit: CommitId) -> bool {
         self.state.lock().unwrap().taken_back(commit)
     }
