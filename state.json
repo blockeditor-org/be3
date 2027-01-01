@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -260,21 +260,16 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 35,
-    "pull": 1084,
-    "branch": "factory/batch/35",
-    "base": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
-    "built": "5ee7809f95fe2f9d73530d7b5cfbe78bf2fc32de",
-    "tasks": [
+  "batch": null,
+  "search": {
+    "suspects": [
       28,
       35
     ],
-    "approved": null,
-    "since": 1798791246,
-    "looked": 1798791246
+    "next": [
+      28
+    ]
   },
-  "search": null,
   "landed": [
     {
       "id": 1,
