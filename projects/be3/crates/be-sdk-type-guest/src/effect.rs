@@ -27,7 +27,7 @@ pub(crate) enum Effect {
         counts: bool,
         /// The commit adds just the local edits of this origin through this number, which the
         /// server was sent and never answered (`Submitted::unanswered`).
-        unanswered: Option<(u64, u64)>,
+        unanswered: Option<be_block_commit::Unanswered>,
     },
     Stash {
         replica: ReplicaId,
@@ -41,7 +41,7 @@ pub(crate) enum Effect {
         sealed_through: Option<u64>,
         run: Run,
         /// As `Publish`'s.
-        unanswered: Option<(u64, u64)>,
+        unanswered: Option<be_block_commit::Unanswered>,
     },
     Load {
         replica: ReplicaId,

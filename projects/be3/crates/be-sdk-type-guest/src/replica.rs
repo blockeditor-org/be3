@@ -1,7 +1,7 @@
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use be_block_commit::{CommitId, MergeResult, Run};
+use be_block_commit::{CommitId, MergeResult, Run, Unanswered};
 use be_block_content::{
     BlockMove, Landed, LiveEdit, Merge, Misread, MoveStep, Settling,
     history::{GestureId, GestureKind, Stepped},
@@ -561,7 +561,7 @@ struct Sent<C: LiveEdit> {
     /// Whether it last went to the server, not to its device's own order.
     went: bool,
     /// `Submitted::unanswered`.
-    unanswered: bool,
+    unanswered: Option<Run>,
     /// How far this replica had applied the order as it made a reload, which is what that is
     /// made on wherever it is numbered.
     made_on: Option<u64>,
@@ -666,8 +666,8 @@ enum Then {
         state: Vec<u8>,
         /// `Submitted::first`.
         first: u64,
-        /// The last of its maker's edits it holds, where it is `Submitted::unanswered`.
-        unanswered: Option<(u64, u64)>,
+        /// The edits it holds, where it is `Submitted::unanswered`.
+        unanswered: Option<Unanswered>,
     },
     /// The content of a seal this replica takes whole (`take_heard_seal`).
     Sealed(HeardSeal),
@@ -727,9 +727,8 @@ struct Numbered {
 struct Boundary<C> {
     through: u64,
     content: C,
-    /// The origin and the last local edit of the one it adds, where the server was sent it
-    /// (`Submitted::unanswered`).
-    unanswered: Option<(u64, u64)>,
+    /// The edits it adds, where the server was sent them (`Submitted::unanswered`).
+    unanswered: Option<Unanswered>,
 }
 
 /// What a holder kept of its order past its last seal before a merge (`stash_ordered`): the stash,
@@ -1191,6 +1190,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// replica could not read (edits of other formats, a part or a commit gone). Its holder starts
     /// the order over from its head (`start_over`), and it is none once a seal says it took.
     starts_over: Option<u64>,
+    /// The run of the server's order it left as it started that over in no session: where what the
+    /// server was sent may be numbered (`sent_in`).
+    left_run: Option<Run>,
     /// How many local edits, counted across openings, the head holds.
     sealed_taken: u64,
     /// How many local edits (an editor's messages, the host's changes) this replica has taken
@@ -1753,6 +1755,7 @@ where
             order_dropped: false,
             run,
             starts_over: opened.starts_over.then_some(run.order),
+            left_run: None,
             opened_journal: opened.journal,
             sealed_head: opened.sealed_head,
             put_retry: Retry::default(),
@@ -2121,6 +2124,11 @@ where
         }
     }
 
+    /// The run of the server's order that may hold what the server was sent and never answered.
+    fn sent_in(&self) -> Run {
+        self.left_run.unwrap_or(self.run)
+    }
+
     /// Notes that a commit holds edits the server never answered, how far by their origin, which
     /// the order holds so from `at` on.
     fn hold_unanswered(&mut self, unanswered: &[(u64, u64)], at: u64) {
@@ -2206,6 +2214,7 @@ where
             return;
         }
         if self.run.order == left {
+            self.left_run = self.state.is_made_up().then_some(self.run);
             self.run = Run {
                 order: Uuid::new_v4().as_u64_pair().0,
                 number: 0,
@@ -2990,9 +2999,10 @@ where
                 if self.state.is_made_up() {
                     self.drop_restarts();
                     // This device numbers it now, what the server never answered too.
+                    let sent_in = self.sent_in();
                     for sent in self.pending.iter_mut().filter(|sent| sent.is_edit()) {
                         if std::mem::take(&mut sent.went) && sent.not_taken.at.is_none() {
-                            sent.unanswered = true;
+                            sent.unanswered = Some(sent_in);
                             sent.not_taken.at = Some(self.now);
                         }
                     }
@@ -3317,8 +3327,8 @@ where
     }
 
     /// Has a commit hold what it applied so far, before what comes after: the last entry by itself
-    /// where the server was sent what it holds, the edits of an origin through a number.
-    fn bound(&mut self, unanswered: Option<(u64, u64)>) {
+    /// where the server was sent the edits it holds.
+    fn bound(&mut self, unanswered: Option<Unanswered>) {
         self.boundaries.push_back(Boundary {
             through: self.applied,
             content: self.confirmed.clone(),
@@ -3327,7 +3337,7 @@ where
     }
 
     /// What the commit that holds the order through `through` adds of what the server was sent.
-    fn unanswered_at(&self, through: u64) -> Option<(u64, u64)> {
+    fn unanswered_at(&self, through: u64) -> Option<Unanswered> {
         let mut boundaries = self.boundaries.iter();
         boundaries
             .find(|boundary| boundary.through == through)?
@@ -3355,7 +3365,8 @@ where
         self.sealed_at(sequence);
         self.base = Some(head);
         self.ordered = None;
-        self.boundaries.retain(|boundary| boundary.through > sequence);
+        self.boundaries
+            .retain(|boundary| boundary.through > sequence);
         while self
             .log
             .front()
@@ -4793,7 +4804,8 @@ where
     /// the head the journal's holder sealed instead, and the next seal holds it.
     fn replay_entry(&mut self, op: SessionOp) {
         let submitted = Submitted::decode(&op.payload);
-        self.note_numbering(&op, submitted.as_ref().is_some_and(|sent| sent.unanswered));
+        let alone = submitted.as_ref().and_then(|sent| sent.unanswered);
+        self.note_numbering(&op, alone.is_some());
         let sequence = op.sequence;
         let mine = op.id.origin == self.origin;
         self.ordered_bytes += ordered_bytes(&op);
@@ -4808,7 +4820,7 @@ where
                 let passed = below_floor(op.base, op.floor, &entry)
                     || self.holds_already(op.id.origin, (first, through), &entry);
                 if !passed {
-                    alone = unanswered.then_some((op.id.origin, through));
+                    alone = held_unanswered(unanswered, op.id.origin, through);
                     self.note_origin(op.id.origin, through, (self.run.number, sequence), sequence);
                     if mine {
                         self.own_through = self.own_through.max(through);
@@ -5099,7 +5111,8 @@ where
 
     fn apply_entry(&mut self, op: SessionOp) {
         let submitted = Submitted::decode(&op.payload);
-        self.note_numbering(&op, submitted.as_ref().is_some_and(|sent| sent.unanswered));
+        let alone = submitted.as_ref().and_then(|sent| sent.unanswered);
+        self.note_numbering(&op, alone.is_some());
         let mine = op.id.origin == self.origin;
         self.ordered_bytes += ordered_bytes(&op);
         // Another's edit counts from when it arrived; this replica's own from when it was made.
@@ -5128,7 +5141,12 @@ where
         }
         let passed = below_floor(op.base, op.floor, &entry);
         match passed {
-            false => self.note_origin(op.id.origin, through, (self.run.number, op.sequence), op.sequence),
+            false => self.note_origin(
+                op.id.origin,
+                through,
+                (self.run.number, op.sequence),
+                op.sequence,
+            ),
             // What a peer's layer was to go out as is gone with it.
             true => self.passed_over_origin(op.id.origin, through),
         }
@@ -5145,7 +5163,7 @@ where
         }
         match entry {
             Entry::Operation(payload) => {
-                let alone = (unanswered && !passed).then_some((op.id.origin, through));
+                let alone = held_unanswered(unanswered.filter(|_| !passed), op.id.origin, through);
                 self.apply_operation(op, mine, payload, (!passed).then_some(through));
                 if alone.is_some() {
                     self.bound(alone);
@@ -5172,7 +5190,7 @@ where
                 self.read(
                     vec![Some(commit)],
                     Then::Reload {
-                        unanswered: unanswered.then_some((op.id.origin, through)),
+                        unanswered: held_unanswered(unanswered, op.id.origin, through),
                         op,
                         commit,
                         replaced,
@@ -5352,7 +5370,7 @@ where
         commit: CommitId,
         replaced: Option<CommitId>,
         state: Vec<u8>,
-        (first, unanswered): (u64, Option<(u64, u64)>),
+        (first, unanswered): (u64, Option<Unanswered>),
         content: C,
     ) {
         let mut content = content;
@@ -5792,9 +5810,9 @@ where
         let Some(unsent) = self.unsent.front() else {
             return;
         };
-        let unanswered = self.state.is_made_up() && unsent.through <= self.kept_submitted;
+        let unanswered = self.may_be_numbered(unsent.through);
         // The join on its way says whether the server's order holds it.
-        if unanswered && !self.is_holder() {
+        if unanswered.is_some() && !self.is_holder() {
             return;
         }
         let operation = C::encode_operation(&unsent.operation);
@@ -5845,12 +5863,18 @@ where
         });
     }
 
+    /// `Submitted::unanswered` of the local edits through `through`, as this device numbers them.
+    fn may_be_numbered(&self, through: u64) -> Option<Run> {
+        let sent = self.state.is_made_up() && through <= self.kept_submitted;
+        sent.then(|| self.sent_in())
+    }
+
     /// A submission of `entry`, holding the local edits `first` through `through`, based on what
     /// this replica applied.
     fn submission(
         &mut self,
         (first, through): (u64, u64),
-        unanswered: bool,
+        unanswered: Option<Run>,
         entry: Entry,
     ) -> Submission {
         self.counter += 1;
@@ -5893,7 +5917,7 @@ where
             commit,
             dropped_by: by,
         };
-        let submission = self.submission((through + 1, through), false, entry.clone());
+        let submission = self.submission((through + 1, through), None, entry.clone());
         let id = submission.id;
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5906,7 +5930,7 @@ where
             payload: Payload::Inline(Vec::new()),
             entry,
             went: !self.state.is_made_up(),
-            unanswered: false,
+            unanswered: None,
             made_on: None,
             reply: None,
         });
@@ -5976,11 +6000,8 @@ where
         };
         let (local, unanswered) = match replaced {
             // An edit too, by its own number: the one before `first`.
-            Some(_) => (
-                first - 1,
-                self.state.is_made_up() && first - 1 <= self.kept_submitted,
-            ),
-            None => (self.entry_through(), false),
+            Some(_) => (first - 1, self.may_be_numbered(first - 1)),
+            None => (self.entry_through(), None),
         };
         self.counter += 1;
         let submission = Submission {
@@ -6119,7 +6140,7 @@ where
             // Numbered by this device since.
             Outcome::Unanswered(_)
                 if (self.pending.iter())
-                    .any(|sent| sent.id.counter == counter && sent.unanswered) => {}
+                    .any(|sent| sent.id.counter == counter && sent.unanswered.is_some()) => {}
             // The order may hold it: this device numbers it once it is in no session (`Lease`), or
             // the host opens the replica again once it is back in one, giving it again what this
             // one had not had numbered. (One refused for a
@@ -7260,6 +7281,9 @@ where
             || shown.any(|(client, _)| joined.contains(client));
         let was_holder = self.is_holder();
         self.state = state;
+        if !self.state.is_made_up() {
+            self.left_run = None;
+        }
         // The session joined after this one opens it again.
         if self.state.is_made_up() {
             self.rejoin_retry.settled();
@@ -7884,7 +7908,16 @@ fn held_by(
         Entry::Keep { .. } => false,
     };
     held && origins.iter().filter(|noted| later(*noted)).count()
-            < crate::wire::BaseState::KEPT_ORIGINS
+        < crate::wire::BaseState::KEPT_ORIGINS
+}
+
+/// The edits of `origin` through `through`, sent the server in `run`, which never answered.
+fn held_unanswered(run: Option<Run>, origin: u64, through: u64) -> Option<Unanswered> {
+    run.map(|run| Unanswered {
+        run,
+        origin,
+        through,
+    })
 }
 
 /// What `replay` replays: `journal` past `held`, the last of its numbers the content holds

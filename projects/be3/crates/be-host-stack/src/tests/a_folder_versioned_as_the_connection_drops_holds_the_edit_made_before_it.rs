@@ -31,7 +31,10 @@ fn a_folder_versioned_as_the_connection_drops_holds_the_edit_made_before_it() {
         let last = std::cell::RefCell::new(None);
         wait_until("showed the edit once", |shared| {
             let now = text_of(shared, note);
-            if *last.borrow() != Some(now.clone()) { eprintln!("SHOWS {now:?}"); *last.borrow_mut() = Some(now); }
+            if *last.borrow() != Some(now.clone()) {
+                eprintln!("SHOWS {now:?}");
+                *last.borrow_mut() = Some(now);
+            }
             text_of(shared, note).as_deref() == Some("Oh\n")
         });
         let elsewhere = text_elsewhere(&harness, note);

@@ -25,9 +25,8 @@ fn a_change_saved_as_the_connection_drops_holds_the_edit_made_before_it() {
         done(finish_as(&line));
         eprintln!("T2 {:?}", began.elapsed());
         wait_until("saved all there is", |shared| {
-            version_status(shared, versioned.checkout).is_some_and(|status| {
-                status.log.len() == change + 2 && status.changes.is_empty()
-            })
+            version_status(shared, versioned.checkout)
+                .is_some_and(|status| status.log.len() == change + 2 && status.changes.is_empty())
         });
         done(switch_to(be_block_repository::MAIN_BRANCH));
         eprintln!("T3 {:?}", began.elapsed());

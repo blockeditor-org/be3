@@ -144,8 +144,6 @@ pub(super) enum Told {
     Drain,
     /// It writes what it keeps (`Peer::write_waiting`), as the worker does within a moment.
     Write,
-    /// From now on its journal loses the entries it holds, wherever it has them from.
-    Forget,
 }
 
 /// What a device shows the test.
@@ -158,7 +156,6 @@ pub(super) struct Shown {
     /// Whether it is in the server's session.
     pub(super) joined: bool,
     pub(super) status: String,
-    pub(super) uncombined: bool,
     /// Whether a seal of its waits in the outbox.
     pub(super) seal_waits: bool,
     /// The commits set aside among the unsent edits, as they could not be combined.
@@ -362,7 +359,6 @@ impl Fleet {
                 mirror: EditorMirror::default(),
                 connecting: false,
                 up: first,
-                forgets: false,
             }
             .run()
             .await;
@@ -516,11 +512,6 @@ impl Fleet {
         lines.join("\n")
     }
 
-    /// Whether `device` says that its edits cannot be combined (`Status::uncombined`).
-    pub(super) fn uncombined(&self, device: usize) -> bool {
-        self.devices[device].shown.lock().unwrap().uncombined
-    }
-
     /// How many commits the devices keep set aside among the unsent edits, as they could not be
     /// combined with the server's.
     pub(super) fn set_aside(&self) -> usize {
@@ -589,7 +580,6 @@ struct Process {
     mirror: EditorMirror<Tally>,
     connecting: bool,
     up: bool,
-    forgets: bool,
 }
 
 enum Woken {
@@ -633,9 +623,6 @@ impl Process {
                 EDITOR,
                 &mut self.mirror,
             );
-            if self.forgets {
-                self.forget();
-            }
             self.show();
             let woken = self.woken().await;
             self.shown.lock().unwrap().idle = false;
@@ -779,7 +766,7 @@ impl Process {
                     payload: be_wasm_schema::encode(&be_sdk_type_guest::wire::Submitted {
                         first: edit.through,
                         through: edit.through,
-                        unanswered: false,
+                        unanswered: None,
                         entry: be_sdk_type_guest::wire::Entry::Operation(
                             be_block_session::Payload::Inline(operation),
                         ),
@@ -821,20 +808,6 @@ impl Process {
             Told::Connect => {}
             Told::Drain => self.drain(),
             Told::Write => self.peer.write_waiting().expect("the device writes"),
-            Told::Forget => self.forgets = true,
-        }
-    }
-
-    /// Its journal says it starts past the entries it held.
-    fn forget(&self) {
-        let journal = self.peer.sealed_journal(self.block);
-        if let Some(mut journal) = journal
-            && let Some(last) = std::mem::take(&mut journal.entries).last()
-        {
-            journal.base.sequence = last.sequence;
-            self.peer
-                .keep_journal(self.block, &journal)
-                .expect("the journal is kept");
         }
     }
 
@@ -925,7 +898,6 @@ impl Process {
                 && self.peer.pending_commits(self.block).is_empty()
                 && self.replicas.settled(self.block),
             joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
-            uncombined: status.as_ref().is_some_and(|status| status.uncombined),
             status: format!(
                 "{} head {:?} pending {:?}",
                 status.map_or_else(
