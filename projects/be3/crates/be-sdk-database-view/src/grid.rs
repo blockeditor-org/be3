@@ -1,5 +1,6 @@
 //! The grid of a table's cells, gone over and edited in place.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use be_sdk_beui::beui::accesskit::{Action, Node, Role};
@@ -685,14 +686,32 @@ fn Row(sheet: Sheet, line: ReadSignal<Line>, position: ReadSignal<usize>) -> Nod
     let keys = create_memo(move || {
         fields.with(|fields| fields.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
-    let header_fill = create_memo(move || {
-        let area = data.area.get();
-        match area.is_some_and(|area| area.lines.contains(&position.get())) {
-            true => ColorRole::Picked,
-            false => ColorRole::Surface,
-        }
+    let chosen = create_memo(move || {
+        let position = position.get();
+        data.area.with(|area| {
+            let area = area.as_ref()?;
+            area.lines.contains(&position).then(|| Chosen {
+                columns: area.columns.clone(),
+                alone: area.is_cell(),
+            })
+        })
+    });
+    let active = create_memo(move || {
+        let selected = data.selected.get()?;
+        selected.field.filter(|_| selected.line == line.get())
+    });
+    let header_fill = create_memo(move || match chosen.with(Option::is_some) {
+        true => ColorRole::Picked,
+        false => ColorRole::Surface,
     });
     let height = sheet.cell_height();
+    let shared = Shared {
+        entry,
+        position,
+        height,
+        chosen,
+        active,
+    };
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Row);
         node.set_row_index(position.get() + 1);
@@ -706,14 +725,7 @@ fn Row(sheet: Sheet, line: ReadSignal<Line>, position: ReadSignal<usize>) -> Nod
             <List direction=Direction::Horizontal spacing=Space::Custom(LINE)>
                 <RowHead number={number} fill={header_fill} height={height} />
                 <ForEach value={keys}>|id: Uuid|
-                    <Cell
-                        sheet={sheet}
-                        entry={entry}
-                        id
-                        line={line}
-                        position={position}
-                        height={height}
-                    />
+                    <Cell sheet={sheet} row={shared} id />
                 </ForEach>
             </List>
         </Frame>
@@ -734,5 +746,23 @@ fn RowHead(number: Memo<String>, fill: Memo<ColorRole>, height: Memo<Size>) -> N
     }
 }
 
-/// The row a line shows, if it is one.
-type Entry = Memo<Option<Rc<DatabaseRow>>>;
+/// What the cells of a row have from it. What is selected is worked out a row at a time, so that
+/// going from one cell to another asks only the cells of their rows.
+#[derive(Clone, Copy)]
+struct Shared {
+    /// The row the line shows, if it is one.
+    entry: Memo<Option<Rc<DatabaseRow>>>,
+    position: ReadSignal<usize>,
+    height: Memo<Size>,
+    /// What is selected of the row.
+    chosen: Memo<Option<Chosen>>,
+    /// The field of the selected cell, if the row has it.
+    active: Memo<Option<Uuid>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Chosen {
+    columns: Range<usize>,
+    /// Whether it is the selected cell alone.
+    alone: bool,
+}
