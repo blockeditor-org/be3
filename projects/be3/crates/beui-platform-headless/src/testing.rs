@@ -1051,7 +1051,7 @@ impl Stepped<Showing> {
     pub fn snapshot_window(&mut self, name: &str, window: WindowId) {
         let output = match &self.windows {
             Some(windows) => windows.borrow().output(window).cloned(),
-            None => self.runner.output().and_then(|output| output.window(window).cloned()),
+            None => self.frame(Vec::new()).window(window).cloned(),
         };
         let output = output.unwrap_or_else(|| panic!("window {window:?} has painted nothing"));
         let painting = painting(

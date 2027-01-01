@@ -12,6 +12,7 @@ use be_lib_window_system::app::{
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Surface};
+use be_lib_window_system::top_level::TopLevels;
 use be_lib_window_system::window::WindowSize;
 
 use crate::{Dummy, side_by_side};
@@ -26,15 +27,16 @@ struct Seen {
     surface: Option<(u32, u32)>,
 }
 
-/// An app that opens a window on the second display it is handed, and keeps what each of its
-/// windows was reported and given until the second has its size.
-struct OnTheSecondDisplay {
+/// An app that opens a second window where `opens` finds it a place in what the platform handed
+/// over, and keeps what each of its windows was reported and given until the second has its size.
+struct OfTwoWindows {
     windows: Vec<AppWindow>,
+    opens: fn(&Setup) -> (WindowPlacement, Vec2),
     seen: Rc<RefCell<Vec<Seen>>>,
     exited: bool,
 }
 
-impl App for OnTheSecondDisplay {
+impl App for OfTwoWindows {
     fn app_id(&self) -> Option<String> {
         None
     }
@@ -46,13 +48,9 @@ impl App for OnTheSecondDisplay {
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
         let mut setup = Setup::new(be_lib_window_system::app::Waker::new(|| {}));
         platform.provide(&mut setup);
-        let displays = setup.get::<Displays>().ok_or("no displays")?;
-        let second = &displays.displays()[1];
-        self.windows.push(AppWindow::new(
-            WindowId::from_raw(7),
-            displays.placement(&second.id),
-            second.size,
-        ));
+        let (placement, size) = (self.opens)(&setup);
+        let second = AppWindow::new(WindowId::from_raw(7), placement, size);
+        self.windows.push(second);
         Ok(())
     }
 
@@ -127,4 +125,24 @@ impl App for OnTheSecondDisplay {
     }
 }
 
+/// What an app of two windows was told of them on `dummy`.
+fn seen_on(dummy: Dummy, opens: fn(&Setup) -> (WindowPlacement, Vec2)) -> Vec<Seen> {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let main = AppWindow::new(WindowId::MAIN, WindowPlacement::AtPointer, dummy.window.size);
+    let app = OfTwoWindows {
+        windows: vec![main],
+        opens,
+        seen: seen.clone(),
+        exited: false,
+    };
+    let mut running = Box::new(dummy).run(Box::new(app));
+    let polled = running.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+    let Poll::Ready(outcome) = polled else {
+        panic!("the dummy runs to its end in one poll");
+    };
+    outcome.unwrap();
+    seen.take()
+}
+
+mod a_top_level_window_opens_at_the_size_of_the_main_one;
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;
