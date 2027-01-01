@@ -1098,7 +1098,8 @@ impl Edits {
                 return Ok(());
             }
             ended = format!(
-                "devices {counts:?}\nserver {server:?}\n{}",
+                "devices {counts:?}\nserver {server:?}\nset aside {}\n{}",
+                fleet.set_aside(),
                 fleet.statuses()
             );
         }
