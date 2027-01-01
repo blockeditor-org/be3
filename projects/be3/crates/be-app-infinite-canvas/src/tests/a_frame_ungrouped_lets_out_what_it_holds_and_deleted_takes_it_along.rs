@@ -15,7 +15,7 @@ fn a_frame_ungrouped_lets_out_what_it_holds_and_deleted_takes_it_along() {
     let before = entities(&editor);
     editor.click(on_screen(&editor, &mark)(-160.0, 90.0));
 
-    editor.click("infinite-canvas.arrange.ungroup");
+    editor.click("infinite-canvas.arrange.canvas.ungroup");
     let let_out = entities(&editor);
     assert_eq!(let_out.len(), 3);
     assert_eq!(holders(&editor, [inside.id]), [None]);
