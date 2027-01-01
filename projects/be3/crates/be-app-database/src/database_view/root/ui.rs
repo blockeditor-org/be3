@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
 use crate::database_view::root::data::{Data, FIELDS, Line, ROW, ViewData};
-use crate::database_view::root::header::ViewHeader;
+use crate::database_view::root::header::{Heading, HeadingAbove, heading};
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
@@ -121,16 +121,21 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             <DockSplit size={SplitSize::Second(ROW_WIDTH)}>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <List spacing=Space::None>
-                            <Show value={chrome}>
-                                <ViewHeader data={data} />
-                            </Show>
-                            <ListItem grow=1.0>
-                                <Frame @node_ref={&content}>
-                                    <Content data={data} />
-                                </Frame>
-                            </ListItem>
-                        </List>
+                        <Container>|_| {
+                            let heading = heading(chrome);
+                            view! {
+                                <List spacing=Space::None>
+                                    <Show value={move || heading.get() == Heading::Above}>
+                                        <HeadingAbove data={data} />
+                                    </Show>
+                                    <ListItem grow=1.0>
+                                        <Frame @node_ref={&content}>
+                                            <Content data={data} heading={heading} />
+                                        </Frame>
+                                    </ListItem>
+                                </List>
+                            }
+                        }</Container>
                     </DockTab>
                 </DockPane>
                 <Show value={beside}>
@@ -209,15 +214,16 @@ pub fn DatabaseViewPreview(editor: Editor, shown: Shown) -> NodeId {
 #[component]
 fn PreviewContent(editor: Editor, shown: Shown) -> NodeId {
     let data = shown.data(editor);
+    let heading = create_memo(|| Heading::None);
     view! {
         <Readable data={data}>
-            <Content data={data} />
+            <Content data={data} heading={heading} />
         </Readable>
     }
 }
 
 #[component]
-fn Content(data: Data) -> NodeId {
+fn Content(data: Data, heading: Memo<Heading>) -> NodeId {
     let kind = data.kind;
     view! {
         <List spacing=Space::None>
@@ -225,27 +231,27 @@ fn Content(data: Data) -> NodeId {
                 match kind {
                     DatabaseViewKind::Spreadsheet => view! {
                         <ListItem grow=1.0>
-                            <Spreadsheet data={data} />
+                            <Spreadsheet data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Kanban => view! {
                         <ListItem grow=1.0>
-                            <Kanban data={data} />
+                            <Kanban data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Scatter => view! {
                         <ListItem grow=1.0>
-                            <Scatter data={data} />
+                            <Scatter data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::List => view! {
                         <ListItem grow=1.0>
-                            <ListView data={data} />
+                            <ListView data={data} heading={heading} />
                         </ListItem>
                     },
                     DatabaseViewKind::Calendar => view! {
                         <ListItem grow=1.0>
-                            <CalendarView data={data} />
+                            <CalendarView data={data} heading={heading} />
                         </ListItem>
                     },
                 }

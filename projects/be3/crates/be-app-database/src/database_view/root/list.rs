@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::root::row::RowPanel;
 use crate::database_view::sort::BlockLabels;
 use beui::drag::Carry;
@@ -59,7 +60,7 @@ pub enum Part {
 }
 
 #[component]
-pub fn ListView(data: Data) -> NodeId {
+pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
     let groups = visible_groups(data);
     let lines = create_memo(move || {
         let toggled = data.toggled.get();
@@ -179,6 +180,7 @@ pub fn ListView(data: Data) -> NodeId {
                         }}
                     >||
                         <Scroll @test_id={"database-view.list"}>
+                            <HeadingScrolled data={data} heading={heading} />
                             <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
                                 <List spacing=Space::None>
                                     <Show value={empty}>

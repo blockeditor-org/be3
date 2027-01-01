@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, Part, Whole};
 use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
@@ -25,7 +26,7 @@ const PADDING: Space = Space::Lg;
 const CARD_HEIGHT: f32 = 104.0;
 
 #[component]
-pub fn Kanban(data: Data) -> NodeId {
+pub fn Kanban(data: Data, heading: Memo<Heading>) -> NodeId {
     let status = status_field(data);
     let ready = create_memo(move || status.get().is_some());
     let columns = create_memo(move || {
@@ -38,6 +39,7 @@ pub fn Kanban(data: Data) -> NodeId {
     });
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
+            <Whole data={data} heading={heading}>
             <List spacing=Space::None>
                 <Show
                     value={ready}
@@ -54,7 +56,7 @@ pub fn Kanban(data: Data) -> NodeId {
                             <Frame padding=PADDING>
                                 <List direction=Direction::Horizontal spacing=COLUMN_SPACING>
                                     <ForEach value={columns}>|key: GroupKey|
-                                        <Column data={data} key={key} />
+                                        <Column data={data} key={key} heading={heading} />
                                     </ForEach>
                                 </List>
                             </Frame>
@@ -62,12 +64,13 @@ pub fn Kanban(data: Data) -> NodeId {
                     </ListItem>
                 </Show>
             </List>
+            </Whole>
         </Frame>
     }
 }
 
 #[component]
-fn Column(data: Data, key: GroupKey) -> NodeId {
+fn Column(data: Data, key: GroupKey, heading: Memo<Heading>) -> NodeId {
     let group = create_memo(move || {
         data.groups
             .with(|groups| groups.iter().find(|group| group.key == key).cloned())
@@ -81,7 +84,7 @@ fn Column(data: Data, key: GroupKey) -> NodeId {
             <Show
                 value={folded}
                 fallback={move || view! {
-                    <OpenColumn data={data} group={group} key={key} />
+                    <OpenColumn data={data} group={group} key={key} heading={heading} />
                 }}
             >
                 <FoldedColumn data={data} group={group} key={key} />
@@ -134,7 +137,7 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
 }
 
 #[component]
-fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
+fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey, heading: Memo<Heading>) -> NodeId {
     let label = create_memo(move || {
         group.with(|group| {
             group
@@ -255,7 +258,8 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                 @test_id={column_id}
             >
                 <List spacing=CARD_SPACING>
-                    <Frame padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
+<ListItem sticky=true>
+                    <Frame fill=ColorRole::Surface padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ChoiceMark option={option} size=MARK />
                             <ListItem shrink=1.0>
@@ -277,8 +281,9 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                             </Toolbar>
                         </List>
                     </Frame>
+</ListItem>
                     <ListItem grow=1.0>
-                        <Scroll>
+                        <Part heading={heading}>
                             <CollectionList
                                 keys
                                 spacing=CARD_SPACING
@@ -292,7 +297,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                                     <CardLines data={data} row={handle.key} @test_id={lines} />
                                 }
                             }</CollectionList>
-                        </Scroll>
+                        </Part>
                     </ListItem>
                 </List>
             </Frame>

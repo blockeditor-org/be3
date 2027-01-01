@@ -30,6 +30,7 @@ use crate::database_view::root::{DatabaseViewRoot, value_block_filter};
 use crate::database_view::sort::{BlockLabels, sort_value};
 use crate::root::DatabaseRoot;
 
+mod a_cell_gone_to_is_clear_of_the_columns_heads;
 mod a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking;
 mod a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked;
 mod a_calendar_of_dates_has_them_above_the_hours;
@@ -78,6 +79,7 @@ mod dragging_a_list_row_moves_it_within_and_between_groups;
 mod filter_and_display_hangs_from_its_button_and_is_a_sheet_on_a_phone;
 mod moving_a_card_within_and_across_kanban_columns;
 mod moving_a_row_reorders_the_list_view;
+mod in_a_narrow_place_the_heading_scrolls_away_with_the_rows_and_the_columns_heads_stay;
 mod new_starts_a_row_and_typing_names_it;
 mod new_type_cells_render_and_a_boolean_cell_toggles;
 mod new_values_sort_by_their_typed_order;
@@ -304,6 +306,36 @@ fn named_table(names: &[&str]) -> Fixture {
         Database::VIEW_ID,
         DatabaseViewKind::Spreadsheet,
     ));
+    fixture.settle();
+    fixture
+}
+
+/// Thirty rows on one day, as each kind of view shows them.
+fn many(kind: DatabaseViewKind) -> Fixture {
+    let mut fixture = editor(&[
+        ("Name", DatabaseFieldType::String),
+        ("Status", DatabaseFieldType::Enum),
+        ("On", DatabaseFieldType::Date),
+        ("Size", DatabaseFieldType::Number),
+    ]);
+    let [name, status, on, size] = fixture.fields[..] else {
+        unreachable!("the fixture has four fields");
+    };
+    let todo = fixture.option(status, "To do");
+    let day = be_sdk_beui::beui::datetime::Date::new(2026, 3, 4).days();
+    for row in 0..30 {
+        fixture.set(row, name, DatabaseValue::String(format!("Row {row}")));
+        fixture.set(row, status, DatabaseValue::Enum(todo));
+        fixture.set(row, size, DatabaseValue::Number(row as f64));
+    }
+    fixture.set(0, on, DatabaseValue::Date(day));
+    for edit in [
+        DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
+        DatabaseView::set_calendar_start(Database::VIEW_ID, Some(on.into())),
+        DatabaseView::set_kind(Database::VIEW_ID, kind),
+    ] {
+        fixture.edit(&edit);
+    }
     fixture.settle();
     fixture
 }

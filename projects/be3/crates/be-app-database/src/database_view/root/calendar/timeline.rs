@@ -6,6 +6,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 
+use crate::database_view::root::header::{Heading, Part};
 use super::{
     DAY, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
     weekday_abbreviation,
@@ -33,6 +34,7 @@ struct Placed {
 
 #[component]
 pub(super) fn Timeline(
+    heading: Memo<Heading>,
     first_day: Memo<i64>,
     days: usize,
     events: Memo<Vec<Event>>,
@@ -46,6 +48,7 @@ pub(super) fn Timeline(
     });
     view! {
         <List spacing=Space::None>
+<ListItem sticky=true><Frame fill=ColorRole::Background><List spacing=Space::None>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Frame width={use_text_room(GUTTER)} />
                 <ForEach value={columns}>|day: i64|
@@ -59,8 +62,9 @@ pub(super) fn Timeline(
                 </ForEach>
             </List>
             <Separator />
+</List></Frame></ListItem>
             <ListItem grow=1.0>
-                <Scroll>
+                <Part heading={heading}>
                     <Grid
                         first_day={first_day}
                         days={days}
@@ -68,7 +72,7 @@ pub(super) fn Timeline(
                         on_pick_slot={on_pick_slot}
                         on_pick_event={on_pick_event}
                     />
-                </Scroll>
+                </Part>
             </ListItem>
         </List>
     }
@@ -147,7 +151,11 @@ fn Grid(
         beui::styled::Press::new().on_click_at(move |press: PointerPress| slot(press.local));
     let built = view! {
         <Frame height={Size::Custom(CONTENT_HEIGHT)}>
-            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                @test_id={"database-view.calendar.hours"}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Canvas>
                     <ForEach value={hours}>|hour: u8| {
                         let top = f32::from(hour) * HOUR_HEIGHT;
