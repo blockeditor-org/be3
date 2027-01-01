@@ -123,14 +123,7 @@ where
 {
     let filling = sheet.filling;
     let fill = move |to: GridArea| {
-        let from = area.get_untracked();
-        if to != from {
-            sheet.source.on_edit.call(GridEdit::Filled {
-                from,
-                to: to.clone(),
-            });
-            sheet.selection.select_area(&to);
-        }
+        super::actions::fill(sheet.selection, sheet.source, area.get_untracked(), to);
     };
     // Pressed twice, it fills as far down as there are rows.
     let press = Press::new().on_click_at(move |press: PointerPress| {

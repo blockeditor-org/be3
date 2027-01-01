@@ -6,7 +6,7 @@ use be_sdk_beui::EditorExt as _;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{GridArea, GridPick, GridReach};
-use be_sdk_ui_database::{cell_text, shown_text, typed_cell};
+use be_sdk_ui_database::{ValueLabels, typed_cell};
 use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
 use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
@@ -18,14 +18,6 @@ use crate::table::{Line, TableView};
 type Cells = Vec<(Line, Uuid, Option<CellValue>)>;
 
 impl TableView {
-    /// The cell's value as the view has it, and whether one is there.
-    fn cell_at(&self, line: Line, field: &DatabaseField) -> Option<CellValue> {
-        match line {
-            Line::Row(row) => self.row(row)?.cell(field),
-            Line::New(_) => None,
-        }
-    }
-
     /// Whether a cell takes what is typed in it.
     pub fn takes(&self, line: Line, field: Uuid) -> bool {
         untrack(|| {
@@ -70,18 +62,15 @@ impl TableView {
                         Line::Row(row) => self.row(*row),
                         Line::New(_) => None,
                     };
-                    let cell = |field: &DatabaseField| {
-                        row.as_ref()
-                            .map_or_else(CopiedCell::default, |row| CopiedCell {
-                                value: row.cell(field),
-                                text: cell_text(row, field, labels),
-                            })
-                    };
+                    let cell = |field| CopiedCell::of(row.as_deref(), field, labels);
                     fields.iter().map(cell).collect::<Vec<CopiedCell>>()
                 });
                 rows.collect::<Vec<Vec<CopiedCell>>>()
             });
-            CopiedCells { rows }
+            CopiedCells {
+                fields: fields.iter().map(|field| field.id).collect(),
+                rows,
+            }
         })
     }
 
@@ -90,11 +79,7 @@ impl TableView {
             let place = move |column| untrack(|| self.cells.cell_of(row, column));
             area.columns.clone().filter_map(place)
         });
-        let cells: Cells = cells.map(|(line, field)| (line, field, None)).collect();
-        match cells[..] {
-            [(line, field, _)] => self.set_cell(line, field, None),
-            _ => self.set_cells(cells),
-        }
+        self.set_cells(cells.map(|(line, field)| (line, field, None)).collect());
     }
 
     /// Puts the cells where `area` starts, making the rows they need, and selects them. One cell, or
@@ -123,10 +108,8 @@ impl TableView {
                         .enumerate()
                         .filter_map(move |(across, field)| {
                             let cell = row.get(across % wide)?;
-                            let value = cell.value.clone();
-                            let value = value.filter(|value| goes_in(value, field));
-                            let value = value.or_else(|| typed_cell(&cell.text, field, labels));
-                            Some((line, field.id, value))
+                            let from = copied.fields.get(across % wide).copied();
+                            Some((line, field.id, cell.put_in(field, from, labels)?))
                         });
                     cells.collect::<Cells>()
                 });
@@ -157,44 +140,51 @@ impl TableView {
         let down = to.columns == from.columns;
         let cells = untrack(|| {
             let fields = self.columns.with(|columns| columns.clone());
-            let value =
-                |line: usize, column: usize| self.cell_at(self.line_at(line), &fields[column]);
+            let held = |line: usize, column: usize, labels: &ValueLabels| {
+                let row = match self.line_at(line) {
+                    Line::Row(row) => self.row(row),
+                    Line::New(_) => None,
+                };
+                CopiedCell::of(row.as_deref(), &fields[column], labels)
+            };
             let (runs, along, wanted) = match down {
                 true => (to.columns.clone(), from.rows.clone(), to.rows.clone()),
                 false => (to.rows.clone(), from.columns.clone(), to.columns.clone()),
             };
-            let mut cells = Cells::new();
-            for run in runs {
-                let at = |along: usize| match down {
-                    true => (along, run),
-                    false => (run, along),
-                };
-                let held: Vec<Option<CellValue>> = along
-                    .clone()
-                    .map(|place| {
+            self.labels.with(|labels| {
+                let mut cells = Cells::new();
+                for run in runs {
+                    let at = |along: usize| match down {
+                        true => (along, run),
+                        false => (run, along),
+                    };
+                    let held: Vec<CopiedCell> = along
+                        .clone()
+                        .map(|place| {
+                            let (line, column) = at(place);
+                            held(line, column, labels)
+                        })
+                        .collect();
+                    let series = Series::of(held);
+                    for place in wanted.clone().filter(|place| !along.contains(place)) {
                         let (line, column) = at(place);
-                        value(line, column)
-                    })
-                    .collect();
-                let series = Series::of(held);
-                for place in wanted.clone().filter(|place| !along.contains(place)) {
-                    let (line, column) = at(place);
-                    let field = &fields[column];
-                    let filled = series.at(place as i64 - along.start as i64);
-                    let filled = filled.map(|filled| match goes_in(&filled, field) {
-                        true => Some(filled),
-                        false => {
-                            let (_, source) = at(along.start);
-                            self.labels.with(|labels| {
-                                let text = shown_text(&filled, &fields[source], labels);
-                                typed_cell(&text, field, labels)
-                            })
+                        let field = &fields[column];
+                        // A run down is of one field. One across goes on from several, each by its place.
+                        let steps = place as i64 - along.start as i64;
+                        let (_, source) =
+                            at(along.start + steps.rem_euclid(along.len() as i64) as usize);
+                        let source = &fields[source];
+                        let filled = match series.at(steps) {
+                            Filled::Again(cell) => cell.clone(),
+                            Filled::On(value) => CopiedCell::holding(value.into(), source, labels),
+                        };
+                        if let Some(value) = filled.put_in(field, Some(source.id), labels) {
+                            cells.push((self.line_at(line), field.id, value));
                         }
-                    });
-                    cells.push((self.line_at(line), field.id, filled.flatten()));
+                    }
                 }
-            }
-            cells
+                cells
+            })
         });
         self.set_cells(cells);
     }
@@ -224,10 +214,18 @@ impl TableView {
                 continue;
             };
             match inverse(field) {
-                Some(inverse) => links
-                    .entry(inverse.source)
-                    .or_default()
-                    .push((place, inverse, cell)),
+                Some(inverse) => {
+                    let linked =
+                        matches!(&cell, Some(CellValue::Links(links)) if !links.is_empty());
+                    if linked && place >= rows.len() {
+                        // The row they link to, which has nothing of its own.
+                        own.push((place, field, Some(CellValue::Links(Vec::new()))));
+                    }
+                    links
+                        .entry(inverse.source)
+                        .or_default()
+                        .push((place, inverse, cell));
+                }
                 None => own.push((place, field, cell)),
             }
         }
@@ -301,23 +299,14 @@ pub(super) fn rows_in(lines: &[Line]) -> usize {
     lines.partition_point(|line| matches!(line, Line::Row(_)))
 }
 
-/// Whether the value is one the field may hold as it is, rather than by its text.
-fn goes_in(value: &CellValue, field: &DatabaseField) -> bool {
-    match value {
-        CellValue::Value(value) => field.suits(value),
-        CellValue::Links(links) => {
-            let to = field.relation_options.database;
-            links.iter().all(|link| Some(link.database) == to)
-                && (field.relation_options.multiple || links.len() == 1)
-        }
-    }
-}
-
 /// What a fill goes on with.
 enum Series {
     Numbers {
         first: f64,
         step: f64,
+        /// How many digits come after the point of any of them, which is where adding steps of a
+        /// fraction goes wrong (0.1 + 0.2).
+        decimals: usize,
     },
     Dates {
         first: i64,
@@ -335,12 +324,18 @@ enum Series {
         first: i64,
         step: i64,
     },
-    Repeated(Vec<Option<CellValue>>),
+    Repeated(Vec<CopiedCell>),
+}
+
+/// What one cell of a fill has.
+enum Filled<'a> {
+    Again(&'a CopiedCell),
+    On(DatabaseValue),
 }
 
 impl Series {
-    fn of(held: Vec<Option<CellValue>>) -> Self {
-        let value = |cell: &Option<CellValue>| match cell {
+    fn of(held: Vec<CopiedCell>) -> Self {
+        let value = |cell: &CopiedCell| match &cell.value {
             Some(CellValue::Value(value)) => Some(value.clone()),
             _ => None,
         };
@@ -378,6 +373,7 @@ impl Series {
                 return Self::Numbers {
                     first: numbers[0],
                     step,
+                    decimals: numbers.iter().map(decimals).max().unwrap_or(0),
                 };
             }
         }
@@ -422,10 +418,16 @@ impl Series {
     }
 
     /// What is `place` cells on from the first, which is before it where that is negative.
-    fn at(&self, place: i64) -> Option<CellValue> {
-        let value = match self {
-            Self::Numbers { first, step } => {
-                DatabaseValue::Number(tidy(first + step * place as f64))
+    fn at(&self, place: i64) -> Filled<'_> {
+        Filled::On(match self {
+            Self::Numbers {
+                first,
+                step,
+                decimals,
+            } => {
+                let number = first + step * place as f64;
+                let number = format!("{number:.decimals$}").parse().unwrap_or(number);
+                DatabaseValue::Number(number)
             }
             Self::Dates { first, step } => DatabaseValue::Date(first + step * place),
             Self::Moments { first, step } => DatabaseValue::LocalDateTime(first + step * place),
@@ -439,14 +441,14 @@ impl Series {
                 DatabaseValue::String(format!("{words}{number:0digits$}"))
             }
             Self::Repeated(held) => {
-                return held[place.rem_euclid(held.len() as i64) as usize].clone();
+                return Filled::Again(&held[place.rem_euclid(held.len() as i64) as usize]);
             }
-        };
-        Some(value.into())
+        })
     }
 }
 
-/// The number without what adding steps of a fraction leaves at its end (0.1 + 0.2).
-fn tidy(number: f64) -> f64 {
-    format!("{number:.12e}").parse().unwrap_or(number)
+fn decimals(number: &f64) -> usize {
+    let text = number.to_string();
+    text.split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len())
 }

@@ -4423,14 +4423,14 @@ fn budget_value(column: usize, text: String) -> GridValue {
 
 #[sample]
 fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
-    let mut set = |row: usize, column: usize, text: String| {
+    let set = |held: &mut Vec<Vec<String>>, row: usize, column: usize, text: String| {
         if column < 3 {
             held.resize(held.len().max(row + 1), vec![String::new(); 3]);
             held[row][column] = text;
         }
     };
     match edit {
-        GridEdit::Typed { row, column, text } => set(row, column, text),
+        GridEdit::Typed { row, column, text } => set(held, row, column, text),
         GridEdit::Toggled { row, column } => {
             let ticked = held.get(row).is_some_and(|row| row[column] == "yes");
             let text = if ticked { "" } else { "yes" };
@@ -4447,16 +4447,23 @@ fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
             for row in area.rows {
                 area.columns
                     .clone()
-                    .for_each(|column| set(row, column, String::new()));
+                    .for_each(|column| set(held, row, column, String::new()));
             }
         }
         GridEdit::Pasted { area, item } => {
             let cells = text_to_cells(&item.as_text().unwrap_or_default());
-            // Over more rows than came, they go on over and over.
+            // Over more cells than came, they go on over and over.
             for down in 0..cells.len().max(area.rows.len()) {
-                for (across, text) in cells[down % cells.len()].iter().enumerate() {
+                let line = &cells[down % cells.len()];
+                for across in 0..line.len().max(area.columns.len()) {
+                    let text = line.get(across % line.len().max(1)).cloned();
                     let column = area.columns.start + across;
-                    set(area.rows.start + down, column, text.clone());
+                    set(
+                        held,
+                        area.rows.start + down,
+                        column,
+                        text.unwrap_or_default(),
+                    );
                 }
             }
         }
@@ -4469,8 +4476,7 @@ fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
                     let across = (column - from.columns.start) % from.columns.len();
                     let source = &first[(row - from.rows.start) % first.len()];
                     let text = source.get(from.columns.start + across);
-                    let text = text.cloned().unwrap_or_default();
-                    held[row][column] = text;
+                    set(held, row, column, text.cloned().unwrap_or_default());
                 }
             }
         }
