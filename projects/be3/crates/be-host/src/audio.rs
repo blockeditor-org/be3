@@ -55,3 +55,6 @@ impl Output for Opened {
         self.0.as_ref().map_or(0, Stream::played)
     }
 }
+
+#[cfg(test)]
+mod tests;
