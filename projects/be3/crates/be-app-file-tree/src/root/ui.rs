@@ -34,8 +34,7 @@ use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, nothing_in,
-    size_label,
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, nothing_in, size_label,
 };
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;

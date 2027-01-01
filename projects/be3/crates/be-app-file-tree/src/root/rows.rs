@@ -513,9 +513,8 @@ impl Container {
         let section = sections.find(|section| section_query(*section) == query);
         let (organization, account) = (editor.organization_id(), editor.account_id());
         let listing = block.or(section.map(|section| section.block(organization, account)));
-        let sort = create_memo(move || {
-            listing.map_or(Sort::BlockOrder, |id| arrangements.sort(id))
-        });
+        let sort =
+            create_memo(move || listing.map_or(Sort::BlockOrder, |id| arrangements.sort(id)));
         let sizes = create_memo(move || {
             let sized = sort.get() == Sort::Size;
             sized.then(|| Sizes {
@@ -1364,8 +1363,8 @@ fn watch_row(
             .iter()
             .filter_map(|tag| tag.get())
             .collect();
-        row.can_leave =
-            (row.section || place.section == Some(FilesSection::Shared)) && info.author != Some(account);
+        row.can_leave = (row.section || place.section == Some(FilesSection::Shared))
+            && info.author != Some(account);
         let sorted = arrangements.sorted(id);
         if matches!(place.key, RowKey::Block(_)) && sorted.is_some() {
             // A container listed sorted keeps its own order: nothing is dropped among its children.
