@@ -1,7 +1,7 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::{BEAK, Pane};
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
-use beui_components_unstyled::{Action, Beside, MenuNode, NameEnd};
+use beui_components_unstyled::{Beside, MenuNode, NameEnd};
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
@@ -18,7 +18,7 @@ pub use crate::unstyled::{
 use crate::unstyled::{
     DockAwayHandle, DockBackHandle, DockBarBandHandle, DockBarHandle, DockBesideHandle,
     DockChromeHandle, DockCoverHandle, DockCurves, DockDialogHandle, DockDialogSheetHandle,
-    DockGripHandle, DockPathHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle,
+    DockGripHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle,
     DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
     DockTabHandle,
 };
@@ -29,7 +29,6 @@ use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, title_row};
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
-use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{
     Icon, Text, TextColor, TextSize, provide_on_glass, use_text_room,
@@ -45,7 +44,7 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
 use beui_dock::styled::{BAND_FILL, PLATE_EDGE};
-use beui_dock::{DockEdge, DockHostLink, DockMode, DockPathPlace, Entry};
+use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::measure::measure;
 use beui_view::primitives::Interactive;
@@ -90,11 +89,6 @@ const ROOMY_BAR: f32 = 400.0;
 const NAME_ROOM: Size = Size::Custom(160.0);
 /// How high it is.
 const NAME_HEIGHT: Size = Size::Md;
-/// How many of the places above a page its tab names, each with at least so much room.
-const PLACES_NAMED: usize = 2;
-const PLACE_ROOM: Size = Size::Custom(64.0);
-/// The room of the menu of the others.
-const PLACES_MENU: Size = Size::Custom(48.0);
 /// Narrower than this a pane's bar has one of its page's tools beside the button for the rest.
 const NAMED_BAR: f32 = 300.0;
 const BAR_PADDING: Space = Space::Xs;
@@ -290,7 +284,6 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         icons,
         picture,
         unread,
-        path,
         selected,
         pane_focused,
         hovered,
@@ -325,7 +318,6 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         icons
                         picture
                         unread
-                        path
                         vertical
                         selected
                         pane_focused
@@ -555,7 +547,6 @@ fn DockTabChrome(
     icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
     unread: Memo<u32>,
-    path: Option<DockPathHandle>,
     vertical: bool,
     selected: Memo<bool>,
     pane_focused: Memo<bool>,
@@ -581,31 +572,8 @@ fn DockTabChrome(
         (false, false) => TextColor::Muted,
     });
     let shows_picture = create_memo(move || picture.with(Option::is_some));
-    let laid = NodeRef::new();
-    // Of the places above its page, which are read only where they fit.
-    let above = path.map(|path| {
-        let (room, name, menu) = (
-            places_room(path, laid),
-            use_text_room(PLACE_ROOM),
-            use_text_room(PLACES_MENU),
-        );
-        let shown = create_memo(move || {
-            let (name, menu) = (name.get().px(), menu.get().px());
-            if !selected.get() || room.get() < name.min(menu) {
-                return None;
-            }
-            places_named(path.places.call(()).len(), room.get(), name, menu)
-        });
-        (path, room, shown)
-    });
     let (name_room, name_height) = (use_text_room(NAME_ROOM), use_text_room(NAME_HEIGHT));
     let title_grow = if vertical { 1.0 } else { 0.0 };
-    // The places give way before it does.
-    let title_shrink = move || match above {
-        _ if vertical => 0.0,
-        Some((.., shown)) if shown.get().is_some() => 0.0,
-        _ => 1.0,
-    };
     let sign = create_memo(move || match selected.get() && pane_focused.get() {
         true => TextColor::Accent,
         false => label.get(),
@@ -626,14 +594,7 @@ fn DockTabChrome(
                             align=Align::Center
                             spacing=Space::None
                         >
-                            {above.map(|(path, room, shown)| view! {
-                                <Dynamic value={shown} fallback=()>|named: usize|
-                                    <ListItem @node_ref=&laid shrink=1.0 max={room}>
-                                        <DockPlaces path named />
-                                    </ListItem>
-                                </Dynamic>
-                            })}
-                            <ListItem grow=title_grow shrink={title_shrink}>
+                            <ListItem grow=title_grow shrink={1.0 - title_grow}>
                                 <Show
                                     value={naming}
                                     fallback={move || view! {
@@ -1189,16 +1150,6 @@ pub(crate) fn back_label(beneath: Memo<Option<String>>) -> Memo<String> {
     })
 }
 
-/// Makes the component this is called in the list of the places above a page, to assistive
-/// technology.
-pub(crate) fn is_location() {
-    component_accessibility({
-        let mut node = accesskit::Node::new(accesskit::Role::List);
-        node.set_label("Location");
-        node
-    });
-}
-
 /// Shows the page that stands beside the panes, a piece of the first pane's row while there is no room
 /// for that.
 #[component]
@@ -1242,120 +1193,6 @@ fn DockBack(back: DockBackHandle, test_prefix: String) -> DynamicSegment<ListIte
                 on_click={go_back}
             />
         </Show>
-    }
-}
-
-/// How many of the `count` places above a page are named in `room`, each given at least `name` of
-/// it, where those before them take `menu` for theirs. None where not even that fits.
-fn places_named(count: usize, room: f32, name: f32, menu: f32) -> Option<usize> {
-    let takes = |named: usize| {
-        let menu = if named < count { menu } else { 0.0 };
-        named as f32 * name + menu
-    };
-    let least = usize::from(count == 0);
-    let mut named = (least..=count.min(PLACES_NAMED)).rev();
-    named.find(|named| takes(*named) <= room)
-}
-
-/// How much of its row `path`'s places may take, which are now as wide as `laid`: what the tabs
-/// leave with these gone. To the half point, so that what rounding makes of it changes nothing.
-fn places_room(path: DockPathHandle, laid: NodeRef) -> Memo<f32> {
-    create_memo(move || {
-        // Changes as they are laid.
-        let spare = path.spare.get();
-        let laid = laid.try_get().and_then(|laid| measure(laid).get());
-        let taken = laid.map_or(0.0, |laid| laid.width());
-        let room = spare + taken - WINDOW_RADIUS.px() - GAP.px();
-        ((room * 2.0 + 0.2).floor() / 2.0).max(0.0)
-    })
-}
-
-/// The last of the places above a page by name, before its own, and those before them in a menu.
-#[component]
-fn DockPlaces(path: DockPathHandle, named: usize) -> NodeId {
-    is_location();
-    let DockPathHandle {
-        places,
-        go_to,
-        test_prefix,
-        ..
-    } = path;
-    let test_prefix = test_prefix.get_untracked();
-    let places = create_memo(move || places.call(()));
-    let menu = create_memo(move || {
-        let places = places.get();
-        let before = places.len().saturating_sub(named);
-        let before = places.into_iter().take(before).enumerate();
-        let node = |(at, place): (usize, DockPathPlace)| {
-            let go = Action::new(format!("{at}"), place.title, move || go_to.call(at));
-            MenuNode::action(&go.glyph(place.icon).detached())
-        };
-        before.map(node).collect::<Vec<_>>()
-    });
-    let last = create_memo(move || {
-        let places = places.get();
-        let first = places.len().saturating_sub(named);
-        let last = places.into_iter().enumerate().skip(first);
-        last.map(|(at, place)| (at, place.title))
-            .collect::<Vec<_>>()
-    });
-    let menu_prefix = test_prefix.clone();
-    view! {
-        <Interactive capture_presses=true>
-            <AtPlace place=Place::Row>||
-                <Frame padding={Padding::new(Space::None, Space::None, Space::Xs, Space::None)}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Show value={move || menu.with(|menu| !menu.is_empty())}>
-                            <Button
-                                @test_id={menu_prefix.clone()}
-                                icon_only=true
-                                glyph=ICON_ELLIPSIS
-                                label="Places above"
-                                menu={view! {
-                                    <MenuNodes nodes={menu} test_prefix={menu_prefix.clone()} />
-                                }}
-                            />
-                            <Text color=TextColor::Muted>"/"</Text>
-                        </Show>
-                        <ForEach value={last}>|(at, title): (usize, String)| {
-                            let named = format!("{test_prefix}.{at}");
-                            view! {
-                                <ListItem shrink=1.0>
-                                    <Pressable
-                                        @test_id={named}
-                                        label={title}
-                                        radius=Radius::Mark
-                                        on_click={move || go_to.call(at)}
-                                    >|handle: unstyled::ButtonHandle|
-                                        <DockPlaceName handle />
-                                    </Pressable>
-                                </ListItem>
-                                <Text color=TextColor::Muted>"/"</Text>
-                            }
-                        }</ForEach>
-                    </List>
-                </Frame>
-            </AtPlace>
-        </Interactive>
-    }
-}
-
-#[component]
-fn DockPlaceName(handle: unstyled::ButtonHandle) -> NodeId {
-    let unstyled::ButtonHandle {
-        hovered,
-        focused,
-        label,
-        ..
-    } = handle;
-    view! {
-        <Text
-            color=TextColor::Muted
-            underline={move || hovered.get() || focused.get()}
-            overflow=Overflow::Ellipsis
-        >
-            {label}
-        </Text>
     }
 }
 

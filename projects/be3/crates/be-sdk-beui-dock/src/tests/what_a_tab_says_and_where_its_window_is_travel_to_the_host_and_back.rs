@@ -1,6 +1,6 @@
 use super::*;
 use beui::dock::{
-    DockAlign, DockBarPlacement, DockEdge, DockHostedArea, DockMode, DockPathPlace, DockSnap,
+    DockAlign, DockBarPlacement, DockEdge, DockHostedArea, DockMode, DockSnap,
     DockWindowPlace,
 };
 
@@ -11,7 +11,6 @@ fn pictured(title: &str, picture: &Image) -> DockDeclaration {
         picture: Some(picture.clone()),
         group: Some("terminal".to_owned()),
         notice: Some("Press Escape".to_owned()),
-        path: vec![above()],
         may_fullscreen: true,
         may_hide: true,
         adds: true,
@@ -19,13 +18,6 @@ fn pictured(title: &str, picture: &Image) -> DockDeclaration {
         ..declared(5, title)
     };
     declaration(main, vec![tab])
-}
-
-fn above() -> DockPathPlace {
-    DockPathPlace {
-        title: "Four".to_owned(),
-        icon: Some(beui::icons::ICON_FOLDER),
-    }
 }
 
 #[test]
@@ -45,7 +37,6 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
     let first = cross("Five");
     assert_eq!(first.group.as_deref(), Some("terminal"));
     assert_eq!(first.notice.as_deref(), Some("Press Escape"));
-    assert_eq!(first.path, [above()]);
     assert!(first.may_fullscreen);
     let image = first.picture.expect("the picture crosses");
     assert_eq!(image.pixels(), picture.pixels());

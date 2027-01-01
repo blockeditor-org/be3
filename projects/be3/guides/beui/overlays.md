@@ -479,13 +479,14 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
 - `CollectionTree`: rows indented by their `depth` (a function of the key), Up and Down along them, Left and Right to
   collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
   given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
-  reports `on_reveal` for the caller to expand. The styled one's `size` is a `TreeSize`: compact, or
-  comfortable, whose taller rows touch. Left out it goes by the main pointer; what a row shows asks
+  reports `on_reveal` for the caller to expand. The styled one's `size` is a `TreeSize`: compact,
+  comfortable, whose taller rows touch, or `Pictured`, tall enough for a picture and two lines. Left out it goes by the main pointer; what a row shows asks
   `use_tree_size()`, never the pointer.
 - `CollectionGrid`: tiles in rows that wrap, Left and Right along them, Up and Down to the nearest
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped
-  among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
+  among them. The styled one's tiles are outlined cards that fill the width. It takes a `TileSize`, which
+  also sizes the picture its `leading` shows.
 - `CollectionList`: rows along a `direction`, down a column or side by side (a strip of slides, which
   Left and Right walk), none beneath another. Styled's rows measure as an `ActionRow` does and show the
   item's label over its description unless given `content`, and a button for its menu; it has no

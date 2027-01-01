@@ -13,7 +13,6 @@ use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Image, Vec2};
 
-use crate::link::DockPathPlace;
 
 #[derive(Clone)]
 pub(crate) struct DialogParts {
@@ -272,8 +271,6 @@ pub(crate) enum EntryKind {
         on_rename: Callback<String>,
         back_closes: Memo<bool>,
         opens_in: Option<DockOpensIn<DockId>>,
-        path: Memo<Vec<DockPathPlace>>,
-        on_path: Option<Callback<usize>>,
         may_fullscreen: Memo<bool>,
         may_hide: bool,
         see_through: bool,
@@ -529,9 +526,6 @@ where
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
 /// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
-/// `path` is the places above this one, from the outermost, which its tab, while it is
-/// shown and there is room, and the switcher show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may
-/// be gone by then.
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
@@ -553,8 +547,6 @@ pub fn DockTab(
     on_rename: Callback<String>,
     #[prop(default = true)] back_closes: Prop<bool>,
     opens_in: Option<DockOpensIn<DockId>>,
-    #[prop(default = Vec::new())] path: Prop<Vec<DockPathPlace>>,
-    on_path: Option<Callback<usize>>,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
     #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
@@ -577,8 +569,6 @@ pub fn DockTab(
             on_rename,
             back_closes: back_closes.memo(),
             opens_in,
-            path: path.memo(),
-            on_path,
             may_fullscreen: may_fullscreen.memo(),
             may_hide,
             see_through,

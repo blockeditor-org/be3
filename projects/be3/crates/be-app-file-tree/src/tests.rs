@@ -63,6 +63,7 @@ mod a_row_dragged_out_says_which_tab_it_is;
 mod a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place;
 mod a_row_dropped_into_an_open_folder_as_its_gap_closes_takes_what_is_left_of_it;
 mod a_row_in_a_folder_is_reordered_among_its_siblings;
+mod a_row_says_at_most_two_things_of_its_block;
 mod a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon;
 mod a_row_whose_container_keeps_no_order_only_moves_into_folders;
 mod a_section_of_the_files_opens_as_a_page_of_its_own;
@@ -141,6 +142,11 @@ mod unfileds_page_takes_what_is_new_and_what_is_moved_there;
 mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
 mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
 mod what_was_done_to_the_files_is_told_with_undo_beside_it;
+
+mod a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon;
+
+mod a_page_that_shows_nothing_says_why;
+mod an_empty_folder_offers_the_kinds_of_new_where_one_may_add;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -239,18 +245,44 @@ impl Fixture {
         self.settle();
     }
 
+    fn on_page(&self) -> bool {
+        self.test.document().find_test_id("file-tree.page").is_some()
+    }
+
     fn new(&mut self) {
-        self.test.pick_menu("file-tree.new");
+        match self.on_page() {
+            true => self.test.click("file-tree.new"),
+            false => self.test.pick_menu("file-tree.new"),
+        }
         self.settle();
     }
 
-    fn show_as(&mut self, display: &str) {
-        self.test.pick_menu(&format!("file-tree.display.{display}"));
-        self.settle();
+    /// Shows a page as a list, `compact` or `comfortable`, or as a grid, `small` or `large`.
+    fn show_as(&mut self, size: &str) {
+        if self.on_page() {
+            let display = match size {
+                "small" | "large" => "grid",
+                _ => "list",
+            };
+            self.test.click(format!("file-tree.display.{display}"));
+            self.settle();
+        }
+        self.arrange(&format!("file-tree.size.{size}"));
     }
 
     fn sort_by(&mut self, sort: &str) {
-        self.test.pick_menu(&format!("file-tree.sort.{sort}"));
+        self.arrange(&format!("file-tree.sort.{sort}"));
+    }
+
+    fn arrange(&mut self, choice: &str) {
+        match self.on_page() {
+            true => {
+                self.test.click("file-tree.order");
+                self.settle();
+                self.test.click(format!("view.{choice}"));
+            }
+            false => self.test.pick_menu(choice),
+        }
         self.settle();
     }
 
@@ -487,16 +519,15 @@ fn my_files(fixture: &mut Fixture, inside: Vec<be_sdk_beui::BlockInfo>) -> Uuid 
     MY_FILES
 }
 
+const HOLDS_BLOCKS: be_sdk_beui::ChildOperations = be_sdk_beui::ChildOperations {
+    add: true,
+    delete: true,
+    replace: true,
+    reorder: true,
+};
+
 fn containers_hold_blocks(fixture: &mut Fixture) {
-    containers(
-        fixture,
-        be_sdk_beui::ChildOperations {
-            add: true,
-            delete: true,
-            replace: true,
-            reorder: true,
-        },
-    );
+    containers(fixture, HOLDS_BLOCKS);
 }
 
 fn folders_zoom(fixture: &mut Fixture) {
@@ -725,10 +756,13 @@ fn expand(
 
 const PLAIN: Uuid = Uuid::from_u128(1);
 
+const LISTINGS: [&str; 2] = ["file-tree.files", "file-tree.page"];
+
 fn open_item(document: &Document, node: NodeId, label: &str, open: bool) -> Option<Pos2> {
     let open = match document.node_kind(node) {
         "overlay" => document.node_detail(node).as_deref() == Some("open"),
-        _ => open,
+        // What lists the rows is within the overlay of its menu.
+        _ => open && !(document.node_test_ids(node).iter()).any(|id| LISTINGS.contains(&&**id)),
     };
     let text = document.node_detail(node).unwrap_or_default();
     if open && document.node_kind(node) == "text" && text.trim_matches('"') == label {
