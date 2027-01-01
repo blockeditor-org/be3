@@ -666,7 +666,7 @@ fn text(words: &[&str]) -> Result<String> {
 fn is_file_name(text: &str) -> bool {
     let path = Path::new(text);
     let ends_as_one = path.extension().is_some_and(|end| {
-        end.len() <= 4
+        (1..=4).contains(&end.len())
             && end
                 .to_string_lossy()
                 .chars()
