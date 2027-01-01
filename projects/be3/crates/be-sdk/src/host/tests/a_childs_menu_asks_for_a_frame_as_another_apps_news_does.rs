@@ -1,5 +1,5 @@
 use be_sdk_api::{
-    ChildId, ChildPreview, ChildStatus, EditorInstanceId, EditorState, InteractionMode, MenuEntry,
+    ChildId, ChildPreview, ChildStatus, EditorInstanceId, EditorState, MenuEntry,
 };
 
 use super::*;
@@ -21,9 +21,6 @@ fn a_childs_menu_asks_for_a_frame_as_another_apps_news_does() {
                 ..ViewState::default()
             },
             available,
-            active: true,
-            taken_back: None,
-            interaction: InteractionMode::Live,
             error: None,
             reopens: false,
             creation: None,
