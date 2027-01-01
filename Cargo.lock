@@ -2229,6 +2229,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-dictionary"
+version = "0.1.0"
+dependencies = [
+ "be-wasm-schema",
+ "zstd",
+]
+
+[[package]]
 name = "be-lib-diff"
 version = "0.1.0"
 dependencies = [
@@ -3414,6 +3422,15 @@ dependencies = [
  "ureq",
  "uuid",
  "x509-cert 0.2.5",
+]
+
+[[package]]
+name = "be-tool-dictionary"
+version = "0.1.0"
+dependencies = [
+ "be-lib-dictionary",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
