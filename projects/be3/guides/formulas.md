@@ -16,16 +16,19 @@ what was an error before, and a function that is to do something else gets anoth
   operand binds tighter than any of them, so `-2^2` is 4, and a `%` after it tighter still.
 - **Blanks** are 0 to arithmetic and equal to an empty text, not to 0. `TRUE` is 1. A text that reads as a number is that number to
   arithmetic, and functions over many values skip it, as they do whatever is not a number.
-- **Dates** plus a number are days later, and a date less another is the days between. A text such as `"2026-03-01"` is a date beside one.
+- **Dates** plus a number are days later, and a date less another is the days between, a blank less a date a blank. A text such as `"2026-03-01"` is a date beside one.
 - **Names** are compared whatever their case, as texts are. One that isn't a single word, or reads as an A1, stands in `[` and `]`.
   `Column`, `Table.Column`, `Column.Choice`, `Table.Column.Choice`, `A1`, `A1:B3`, `C:C`, each of those after `Table.`, and `$` in them. A
-  column's name wins over an A1. In a table of two columns `Table.Name` is the second cell of the row whose first says `Name`.
+  column's name wins over an A1, so an A1 shown in a table that has since got a column of that name reads as the column if it is typed
+  again. In a table of two columns `Table.Name` is the second cell of the row whose first says `Name`.
   Two tables, columns or choices of one name are told apart by a number, `Costs (2)`.
 - **A column of the formula's own table** is all its rows where a function takes many (`Function`'s signature says where), and this row
   elsewhere. That is settled as it is typed and stored (`FormulaRows`). One of another table is always all its rows.
 - **Lists** are worked with value by value, `SUM(Each * Seats)`. A cell holds one value, so a list of several is `#MANY`.
-- **A word that named nothing as it was typed** stays a word, and nothing of its formula is worked out: nor does `IFERROR` catch it, as a
-  function that one build lacks another has. It catches neither what is still loading nor what this person may not read.
+- **A word that named nothing as it was typed** stays a word, and nothing of its formula is worked out.
+- **`IFERROR`** catches no error of a formula this build can't read (`#NAME`, `#SYNTAX`, `#INCOMPLETE`, `#LIMIT`), whether its own or that of a
+  cell it reads: a later build may read it, and would come to something else. It catches neither what is still loading nor what this
+  person may not read.
 
 ## Working it out
 
