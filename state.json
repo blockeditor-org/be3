@@ -273,15 +273,15 @@
       "builder": "home",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798787809,
+      "stage": "submitted",
+      "since": 1798787941,
       "review": {
         "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
         "passed": true,
         "notes": "Read, not run. The command does what the task asks: it refuses a branch that is not pushed, one that is another open task's, and a task in a batch (only a task being worked on can be moved), and it leaves the review to the commit; the test covers each, and protocol.md and the help are up to date. Suggestions that do not block: (1) 'branch main' or a factory/ branch is accepted, after which next tells the builder to switch to and push that branch; the sheet's branch: field has the same gap, so one check for both would do. (2) The test's in-a-batch case asserts only is_err(); checking for 'working on no task' would pin the reason. (3) next still says 'rebased onto main if it conflicts' without naming ./scripts/factory branch, where a builder would want it."
       },
-      "commit": null,
-      "report": "",
+      "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
+      "report": "Task 36: `./scripts/factory branch NAME` puts the task its caller works on onto another pushed branch. It is refused when the branch is not on the remote, is another open task's, or the caller works on no task, as while its task is handed in or in a batch. The review stays with the commit, so a pure rebase needs no new one. protocol.md and the help say so; its guide had no written way around, so nothing was removed there.\nTests: be-tool-factory's 29 pass, one of them new. Nothing else was run.\nFor the backlog, from the review: neither this command nor a sheet's branch: refuses main or a factory/ branch, and one check could cover both; the text of next says 'rebased onto main if it conflicts' without naming the command.",
       "returned": null
     }
   ],
