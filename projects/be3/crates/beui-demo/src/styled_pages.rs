@@ -4120,7 +4120,7 @@ fn DiskFiles() -> NodeId {
                                 </CollectionTree>
                             },
                             Arranged::List => view! {
-                                <CollectionList
+                                <Scroll><CollectionList
                                     keys={disk_rows(None, &[])}
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     leading={move |row: CollectionEntryHandle<usize>| {
@@ -4130,7 +4130,7 @@ fn DiskFiles() -> NodeId {
                                             </Text>
                                         })])
                                     }}
-                                />
+                                /></Scroll>
                             },
                             Arranged::Groups => view! {
                                 <Scroll>

@@ -39,6 +39,9 @@ pub enum Material {
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
     /// and where they are, whatever is behind them all.
     Seam,
+    /// What lies behind the round corners of a piece that has others beside it: their fill where they
+    /// are not glass, so that no `Seam` fills those, and where they are, whatever is behind them all.
+    Behind,
     /// The line between two pieces of the pane it lies in, which it cuts.
     Cut,
 }
@@ -71,7 +74,7 @@ fn plus(light: [f32; 3], more: [f32; 3]) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 9] = [
+    pub const ALL: [Material; 10] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
@@ -80,6 +83,7 @@ impl Material {
         Material::Panel,
         Material::Danger,
         Material::Seam,
+        Material::Behind,
         Material::Cut,
     ];
 
@@ -94,6 +98,7 @@ impl Material {
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
+            Material::Behind => "behind",
             Material::Cut => "cut",
         }
     }
@@ -108,9 +113,14 @@ impl Material {
             (Material::Seam | Material::Cut, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
-            (Material::Bar | Material::Chrome | Material::Panel | Material::Danger, _) => {
-                ColorRole::Surface
-            }
+            (
+                Material::Bar
+                | Material::Chrome
+                | Material::Panel
+                | Material::Danger
+                | Material::Behind,
+                _,
+            ) => ColorRole::Surface,
         }
     }
 
@@ -127,7 +137,7 @@ impl Material {
         match self {
             _ if !has_glass(kind) => None,
             Material::None => None,
-            Material::Seam => Some(EffectPart::Gap),
+            Material::Seam | Material::Behind => Some(EffectPart::Gap),
             _ => {
                 let look = self.look(kind, hovered, background, over_page);
                 Some(EffectPart::Pane {
