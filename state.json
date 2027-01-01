@@ -172,15 +172,15 @@
       "builder": "home",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798789980,
+      "stage": "submitted",
+      "since": 1798799676,
       "review": {
         "commit": "24b5f76dcf377729dd87183d549a2664b04afdcb",
         "passed": true,
         "notes": "Both points are fixed and tested: a double click or Enter on a section's row leaves its fold as it was, and workspaces.md says what attaching does. The four suggestions are taken up, and the change to CollectionOpen::clicks has all its callers migrated.\n\nSuggestion, not blocking: ui.rs in be-app-file-tree, `choose` (Enter in the filter) still says `clicks: 2`, where Enter now says 0. It does no harm today, as the filter's first answer is never a section, but would flip a fold if it came to be one."
       },
-      "commit": null,
-      "report": "",
+      "commit": "24b5f76dcf377729dd87183d549a2664b04afdcb",
+      "report": "Unfiled, Shared with me and Recently Deleted open as pages over the files or in a tab of their own, by a block per account whose id is known beforehand (be_block::FilesSection). One click folds a section's row as before; a double click, Enter, the middle button and the row's menu open its page. Shared and Deleted are views of the files' editor kept in the account's settings; Unfiled uses its own block. They are made without the network, listed nowhere, and no app may change, share, move or delete them.\n\nFound on the way and cured at the source:\n- After a restart without the network Recently Deleted said \"Nothing deleted\": a deleted block keeps its parent, and what the device kept of the listing only counted blocks with no parent. Offline and in a local account the deleted blocks are now read from what their parents name (be-block-client, Peer::deleted_here).\n- CollectionOpen::clicks is now 0 for Enter, so that a double click can be told from it.\n\nTests: the suites of be-block, be-block-client, be-host-core, be-host-stack, be-host-blocks, be-block-type-host, be-sdk, be-sdk-api, be-sdk-beui, be-sdk-shell, be-server, be-app-file-tree, be-app-workspace, beui-host and beui-components-unstyled pass. Those of the first group were run before the review's fixes, and the crates these touch again after them. The whole host suite ran once, before those fixes: 482 passed, 2 failed for a fault of mine (nothing could be made in Unfiled by an export), since cured; those two, and the tests of sections, sharing, the phone's files, restore, paste and the picker pass since. The whole host suite was not run again.\n\nPaintings: about 155 of the host's changed. Nearly all gain the \"...\" button of the sections' rows. About a dozen (the Reports pages, the strip on a phone, the theme's page on a phone, the floating bars over a text, a search on a phone) were stale on the branch's base from the changes of the look and are accepted as the base's code draws them; I looked at a sample of those. Accepted paintings conflict with main, nothing else does, so it is not rebased.\n\nNot done: a local account's section pages stay behind with its settings when it is attached; an open tab of one is then not carried over.\n\nFor the backlog:\n- be-app-file-tree's `choose` (Enter in the filter) still says clicks: 2 where Enter is 0 now; harmless, as the first answer is never a section, and the filter goes with step 3.\n- Offline and in a local account Recently Deleted reads the head of every block that has others in it each time it is listed, as backrefs do; if that gets slow it wants an index.",
       "returned": null
     },
     {
