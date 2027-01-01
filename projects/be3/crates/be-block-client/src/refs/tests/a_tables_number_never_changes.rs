@@ -46,6 +46,7 @@ fn a_tables_number_never_changes() {
         (Table::OpenEdit, 39),
         (Table::ListedThrough, 40),
         (Table::ForGood, 41),
+        (Table::Older, 42),
     ];
     assert_eq!(Table::ALL.map(|table| (table, table.code())), numbers);
 }

@@ -338,6 +338,8 @@ impl<S: ObjectStore> Peer<S> {
         let used = histories.values().map(|held| held.used).max().unwrap_or(0) + 1;
         let held = histories.entry(block).or_default();
         held.used = used;
+        // What its head reaches through no commit this device has is listed all the same.
+        let heads: Vec<CommitId> = head.into_iter().chain(self.refs.older(block)).collect();
         if held.head == head && held.missing.is_empty() {
             return Ok(held.entries.clone());
         }
@@ -347,8 +349,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut added = Vec::new();
         // A commit missing here is looked for again by the next walk: it may be fetched since.
         let mut missing = HashSet::new();
-        let mut stack: Vec<(CommitId, bool)> = head
-            .into_iter()
+        let mut stack: Vec<(CommitId, bool)> = (heads.iter().copied())
             .chain(held.missing.drain())
             .map(|id| (id, false))
             .collect();
@@ -392,7 +393,7 @@ impl<S: ObjectStore> Peer<S> {
             .collect();
         let mut entries: Vec<be_block_protocol::HistoryEntry> = Vec::new();
         let mut visited = HashSet::new();
-        let mut stack: Vec<(CommitId, bool)> = head.into_iter().map(|id| (id, false)).collect();
+        let mut stack: Vec<(CommitId, bool)> = heads.iter().map(|id| (*id, false)).collect();
         while let Some((id, parents_down)) = stack.pop() {
             if parents_down {
                 if let Some(entry) = known.remove(&id) {
@@ -430,7 +431,7 @@ impl<S: ObjectStore> Peer<S> {
             .collect();
         held.missing = missing
             .into_iter()
-            .filter(|id| Some(*id) == head || parents.contains(id))
+            .filter(|id| heads.contains(id) || parents.contains(id))
             .collect();
         held.entries = entries;
         held.head = head;
@@ -722,7 +723,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// A local account's `block` holds `objects` too: its size counts the bytes of those it did
     /// not hold yet, as a server counts the distinct objects a block holds (`Refs::grow`).
-    fn grow_locally(&self, block: Uuid, objects: &[Hash]) -> Result<(), ClientError> {
+    pub(super) fn grow_locally(&self, block: Uuid, objects: &[Hash]) -> Result<(), ClientError> {
         let unheld = self.refs.unheld_objects(block, objects);
         let store = self.commits.vault().store();
         let mut bytes = 0u64;

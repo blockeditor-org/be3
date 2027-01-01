@@ -118,6 +118,9 @@ pub fn agent_email(account: Uuid) -> String {
 }
 
 pub const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
+/// The most objects one `Query::HeldForGood` answers.
+pub const MAX_HOLDS_READ: usize = 4096;
+
 /// The most blocks one `Query::Blocks` or `Query::Taken` names.
 pub const MAX_SUMMARIES_ASKED: usize = 4096;
 
@@ -618,6 +621,7 @@ answers!(FromPage, from_page, Page {
     Contents => Contents,
     Listed => Listed,
     Tree => ChangedPage,
+    HeldForGood => Vec<be_lib_parts::Hash>,
     Journal => Option<Journal>,
     History => HistoryPage,
     Log => AccessLogPage,

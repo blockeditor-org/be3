@@ -85,6 +85,9 @@ pub enum Query {
         after: ChangeCursor,
         limit: u32,
     },
+    /// What the block holds for as long as it exists (`Hold::Lasting`), in the order of the hashes:
+    /// at most `be_block_protocol::MAX_HOLDS_READ`, those past `after`. Needs View.
+    HeldForGood { block: BlockId, after: Option<Hash> },
     /// The block's journal as it stands, without joining its session. Needs View.
     Journal(BlockId),
     /// The block's history (`HistoryPage`), whole or, after the cursor a listing answered
@@ -291,6 +294,7 @@ pub enum Page {
     Contents(Contents),
     Listed(Listed),
     Tree(ChangedPage),
+    HeldForGood(Vec<Hash>),
     Journal(Option<Journal>),
     History(HistoryPage),
     Log(AccessLogPage),

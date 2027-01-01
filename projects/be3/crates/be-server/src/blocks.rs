@@ -1697,6 +1697,31 @@ impl ServerStore {
         .await
     }
 
+    /// What `block` holds for good, in the order of the hashes, from the first past `after`.
+    pub async fn held_for_good(
+        &self,
+        organization: Uuid,
+        block: Uuid,
+        after: Option<Hash>,
+    ) -> Result<Vec<Hash>, ServerError> {
+        self.with_graph(organization, move |_, _, database| {
+            let mut statement = database.prepare_cached(
+                "SELECT hash FROM block_objects
+                 WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NULL AND hash > ?3
+                 ORDER BY hash LIMIT ?4",
+            )?;
+            let after = after.map(|after| after.to_hex()).unwrap_or_default();
+            let most = be_block_protocol::MAX_HOLDS_READ as i64;
+            let held = statement.query_map(
+                params![organization.to_string(), block.to_string(), after, most],
+                |row| row.get::<_, String>(0),
+            )?;
+            held.map(|hash| Hash::from_hex(&hash?).ok_or(ServerError::Corrupt))
+                .collect()
+        })
+        .await
+    }
+
     /// Ends the `Hold::UntilCommitted` holds past their grace (`hold_objects`), uncharging their
     /// blocks, and deletes what nothing holds any more. A hold lasts while what no commit holds
     /// yet may name its object: any of the block's, while its journal holds entries (an

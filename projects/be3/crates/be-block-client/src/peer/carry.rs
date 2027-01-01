@@ -49,6 +49,8 @@ pub struct Brings {
     log: Vec<ExportedEntry>,
     /// How many of the entries of its log the account it goes to has.
     logged: usize,
+    /// The commits its server still has of it that none of `commits` is.
+    older: Vec<CommitId>,
 }
 
 /// What of a block goes into the outbox of the account it is carried to.
@@ -154,6 +156,36 @@ impl<S: ObjectStore> Peer<S> {
             from.refs.defined_elsewhere(&brings.summary)?;
         }
         self.settle_locally()?;
+        if self.local {
+            for (brings, _) in blocks {
+                self.carried_here(from, brings).await?;
+            }
+            // No server tells again what the summaries say.
+            self.refs.write_waiting()?;
+        }
+        Ok(())
+    }
+
+    /// Keeps of what `brings` carried to this account, which has no server, what such an account
+    /// says itself: the versions the server had of it that nothing it has leads to any more, and
+    /// that a block with a log is only read. What was written in that on both sides would have no
+    /// order to be merged in (`logged_of`).
+    async fn carried_here(&self, from: &Self, brings: &Brings) -> Result<(), ClientError> {
+        let block = brings.summary.id;
+        self.refs.keep_older(block, &brings.older)?;
+        for commit in &brings.older {
+            let held = from.commits.get(*commit)?;
+            let mut objects = from.objects_of(&held.manifest).await?;
+            objects.push(commit.hash());
+            self.grow_locally(block, &objects)?;
+        }
+        if !brings.log.is_empty()
+            && !from.local
+            && let Some(mut summary) = self.refs.summary(block)
+        {
+            summary.access = be_block_graph::Access::View;
+            self.refs.revise(summary)?;
+        }
         Ok(())
     }
 
@@ -175,6 +207,9 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Those of `blocks` the server has, whoever's they are.
     pub async fn ids_taken(&self, blocks: &[Uuid]) -> Result<Vec<Uuid>, ClientError> {
+        if self.local {
+            return Ok(Vec::new());
+        }
         let mut taken = Vec::new();
         for group in blocks.chunks(be_block_protocol::MAX_SUMMARIES_ASKED) {
             let asked = be_block_protocol::read::<Vec<Uuid>, _>(
@@ -189,6 +224,13 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What the account's space holds and may.
     pub async fn storage(&self) -> Result<be_block_protocol::AccountStorage, ClientError> {
+        if self.local {
+            return Ok(be_block_protocol::AccountStorage {
+                held: 0,
+                pending: 0,
+                quota: None,
+            });
+        }
         crate::ask(be_block_protocol::read(
             &self.connection(),
             None,
@@ -231,12 +273,16 @@ impl<S: ObjectStore> Peer<S> {
         if there.is_some() && commits.is_empty() && logged == log.len() && !defined {
             return Ok(None);
         }
-        let for_good = from.refs.held_for_good(block);
+        let for_good = from.held_for_good(block).await?;
         for object in &for_good {
             if !from.commits.vault().store().has(*object)? {
                 return Err(ClientError::MissingObject(*object));
             }
         }
+        let older = match self.local && summary.head.is_some() {
+            true => from.older(block, &commits).await?,
+            false => Vec::new(),
+        };
         let keys = from.data_keys(summary)?;
         if keys.iter().any(|key| !self.keys.may_keep(block, *key)) {
             return Err(ClientError::Forged(block));
@@ -257,6 +303,7 @@ impl<S: ObjectStore> Peer<S> {
             keys,
             log,
             logged,
+            older,
         }))
     }
 
@@ -367,7 +414,26 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     fn newest(&self, summary: &BlockSummary) -> Option<CommitId> {
-        self.held_head(summary.id).or(summary.head)
+        match self.local {
+            true => self.held_head(summary.id).or(summary.head),
+            // Nothing of it waits here as it is carried, and the server said so much.
+            false => summary.head,
+        }
+    }
+
+    /// What this account's server has of the history of `block` and this device too, but for
+    /// `commits`.
+    async fn older(&self, block: Uuid, commits: &[Pending]) -> Result<Vec<CommitId>, ClientError> {
+        let listed = self.read_history(block, None).await?.entries;
+        let mut older: Vec<CommitId> = listed.into_iter().map(|entry| entry.commit).collect();
+        older.retain(|commit| !commits.iter().any(|pending| pending.commit == *commit));
+        let mut held = Vec::with_capacity(older.len());
+        for commit in older {
+            if self.held_whole(commit)? {
+                held.push(commit);
+            }
+        }
+        Ok(held)
     }
 
     /// The content `made` gives a block this account has.

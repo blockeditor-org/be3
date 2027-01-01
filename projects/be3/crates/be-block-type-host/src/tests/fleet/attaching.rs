@@ -7,6 +7,7 @@ use be_type_workspace::WorkspaceContent;
 
 use super::*;
 use crate::attach::{Arrives, Lists, Names, NotAttached, Row, Survey, attach, survey};
+use crate::detach::{Found, Had, Lacking, Settles, detach, gather};
 use crate::transfer::Asked;
 
 pub(in crate::tests) const FILES_FROM: &str = "Files from Laptop";
@@ -188,6 +189,13 @@ impl Attaching {
         self.refs = RefsDb::open(&self.file).expect("the device's refs open again");
     }
 
+    /// Lets go of all the device keeps of the local account, as one begins that is made anew.
+    pub(in crate::tests) fn forget_local(&mut self) {
+        let (account, organization, _) = &self.local;
+        let gone = self.refs.forget("", *account, *organization);
+        gone.expect("the device's refs are written");
+    }
+
     /// Runs `with` as another device of the online account.
     pub(in crate::tests) fn elsewhere<T>(
         &mut self,
@@ -218,6 +226,11 @@ impl Attaching {
             workspace_as(another, id, "Planted").await;
         });
         self.server.overlook(account, false);
+    }
+
+    /// Has the server lose the bytes of `object`.
+    pub(in crate::tests) fn lose(&self, object: be_lib_parts::Hash) {
+        self.server.lose_object(object);
     }
 
     /// Has the network carry so much from now on.
@@ -281,7 +294,47 @@ impl Lists for ListsIn<'_> {
     }
 }
 
+/// Sends what waits, and has no edit taken into a commit.
+struct Sends<'a>(&'a Accounts);
+
+impl Settles for Sends<'_> {
+    fn settle(
+        &mut self,
+        _: Vec<(Uuid, Uuid)>,
+    ) -> Asked<'_, Result<(), be_block_client::ClientError>> {
+        Box::pin(async move {
+            while self.0.online.outbox_front(1) != [] {
+                self.0.online.drain(|_| false).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
 impl Accounts {
+    /// Has all files of the online account here, with how far it was as each came.
+    pub(in crate::tests) async fn gather(
+        &self,
+    ) -> Result<(Result<Found, Vec<Lacking>>, Vec<Had>), be_block_client::ClientError> {
+        let told = Mutex::new(Vec::new());
+        let had = |had| told.lock().unwrap().push(had);
+        let found = gather(&self.online, &mut Sends(self), &had).await?;
+        Ok((found, told.into_inner().unwrap()))
+    }
+
+    /// Has the local account, which has nothing, go on with the files of the online one: what
+    /// stays there.
+    pub(in crate::tests) async fn detach(
+        &self,
+    ) -> Result<Result<Found, Vec<Lacking>>, be_block_client::ClientError> {
+        let found = match self.gather().await?.0 {
+            Ok(found) => found,
+            Err(lacking) => return Ok(Err(lacking)),
+        };
+        let detached = detach(&self.online, &self.local, &found, "Online").await?;
+        Ok(detached.map(|()| found))
+    }
+
     pub(in crate::tests) async fn survey(&mut self) -> Survey {
         let (local, online) = (&self.local, &*self.online);
         let mut modules = ListsIn(&mut self.replicas, (&self.online, &self.shared));
