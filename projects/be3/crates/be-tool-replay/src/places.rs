@@ -136,20 +136,21 @@ fn bounds(layer: &Placed) -> Rect {
     layer.transform.bounds(shown)
 }
 
-/// Its number, when it was made, due and shown, and after which of the root's steps.
+/// Its number, when it was made, due and shown, when its window closed if it was the last, and after which of the root's steps.
 fn told(number: usize, frame: &Frame) -> String {
     let after = |at: Option<Duration>, what: &str| {
         let after = at.map(|at| (at.as_secs_f64() - frame.at.as_secs_f64()) * 1000.0);
         after.map_or(String::new(), |after| format!(", {what} {after:+.1} ms"))
     };
     format!(
-        "{:9.3} s  frame {number}{}{}{}, after the root's step {}",
+        "{:9.3} s  frame {number}{}{}{}{}, after the root's step {}",
         frame.at.as_secs_f64(),
         frame
             .window
             .map_or(String::new(), |id| format!(" of its window {id}")),
         after(frame.due, "due"),
         after(frame.shown, "shown"),
+        after(frame.closed, "its window closed"),
         frame.steps,
     )
 }
