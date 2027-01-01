@@ -67,6 +67,8 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   which is handed out too early otherwise. They all say `plan: NAME`, and the sheet's `=== plan: NAME` holds what they share:
   the plan's file, a link to its design, decisions that hold for all. `next` and `show` print that with each task,
   so its builder and its reviewer read it. A plan goes with its last task.
+- A task that makes a design or a plan says in its text who approves it: you, unless the user asked to. Approve it yourself as you read its
+  report, turn its steps into tasks at once, and show the user the result without waiting for an answer.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.
 - **`./scripts/factory run`** whenever it says to, a comment wakes you, or you marked something ready. It lands
   the batch if CI passed it, sends back what conflicts or breaks, and makes the next batch. It prints the
