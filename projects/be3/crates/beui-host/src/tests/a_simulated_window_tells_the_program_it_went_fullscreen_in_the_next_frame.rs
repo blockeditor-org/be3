@@ -43,9 +43,7 @@ fn a_simulated_window_tells_the_program_it_went_fullscreen_in_the_next_frame() {
         )
         .expect("the renderer loads");
 
-    let frame = runner
-        .frame(&mut window)
-        .expect("a loaded runner draws");
+    let frame = runner.frame(&mut window).expect("a loaded runner draws");
     assert!(!seen.get_untracked(), "the program has only asked");
     assert!(
         frame.again(),

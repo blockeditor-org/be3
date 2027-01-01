@@ -34,8 +34,12 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
                         >|_: ButtonHandle|
                             <Frame width={100.0} height={100.0} />
                         </Button>
-                        <Window size={vec2(40.0, 40.0)} blocks=true open={asked} at={pos2(200.0, 120.0)}>
-                            |_: WindowHandle|
+                        <Window
+                            size={vec2(40.0, 40.0)}
+                            blocks=true
+                            open={asked}
+                            at={pos2(200.0, 120.0)}
+                        >|_: WindowHandle|
                             <Frame width={40.0} height={40.0} />
                         </Window>
                     </List>
@@ -65,7 +69,11 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
         }
     };
     click(&mut stepped, window);
-    assert_eq!(presses.get_untracked(), (0, 0), "the dialog blocks its window");
+    assert_eq!(
+        presses.get_untracked(),
+        (0, 0),
+        "the dialog blocks its window"
+    );
     click(&mut stepped, WindowId::MAIN);
     assert_eq!(presses.get_untracked(), (1, 0), "and no other");
 

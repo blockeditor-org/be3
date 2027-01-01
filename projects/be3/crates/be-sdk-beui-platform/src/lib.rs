@@ -1131,10 +1131,7 @@ impl Regions for ModuleRunner {
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));
         }
         self.describe_views(regions);
-        let Some(frame) = self
-            .runner
-            .frame(&mut HostPlatform(used))
-        else {
+        let Some(frame) = self.runner.frame(&mut HostPlatform(used)) else {
             return Err(self.stopped());
         };
         self.match_windows(ratio, regions, active);

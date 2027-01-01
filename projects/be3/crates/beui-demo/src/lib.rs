@@ -964,8 +964,8 @@ fn EmptyPanel() -> NodeId {
 }
 
 /// The demo on Android, which its activity calls in the library.
-// unsafe(ffi)
 #[cfg(target_os = "android")]
+// unsafe(ffi)
 #[unsafe(no_mangle)]
 fn android_main(_: beui_host_window::AndroidApp) {
     let options = beui_host_window::RunOptions::default();

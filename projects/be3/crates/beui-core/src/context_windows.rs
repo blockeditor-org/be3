@@ -8,8 +8,8 @@ use std::collections::VecDeque;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{
-    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowPlacement, WindowReport,
-    WindowRequest,
+    CursorIcon, Event, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowPlacement,
+    WindowReport, WindowRequest,
 };
 
 use crate::display::Layer;
@@ -425,7 +425,9 @@ impl WindowsState {
 
     pub(crate) fn covered(&self, window: WindowId) -> Sides {
         let known = self.known.borrow();
-        known.get(&window).map_or(Sides::ZERO, |known| known.covered)
+        known
+            .get(&window)
+            .map_or(Sides::ZERO, |known| known.covered)
     }
 
     /// The pixels per point the platform reports `window` to be laid out at, when it reported

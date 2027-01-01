@@ -606,8 +606,7 @@ impl InSpace {
         for input in inputs {
             self.runner.push(input);
         }
-        self.runner
-            .frame(&mut Nowhere);
+        self.runner.frame(&mut Nowhere);
         ::beui_reactive::flush();
     }
 
@@ -622,8 +621,7 @@ impl InSpace {
         for controller in controllers {
             self.runner.push(controller);
         }
-        self.runner
-            .frame(&mut Nowhere);
+        self.runner.frame(&mut Nowhere);
         ::beui_reactive::flush();
     }
 

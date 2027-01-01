@@ -245,7 +245,12 @@ impl PlatformHandle for WinitPlatform<'_> {
         file_saver::open(request, answer);
     }
 
-    fn show_window(&mut self, _window: be_lib_ui_types::WindowId, state: &WindowState, shown: &WindowState) {
+    fn show_window(
+        &mut self,
+        _window: be_lib_ui_types::WindowId,
+        state: &WindowState,
+        shown: &WindowState,
+    ) {
         if state.cursor_image != shown.cursor_image {
             self.surface.image_cursor = state.cursor_image.as_ref().and_then(|image| {
                 let (x, y) = image.hotspot;
@@ -307,7 +312,11 @@ impl PlatformHandle for WinitPlatform<'_> {
         self.surface.window.focus_window();
     }
 
-    fn publish_accessibility(&mut self, _window: be_lib_ui_types::WindowId, tree: &mut dyn FnMut() -> TreeUpdate) {
+    fn publish_accessibility(
+        &mut self,
+        _window: be_lib_ui_types::WindowId,
+        tree: &mut dyn FnMut() -> TreeUpdate,
+    ) {
         self.surface.accessibility.update_if_active(tree);
     }
 
@@ -844,7 +853,8 @@ impl ApplicationHandler for Runner {
                 Request::Action(request) => AccessibilityRequest::Action(request),
                 Request::Deactivated => AccessibilityRequest::Deactivated,
             };
-            self.app.accessibility(be_lib_ui_types::WindowId::MAIN, request);
+            self.app
+                .accessibility(be_lib_ui_types::WindowId::MAIN, request);
         }
     }
 

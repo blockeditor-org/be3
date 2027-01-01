@@ -75,9 +75,7 @@ fn an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there() {
     runner
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
-    runner
-        .frame(&mut Nowhere)
-        .expect("a loaded runner draws");
+    runner.frame(&mut Nowhere).expect("a loaded runner draws");
     runner.present();
 
     runner.exit();

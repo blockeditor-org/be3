@@ -686,7 +686,13 @@ impl Document {
                     parent,
                     reach: match top_level(layer.window) == front {
                         false => BackReach::Elsewhere,
-                        true if node.window.as_ref().is_some_and(|window| window.id == front) => BackReach::Window,
+                        true if node
+                            .window
+                            .as_ref()
+                            .is_some_and(|window| window.id == front) =>
+                        {
+                            BackReach::Window
+                        }
                         true => BackReach::Within,
                     },
                     inert_below: node.inert_below,

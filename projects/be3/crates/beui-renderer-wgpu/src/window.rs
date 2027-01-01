@@ -89,7 +89,12 @@ impl Renderer for WindowSurface {
         };
         let gpu = self.gpu.beside();
         let mut target = Target::new(gpu.format);
-        target.attach(&gpu, gpu.instance.create_surface(window.clone())?, width, height)?;
+        target.attach(
+            &gpu,
+            gpu.instance.create_surface(window.clone())?,
+            width,
+            height,
+        )?;
         Ok(Box::new(Self {
             gpu,
             target,

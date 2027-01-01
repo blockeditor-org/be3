@@ -69,6 +69,5 @@ fn a_leased_surface_stays_leased_while_its_renderer_loads() {
 
     app.resumed(&mut platform).expect("the renderer loads");
     assert!(!lease.held(), "the OS may take it back once it loaded");
-    App::frame(&mut app, &mut platform)
-        .expect("a frame runs on the leased surface");
+    App::frame(&mut app, &mut platform).expect("a frame runs on the leased surface");
 }

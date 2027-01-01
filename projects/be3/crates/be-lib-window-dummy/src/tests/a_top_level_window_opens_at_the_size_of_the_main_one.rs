@@ -14,7 +14,9 @@ fn a_top_level_window_opens_at_the_size_of_the_main_one() {
         epaper: false,
     };
     let seen = seen_on(dummy, |setup| {
-        setup.get::<TopLevels>().expect("it opens top-level windows");
+        setup
+            .get::<TopLevels>()
+            .expect("it opens top-level windows");
         (TopLevels::placement(), Vec2::new(10.0, 10.0))
     });
     let shown = |window| Seen {

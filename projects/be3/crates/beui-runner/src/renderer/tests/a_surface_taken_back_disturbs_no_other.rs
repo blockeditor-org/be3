@@ -15,7 +15,10 @@ fn a_surface_taken_back_disturbs_no_other() {
     let draw = |renderer: &mut Leased| renderer.present(Color32::BLACK);
     draw(&mut stays);
     draw(&mut goes);
-    assert_eq!((drawn.take(), gone.take()), (vec!["present"], vec!["present"]));
+    assert_eq!(
+        (drawn.take(), gone.take()),
+        (vec!["present"], vec!["present"])
+    );
 
     std::thread::scope(|threads| {
         threads.spawn(|| taken_back.revoke());

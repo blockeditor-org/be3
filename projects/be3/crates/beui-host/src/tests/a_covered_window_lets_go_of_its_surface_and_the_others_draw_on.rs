@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use super::drawn_surfaces::{Surfaces, recorded};
 use super::*;
-use crate::unstyled::Window;
 use crate::top_level_placement;
+use crate::unstyled::Window;
 use crate::{WindowHandle, WindowId, WindowPlacement};
 use be_lib_window_dummy::Simulation;
 use be_lib_window_system::app::App;
@@ -86,7 +86,10 @@ fn a_covered_window_lets_go_of_its_surface_and_the_others_draw_on() {
     assert_eq!(middle(2), WHITE, "the other draws on without the main one");
 
     platform.cover(app, window);
-    assert!(app.frame(&mut platform).is_none(), "nothing is left to draw");
+    assert!(
+        app.frame(&mut platform).is_none(),
+        "nothing is left to draw"
+    );
 
     platform.uncover(app, WindowId::MAIN);
     frame(&mut platform, app);

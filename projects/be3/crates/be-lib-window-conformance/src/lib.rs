@@ -11,9 +11,7 @@ use std::time::{Duration, Instant};
 
 use be_lib_geometry::Vec2;
 use be_lib_ui_types::{ImeEvent, Input, Key, PointerButton, ScrollDelta, WindowId};
-use be_lib_window_system::app::{
-    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, Waker,
-};
+use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 

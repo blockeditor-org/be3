@@ -4,7 +4,7 @@ mod activity;
 mod clipboard;
 mod hint_session;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::ffi::CString;
 use std::fs::File;
@@ -28,12 +28,13 @@ use ndk::asset::AssetManager;
 use ndk::native_window::NativeWindow;
 use raw_window_handle as rwh;
 
+use activity::Shown;
 use be_lib_geometry::{Vec2, pos2, vec2};
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::window::WindowReport;
 use be_lib_ui_types::{
-    BackEdge, BackGesture, ImeEvent, Input, Key, Keystroke, Modifiers, Pen,
-    PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
+    BackEdge, BackGesture, ImeEvent, Input, Key, Keystroke, Modifiers, Pen, PenPhase,
+    PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
 use be_lib_ui_types::{ClipItem, FileSave};
 use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
@@ -52,7 +53,6 @@ use be_lib_window_system::platform::{
 };
 use be_lib_window_system::top_level::TopLevels;
 use be_lib_window_system::window::{Readiness, Refreshed, WindowState};
-use activity::Shown;
 use clipboard::Clipboard;
 
 const SURFACE_DETACH_WAIT: Duration = Duration::from_millis(100);
@@ -183,7 +183,7 @@ struct Shared {
     sender: Sender<Message>,
     receiver: Mutex<Option<Receiver<Message>>>,
     /// The lease of each window's surface.
-    leases: Mutex<HashMap<WindowId, Arc<SurfaceLease>>>,
+    leases: Mutex<BTreeMap<WindowId, Arc<SurfaceLease>>>,
     /// Set by the runner, under this lock, before its last look at the queue,
     /// so a message is either taken in or refused (`send`), never lost.
     stopped: Mutex<bool>,
@@ -376,9 +376,8 @@ impl AndroidPlatform {
     /// Opens a task for each window of `app`'s that is to be a top-level one, and closes those of
     /// the ones it no longer has.
     fn follow(&mut self, app: &dyn App) {
-        let wanted = |window: &AppWindow| {
-            window.id.is_main() || window.placement == TopLevels::placement()
-        };
+        let wanted =
+            |window: &AppWindow| window.id.is_main() || window.placement == TopLevels::placement();
         let windows = app.windows();
         let gone = self.windows.extract_if(.., |shown| {
             let mut windows = windows.iter();
@@ -567,7 +566,10 @@ impl Runner {
     /// Hands the app `input` in `window`, in its surface's pixels at its density, as it happened
     /// at `at`.
     fn push_at(&mut self, window: WindowId, input: Input, at: Instant) {
-        let scale = self.platform.shown(window).map_or(1.0, |shown| shown.density);
+        let scale = self
+            .platform
+            .shown(window)
+            .map_or(1.0, |shown| shown.density);
         self.app.event(Event::Input {
             window,
             input,
@@ -649,7 +651,10 @@ impl Runner {
             Happened::View(view) => {
                 let app = self.app.windows();
                 let state = app.iter().find(|open| open.id == window);
-                shown.shown_by(view, &state.map(|open| open.state.clone()).unwrap_or_default());
+                shown.shown_by(
+                    view,
+                    &state.map(|open| open.state.clone()).unwrap_or_default(),
+                );
             }
             Happened::Closed => {
                 self.let_go(window);
@@ -737,13 +742,16 @@ impl Runner {
                 text,
             } => {
                 self.hold(modifiers);
-                self.push(window, Input::Key(Keystroke {
-                    key,
-                    pressed,
-                    repeat,
-                    evdev,
-                    text,
-                }));
+                self.push(
+                    window,
+                    Input::Key(Keystroke {
+                        key,
+                        pressed,
+                        repeat,
+                        evdev,
+                        text,
+                    }),
+                );
             }
             Happened::Ime { event, serial } => {
                 shown.ime_serial = shown.ime_serial.max(serial);
@@ -1367,15 +1375,18 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeTouch<'local>(
 ) {
     let window = WindowId::from_raw(window.cast_unsigned());
     if let Some(phase) = touch_phase(phase) {
-        send(Message::In(window, Happened::Touch {
-            device,
-            id,
-            phase,
-            x,
-            y,
-            force: pressure,
-            at: monotonic(ago_nanos),
-        }));
+        send(Message::In(
+            window,
+            Happened::Touch {
+                device,
+                id,
+                phase,
+                x,
+                y,
+                force: pressure,
+                at: monotonic(ago_nanos),
+            },
+        ));
     }
 }
 
@@ -1413,17 +1424,20 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
         3 => PenPhase::Gone,
         _ => return,
     };
-    send(Message::In(window, Happened::Pen {
-        phase,
-        x,
-        y,
-        pen: Pen {
-            pressure,
-            tilt: vec2(tilt_x, tilt_y),
-            eraser,
+    send(Message::In(
+        window,
+        Happened::Pen {
+            phase,
+            x,
+            y,
+            pen: Pen {
+                pressure,
+                tilt: vec2(tilt_x, tilt_y),
+                eraser,
+            },
+            at: monotonic(ago_nanos),
         },
-        at: monotonic(ago_nanos),
-    }));
+    ));
 }
 
 // unsafe(ffi)
@@ -1460,14 +1474,17 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeKey<'local>(
     let handled = key.is_some() || types || is_modifier(code);
     let text = character.map(String::from);
     if handled {
-        send(Message::In(window, Happened::Key {
-            key,
-            pressed,
-            repeat: repeat > 0,
-            evdev: u32::try_from(scan_code).ok().filter(|evdev| *evdev > 0),
-            modifiers: modifiers(meta),
-            text,
-        }));
+        send(Message::In(
+            window,
+            Happened::Key {
+                key,
+                pressed,
+                repeat: repeat > 0,
+                evdev: u32::try_from(scan_code).ok().filter(|evdev| *evdev > 0),
+                modifiers: modifiers(meta),
+                text,
+            },
+        ));
     }
     handled
 }
@@ -1509,10 +1526,13 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeIme<'local>(
         },
         _ => return,
     };
-    send(Message::In(window, Happened::Ime {
-        event,
-        serial: u64::try_from(serial).unwrap_or(0),
-    }));
+    send(Message::In(
+        window,
+        Happened::Ime {
+            event,
+            serial: u64::try_from(serial).unwrap_or(0),
+        },
+    ));
 }
 
 // unsafe(ffi)

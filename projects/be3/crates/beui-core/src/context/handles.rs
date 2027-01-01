@@ -625,7 +625,11 @@ impl<'a> Windows<'a> {
     /// Says that the platform opens top-level windows beside the main one, each window opened at
     /// `placement`, under `WindowHosting::Placed`.
     pub fn set_top_level(&self, placement: WindowPlacement) {
-        self.context.inner.windows.top_level.replace(Some(placement));
+        self.context
+            .inner
+            .windows
+            .top_level
+            .replace(Some(placement));
     }
 
     /// Whether the platform shows a main window of its own.

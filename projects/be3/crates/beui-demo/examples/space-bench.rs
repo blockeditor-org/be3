@@ -5,7 +5,7 @@ mod bench {
     use std::time::{Duration, Instant};
 
     use be_lib_window_system::app::MainWindow;
-        use be_lib_window_system::app::{Setup, Waker};
+    use be_lib_window_system::app::{Setup, Waker};
     use be_lib_window_system::platform::PlatformHandle;
     use beui::WindowEdge;
     use beui::native::Context;

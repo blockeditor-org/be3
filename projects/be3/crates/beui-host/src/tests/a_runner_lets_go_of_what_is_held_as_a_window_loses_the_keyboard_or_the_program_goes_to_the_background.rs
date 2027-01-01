@@ -48,9 +48,7 @@ fn a_runner_lets_go_of_what_is_held_as_a_window_loses_the_keyboard_or_the_progra
             .start(loaded, Setup::new(Waker::new(|| {})))
             .expect("the renderer loads");
         let hears = |runner: &mut Runner| {
-            runner
-                .frame(&mut Nowhere)
-                .expect("a frame runs");
+            runner.frame(&mut Nowhere).expect("a frame runs");
             heard.update(std::mem::take)
         };
         hears(&mut runner);

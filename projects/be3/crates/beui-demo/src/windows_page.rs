@@ -130,9 +130,8 @@ fn OpenedWindow(window: Opened, close: Callback<WindowId>) -> NodeId {
         true => ColorRole::Background,
         false => ColorRole::Surface,
     };
-    let border = move || {
-        (!beside.get()).then(|| Border::new(ColorRole::Border).width(Stroke::Hairline))
-    };
+    let border =
+        move || (!beside.get()).then(|| Border::new(ColorRole::Border).width(Stroke::Hairline));
     let radius = move || match beside.get() {
         true => Radius::None,
         false => Radius::Card,
@@ -156,11 +155,7 @@ fn OpenedWindow(window: Opened, close: Callback<WindowId>) -> NodeId {
                 <Frame fill={fill} border={border} radius={radius} padding=PAGE_PADDING>
                     <List spacing=SECTION_SPACING>
                         <Text style=TextStyle::TITLE>{window.name}</Text>
-                        <TextInput
-                            @test_id="demo.windows.name"
-                            value={window.name}
-                            label="Name"
-                        />
+                        <TextInput @test_id="demo.windows.name" value={window.name} label="Name" />
                         <Text style=TextStyle::CAPTION>
                             "The page it was opened from has the same name for it."
                         </Text>

@@ -85,18 +85,14 @@ fn the_runner_tells_the_platform_only_what_changed() {
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
 
-    let frame = runner
-        .frame(&mut platform)
-        .expect("a loaded runner draws");
+    let frame = runner.frame(&mut platform).expect("a loaded runner draws");
     assert_eq!(
         log.update(std::mem::take),
         ["copy copied", "paste [\"text/plain\"]", "cursor Text"]
     );
     assert!(frame.deferred, "the pasted text waits for the next frame");
 
-    runner
-        .frame(&mut platform)
-        .expect("a loaded runner draws");
+    runner.frame(&mut platform).expect("a loaded runner draws");
     assert!(
         log.update(std::mem::take).is_empty(),
         "an unchanged cursor is not set again"

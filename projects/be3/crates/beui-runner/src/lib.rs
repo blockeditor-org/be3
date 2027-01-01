@@ -343,7 +343,8 @@ impl Runner {
     }
 
     pub fn accessibility_deactivated(&mut self, window: WindowId) {
-        self.publishing_accessibility.retain(|listened| *listened != window);
+        self.publishing_accessibility
+            .retain(|listened| *listened != window);
     }
 
     pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
@@ -434,8 +435,7 @@ impl Runner {
         if self.exited {
             return None;
         }
-        self.contain(|runner| runner.run_frame(platform))
-            .flatten()
+        self.contain(|runner| runner.run_frame(platform)).flatten()
     }
 
     fn contain<R>(&mut self, act: impl FnOnce(&mut Self) -> R) -> Option<R> {
@@ -677,7 +677,8 @@ impl Runner {
                 self.windows
                     .retain(|window| window.id.is_main() || window.id != closed);
                 self.beside.retain(|beside| beside.window != closed);
-                self.publishing_accessibility.retain(|window| *window != closed);
+                self.publishing_accessibility
+                    .retain(|window| *window != closed);
             }
             self.context.windows().report(report);
         }
@@ -737,12 +738,13 @@ impl Runner {
                 continue;
             };
             let title = shown.window.appearance.title.as_deref().unwrap_or_default();
-            services(&mut self.layers, platform).publish_accessibility(*window, &mut || {
-                match alone {
+            services(&mut self.layers, platform).publish_accessibility(
+                *window,
+                &mut || match alone {
                     true => output.accessibility_tree(title, screen),
                     false => output.window_accessibility_tree(*window, title, shown.size),
-                }
-            });
+                },
+            );
         }
 
         let mut below = services(&mut self.layers, platform);
@@ -1048,11 +1050,11 @@ impl Beside {
                     lease,
                     handed,
                 } => match lease.hold(handed) {
-                    Some(_held) => main
-                        .beside(Surface::Native(window), width, height)
-                        .map(|inner| -> Box<dyn Renderer> {
+                    Some(_held) => main.beside(Surface::Native(window), width, height).map(
+                        |inner| -> Box<dyn Renderer> {
                             Box::new(renderer::Leased::over(inner, Arc::clone(&lease), handed))
-                        }),
+                        },
+                    ),
                     // Taken back already: the next one it is handed is drawn to.
                     None => return false,
                 },

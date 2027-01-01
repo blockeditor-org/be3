@@ -6,9 +6,7 @@ use std::time::Duration;
 use be_lib_geometry::{Pos2, Vec2};
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::window::WindowPlacement;
-use be_lib_window_system::app::{
-    AccessibilityRequest, App, AppWindow, Frame, Lifecycle, Setup,
-};
+use be_lib_window_system::app::{AccessibilityRequest, App, AppWindow, Frame, Lifecycle, Setup};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Surface};
@@ -130,7 +128,11 @@ mod a_program_hears_where_it_is_and_that_the_system_stops_it;
 /// What an app of two windows was told of them on `dummy`.
 fn seen_on(dummy: Dummy, opens: fn(&Setup) -> (WindowPlacement, Vec2)) -> Vec<Seen> {
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let main = AppWindow::new(WindowId::MAIN, WindowPlacement::AtPointer, dummy.window.size);
+    let main = AppWindow::new(
+        WindowId::MAIN,
+        WindowPlacement::AtPointer,
+        dummy.window.size,
+    );
     let app = OfTwoWindows {
         windows: vec![main],
         opens,
@@ -138,7 +140,9 @@ fn seen_on(dummy: Dummy, opens: fn(&Setup) -> (WindowPlacement, Vec2)) -> Vec<Se
         exited: false,
     };
     let mut running = Box::new(dummy).run(Box::new(app));
-    let polled = running.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+    let polled = running
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()));
     let Poll::Ready(outcome) = polled else {
         panic!("the dummy runs to its end in one poll");
     };

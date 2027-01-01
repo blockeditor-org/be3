@@ -1,8 +1,8 @@
 use super::*;
 use crate::native::testing::{Showing, Stepped};
 use crate::reactive::*;
-use crate::unstyled::Window;
 use crate::top_level_placement;
+use crate::unstyled::Window;
 use crate::{WindowHandle, WindowId, WindowPlacement};
 use be_lib_window_system::app::{AccessibilityRequest, App, Setup};
 use be_lib_window_system::platform::{PlatformHandle, Surface};
@@ -36,7 +36,8 @@ impl PlatformHandle for Phone {
         tree: &mut dyn FnMut() -> accesskit::TreeUpdate,
     ) {
         let labels = tree().nodes.into_iter();
-        let labels = labels.filter_map(|(_, node)| node.label().or(node.value()).map(str::to_owned));
+        let labels =
+            labels.filter_map(|(_, node)| node.label().or(node.value()).map(str::to_owned));
         let labels = labels.filter(|label| label.starts_with("In "));
         let labels: Vec<_> = labels.collect();
         if !labels.is_empty() {
@@ -105,7 +106,11 @@ fn each_top_level_window_is_raised_and_described_by_itself() {
     assert_eq!(settle(&mut stepped), [told("In the other, 1")]);
 
     listen(&mut stepped, window, AccessibilityRequest::Deactivated);
-    listen(&mut stepped, WindowId::MAIN, AccessibilityRequest::InitialTree);
+    listen(
+        &mut stepped,
+        WindowId::MAIN,
+        AccessibilityRequest::InitialTree,
+    );
     counted.set(2);
     assert_eq!(
         settle(&mut stepped),

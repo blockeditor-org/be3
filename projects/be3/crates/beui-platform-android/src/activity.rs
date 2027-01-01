@@ -8,9 +8,9 @@ use accesskit_android::InjectingAdapter;
 use be_lib_ui_types::clipboard::formats;
 use be_lib_ui_types::{FileSave, ImeArea, ImeText, WindowId};
 use be_lib_window_system::clip::Clip;
-use be_lib_window_system::links::Unopened;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::window::{Appearance, Icon, Rgba, SystemBars, WindowState};
 use jni::errors::Error as JniError;
 use jni::objects::{JObject, JValue};
@@ -33,7 +33,12 @@ impl HandedSurface {
 /// Brings `window` before the person: in the task that shows it, or else in one of its own.
 pub(crate) fn show(window: WindowId) {
     ask_front(window, |env, activity, window| {
-        env.call_method(activity, jni_str!("showWindow"), jni_sig!("(J)V"), &[window])?;
+        env.call_method(
+            activity,
+            jni_str!("showWindow"),
+            jni_sig!("(J)V"),
+            &[window],
+        )?;
         Ok(())
     });
 }
@@ -41,7 +46,12 @@ pub(crate) fn show(window: WindowId) {
 /// Takes away the task that shows `window`.
 pub(crate) fn close(window: WindowId) {
     ask_front(window, |env, activity, window| {
-        env.call_method(activity, jni_str!("closeWindow"), jni_sig!("(J)V"), &[window])?;
+        env.call_method(
+            activity,
+            jni_str!("closeWindow"),
+            jni_sig!("(J)V"),
+            &[window],
+        )?;
         Ok(())
     });
 }
@@ -207,9 +217,8 @@ impl Shown {
         self.sync_bars(appearance.system_bars);
         // The main one is called what the app is.
         let named = self.described.as_ref();
-        let named = named.is_some_and(|(title, icon)| {
-            (title, icon) == (&appearance.title, &appearance.icon)
-        });
+        let named = named
+            .is_some_and(|(title, icon)| (title, icon) == (&appearance.title, &appearance.icon));
         if !self.window.is_main() && !named {
             self.name(appearance);
             self.described = Some((appearance.title.clone(), appearance.icon.clone()));
@@ -431,18 +440,18 @@ impl Shown {
             .unwrap_or_else(PoisonError::into_inner)
             .push(answer);
         let started = in_java(|env| {
-                let mime_types = env.new_string(request.filter.mime_types.join(","))?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("pickFile"),
-                    jni_sig!("(JLjava/lang/String;)V"),
-                    &[
-                        JValue::Long(id.0.cast_signed()),
-                        JValue::Object(&mime_types),
-                    ],
-                )?;
-                Ok(())
-            });
+            let mime_types = env.new_string(request.filter.mime_types.join(","))?;
+            env.call_method(
+                view.as_obj(),
+                jni_str!("pickFile"),
+                jni_sig!("(JLjava/lang/String;)V"),
+                &[
+                    JValue::Long(id.0.cast_signed()),
+                    JValue::Object(&mime_types),
+                ],
+            )?;
+            Ok(())
+        });
         if let Err(error) = started
             && let Some(answer) = take_pick(id)
         {
@@ -464,22 +473,22 @@ impl Shown {
             .push(answer);
         let file = request.file;
         let started = in_java(|env| {
-                let name = env.new_string(&file.name)?;
-                let mime_type = env.new_string(&file.mime_type)?;
-                let data = env.byte_array_from_slice(&file.data)?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("saveFile"),
-                    jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
-                    &[
-                        JValue::Long(id.0.cast_signed()),
-                        JValue::Object(&name),
-                        JValue::Object(&mime_type),
-                        JValue::Object(&data),
-                    ],
-                )?;
-                Ok(())
-            });
+            let name = env.new_string(&file.name)?;
+            let mime_type = env.new_string(&file.mime_type)?;
+            let data = env.byte_array_from_slice(&file.data)?;
+            env.call_method(
+                view.as_obj(),
+                jni_str!("saveFile"),
+                jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
+                &[
+                    JValue::Long(id.0.cast_signed()),
+                    JValue::Object(&name),
+                    JValue::Object(&mime_type),
+                    JValue::Object(&data),
+                ],
+            )?;
+            Ok(())
+        });
         if let Err(error) = started
             && let Some(answer) = take_save(id)
         {
@@ -495,18 +504,22 @@ impl Shown {
             return;
         };
         let window = self.window;
-        let adapter = JavaVM::singleton().and_then(|vm| vm.attach_current_thread(|env| -> Result<_, JniError> {
-            let mut env = unsafe { accesskit_android::jni::JNIEnv::from_raw(env.get_raw().cast()) }
-                .map_err(|_| JniError::NullPtr("JNIEnv"))?;
-            let host =
-                unsafe { accesskit_android::jni::objects::JObject::from_raw(view.as_raw().cast()) };
-            Ok(InjectingAdapter::new(
-                &mut env,
-                &host,
-                Reader(window),
-                Reader(window),
-            ))
-        }));
+        let adapter = JavaVM::singleton().and_then(|vm| {
+            vm.attach_current_thread(|env| -> Result<_, JniError> {
+                let mut env =
+                    unsafe { accesskit_android::jni::JNIEnv::from_raw(env.get_raw().cast()) }
+                        .map_err(|_| JniError::NullPtr("JNIEnv"))?;
+                let host = unsafe {
+                    accesskit_android::jni::objects::JObject::from_raw(view.as_raw().cast())
+                };
+                Ok(InjectingAdapter::new(
+                    &mut env,
+                    &host,
+                    Reader(window),
+                    Reader(window),
+                ))
+            })
+        });
         match adapter {
             Ok(adapter) => self.accessibility = Some(adapter),
             Err(error) => eprintln!("beui: accessibility is unavailable: {error}"),

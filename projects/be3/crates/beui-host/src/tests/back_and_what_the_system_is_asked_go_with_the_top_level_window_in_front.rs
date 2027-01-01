@@ -1,8 +1,8 @@
 use super::*;
 use crate::native::testing::{Showing, Stepped};
 use crate::reactive::*;
-use crate::unstyled::Window;
 use crate::top_level_placement;
+use crate::unstyled::Window;
 use crate::{BackGesture, WindowHandle, WindowId, WindowPlacement};
 use be_lib_window_system::window::WindowSize;
 
