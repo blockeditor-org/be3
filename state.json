@@ -263,7 +263,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798777470,
-      "review": null,
+      "review": {
+        "commit": "3541bddce56577ab852318aad3441e8f3b168438",
+        "passed": false,
+        "notes": "Reviewed 3541bddce5 by reading it; no builds run.\n\nMust be fixed:\n1. projects/monorepo/crates/be-tool-factory/src/run.rs, left_out (called in advance, Check::Passed): it needs each task's own commit in the checkout, and nothing fetches it. The batch branch holds cherry-picks, and advance fetches only main and that branch. Landing a passed batch did not need these commits before. Now an orchestrator replaced or restarted on another checkout while CI verifies gets \"git merge-base: Not a valid commit name\" from every `run`, until someone fetches by hand, even when CI accepted no snapshot. (In a clone without the task's branch, merge-base exits 128 on its commit.) The checkout that made the batch has the commits, so the tests don't see it. pick already fetches a missing commit: make that one helper and use it in pick, left_out and failed, which has the same gap from before. Test it: a batch passes and is landed by `run` from a checkout that lacks the tasks' branches.\n\nSuggestions, which don't block:\n- Work out left_out only when CI accepted some snapshot; most batches need none of it.\n- A task left with nothing but conflicting paintings is still sent back, by the \"change nothing but\" message. That is reasonable, as nothing is left to land, but the message does not say what the builder should do, and no test covers it.\n- left_out goes by path, so if one task renames and changes a painting another changed, CI's version under the new name probably still asks the orchestrator. Rare, and it errs towards asking.\n- parallel_agents.md, Decisions: rewrap the paragraph, which has a short line in its middle.\n\nChecked and right: paintings are binary to git (.gitattributes), so two tasks' changes to one never merge cleanly and left_out excuses only those that conflicted; each conflict kind, also a painting renamed on both sides; a snapshots/ without a BUCK beside it (be-tool-frozen's) still counts as code; the three tests the task asks for; package_of is in be-lib-snapshot-accept; both guides are updated."
+      },
       "commit": null,
       "report": "",
       "returned": null
