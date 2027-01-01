@@ -728,15 +728,19 @@ owner's dock stays a node of its owner's tree, whose parent is then a node of
 an instance further out (`dock-parent.up`), so what a tab belongs to does not
 depend on where it lies, and the owner's saved tree puts it back.
 
-A tab whose hold is `over` (`dock-tab-hold`) has a stack for its body whose tabs are pages over one another, as a
-folder gone into lies over the one it is in: from the first, which was there
-before the rest, to the last. The root draws no bar for that stack. It shows the active page
-alone, names the tab after it and has a Back in the tab's row, which makes the
-page before it the active one. Pages after the active one were gone back from: the root
-tells their owner to close them (`dock-tab-event.close`), once each, and they stay in the
-tree, out of sight, until it does, however late. One that may not close says so beforehand with a
-false `dock-tab.back-closes` (or `dock-tab.closable`), and stands beside as a tab of its own instead. An owner lays a page over another by adding it to the stack
-after that, or by such a stack in place of the page's view where it lay alone. An app may ignore all of it, with no page over another.
+A tab whose hold is `over` (`dock-tab-hold`) has a stack for its body whose
+tabs are pages over one another, as a folder gone into lies over the one it is
+in: from the first, which was there before the rest, to the last. The root
+draws no bar for that stack. It shows the active page alone, names the tab
+after it and has a Back in the tab's row, which makes the page before it the
+active one. Pages after the active one were gone back from: the root tells
+their owner to close them (`dock-tab-event.close`), once each, and they stay in
+the tree, out of sight, until it does, however late. One that may not close
+says so beforehand with a false `dock-tab.back-closes` (or
+`dock-tab.closable`), and stands beside as a tab of its own instead. An owner
+lays a page over another by adding it to the stack after that, or by such a
+stack in place of the page's view where it lay alone. An app may ignore all of
+it, with no page over another.
 
 Both ends hold the tree and change it with the same message, a `dock-edit`:
 the nodes added or changed, whole, and the ids of those gone. The owner sends
