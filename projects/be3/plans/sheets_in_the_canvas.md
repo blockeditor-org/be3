@@ -27,8 +27,7 @@ only its cell in an older build, a new field of `SchemaField` leaves the column 
 
 Depends on: none.
 
-The grid moves out of `be-app-database/src/database_view/root/spreadsheet.rs` into a library crate that both
-apps use. It gets selecting a range, typing straight into a cell, the clipboard (also to and from other
+The grid is in `projects/be3/crates/be-sdk-database-view`, which the database app shows its tables with. It gets selecting a range, typing straight into a cell, the clipboard (also to and from other
 programs), fill, resizing fields and undo. A click on a header selects the field; sorting moves to its menu. It works by
 the keyboard alone, by touch and with a screen reader, and stays quick with thousands of rows.
 

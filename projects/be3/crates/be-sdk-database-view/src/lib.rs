@@ -1,0 +1,10 @@
+//! A view of a database table: what it shows, in which order, what is done to it, and the grid that
+//! draws and edits it. The database app and the canvas show tables with it.
+
+pub mod grid;
+pub mod groups;
+pub mod sort;
+pub mod table;
+
+#[cfg(test)]
+mod tests;

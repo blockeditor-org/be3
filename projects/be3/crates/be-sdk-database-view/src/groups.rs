@@ -7,7 +7,7 @@ use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, Datab
 use be_type_database::database_view::{SortDirection, ViewFilter};
 use uuid::Uuid;
 
-use crate::database_view::sort::{BlockLabels, SortPlace, sort_place};
+use crate::sort::{BlockLabels, SortPlace, sort_place};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GroupKey {

@@ -907,6 +907,7 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-database",
+ "be-sdk-database-view",
  "be-sdk-test",
  "be-sdk-ui-database",
  "be-tool-bench",
@@ -2756,6 +2757,19 @@ name = "be-sdk-database"
 version = "0.1.0"
 dependencies = [
  "be-sdk-beui",
+ "be-sdk-ui-database",
+ "be-type-database",
+ "beui",
+ "uuid",
+]
+
+[[package]]
+name = "be-sdk-database-view"
+version = "0.1.0"
+dependencies = [
+ "be-sdk-beui",
+ "be-sdk-database",
+ "be-sdk-test",
  "be-sdk-ui-database",
  "be-type-database",
  "beui",

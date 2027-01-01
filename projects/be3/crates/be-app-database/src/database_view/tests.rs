@@ -1,15 +1,13 @@
 use be_sdk_beui::testing::Host;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::{cmp::Ordering, collections::HashMap};
 
 use be_block_model::Anchor;
 use be_sdk_beui::be_block_content::{Edit, ObjectId};
-use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::beui::{Key, PointerButton, Pos2, Vec2};
-use be_sdk_database::DatabaseBlockPickRequest;
+use be_sdk_database_view::table::Line;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{
@@ -23,12 +21,11 @@ use be_type_database::database_view::{
 };
 use uuid::Uuid;
 
-use crate::database_view::groups::GroupKey;
-use crate::database_view::root::data::{Data, Line, ViewData};
+use crate::database_view::root::DatabaseViewRoot;
+use crate::database_view::root::data::{Data, ViewData};
 use crate::database_view::root::ui::EditorBody;
-use crate::database_view::root::{DatabaseViewRoot, value_block_filter};
-use crate::database_view::sort::{BlockLabels, sort_value};
 use crate::root::DatabaseRoot;
+use be_sdk_database_view::groups::GroupKey;
 
 mod a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking;
 mod a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked;
@@ -66,9 +63,7 @@ mod a_view_of_a_table_out_of_reach_says_so;
 mod a_week_and_a_plot_have_room_for_large_text;
 mod a_week_of_a_low_month_is_as_high_as_its_busiest_day;
 mod adding_a_page_links_a_new_text_block_to_the_row;
-mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod arrow_keys_walk_the_spreadsheet_and_enter_steps_down;
-mod block_values_sort_by_resolved_label_then_reference;
 mod cards_sit_in_the_kanban_column_their_status_names;
 mod changing_one_row_of_many_derives_and_lays_out_only_that_row;
 mod clearing_the_last_row_selects_the_blank_line_in_its_place;
@@ -83,7 +78,6 @@ mod moving_a_card_within_and_across_kanban_columns;
 mod moving_a_row_reorders_the_list_view;
 mod new_starts_a_row_and_typing_names_it;
 mod new_type_cells_render_and_a_boolean_cell_toggles;
-mod new_values_sort_by_their_typed_order;
 mod searching_a_table_keeps_the_rows_whose_title_matches;
 mod searching_keeps_the_rows_whose_title_or_id_matches;
 mod selected_row_string_edit_updates_the_database;
@@ -96,7 +90,6 @@ mod the_filter_menu_keeps_only_the_rows_of_the_values_ticked;
 mod the_scatter_plot_places_and_selects_a_point_for_each_row;
 mod the_table_is_the_first_of_the_tabs_of_its_views;
 mod typing_a_prefix_puts_it_in_front_of_every_row_id;
-mod value_picker_filter_is_exact;
 mod what_is_chosen_in_a_table_or_a_calendar_is_black_on_e_paper;
 
 struct Fixture {
@@ -345,30 +338,6 @@ fn many(kind: DatabaseViewKind) -> Fixture {
 
 fn text_editor() -> Fixture {
     editor(&[("Name", DatabaseFieldType::String)])
-}
-
-fn order(
-    a: &DatabaseValue,
-    b: &DatabaseValue,
-    field: &DatabaseField,
-    labels: &BlockLabels,
-) -> Ordering {
-    sort_value(a, field, labels).cmp(&sort_value(b, field, labels))
-}
-
-fn field(field_type: DatabaseFieldType) -> DatabaseField {
-    DatabaseField {
-        id: Uuid::new_v4(),
-        inverse: None,
-        name: "Field".into(),
-        field_type,
-        enum_options: Vec::new(),
-        number_options: Default::default(),
-        block_type: None,
-        relation_options: Default::default(),
-        default: None,
-        misread: None,
-    }
 }
 
 struct Tracker {

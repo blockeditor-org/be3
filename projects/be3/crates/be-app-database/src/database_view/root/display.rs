@@ -12,8 +12,8 @@ use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{DatabaseView, DatabaseViewKind, SortDirection};
 use uuid::Uuid;
 
-use crate::database_view::groups::groupable;
 use crate::database_view::root::data::Data;
+use be_sdk_database_view::groups::groupable;
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;

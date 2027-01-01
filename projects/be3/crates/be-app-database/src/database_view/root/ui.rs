@@ -9,6 +9,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
+use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::short_id;
 use be_type_database::database_schema::DatabaseField;
@@ -17,13 +18,13 @@ use uuid::Uuid;
 
 use crate::database_schema::root::{Schema, SchemaView};
 use crate::database_view::root::calendar::CalendarView;
-use crate::database_view::root::data::{Data, FIELDS, Line, ROW, ViewData};
+use crate::database_view::root::data::{Data, FIELDS, ROW, ViewData};
 use crate::database_view::root::header::{Heading, HeadingAbove, heading};
 use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
 use crate::database_view::root::spreadsheet::Spreadsheet;
-use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name};
+use be_sdk_database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name};
 use beui::styled::on_back;
 use beui::{Align, Direction};
 
