@@ -196,18 +196,18 @@ export class Elab {
     if (e.ty) { const ty = ev(this.type(c, e.ty).tm, c.env); x = { tm: this.check(c, e.v, ty), ty } } else x = this.infer(c, e.v)
     if (e.n.k === 'name') {
       const r = this.block(bind(c, e.n.v, x.ty, ev(x.tm, c.env), e.title), items, i + 1, T, at)
-      return { tm: { t: 'Let', n: e.n.v, ...(e.title ? { title: e.title } : {}), v: x.tm, b: r.tm }, ty: T ?? this.out(c, r.ty, 1, e) }
+      return { tm: { t: 'Let', n: e.n.v, ...(e.title ? { title: e.title } : {}), ty: quote(c.L, x.ty), v: x.tm, b: r.tm }, ty: T ?? this.out(c, r.ty, 1, e) }
     }
     const val = ev(x.tm, c.env); let d = bind(c, '_', x.ty, val)
-    const lets: { n: string; v: Term }[] = []
+    const lets: { n: string; ty: Term; v: Term }[] = []
     e.n.items.forEach((p: Node, k: number) => {
       if (p.k !== 'name') this.fail('use a name here', p)
       if (p.v === '_') return
       const m = this.part(d, { t: 'Var', i: d.L - 1 - c.L }, whnf(d.tys[c.L]), k, p, e.n.items.length)
-      lets.push({ n: p.v, v: m.tm }); d = bind(d, p.v, m.ty, ev(m.tm, d.env))
+      lets.push({ n: p.v, ty: quote(d.L, m.ty), v: m.tm }); d = bind(d, p.v, m.ty, ev(m.tm, d.env))
     })
     const r = this.block(d, items, i + 1, T, at)
-    return { tm: { t: 'Let', n: '_', v: x.tm, b: lets.reduceRight((b, l) => ({ t: 'Let', n: l.n, v: l.v, b }), r.tm) }, ty: T ?? this.out(c, r.ty, d.L - c.L, e) }
+    return { tm: { t: 'Let', n: '_', ty: quote(c.L, x.ty), v: x.tm, b: lets.reduceRight((b, l) => ({ t: 'Let', ...l, b }), r.tm) }, ty: T ?? this.out(c, r.ty, d.L - c.L, e) }
   }
   /** A type found inside `n` more names, as seen from outside them. */
   out(c: Ctx, ty: Value, n: number, at: Node): Value {
@@ -431,7 +431,7 @@ export class Elab {
       const r = this.method(d, s, 'read'), w = this.method(d, s, 'assign'); if (!r || !w) this.fail(`${this.show(c, a.ty)} isn't a reference, so ${e.op} can't change it`, e)
       const v = this.binary(d, e.op[0], this.call(d, r!, [], null, e), e.b, null, e)
       const o = this.call(d, w!, [{ done: v, id: e.b.id }], null, e)
-      return simple ? o : { tm: { t: 'Let', n: '', v: a.tm, b: o.tm }, ty: unitTy }
+      return simple ? o : { tm: { t: 'Let', n: '', ty: quote(c.L, a.ty), v: a.tm, b: o.tm }, ty: unitTy }
     }
     const lit = (x: Node) => x.k === 'num' || x.k === 'dot' || x.k === 'un' && x.a.k === 'num'
     let hint = lit(e.a) && ['+', '-', '*', '/', '%'].includes(e.op) ? want : null
@@ -456,7 +456,7 @@ export class Elab {
   }
 
   special(c: Ctx, r: string, e: Node, gs: (Given & { label?: string })[], want: Value | null): { tm: Term; ty: Value } {
-    const pos = gs.filter(g => !g.label), named = (n: string) => gs.find(g => g.label === n)?.ast
+    const pos = gs.filter(g => !g.label)
     switch (r) {
       case '#match': return this.match(c, e, pos.map(g => g.ast!), want)
       case '#context': {
@@ -474,10 +474,11 @@ export class Elab {
       }
       case '#emit': {
         const T = want && whnf(want); if (!T || isMeta(T)) this.fail('say what type this instruction gives', e)
-        const op = this.infer(c, pos[0]?.ast ?? this.fail('an instruction is missing', e)), rest = pos[1]?.ast
+        const op = this.infer(c, pos[0]?.ast ?? this.fail('an instruction is missing', e)), rest = e.args?.items[1]
         const xs = !rest ? [] : (rest.k === 'list' ? rest.items : [rest]).map((x: Node) => this.infer(c, x).tm)
-        const m = named('meaning'), d = T!.v === 'Data' ? this.f.data(T!.id) : null
-        return { tm: { t: 'Emit', op: op.tm, xs, m: m ? this.check(c, m, d?.meaning ? ev(d.meaning, ext(env0, ...T!.as)) : T!) : null, at: e.id }, ty: T! }
+        const m = e.blocks[0]?.b, O = whnf(op.ty), d = T!.v === 'Data' ? this.f.data(T!.id) : null
+        if (O.v !== 'Data') this.fail('an instruction has to be a value of an enum', pos[0].id)
+        return { tm: { t: 'Emit', d: O.id, op: op.tm, xs, m: m ? this.check(c, m, d?.meaning ? ev(d.meaning, ext(env0, ...T!.as)) : T!) : null, at: e.id }, ty: T! }
       }
       case '#file': {
         const p = pos[0]?.ast, name = p?.k === 'str' && p.parts.length === 1 ? p.parts[0] : this.fail('write the name of a file here', e), s = this.f.text(this.mod, name)
@@ -663,7 +664,7 @@ export function shift(t: Term, n: number): Term {
     if (t.t === 'TupT') return { ...t, fs: t.fs.map((p: any, i: number) => ({ ...p, ty: go(p.ty, d + i) })) }
     if (t.t === 'Lam') return { ...t, b: go(t.b, d + t.ns.length) }
     if (t.t === 'Match') return { ...t, s: go(t.s, d), arms: t.arms.map((a: any) => ({ ...a, b: go(a.b, d + a.n) })) }
-    if (t.t === 'Let') return { ...t, v: go(t.v, d), b: go(t.b, d + 1) }
+    if (t.t === 'Let') return { ...t, ...(t.ty ? { ty: go(t.ty, d) } : {}), v: go(t.v, d), b: go(t.b, d + 1) }
     const o: any = {}; for (const k of Object.keys(t)) o[k] = typeof t[k] === 'object' ? go(t[k], d) : t[k]
     return o
   }

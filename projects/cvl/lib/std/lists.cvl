@@ -1,0 +1,62 @@
+// What a target can leave to the library: operations of the language, by their names, made of a few smaller ones. A compiler
+// that says it knows one of them gets that instead (projects/cvl/guides/language.md, Compilers).
+
+(Bool, Integer, List, Text, Type, exit, if, loop, mut) := #import("std")
+
+counted := (n: Integer, body: (Integer) ()) {
+  i := mut(0)
+  exit((done) {
+    loop {
+      if(i.* >= n) {
+        done()
+      }
+      body(i.*)
+      i += 1
+    }
+  })
+}
+
+listEach := (A: Type = _, list: List(A), each: (A) ()) {
+  counted(#listLength(list)) { (i) each(#listGet(list, i)) }
+}
+
+listMap := (A: Type = _, B: Type = _, list: List(A), each: (A) B) List(B) :: #listMake(#listLength(list), (i) each(#listGet(list, i)))
+
+listNumbered := (A: Type = _, B: Type = _, list: List(A), each: (A, Integer) B) List(B) :: #listMake(#listLength(list), (i) each(#listGet(list, i), i))
+
+listFold := (A: Type = _, B: Type = _, list: List(A), start: B, step: (B, A) B) B :: {
+  all := mut(start)
+  listEach(list, (each) { all = step(all.*, each) })
+  all.*
+}
+
+listConcat := (A: Type = _, a: List(A), b: List(A)) List(A) :: {
+  first := #listLength(a)
+  #listMake(first + #listLength(b), (i) if(i < first) { #listGet(a, i) } else { #listGet(b, i - first) })
+}
+
+range := (from: Integer, to: Integer) List(Integer) :: #listMake(if(to > from) { to - from } else { 0 }, (i) from + i)
+
+join := (parts: List(Text), between: Text) Text :: {
+  all := mut("")
+  counted(#listLength(parts), (i) {
+    all = if(i == 0) { #listGet(parts, i) } else { all.* + between + #listGet(parts, i) }
+  })
+  all.*
+}
+
+repeat := (text: Text, times: Integer) Text :: {
+  all := mut("")
+  counted(times, (_) { all = all.* + text })
+  all.*
+}
+
+// What `==` is on lists.
+sameLists := (A: Type, a: List(A), b: List(A)) Bool :: if(#listLength(a) == #listLength(b)) {
+  exit((answer) {
+    counted(#listLength(a)) { (i) if(!#equal(#listGet(a, i), #listGet(b, i))) { answer(Bool.false) } }
+    Bool.true
+  })
+} else {
+  Bool.false
+}

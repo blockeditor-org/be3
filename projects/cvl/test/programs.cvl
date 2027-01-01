@@ -1,0 +1,270 @@
+// Small programs that run in the interpreter and in each target, which all have to print the same (test/programs.ts).
+
+(Bool, Integer, List, Mut, Never, Option, Text, Type, context, enum, exit, for, if, loop, match, mut, print, range, struct, type, until, with) := #import("std")
+
+(File, Folder) := #import("std/target")
+javascript := #import("std/javascript")
+
+main := () {
+  numbers()
+  texts()
+  order()
+  trees()
+  patterns()
+  references()
+  exits()
+  contexts()
+  equality()
+  lists()
+  generics()
+  shapes()
+}
+
+say := (name: Text, value: Integer) {
+  print("\(name) \(value)")
+}
+
+numbers := () {
+  n := mut(17)
+  say("add", n.* + 5)
+  say("subtract", n.* - 50)
+  say("multiply", n.* * n.* * 0 - 3)
+  say("divide", (0 - n.*) / 5)
+  say("remainder", (0 - n.*) % 5)
+  say("negate", -n.*)
+  say("large", n.* * 1000000007 * 100)
+  say("compare", count((n.* < 17, n.* <= 17, n.* > 16, n.* >= 18, n.* == 17, n.* != 17)))
+  say("logic", count((n.* == 17 && n.* == 18, n.* == 18 || n.* == 17, !(n.* == 17))))
+}
+
+count := (all: List(Bool)) Integer :: all.fold(0, (n, each) if(each) { n * 2 + 1 } else { n * 2 })
+
+texts := () {
+  n := mut(3)
+  name := if(n.* > 2) { "three" } else { "two" }
+  print("a \(name) b \(n.*) c")
+  parts: List(Text) = ("x", name, "é", "")
+  print(parts.join("-"))
+  print(if(name == "three") { "same" } else { "different" })
+  print(if(name + "" == "two") { "same" } else { "different" })
+  print("")
+}
+
+// Arguments are worked out once, and in order.
+twice := (x: Integer, y: Integer, then: (Integer) ()) {
+  then(x + x)
+  then(y)
+}
+
+noisy := (n: Integer) Integer :: {
+  print("noisy \(n)")
+  n
+}
+
+unused := (a: Integer, body: () ()) {
+  body()
+}
+
+order := () {
+  twice(noisy(1), noisy(2)) { (n) say("got", n) }
+  unused(noisy(3)) { print("body") }
+  say("sum", noisy(4) - noisy(5) * noisy(6))
+  pair := (noisy(7), noisy(8))
+  (a, b) := pair
+  say("pair", a * 10 + b)
+}
+
+Tree := (A: Type) Type :: enum(
+  .leaf
+  node: (left: Tree(A), value: A, right: Tree(A)) Tree(A)
+)
+
+insert := (tree: Tree(Integer), value: Integer) Tree(Integer) :: match(tree
+  (.leaf) .node(.leaf, value, .leaf)
+  (.node(left, here, right)) if(value < here) { .node(insert(left, value), here, right) } else { .node(left, here, insert(right, value)) }
+)
+
+items := (A: Type = _, tree: Tree(A)) List(A) :: match(tree
+  (.leaf) ()
+  (.node(left, value, right)) items(left) + (value) + items(right)
+)
+
+trees := () {
+  tree := mut(Tree(Integer) :: .leaf)
+  for(range(0, 20), (i) { tree = insert(tree.*, (i * 7) % 20) })
+  print(items(tree.*).map((n) "\(n)").join(" "))
+}
+
+Suit := enum(.clubs, .hearts, .spades)
+
+Card := type(
+  enum(
+    of: (suit: Suit, rank: Integer) Card
+    .joker
+  )
+  text: (card: Card) Text :: match(card
+    (.of(.hearts, 12)) "the queen of hearts"
+    (.of(.clubs | .spades, 1)) "a black ace"
+    (.of(suit, 11 | 12 | 13)) "a face of \(name(suit))"
+    (.of(suit, rank)) "\(rank) of \(name(suit))"
+    (.joker) "a joker"
+  )
+)
+
+name := (suit: Suit) Text :: match(suit, (.clubs) "clubs", (.hearts) "hearts", (.spades) "spades")
+
+patterns := () {
+  for(range(0, 14), (rank) {
+    suit := if(rank % 3 == 0) { Suit.clubs } else { if(rank % 3 == 1) { Suit.spades } else { Suit.hearts } }
+    print(Card.of(suit, rank).text())
+  })
+  print(Card.joker.text())
+  print(Card.of(.hearts, noisy(12)).text())
+  for(range(0, 4), (i) {
+    print(match((i % 2, i / 2)
+      (0, 0) "neither"
+      (1, 0) "first"
+      (0, n) "second \(n)"
+      (_, _) "both"
+    ))
+  })
+  print(match(name(.hearts), ("hearts") "red", (_) "black"))
+}
+
+Point := type(
+  struct(x: Integer, y: Integer = 0)
+  add: (a: Point, b: Point) Point :: Point(a.x + b.x, a.y + b.y)
+  text: (p: Point) Text :: "(\(p.x), \(p.y))"
+)
+
+Line := struct(from: Point, to: Point, name: Text = "line")
+
+references := () {
+  p := mut(Point(x: 3, y: 4))
+  p.x = 10
+  p.x += p.y.*
+  print((p.* + Point(1)).text())
+  line := mut(Line(p.*, Point(0)))
+  line.to.y = noisy(9)
+  line.to.x -= 1
+  before := line.*
+  line.name = "changed"
+  print("\(before.name) \(line.name.*) \(line.to.*) \(before.to)")
+  counter := mut(0)
+  addTo(counter, 5)
+  addTo(counter, 6)
+  say("counter", counter.*)
+  many := (mut(1), mut(2))
+  (one, two) := many
+  one = two.* + 1
+  say("one", one.*)
+}
+
+addTo := (place: Mut(Integer), n: Integer) {
+  place += n
+}
+
+find := (list: List(Integer), test: (Integer) Bool) Option(Integer) :: exit((return) {
+  for(list, (x) {
+    if(test(x)) {
+      return(.some(x))
+    }
+  })
+  .none
+})
+
+exits := () {
+  numbers := range(0, 30)
+  say("found", find(numbers, (x) x * x > 200).or(-1))
+  say("not found", find(numbers, (x) x > 200).or(-1))
+  say("nested", exit((outer) {
+    n := exit((inner) {
+      for(numbers, (x) {
+        if(x == 3) { inner(x) }
+        if(x == 4) { outer(x) }
+      })
+      0
+    })
+    n * 100
+  }))
+  n := mut(28)
+  until({ n.* <= 3 }) { n -= 10 }
+  say("left", n.*)
+}
+
+depth := context(Integer)
+
+mark := context(Mut(Integer))
+
+down := (n: Integer) {
+  if(n > 0) {
+    mark.* += depth.*
+    with(depth, depth.* * 2) { down(n - 1) }
+  }
+}
+
+doubled := (body: () ()) {
+  with(depth, 1000) { body() }
+}
+
+contexts := () {
+  total := mut(0)
+  with(mark, total) {
+    with(depth, 1) {
+      down(5)
+      doubled { say("outside", depth.*) }
+    }
+  }
+  say("total", total.*)
+}
+
+equality := () {
+  a := mut(Line(Point(1, 2), Point(3)))
+  b := mut(Line(Point(1, 2), Point(3)))
+  say("equal", count((a.* == b.*, { b.to.y = 1; a.* == b.* }, Card.of(.hearts, a.from.x.*) == Card.of(.hearts, 1), Card.of(.hearts, a.from.x.*) == .joker, Suit.hearts == .clubs)))
+  say("lists", count((range(0, a.to.x.*) == (0, 1, 2), range(0, a.to.x.*) == (0, 1), (List(Line) :: (a.*, b.*)) == (b.*, b.*))))
+}
+
+lists := () {
+  list := range(5, 12)
+  say("length", (list + list).length())
+  say("sum", list.fold(0, (a, b) a + b))
+  print(list.numbered((n, i) "\(i):\(n)").join(","))
+  say("get", list.get(noisy(2)))
+  n := mut(0)
+  list.each((x) { n += x * x })
+  say("squares", n.*)
+  for((1, 2, 3), (i) { say("item", i * list.get(i)) })
+}
+
+largest := (T: Type = _, list: List(T), less: (T, T) Bool) Option(T) :: list.fold(Option(T) :: .none, (best, each) match(best
+  (.none) .some(each)
+  (.some(b)) if(less(b, each)) { .some(each) } else { best }
+))
+
+generics := () {
+  say("largest", largest(range(0, 9), (a, b) (a * 5) % 9 < (b * 5) % 9).or(-1))
+  words: List(Text) = ("pear", "fig", "banana")
+  print(largest(words, (a, b) a.length() < b.length()).or("none"))
+}
+
+Shape := enum(
+  circle: (radius: Integer) Shape
+  square: (side: Integer) Shape
+  both: (a: Shape, b: Shape) Shape
+)
+
+area := (shape: Shape) Integer :: match(shape
+  (.circle(r)) 3 * r * r
+  (.square(a)) a * a
+  (.both(.square(a), .square(b))) a * a + b * b
+  (.both(a, b)) area(a) + area(b)
+)
+
+shapes := () {
+  s := Shape.both(.circle(noisy(2)), .both(.square(3), .square(4)))
+  say("area", area(s))
+}
+
+// The same program for each target.
+build := (_: List(Text)) Folder :: Folder((File("programs.js", javascript.compile(main))))

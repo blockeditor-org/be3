@@ -149,8 +149,9 @@ measure := (node: Node(Op)) Chunk :: match(node
 )
 
 unit := (f: Function(Op)) Chunk :: {
+  silent := f.returns == .unit || f.returns == .never
   names := where(f.parameters, (p) any(f.self.parameters, (name) name == p.name)).map((p) variable(p).quoted()).join(", ")
-  work: Chunk = if(f.returns != "" && isValue(f.body)) { "value: \(late(f.body))" } else { "steps: \(steps(f.body, f.returns != ""))" }
+  work: Chunk = if(!silent && isValue(f.body)) { "value: \(late(f.body))" } else { "steps: \(steps(f.body, !silent))" }
   "const \(ref(f.self)) = { name: \(f.self.name.quoted()), parameters: [\(names)], \(work) };\n"
 }
 

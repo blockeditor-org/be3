@@ -53,6 +53,7 @@ def('#listMap', '(A: #Type = _, B: #Type = _, list: #List(A), each: (A) B) #List
 def('#listNumbered', '(A: #Type = _, B: #Type = _, list: #List(A), each: (A, #Integer) B) #List(B)', ([, , l, f], cx) => vList(l.xs.map((x: Value, i: number) => apply(f, [x, vInt(i)], cx))), { loose: [0, 1, 3] })
 def('#listFold', '(A: #Type = _, B: #Type = _, list: #List(A), start: B, step: (B, A) B) B', ([, , l, s, f], cx) => l.xs.reduce((a: Value, x: Value) => apply(f, [a, x], cx), s), { loose: [0, 1, 3, 4] })
 def('#listEach', '(A: #Type = _, list: #List(A), each: (A) ()) ()', ([, l, f], cx) => { for (const x of l.xs) apply(f, [x], cx); return unit }, { loose: [0, 2] })
+def('#listMake', '(A: #Type = _, length: #Integer, item: (#Integer) A) #List(A)', ([, n, f], cx) => { const o: Value[] = []; for (let i = 0n; i < n.n; i++) o.push(apply(f, [vInt(i)], cx)); return vList(o) }, { loose: [0, 2] })
 def('#range', '(from: #Integer, to: #Integer) #List(#Integer)', ([a, b]) => { const o: Value[] = []; for (let i = a.n; i < b.n; i++) o.push(vInt(i)); return vList(o) })
 
 def('#mut', '(T: #Type = _, value: T) #Mut(T)', ([, v]) => { let x = v; return { v: 'Ref', get: () => x, set: (y: Value) => { x = y } } }, { loose: [0, 1], eff: true })
@@ -74,7 +75,10 @@ def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { t
 export const printed: string[] = []
 def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
 // Text that a compiler makes, unfinished. It names what to compile (Compiler.compile); the pieces are facts of their own.
-def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, first: Chunk, last: Last) #Text', ([Op, , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 13], eff: true })
+def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, primitives: #List(#Text), first: Chunk, last: Last) #Text', ([Op, , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 14], eff: true })
+// What a target can ask about the nodes and the references it is given.
+def('#shapeOf', '(A: #Type = _, Shape: #Type = _, value: A) Shape', ([, , v]) => world.shape(v), { loose: [0, 1, 2], eff: true })
+def('#uses', '(A: #Type = _, reference: A, name: #Text) #Bool', ([, r, n]) => vBool(world.uses(r, n.s)), { eff: true })
 def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, settled(v)))), { loose: [0, 1], eff: true })
 
 /** Names that work on built-in types: x.map(f), a + b. */

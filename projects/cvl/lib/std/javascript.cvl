@@ -1,0 +1,204 @@
+// Compiles ordinary programs to JavaScript. What the language has no word for is reached with `call`.
+
+(Bool, Integer, List, Mut, Text, Type, context, emit, enum, if, match, mut, struct, with) := #import("std")
+(Case, Chunk, Function, Layout, Local, Node, Reference, Shape, Test, compiled, error, ref, shape, uses) := #import("std/target")
+
+// Calls a function of JavaScript: emit(Op.call("Math.min"), (a, b)).
+Op := enum(call: (Text) Op)
+
+compile := (main: () (), layout: Layout = .patched, first: Text = "") Text :: compiled(
+  Op: Op
+  main
+  unit: unit
+  padding: " "
+  order: .any
+  layout: layout
+  primitives: ("add", "subtract", "multiply", "divide", "remainder", "negate", "less", "equal", "digits", "concat", "length", "characters", "replace", "split", "capitalize", "lower", "words", "quoted", "listLength", "listGet", "listMake", "mut", "read", "assign", "loop", "fail", "print")
+  first: "\(first)\(runtime)"
+  last: (main) "\(ref(main))();\n"
+)
+
+runtime := Chunk :: "const cx_0 = null; const $find = (at, key) => { while (at.key !== key) at = at.up; return at.value; }; const $once = make => { let has = false, value; return () => { if (!has) { value = make(); has = true; } return value; }; }; const $get = (list, i) => { if (i < 0n || i >= list.length) $fail('there is no item ' + i + ' in a list of ' + list.length); return list[i]; }; const $two = (f, a, b) => f(a, b); const $fail = why => { throw new Error(why); };\n"
+
+unit := (f: Function(Op)) Chunk :: with(count, mut(0)) { with(leaving, ()) { with(around, "cx_0") {
+  names := f.parameters.map(variable)
+  all := if(f.context) { (List(Text) :: ("cx_0")) + names } else { names }
+  body := into(f.body, .return)
+  if(f.isFunction) { "function \(ref(f.self))(\(all.join(", "))) { \(body)}\n" } else { "const \(ref(f.self)) = $once(() => { \(body)});\n" }
+} } }
+
+// How many names were made up in this definition.
+count := context(Mut(Integer))
+
+fresh := () Text :: {
+  count.* += 1
+  "t\(count.*.*)"
+}
+
+variable := (local: Local) Text :: "v_\(local.id)"
+
+provided := (local: Local) Text :: "cx_\(local.id)"
+
+// Where a value goes.
+To := enum(.return, .nowhere, name: (Text) To)
+
+put := (value: Chunk, to: To) Chunk :: match(to
+  (.return) "return \(value); "
+  (.nowhere) "\(value); "
+  (.name(name)) "\(name) = \(value); "
+)
+
+// Steps, and then the value they lead to.
+Code := struct(before: Chunk, value: Chunk)
+
+// Does what a node says and puts its value somewhere.
+into := (node: Node(Op), to: To) Chunk :: match(node
+  (.steps(list)) Chunk.joined(list.numbered((each, i) into(each, if(i == list.length() - 1) { to } else { .nowhere })))
+  (.unit) ""
+  (.let(name, it)) "let \(variable(name)); \(into(it, .name(variable(name))))"
+  (.exit(label, body)) "x_\(label.id): { \(if(to == .return) { into(body, .return) } else { with(leaving, leaving.* + (Leaving(label.id, to))) { into(body, to) } })} "
+  (.leave(label, value)) {
+    found := leaving.*.fold(To.return, (to, each) if(each.label == label.id) { each.to } else { to })
+    "\(into(value, found))\(if(found == .return) { "return; " } else { "break x_\(label.id); " })"
+  }
+  (.loop(body)) "for (;;) { \(into(body, .nowhere))} "
+  (.match(value, cases)) {
+    it := once(value)
+    done := "m_\(fresh())"
+    "\(it.before)\(done): { \(Chunk.joined(cases.map((case) branch(case, it.value, shape(value), to, done))))} "
+  }
+  (.provide(key, value, here, body)) {
+    it := once(value)
+    "\(it.before)const \(provided(here)) = { key: \"\(key.key)\", value: \(it.value), up: \(around.*) }; \(with(around, provided(here)) { into(body, to) })"
+  }
+  (.within(here, body)) with(around, provided(here)) { into(body, to) }
+  (_) {
+    code := value(node)
+    "\(code.before)\(put(code.value, to))"
+  }
+)
+
+Leaving := struct(label: Integer, to: To)
+
+leaving := context(List(Leaving))
+
+// The context here.
+around := context(Text)
+
+branch := (case: Case(Op), value: Chunk, of: Shape, to: To, done: Text) Chunk :: {
+  tests := case.tests.map((test) check(test, value, of))
+  "if (\(Chunk.between(tests, " || "))) { \(into(case.body, to))break \(done); } "
+}
+
+check := (test: Test, value: Chunk, of: Shape) Chunk :: match(test
+  (.any) "true"
+  (.integer(n)) "\(value) === \(n)n"
+  (.text(text)) "\(value) === \(text.quoted())"
+  (.case(name, _)) match(of
+    (.cases("Bool", _)) "\(value) === \(name)"
+    (.cases(_, .true)) "\(value) === \"\(name)\""
+    (_) "\(value)[0] === \"\(name)\""
+  )
+)
+
+holdsCase := (shape: Shape) Bool :: match(shape
+  (.cases(_, _)) .true
+  (_) .false
+)
+
+// A value that can be written more than once.
+once := (node: Node(Op)) Code :: {
+  code := value(node)
+  name := fresh()
+  Code("\(code.before)const \(name) = \(code.value); ", Chunk.text(name))
+}
+
+// Values in order: once one needs steps, those before it have to be worked out first.
+all := (nodes: List(Node(Op))) Code :: {
+  codes := nodes.map(value)
+  if(codes.fold(Bool.true, (plain, code) plain && code.before == "")) { Code("", Chunk.between(codes.map((code) code.value), ", ")) } else {
+    kept := codes.map((code) {
+      name := fresh()
+      Code("\(code.before)const \(name) = \(code.value); ", Chunk.text(name))
+    })
+    Code(Chunk.joined(kept.map((code) code.before)), Chunk.between(kept.map((code) code.value), ", "))
+  }
+}
+
+wrap := (nodes: List(Node(Op)), around: (Chunk) Chunk) Code :: {
+  code := all(nodes)
+  Code(code.before, around(code.value))
+}
+
+value := (node: Node(Op)) Code :: match(node
+  (.local(local)) Code("", Chunk.text(variable(local)))
+  (.integer(n)) Code("", "\(n)n")
+  (.text(text)) Code("", "\(text.quoted())")
+  (.unit) Code("", "undefined")
+  (.use(it)) Code("", if(shape(node) == .function) { ref(it) } else { "\(ref(it))()" })
+  (.call(function, arguments)) wrap(arguments, (values) "\(ref(function))(\(if(uses(function, "context")) { "\(around.*), " } else { "" })\(values))")
+  (.emit(.call(name), operands)) wrap(operands, (values) "\(name)(\(values))")
+  (.data(type, case, parts)) match(shape(node)
+    (.cases("Bool", _)) Code("", Chunk.text(case))
+    (.cases(_, .true)) Code("", "\"\(case)\"")
+    (.cases(_, _)) wrap(parts, (values) "[\"\(case)\", \(values)]")
+    (_) wrap(parts, (values) "[\(values)]")
+  )
+  (.field(it, index, _, _)) {
+    code := value(it)
+    at := if(holdsCase(shape(it))) { index + 1 } else { index }
+    Code(code.before, "\(code.value)[\(at)]")
+  }
+  (.context(key)) Code("", "$find(\(around.*), \"\(key.key)\")")
+  (.primitive(name, operands)) primitive(node, name, operands)
+  (.block(_, _)) error(node, "a function can't be kept in JavaScript yet")
+  (_) {
+    name := fresh()
+    Code("let \(name); \(into(node, .name(name)))", Chunk.text(name))
+  }
+)
+
+primitive := (node: Node(Op), name: Text, operands: List(Node(Op))) Code :: {
+  two := (sign: Text) wrap(operands, (values) "$two((a, b) => a \(sign) b, \(values))")
+  method := (code: Text) wrap(operands, (values) "(\(code))(\(values))")
+  match(name
+    ("add") two("+")
+    ("subtract") two("-")
+    ("multiply") two("*")
+    ("divide") two("/")
+    ("remainder") two("%")
+    ("less") two("<")
+    ("equal") two("===")
+    ("negate") method("a => -a")
+    ("digits") method("a => String(a)")
+    ("concat") method("(...all) => all.join('')")
+    ("length") method("a => BigInt([...a].length)")
+    ("characters") method("a => [...a]")
+    ("replace") method("(a, b, c) => a.split(b).join(c)")
+    ("split") method("(a, b) => a.split(b)")
+    ("capitalize") method("a => a.slice(0, 1).toUpperCase() + a.slice(1)")
+    ("lower") method("a => a.toLowerCase()")
+    ("words") method("a => a.replace(/([a-z0-9])([A-Z])/g, (_, x, y) => x + ' ' + y.toLowerCase())")
+    ("quoted") method("a => JSON.stringify(a)")
+    ("listLength") method("a => BigInt(a.length)")
+    ("listGet") method("$get")
+    ("mut") method("a => ({ value: a })")
+    ("read") method("a => a.value")
+    ("assign") method("(a, b) => { a.value = b }")
+    ("fail") method("$fail")
+    ("print") method("a => console.log(a)")
+    ("listMake") make(node, operands)
+    (_) error(node, "JavaScript can't do \(name) yet")
+  )
+}
+
+make := (node: Node(Op), operands: List(Node(Op))) Code :: match(operands.get(1)
+  (.block(parameters, body)) {
+    length := once(operands.get(0))
+    list := fresh()
+    item := fresh()
+    i := variable(parameters.get(0))
+    Code("\(length.before)const \(list) = []; for (let \(i) = 0n; \(i) < \(length.value); \(i)++) { let \(item); \(into(body, .name(item)))\(list).push(\(item)); } ", Chunk.text(list))
+  }
+  (_) error(node, "this has to be written out here")
+)

@@ -1,7 +1,7 @@
 // Compiles a dice game to JavaScript that can be played in a terminal.
 
 (Bool, Text, List, Integer, file, if, match) := #import("std")
-(Chunk, Function, Layout, Local, Node, compiled, error, ref) := #import("std/target")
+(Chunk, Function, Layout, Local, Node, Shape, compiled, error, ref) := #import("std/target")
 (CardGame, Op) := #import("./dice")
 
 variable := (local: Local) Text :: "\(local.name)_\(local.id)"
@@ -55,7 +55,7 @@ steps := (node: Node(Op)) Chunk :: match(node
 
 unit := (f: Function(Op)) Chunk :: if(f.isFunction) {
   names := Chunk.between(f.parameters.map((p) Chunk.text(variable(p))), ", ")
-  "function \(ref(f.self))(\(names)) { \(if(f.returns == "") { steps(f.body) } else { "return \(value(f.body)); " })}\n"
+  "function \(ref(f.self))(\(names)) { \(if(f.returns == .unit || f.returns == .never) { steps(f.body) } else { "return \(value(f.body)); " })}\n"
 } else {
   "const \(ref(f.self)) = \(value(f.body));\n"
 }

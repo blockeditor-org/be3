@@ -66,8 +66,11 @@ A proof may not need `program`. Matching on a proof can't decide what a program 
 
 ## Compilers
 
-`emit(op, (a, b))` leaves an instruction, a value of a library's own enum, whose type is whatever the function around it
-says. Nothing checks the operands against the instruction: the library that calls `emit` answers for them.
+`emit(op, (a, b)) { meaning }` leaves an instruction, a value of a library's own enum, whose type is whatever the function
+around it says. Nothing checks the operands against the instruction: the library that calls `emit` answers for them. The block
+is what the instruction means, in ordinary code. That is what happens while compiling, and what a target gets that doesn't
+have that enum for its instructions. Without one, only its target can do it. projects/cvl/examples/play.cvl plays a whole game
+by what the words of `dice.cvl` mean.
 
 A compiler is a function that returns the text of a file, made with `compiled` (projects/cvl/lib/std/target.cvl).
 What it takes is its own affair: no interface is shared. `compiled` needs:
@@ -76,12 +79,24 @@ What it takes is its own affair: no interface is shared. `compiled` needs:
 - `unit`, which turns the tree of one definition into a `Chunk`, text with references to other definitions in it;
 - the `padding` byte, and whether pieces may be in `.any` `order` or stay in a `.fixed` one;
 - the text at both ends, `first` and `last`, if there is any;
+- the `primitives`: the operations of the language that the compiler can do itself, by their names without the `#`. Others are
+  made of fewer ones in projects/cvl/lib/std/lists.cvl, and one that isn't there either is a mistake;
 - the `layout`: `.patched`, or `.clean` for text that only depends on the program (Unfinished text, below).
 
-Functions that take blocks, and those that are only an instruction, are expanded
-before `unit` sees them; other calls stay calls. A struct, a case of an enum, a tuple or a list that is known while
-compiling comes as a `.data` node with its parts. `error(node, "...")` reports a mistake at the code the node came
-from.
+`unit` sees less than the language has:
+
+- What can be worked out while compiling is, unless it needs one of the compiler's own instructions or something outside.
+- Functions that take blocks, and those that are only an instruction, are written out where they are called; other calls stay
+  calls. Arguments are worked out once, in order. A generic function is compiled once for each type it is used with, and
+  types themselves are gone.
+- A `match` has one level of patterns, and `if` is one on a `Bool`. A part is taken out with `.field`. `==` on structs, enums
+  with parts and lists is a call of a function made for the type.
+- A struct, a case of an enum, a tuple or a list that is put together comes as a `.data` node with its parts.
+- `shape(node)` says what kind of type a node or a local has.
+- A reference to a field of something that changes becomes reading and writing the whole of it.
+
+`error(node, "...")` reports a mistake at the code the node came from. projects/cvl/lib/std/javascript.cvl compiles any ordinary
+program this way.
 
 ## Building
 

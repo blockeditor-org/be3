@@ -14,7 +14,7 @@ export class RunProblem extends Error { at: any; notes: string[] = []; errs: any
 export class ForTarget extends RunProblem {}
 export class Leave extends Error { token: object; value: Value; constructor(t: object, v: Value) { super('leave'); this.token = t; this.value = v } }
 
-type World = { often(): number; jit(f: Value): (as: Value[], cx: any) => Value; value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
+type World = { shape(v: Value): Value; uses(reference: Value, name: string): boolean; often(): number; jit(f: Value): (as: Value[], cx: any) => Value; value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
 export let world: World
 export const setWorld = (w: World) => { world = w }
 export let running = false
@@ -72,7 +72,7 @@ function free(t: any, d = 0, out = new Set<number>()): Set<number> {
     case 'TupT': t.fs.forEach((p: any, i: number) => { free(p.ty, d + i, out) }); return out
     case 'Lam': return free(t.b, d + t.ns.length, out)
     case 'Match': free(t.s, d, out); for (const a of t.arms) free(a.b, d + a.n, out); return out
-    case 'Let': free(t.v, d, out); return free(t.b, d + 1, out)
+    case 'Let': free(t.ty, d, out); free(t.v, d, out); return free(t.b, d + 1, out)
   }
   for (const k of Object.keys(t)) if (typeof t[k] === 'object') free(t[k], d, out)
   return out
@@ -388,7 +388,7 @@ export function zonk(t: Term, L: number, unsolved: (m: number) => void): Term {
       case 'TupT': return { ...t, fs: t.fs.map((p: any, i: number) => ({ ...p, ty: go(p.ty, L + i) })) }
       case 'Lam': return { ...t, b: go(t.b, L + t.ns.length) }
       case 'Match': return { ...t, s: go(t.s, L), arms: t.arms.map((a: any) => ({ ...a, b: go(a.b, L + a.n) })) }
-      case 'Let': return { ...t, v: go(t.v, L), b: go(t.b, L + 1) }
+      case 'Let': return { ...t, ...(t.ty ? { ty: go(t.ty, L) } : {}), v: go(t.v, L), b: go(t.b, L + 1) }
     }
     const o: any = {}; for (const k of Object.keys(t)) o[k] = typeof t[k] === 'object' ? go(t[k], L) : t[k]
     return o
