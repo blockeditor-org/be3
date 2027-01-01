@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 24,
+  "next_task": 26,
   "next_batch": 14,
   "inbox": 1048,
   "members": {
@@ -243,6 +243,40 @@
       },
       "commit": "9dbe2306a1a1f1836f42b3f2547d4aab591aba88",
       "report": "A failed batch is never run again: one of several tasks goes straight to the search, a task alone goes back with the log. rerun, and what remembered the second run, are gone. submit takes the review a task has when git patch-id says that the branch was only rebased; return clears the review, and so does editing a task's title or text (that last was the reviewer's suggestion). A builder sent back by a flake adds the flake's task itself with 'tasks add' (protocol.md, Flaky tests), so that no agent has to be woken for it.\n\nTests: be-tool-factory, all 20 passed. That covers a flake's whole way back and a change of line ends alone. Nothing was run against the real GitHub with the new code.\n\nThe dropped part, CI landing by itself, was written and its tests passed before it was put off, but it was never reviewed in full nor run as a workflow. It is commit 515309f4, now on no branch, so GitHub may drop it some day; branch from it soon if it is wanted. Learnt for it: a session's repository_dispatch is accepted (I sent one event of type 'factory', to which nothing listens), and always runs main's workflow. The app would need pull requests: write besides contents, as a pull request that GITHUB_TOKEN opens starts no CI. Whether it may push a commit that changes .github/workflows was not tried. Anyone who can push a branch can push a workflow that reads the app's key, so an environment limited to main, as deploy has, would be worth it; autofix uses the same key on pull requests and would need another way.\n\nFor the backlog, all in be-tool-factory as it is on main: (1) State::land takes whatever batch is under way, so two runs at once could record a newer batch as landed; it should check the number. (2) check looks at every 'ci' check run on a commit, so a fork's pull request of a batch's commit could add a failing one, which now sends a task back at once; it should take only the run of the batch's own pull request. 515309f4 has both fixes. (3) Landed keeps no report, so what reports say for the backlog is easily missed once a task lands.",
+      "returned": null
+    },
+    {
+      "id": 24,
+      "title": "Two ways the factory could land or blame the wrong thing",
+      "body": "In projects/monorepo/crates/be-tool-factory:\n1. `State::land` takes whatever batch is under way, so two runs at once could record a newer batch as landed. It should check the batch's number.\n2. `check` looks at every `ci` check run on a commit, so a fork's pull request holding a batch's commit could add one that fails, which sends a task back at once. Take only the run of the batch's own pull request.\nb/factory-in-ci (515309f4), which is put off, holds a cure of both.\n3. `Landed` keeps nothing of a task's report, so what builders note there for the backlog is easily missed. Have `run` print the reports of what it lands, and nothing more: no new state.\n4. `tasks add` followed by `ready` prints a wake-up for a builder who then finds nothing, and marks the builder awake, who stays so for good when the message isn't sent. A task added with a branch and meant to land as it is should wake nobody: let the sheet say so when it is added (one field, replacing the separate `ready` where that is all it was for), and have `status` name builders called awake who have no task.",
+      "branch": "b/24-two-ways-the-factory-could",
+      "builder": null,
+      "after": [
+        23
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798765900,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 25,
+      "title": "The rest of step 3 of attaching an account",
+      "body": "What is left of step 3 in projects/be3/plans/attaching_an_account.md: links whose words still name the old account, \"You\" and names in histories, where a workspace came from, and Share's offer to attach. With it, from the reviews of the first part: the search for a free id of \"Files from NAME\" ends after a fixed number of tries with a plain message; the page's tests for unsent edits dropping the comparison, and for the order in which an account is closed and marked.",
+      "branch": "b/25-the-rest-of-step-3",
+      "builder": "accounts",
+      "after": [
+        13
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798765900,
+      "review": null,
+      "commit": null,
+      "report": "",
       "returned": null
     }
   ],
