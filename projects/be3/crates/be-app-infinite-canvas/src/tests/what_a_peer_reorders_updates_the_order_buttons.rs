@@ -15,7 +15,7 @@ fn what_a_peer_reorders_updates_the_order_buttons() {
         ids.collect::<Vec<_>>()
     };
     let before = order(&editor);
-    editor.click("infinite-canvas.layer.Back");
+    editor.click("infinite-canvas.arrange.send-to-back");
     assert_eq!(order(&editor), before, "it is at the back already");
 
     apply(
@@ -26,6 +26,6 @@ fn what_a_peer_reorders_updates_the_order_buttons() {
         },
     );
     assert_ne!(order(&editor), before);
-    editor.click("infinite-canvas.layer.Back");
+    editor.click("infinite-canvas.arrange.send-to-back");
     assert_eq!(order(&editor), before, "a peer brought it to the front");
 }
