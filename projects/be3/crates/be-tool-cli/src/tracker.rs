@@ -8,6 +8,7 @@ use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
 use be_block_type_host::Modules;
+use be_sdk_formula::{Going, close_ranges};
 use be_sdk_type_api::{Change as Edit, Description, FileChange};
 use be_sdk_ui_database::{ValueLabels, held_text, parse_cell_value};
 use be_type_database::database::{
@@ -1252,9 +1253,10 @@ impl<S: ObjectStore> Tracker<S> {
         let fields = loaded.fields();
         self.change::<DatabaseContent>(database, |current| {
             Ok(match current.tree().contains(row) {
-                true => vec![Database::remove_row_and_links(
-                    current, database, &fields, row,
-                )],
+                true => vec![
+                    close_ranges(current, |going| going == Going::Row(row.as_uuid())),
+                    Database::remove_row_and_links(current, database, &fields, row),
+                ],
                 false => Vec::new(),
             })
         })

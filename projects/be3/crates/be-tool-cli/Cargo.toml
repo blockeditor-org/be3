@@ -36,6 +36,7 @@ be-host-stack = { path = "../be-host-stack" }
 be-host-shipped = { path = "../be-host-shipped" }
 be-host-staged = { path = "../be-host-staged" }
 be-lib-datetime = { path = "../be-lib-datetime" }
+be-sdk-formula = { path = "../be-sdk-formula" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }

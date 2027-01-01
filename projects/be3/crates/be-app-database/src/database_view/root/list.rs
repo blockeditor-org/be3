@@ -19,7 +19,6 @@ use crate::database_view::root::data::Data;
 use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::root::row::RowPanel;
 use be_sdk_database_view::groups::{Group, GroupKey};
-use be_sdk_database_view::sort::BlockLabels;
 use beui::drag::Carry;
 use beui::{Align, Direction};
 
@@ -392,20 +391,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
             })
         })
     });
-    let parts = create_memo(move || {
-        let title = data.title_field.get();
-        entry.with(|entry| {
-            let Some(entry) = entry else {
-                return Vec::new();
-            };
-            data.fields.with(|fields| {
-                data.hidden_fields.with(|hidden| {
-                    data.labels
-                        .with(|labels| row_parts(entry, fields, hidden, labels, title))
-                })
-            })
-        })
-    });
+    let parts = create_memo(move || row_parts(data, row.get(), None));
     let part_keys = create_memo(move || {
         parts.with(|parts| parts.iter().map(|(key, _)| *key).collect::<Vec<Uuid>>())
     });
@@ -600,46 +586,51 @@ pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {
     text.unwrap_or_else(|| "Untitled".to_owned())
 }
 
-pub fn row_parts(
-    entry: &DatabaseRow,
-    fields: &[DatabaseField],
-    hidden: &[Uuid],
-    labels: &BlockLabels,
-    title: Option<Uuid>,
-) -> Vec<(Uuid, Part)> {
-    let mut parts: Vec<(Uuid, Part)> = fields
-        .iter()
-        .filter(|field| Some(field.id) != title && !hidden.contains(&field.id) && !iconic(field))
-        .filter_map(|field| {
-            let part = match (field.field_type, entry.cell(field)?) {
-                (_, CellValue::Links(links)) if field.relation_options.multiple => {
-                    Part::Links(field.name.clone(), links.len())
-                }
-                (_, CellValue::Links(links)) => Part::Link(labels.row(links.first()?)),
-                (DatabaseFieldType::Enum, CellValue::Value(DatabaseValue::Enum(option))) => {
-                    match field.option(option) {
-                        Some(option) => Part::Choice(option.clone()),
-                        None => Part::Text(cell_text(entry, field, labels)),
-                    }
-                }
-                (DatabaseFieldType::Boolean, CellValue::Value(DatabaseValue::Boolean(on))) => {
-                    if !on {
-                        return None;
-                    }
-                    Part::Text(field.name.clone())
-                }
-                _ => {
-                    let text = cell_text(entry, field, labels);
-                    if text.trim().is_empty() {
-                        return None;
-                    }
-                    Part::Text(text)
-                }
-            };
-            Some((field.id, part))
-        })
-        .collect();
-    if fields.iter().any(|field| entry.misread(field.id).is_some()) {
+/// What is said of a row beside its title: what it has in each column that is shown, `besides` one.
+pub fn row_parts(data: Data, row: ObjectId, besides: Option<Uuid>) -> Vec<(Uuid, Part)> {
+    let Some(entry) = data.row(row) else {
+        return Vec::new();
+    };
+    let title = data.title_field.get();
+    let hidden = data.hidden_fields.get();
+    let is_shown = |field: &&DatabaseField| {
+        let left_out = [title, besides].contains(&Some(field.id)) || hidden.contains(&field.id);
+        !left_out && !iconic(field)
+    };
+    let part = |field: &DatabaseField| {
+        let part = match (field.field_type, entry.cell(field)?) {
+            // One that came to something is that.
+            (_, CellValue::Value(DatabaseValue::Formula(_))) => {
+                Part::Text(data.working(row, field.id)?.error?.code().to_owned())
+            }
+            (_, CellValue::Links(links)) if field.relation_options.multiple => {
+                Part::Links(field.name.clone(), links.len())
+            }
+            (_, CellValue::Links(links)) => {
+                let link = links.first()?;
+                Part::Link(data.labels.with(|labels| labels.row(link)))
+            }
+            (DatabaseFieldType::Enum, CellValue::Value(DatabaseValue::Enum(option)))
+                if field.option(option).is_some() =>
+            {
+                Part::Choice(field.option(option)?.clone())
+            }
+            (DatabaseFieldType::Boolean, CellValue::Value(DatabaseValue::Boolean(on))) => {
+                Part::Text(on.then(|| field.name.clone())?)
+            }
+            _ => {
+                let text = data.labels.with(|labels| cell_text(&entry, field, labels));
+                Part::Text(Some(text).filter(|text| !text.trim().is_empty())?)
+            }
+        };
+        Some((field.id, part))
+    };
+    let (mut parts, unread) = data.fields.with(|fields| {
+        let parts = fields.iter().filter(is_shown).filter_map(part);
+        let unread = fields.iter().any(|field| entry.misread(field.id).is_some());
+        (parts.collect::<Vec<(Uuid, Part)>>(), unread)
+    });
+    if unread {
         parts.push((UNREAD_PART, Part::Unread));
     }
     if entry.page().is_some() {

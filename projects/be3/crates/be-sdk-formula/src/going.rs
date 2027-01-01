@@ -9,11 +9,9 @@ use crate::text::Going;
 
 /// The edit that closes the ranges of the table's own formulas up over the rows and columns that
 /// `is_going` says are about to be deleted from it, for the same step (`Book::without`).
-pub fn close_ranges(
-    content: &DatabaseContent,
-    table: Uuid,
-    is_going: impl Fn(Going) -> bool,
-) -> Edit {
+pub fn close_ranges(content: &DatabaseContent, is_going: impl Fn(Going) -> bool) -> Edit {
+    // The formulas don't name their own table, so it may go by any id.
+    let table = Uuid::nil();
     let fields = content.ids(ObjectId::ROOT, Database::FIELDS);
     let rows = content.ids(ObjectId::ROOT, Database::ROWS);
     let of_fields = fields.iter().filter_map(|field| {

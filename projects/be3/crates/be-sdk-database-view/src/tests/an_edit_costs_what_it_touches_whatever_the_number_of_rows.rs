@@ -1,20 +1,22 @@
 use super::*;
 use crate::groups::PLACED;
 use be_type_database::database_view::FilterCondition;
+use be_type_database::formula::{ColumnWritten, Formula, FormulaColumn, FormulaPiece, FormulaRows};
 
 const EDITS: [&str; 6] = ["letter", "sorted", "hidden", "grouped", "added", "deleted"];
 
-/// How many rows' places each of `EDITS` works out in a view of `count` rows, sorted, filtered and
-/// grouped, of a database whose rows link to each other.
+/// How many rows' places each of `EDITS` works out in a view of `count` rows, sorted by what a
+/// formula comes to, filtered and grouped, of a database whose rows link to each other.
 fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     let (mut harness, fields) = table(&[
         ("Name", DatabaseFieldType::String),
         ("Rank", DatabaseFieldType::Number),
         ("Status", DatabaseFieldType::Enum),
         ("Blocks", DatabaseFieldType::Relation),
+        ("Order", DatabaseFieldType::Number),
     ]);
-    let [name, rank, status, blocks] = fields[..] else {
-        unreachable!("four fields were made")
+    let [name, rank, status, blocks, order] = fields[..] else {
+        unreachable!("five fields were made")
     };
     let states = ["To do", "Done"].map(|name| {
         let (id, edit) = SchemaField::add_option(status, name);
@@ -46,7 +48,21 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     };
     edit.0.extend(Database::link(rows[0], blocks, link).0);
     harness.edit::<DatabaseContent>(None, &edit);
-    let sort = Some((rank.into(), SortDirection::Ascending));
+    let read = FormulaColumn {
+        table: None,
+        column: rank.into(),
+        rows: FormulaRows::This,
+        written: ColumnWritten::Name,
+    };
+    let twice = Formula {
+        pieces: vec![
+            FormulaPiece::Column(read),
+            FormulaPiece::Text("*2".to_owned()),
+        ],
+        ..Formula::default()
+    };
+    harness.edit::<DatabaseContent>(None, &SchemaField::set_formula(order, Some(twice)));
+    let sort = Some((order.into(), SortDirection::Ascending));
     for edit in [
         DatabaseView::default().set_sort(Database::VIEW_ID, sort),
         DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
