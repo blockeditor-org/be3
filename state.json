@@ -59,16 +59,16 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "returned",
-      "since": 1798826000,
+      "stage": "submitted",
+      "since": 1798827005,
       "review": {
-        "commit": "22158cda05d93653012a899d76d01e86b269cf86",
+        "commit": "77f0ee8b7f8ae38e4ce8e88a82a67afad40a9d89",
         "passed": true,
         "notes": "The orchestrator's word."
       },
-      "commit": null,
+      "commit": "77f0ee8b7f8ae38e4ce8e88a82a67afad40a9d89",
       "report": "",
-      "returned": "It conflicts in projects/be3/crates/be-host/web-test/a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs, projects/be3/crates/be-host/web-test/two_pages_write_in_one_chat_and_neither_makes_a_file_call_or_starts_a_thread.mjs, projects/be3/crates/beui-components-unstyled/src/choice.rs. Rebase it onto main."
+      "returned": null
     },
     {
       "id": 76,
