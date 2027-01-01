@@ -281,6 +281,7 @@ const PAINTING: &str = "projects/p/crates/a/snapshots/a.paint";
 
 mod a_batch_is_made_again_when_main_moved;
 mod a_batch_lands_as_ci_verified_it;
+mod a_builder_moves_its_task_to_another_branch;
 mod a_change_made_at_the_same_time_is_kept;
 mod a_failure_is_searched_for_its_task;
 mod a_failure_nobody_is_to_blame_for_is_halved;
