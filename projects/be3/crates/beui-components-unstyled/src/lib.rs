@@ -17,6 +17,7 @@ pub mod combo_box_trigger;
 pub mod command_palette;
 pub mod container;
 pub mod context_menu;
+pub mod data_grid;
 pub mod date_time_picker;
 pub mod dialog;
 pub mod disclosure;
@@ -120,6 +121,12 @@ pub use command_palette::{
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
     ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore, MenuToolbarNotes,
+};
+pub use data_grid::{
+    DataGrid, DataGridHandle, DataGridItems, GridArea, GridCellHandle, GridColumn, GridEdit,
+    GridFace, GridFieldHandle, GridFormat, GridHeadHandle, GridKey, GridMetrics, GridPick,
+    GridReach, GridRowHeadHandle, GridSelection, GridSort, GridSource, GridValue, GridWidthItems,
+    cells_to_text, text_to_cells,
 };
 pub use date_time_picker::{
     DateTimeParts, DateTimePicker, DateTimePickerCalendarHandle, DateTimePickerContent,

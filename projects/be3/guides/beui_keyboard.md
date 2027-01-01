@@ -27,6 +27,13 @@ control's exact keys are in its code and tests. The patterns that span them:
 - In a collection Ctrl+Enter (Command+Enter), as a middle click, opens the item beside what is
   shown. In one that selects several, Shift with a key that moves the focus selects as far as it
   went, Ctrl+Space adds the item or takes it out and Ctrl+A selects them all (projects/be3/guides/beui/overlays.md, "Collections").
+- A grid of cells (`DataGrid`) is one Tab stop too, with a spreadsheet's keys, all in
+  `beui-components-unstyled`'s `data_grid/keys.rs`: the arrows go over the cells, with Ctrl to the
+  end of what is filled and with Shift selecting; Ctrl+Space and Shift+Space select a column or a
+  row; typing goes into the cell over what it held, F2 into what it holds, and Enter, Tab and, over
+  what it held, the arrows go on to another cell. Enter goes down, typing or not, to the column the
+  Tabs before it began in. Alt+Down opens the column's menu,
+  Shift+F10 the cells'. Tab leaves the grid unless a cell is typed in.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.
