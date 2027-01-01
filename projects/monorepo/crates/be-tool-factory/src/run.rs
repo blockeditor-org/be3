@@ -241,6 +241,7 @@ impl Factory<'_> {
 
     /// Makes a batch of what is ready and has CI verify it.
     fn make(&self, state: &State, said: &mut String) -> Result<Step> {
+        let searched = &state.search;
         let mut state = state.clone();
         let ids = state.next_batch_tasks();
         if ids.is_empty() {
@@ -321,7 +322,8 @@ impl Factory<'_> {
                         .task(task.id)
                         .is_ok_and(|now| now.commit == task.commit)
             });
-            if state.batch.is_some() || !still {
+            // One handed in meanwhile may have ended the search this batch is part of.
+            if state.batch.is_some() || !still || state.search != *searched {
                 return Ok(false);
             }
             state.batch = Some(batch.clone());

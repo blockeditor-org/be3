@@ -26,6 +26,7 @@ fn a_files_name_is_no_report() {
             assert!(refused.contains(&instead), "{arguments:?}: {refused}");
         }
     }
+    world.ok("ada", &["review", "1", "pass", "LGTM."]);
     world.ok("ada", &["submit", "See report.md. n/a"]);
     assert_eq!(world.state().ready(), [1]);
 }
