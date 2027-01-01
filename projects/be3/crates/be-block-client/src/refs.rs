@@ -142,10 +142,13 @@ pub(crate) enum Table {
     /// Those of the objects a local account's block holds that it holds for good
     /// (`Refs::hold_for_good`), whatever it is written with: none of its commits says which.
     ForGood,
+    /// The commits of a local account's block that its history lists though no commit it has names
+    /// them: the server it came from let go of those between (`Refs::keep_older`).
+    Older,
 }
 
 impl Table {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 42] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -187,6 +190,7 @@ impl Table {
         Self::OpenEdit,
         Self::ListedThrough,
         Self::ForGood,
+        Self::Older,
     ];
 
     pub fn code(self) -> u8 {
@@ -232,6 +236,7 @@ impl Table {
             Self::OpenEdit => 39,
             Self::ListedThrough => 40,
             Self::ForGood => 41,
+            Self::Older => 42,
         }
     }
 
@@ -300,7 +305,8 @@ impl Table {
             | Self::Outbox
             | Self::Dropped
             | Self::Objects
-            | Self::ForGood => Unreads::Scope,
+            | Self::ForGood
+            | Self::Older => Unreads::Scope,
             Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
                 Unreads::Edits
             }
@@ -1453,6 +1459,8 @@ struct State {
     objects: HashMap<Uuid, HashSet<Hash>>,
     /// Those it holds for good (`hold_for_good`).
     for_good: HashMap<Uuid, HashSet<Hash>>,
+    /// The commits its history lists beside what its head reaches (`keep_older`).
+    older: HashMap<Uuid, HashSet<CommitId>>,
     open_edits: HashMap<Uuid, OpenEdits>,
     set_aside: HashMap<Uuid, BTreeMap<u64, SetAside>>,
     /// Blocks whose local edits were discarded with their unsent edits (`discard`):
@@ -2258,6 +2266,11 @@ impl State {
             Table::ForGood => {
                 let ObjectKey { block, object } = row.key()?;
                 self.for_good.entry(block).or_default().insert(object);
+            }
+            Table::Older => {
+                let ObjectKey { block, object } = row.key()?;
+                let commit = CommitId::from_hash(object);
+                self.older.entry(block).or_default().insert(commit);
             }
             Table::Listing => {
                 let listing = row.key()?;
@@ -3128,6 +3141,26 @@ impl Refs {
             (state.for_good.get(&block).into_iter().flatten().copied()).collect();
         held.sort_unstable();
         held
+    }
+
+    /// The history of a local account's `block` lists `commits` too, which its head reaches by no
+    /// commit it has.
+    pub fn keep_older(&self, block: Uuid, commits: &[CommitId]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let held = state.older.entry(block).or_default();
+            for commit in commits.iter().filter(|commit| held.insert(**commit)) {
+                let object = commit.hash();
+                rows.push(row!(Table::Older, &ObjectKey { block, object }, &()));
+            }
+        }
+        self.write(rows)
+    }
+
+    pub fn older(&self, block: Uuid) -> Vec<CommitId> {
+        let state = self.state.lock().unwrap();
+        (state.older.get(&block).into_iter().flatten().copied()).collect()
     }
 
     /// A local account's `block` moved from `from` to `to`: its `tree_size` leaves the blocks
@@ -5949,7 +5982,7 @@ fn place_key(block: Uuid, place: u64) -> PlaceKey {
     PlaceKey { block, place }
 }
 
-/// The key of `Table::Objects` and `Table::ForGood`.
+/// The key of `Table::Objects`, `Table::ForGood` and `Table::Older`.
 #[derive(be_wasm_schema::Schema)]
 #[schema(frozen, gains_critical)]
 struct ObjectKey {

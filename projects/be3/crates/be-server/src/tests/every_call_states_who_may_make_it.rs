@@ -47,6 +47,7 @@ fn query_case(query: &Query) -> &'static str {
         Query::List { .. } => "list",
         Query::Tree { .. } => "tree",
         Query::Journal(_) => "journal",
+        Query::HeldForGood { .. } => "held-for-good",
         Query::History { .. } => "history",
         Query::BlockLog { .. } => "block-log",
         Query::LogRedactions(_) => "log-redactions",
@@ -85,6 +86,7 @@ const QUERIES: &[&str] = &[
     "tree",
     "history",
     "journal",
+    "held-for-good",
     "block-log",
     "log-redactions",
     "taken",
@@ -594,6 +596,7 @@ impl TestClient {
             })
             .await;
         calls.read(Query::Journal(block)).await;
+        calls.read(Query::HeldForGood { block, after: None }).await;
         calls.read(Query::History { block, since: None }).await;
         calls
             .write(Op::Append {

@@ -86,7 +86,7 @@ pub enum Why {
 impl Why {
     /// Why a block that `error` met is not carried: `error` again where it says nothing of the
     /// block.
-    fn of(error: ClientError) -> Result<Self, ClientError> {
+    pub(crate) fn of(error: ClientError) -> Result<Self, ClientError> {
         match error {
             ClientError::NotYet(_) => Ok(Self::Unsaved),
             ClientError::Contended => Ok(Self::BothWrote),
@@ -261,7 +261,7 @@ pub async fn attach<S: ObjectStore>(
 }
 
 /// My files and Unfiled of `peer`'s account.
-fn files<S: ObjectStore>(peer: &Peer<S>) -> [Uuid; 2] {
+pub(crate) fn files<S: ObjectStore>(peer: &Peer<S>) -> [Uuid; 2] {
     let (organization, account) = (peer.organization(), peer.account());
     [
         be_block::my_files(organization, account),
@@ -600,7 +600,7 @@ async fn workspace_over<S: ObjectStore>(
     Ok(name_of(to, &above))
 }
 
-fn name_of<S: ObjectStore>(peer: &Peer<S>, summary: &BlockSummary) -> Option<String> {
+pub(crate) fn name_of<S: ObjectStore>(peer: &Peer<S>, summary: &BlockSummary) -> Option<String> {
     (peer.metadata(summary).ok()).and_then(|metadata| metadata.name())
 }
 
@@ -639,16 +639,16 @@ fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
     rows
 }
 
-/// The files of a local account.
-struct Walked<'a> {
+/// The files of an account.
+pub(crate) struct Walked<'a> {
     /// Each after the one it lies in.
-    order: Vec<&'a BlockSummary>,
+    pub(crate) order: Vec<&'a BlockSummary>,
     /// Those that lie in what is not to be found, or in themselves.
-    lost: Vec<&'a BlockSummary>,
+    pub(crate) lost: Vec<&'a BlockSummary>,
 }
 
-/// The files among `held`, all blocks of a local account.
-fn walk(held: &[BlockSummary]) -> Walked<'_> {
+/// The files among `held`, all blocks of an account's.
+pub(crate) fn walk(held: &[BlockSummary]) -> Walked<'_> {
     let left_out = |summary: &BlockSummary| {
         let kind = summary.content_type;
         let top = matches!(
@@ -748,7 +748,7 @@ async fn known<S: ObjectStore>(
         .collect())
 }
 
-fn blank(id: Uuid, block_type: Uuid, name: &str) -> SavedBlock {
+pub(crate) fn blank(id: Uuid, block_type: Uuid, name: &str) -> SavedBlock {
     let mut metadata = BlockMetadata::default();
     metadata.insert(&NAME, &name.to_owned());
     SavedBlock {

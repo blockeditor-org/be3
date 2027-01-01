@@ -56,21 +56,36 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Keeps that the files of `from`, an account kept on this device called `name`, come to this
-    /// one, `workspaces` among them. An account with no block keeps nothing (an agent), and what a
-    /// newer build kept of `from` that this one does not read stays as it is.
+    /// Keeps that the files of `from`, another account of this device called `name`, come to this
+    /// one, `workspaces` among them. An account on a server keeps it in its block, or not at all
+    /// where it has none (an agent), and what a newer build kept there of `from` that this one does
+    /// not read stays as it is. One kept on this device alone keeps what `from` signed with.
     pub async fn keep_former(
         &self,
         from: &Self,
         name: &str,
         workspaces: &[Uuid],
     ) -> Result<(), ClientError> {
+        let (account, signing) = (from.account(), from.keys.identity().signing());
+        if self.local {
+            // What came to `from` was its person's own too.
+            let mut kept = from.refs.former();
+            kept.push((
+                account,
+                FormerAccount {
+                    name: name.to_owned(),
+                    signing,
+                    workspaces: Vec::new(),
+                    rest: Unknown::default(),
+                },
+            ));
+            return self.adopt_former(kept);
+        }
         let connection = self.connection();
         let identity = self.keys.identity();
         let Some(block) = AccountRecords::open(&connection, self.account(), identity).await? else {
             return Ok(());
         };
-        let (account, signing) = (from.account(), from.keys.identity().signing());
         let now = be_block_commit::now_milliseconds();
         let all = std::sync::Mutex::new(Vec::new());
         block

@@ -81,6 +81,7 @@ mod authorship;
 pub mod carry;
 pub mod forks;
 pub mod former;
+mod gather;
 pub mod hosted;
 mod import;
 pub(crate) mod journal;
@@ -4919,6 +4920,15 @@ impl<S: ObjectStore> Peer<S> {
     /// manifest tree), as much as the server still has, and answers whether it holds it all
     /// now: whether it loads as a merge's base. One the server pruned may be held nowhere.
     pub async fn try_hold(&self, commit: CommitId) -> Result<bool, ClientError> {
+        self.try_hold_telling(commit, &|_| {}).await
+    }
+
+    /// `try_hold`, which tells `got` the bytes of each object of its content as this device has it.
+    pub(super) async fn try_hold_telling(
+        &self,
+        commit: CommitId,
+        got: &(dyn Fn(u64) + Sync),
+    ) -> Result<bool, ClientError> {
         if !self.try_fetch(commit.hash()).await? {
             return Ok(false);
         }
@@ -4933,10 +4943,13 @@ impl<S: ObjectStore> Peer<S> {
             if missing.is_empty() {
                 return Ok(true);
             }
-            self.try_fetch_all(&missing).await?;
-            for hash in missing {
-                if !vault.store().has(hash)? {
-                    return Ok(false);
+            for some in missing.chunks(transfers::TOLD) {
+                self.try_fetch_all(some).await?;
+                for hash in some {
+                    match vault.store().len(*hash)? {
+                        Some(length) => got(length as u64),
+                        None => return Ok(false),
+                    }
                 }
             }
         }
@@ -5957,7 +5970,7 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    async fn read_history(
+    pub(super) async fn read_history(
         &self,
         block: Uuid,
         since: Option<Vec<u8>>,

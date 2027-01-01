@@ -16,6 +16,9 @@ use crate::{ClientError, http};
 /// Object requests a peer has in flight at once. Natively each takes a connection of its own.
 const TRANSFERS: usize = 8;
 
+/// How many objects are fetched at a time where someone is told how far it is.
+pub(super) const TOLD: usize = 64;
+
 impl<S: ObjectStore> Peer<S> {
     /// Fetches the objects among `hashes` this device lacks, and fails with `MissingObject` for
     /// one the server has no URL for or the store no bytes. Checks that every object hashes to
