@@ -73,8 +73,8 @@ The engine is there, be-sdk-formula, and how a formula is stored, `be_type_datab
 - *Blank rows at the end stay* when a cell is cleared if a formula of the table itself names one, or if another table refers to this one
   at all: its formulas may, and are not at hand. A few blank rows are less than a broken formula. `Database::set_cell` is told which.
 - *A cell with several links* is a text of their names.
-- *An error of a word or a function that is not known* is not caught by `IFERROR`, unlike in the design: a later build that knows the function
-  would come to something else.
+- *An error of what this build can't read*, a word, a function or the syntax, is not caught by `IFERROR`, unlike in the design, nor when it is
+  another cell's: a later build that reads it would come to something else.
 - *A loop* is one whichever branch is taken, unlike in the design, so that it does not come and go with the values.
 
 What it does where it is shown:

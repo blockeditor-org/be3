@@ -115,10 +115,23 @@ impl Error {
         said.to_owned()
     }
 
-    /// Whether `IFERROR` puts something in its place. Not for what holds on this device or for this
-    /// person alone: a total would be wrong here and say nothing of it.
+    /// Whether `IFERROR` puts something in its place, be the error its own or that of a cell it
+    /// reads. Not for what this build can't read, as another build may, and would come to something
+    /// else; nor for what holds on this device or for this person alone, as a total would be wrong
+    /// here and say nothing of it.
     pub(crate) fn is_caught(&self) -> bool {
-        !matches!(self, Self::Loading | Self::Denied | Self::Unread)
+        match self {
+            Self::Incomplete | Self::Syntax | Self::Name(_) | Self::Limit => false,
+            Self::Unread | Self::Loading | Self::Denied => false,
+            Self::Gone(_)
+            | Self::Many
+            | Self::Size
+            | Self::Kind
+            | Self::Number
+            | Self::Zero
+            | Self::Loop
+            | Self::Missing => true,
+        }
     }
 }
 
@@ -270,9 +283,12 @@ impl Value {
         }
     }
 
-    /// Of two dates, the days between them.
+    /// Of two dates, the days between them: none if the first is blank.
     pub(crate) fn minus(&self, other: &Self) -> Self {
         let Some(moment) = self.moment() else {
+            if self.is_blank() && other.moment().is_some() {
+                return Self::Blank;
+            }
             return arithmetic(self, other, |a, b| a - b);
         };
         if other.moment().is_some() {
