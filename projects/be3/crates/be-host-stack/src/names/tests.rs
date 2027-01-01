@@ -21,6 +21,17 @@ fn put(names: &mut Names, id: u128, parent: Option<u128>, name: &str) {
 
 /// Puts one of the type `kind`, as `put` does.
 fn put_of(names: &mut Names, kind: Uuid, id: u128, parent: Option<u128>, name: &str) {
+    put_changed(names, kind, (id, 0), parent, name);
+}
+
+/// Puts one last changed at `changed`, as `put_of` does.
+fn put_changed(
+    names: &mut Names,
+    kind: Uuid,
+    (id, changed): (u128, u64),
+    parent: Option<u128>,
+    name: &str,
+) {
     let summary = BlockSummary {
         id: Uuid::from_u128(id),
         content_type: kind,
@@ -34,7 +45,7 @@ fn put_of(names: &mut Names, kind: Uuid, id: u128, parent: Option<u128>, name: &
         version: None,
         key: None,
         scope: None,
-        changed: 0,
+        changed,
         entry: None,
         held: true,
         unplaced: None,
@@ -80,5 +91,6 @@ mod a_search_is_answered_again_only_once_what_it_reads_changed;
 mod a_search_of_some_types_finds_their_blocks_alone;
 mod a_search_without_words_lists_the_newest_and_the_kinds_there_are;
 mod blocks_no_app_shows_take_no_place_of_those_one_does;
+mod matches_as_good_as_each_other_come_in_one_order_whatever_their_ids;
 mod the_best_matches_come_first;
 mod words_match_a_blocks_name_or_a_folder_above_it;

@@ -1127,6 +1127,9 @@ index and search it locally.
   reads more of an index's while too few of them are left (`run`): the best 50 first (`HITS`), then
   the best 400 (`HITS_MOST`) and no more.
   Where an index had others still and too few were left, the answer says so (`SearchResults::unread`).
+  Of hits with one score the newest commit comes first, then they go by name and by the folders they lie
+  in (`rank`): blocks made together, as by an import, are committed at one time, so more are read too while
+  others as good as the last shown are left.
   The loop then cuts the shown hits' snippets (`Query::snippet`) from their
   documents' text (`search-text` with the hit's key), kept per document and
   head, and drops hits the mirror shows
@@ -1166,7 +1169,8 @@ first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
 their own name, then those a folder's name matches, and among equals the last
-opened here. With no text it is the newest of those types, or of any type the last opened here first.
+opened here, the shortest name, the newest change (`BlockSummary::changed`, which only the server
+counts), then by name and by the folders they lie in (`Names::by_name`). With no text it is the newest of those types, or of any type the last opened here first.
 
 - **What it is made of.** The table is in memory: a row per block (name, type,
   parent), the rows in each block, and every word in order. It is made from the
@@ -1176,7 +1180,8 @@ opened here. With no text it is the newest of those types, or of any type the la
   reads those into the table, 500 a pass and only once the listings it shows
   are in. A row whose key is not here is read again as keys arrive.
 - **When a search is answered again.** As a row changes, or which blocks are deleted, all it reads of
-  the graph (`Graph::holdings`). What a block holds is neither, so an edit runs no search again.
+  the graph (`Graph::holdings`). What a block holds is neither: an edit runs a search again only as the
+  server counts it (`BlockSummary::changed`), by which matches as good as each other are ordered.
 - **Whether it is whole.** A search says it is `listing` while a tree is still to be listed or
   what was listed to be read, so more names may come; offline it holds all this device knows.
 - **What fills it.** The server is asked once for the whole tree of each entry
