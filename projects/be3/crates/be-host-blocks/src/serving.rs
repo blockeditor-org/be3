@@ -8,7 +8,7 @@ use std::{rc::Rc, sync::Arc};
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
-use be_sdk_api::{EditorInstanceId, KeptStorage, ReplicaFrame};
+use be_sdk_api::{Definitions, EditorInstanceId, KeptStorage, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -260,6 +260,13 @@ pub trait ServingHost {
         instance: EditorInstanceId,
         path: Option<String>,
         deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
+    );
+    /// What the dictionary says of `text`, for an editor of `app_id`, or why it can't be asked.
+    fn look_up(
+        &self,
+        app_id: &str,
+        text: String,
+        deliver: Box<dyn FnOnce(Result<Definitions, String>) + Send>,
     );
     /// What the picker `instance` opens as picks from (`opening-kind.picker`).
     fn picker(&self, instance: EditorInstanceId) -> be_sdk_api::OpenPicker;

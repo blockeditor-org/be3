@@ -758,6 +758,7 @@ pub mod types {
 pub mod clipboard;
 pub mod device;
 pub mod devices;
+pub mod dictionary;
 pub mod effect;
 pub mod files;
 pub mod input;
@@ -775,6 +776,7 @@ pub use devices::{
     DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,
     PointerSetup, Pointing,
 };
+pub use dictionary::{Definition, Definitions, Meaning, PartOfSpeech};
 pub use files::{
     DroppedFile, FileFilter, FilePick, FileSave, FileSource, KeptFile, OpenFile, PickedFile,
     SavedFile, StoredFile, StoredPick,

@@ -293,7 +293,7 @@ impl State {
             .map_or(1.0, |geometry| geometry.scale())
     }
 
-    fn toolbar_rect(&self) -> Option<Rect> {
+    pub(super) fn toolbar_rect(&self) -> Option<Rect> {
         let items = self.items();
         let (start, end, ..) = self.ordered(&items)?;
         if start == end {

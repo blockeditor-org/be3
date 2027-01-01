@@ -50,6 +50,9 @@ pub fn PopoverPopup(
 pub(crate) fn PopupFace(
     popup: PopupHandle,
     #[prop(default = None)] max_width: Prop<Option<Size>>,
+    /// As high as a panel gets, where the window has room for more.
+    #[prop(default = None)]
+    max_height: Prop<Option<Size>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
@@ -64,7 +67,7 @@ pub(crate) fn PopupFace(
                     Length::Extent(Extent::at_most(max.px()))
                 }))}
             >
-                <Scroll fit=true>
+                <Scroll fit=true max_length={max_height}>
                     <Frame padding=PANEL_PADDING>{content.call()}</Frame>
                 </Scroll>
             </PanelFace>

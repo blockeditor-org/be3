@@ -10,7 +10,7 @@ use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{EditorNotice, NoticeOffer, ShellMessage};
 use be_sdk_api::{
-    AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
+    AccountRole, BlockParent, Definitions, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
     StandingWatch, Watched,
 };
 use uuid::Uuid;
@@ -342,6 +342,12 @@ impl Editor {
     pub fn open_url(&self, url: impl Into<String>) -> Asked<Result<(), Failure>> {
         let url = url.into();
         Asked::of(self.host().ask(|| network::open_url(url)))
+    }
+
+    /// What the host's English dictionary says of `text`, a word or a few that are one.
+    pub fn look_up(&self, text: impl Into<String>) -> Asked<Result<Definitions, Failure>> {
+        let text = text.into();
+        Asked::of(self.host().ask(|| host_services::look_up(text)))
     }
 
     pub fn request_paste(&self) {

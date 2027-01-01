@@ -8,6 +8,7 @@ use beui_view::types::icons::Glyph;
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
+use crate::look_up::LookUpPopup;
 use crate::material::{PanelFace, row_ink, within_panel};
 use crate::row::RowMark;
 use crate::row::{RowFace, RowSize, RowTrailing};
@@ -77,7 +78,7 @@ pub fn ContextMenu(
 }
 
 /// A text with a selection, growing by `grow`, with the popup and toolbar of the menu it
-/// is placed in: the menu never opens as a sheet, which would cover the text. A
+/// is placed in, and what it looks up: the menu never opens as a sheet, which would cover the text. A
 /// field takes all the height it is given to press it by, and a finger's bar is higher than the
 /// field (a row's title among its tools), which is in the bar's middle there.
 #[component]
@@ -93,6 +94,7 @@ pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
                 <MenuFace popup />
             </unstyled::MenuPopup>
             <SelectionToolbar />
+            <LookUpPopup />
         </List>
     }
 }

@@ -10,10 +10,11 @@ mod forms;
 
 use std::collections::BTreeMap;
 
+use be_lib_ui_types::{Definition, Definitions, Meaning, PartOfSpeech};
 use be_wasm_schema::Schema;
 
 /// Who made what the dictionary says, which its licences ask to stand where it is shown.
-pub const CREDIT: &str = "Open English WordNet 2025, CC BY 4.0. Based on WordNet, © Princeton University";
+const CREDIT: &str = "Open English WordNet 2025, CC BY 4.0. Based on WordNet, © Princeton University";
 
 /// About how many bytes a piece has unpacked: more pack smaller, fewer are quicker to look in.
 const PIECE: usize = 64 * 1024;
@@ -48,43 +49,8 @@ pub struct Word {
 #[derive(Clone, Debug, Schema)]
 #[schema(unfrozen)]
 pub struct Senses {
-    pub part: Part,
+    pub part: PartOfSpeech,
     pub meanings: Vec<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
-#[schema(unfrozen, closed)]
-pub enum Part {
-    Noun,
-    Verb,
-    Adjective,
-    Adverb,
-}
-
-impl Part {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Noun => "noun",
-            Self::Verb => "verb",
-            Self::Adjective => "adjective",
-            Self::Adverb => "adverb",
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Schema)]
-#[schema(unfrozen)]
-pub struct Meaning {
-    pub text: String,
-    pub examples: Vec<String>,
-}
-
-/// A word a text is, or is a form of, as one part of speech.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub word: String,
-    pub part: Part,
-    pub meanings: Vec<Meaning>,
 }
 
 /// The dictionary's file, of its words and the meanings their numbers name.
@@ -154,7 +120,7 @@ impl Dictionary {
     /// What `text`, a word or several that are one ("give up"), means: as it is written, in lower
     /// case, and as the irregular or regular form it may be of other words. Nothing where the
     /// dictionary has none of them.
-    pub fn look_up(&self, text: &str) -> Result<Vec<Entry>, String> {
+    pub fn look_up(&self, text: &str) -> Result<Definitions, String> {
         let text = forms::tidy(text);
         let lower = text.to_lowercase();
         let mut entries = Vec::new();
@@ -175,22 +141,25 @@ impl Dictionary {
             let irregular = self.word(first)?.map_or(Vec::new(), |word| word.form_of);
             let regular = forms::bases(first).into_iter().map(|(base, _)| base);
             for base in irregular.into_iter().chain(regular) {
-                self.add(&format!("{base} {rest}"), Some(Part::Verb), &mut entries)?;
+                self.add(&format!("{base} {rest}"), Some(PartOfSpeech::Verb), &mut entries)?;
             }
         }
-        Ok(entries)
+        Ok(Definitions {
+            entries,
+            credit: CREDIT.to_owned(),
+        })
     }
 
     /// Adds what `word` itself means, as `part` alone if that is given, to `entries` that lack it.
-    fn add(&self, word: &str, part: Option<Part>, entries: &mut Vec<Entry>) -> Result<(), String> {
+    fn add(&self, word: &str, part: Option<PartOfSpeech>, entries: &mut Vec<Definition>) -> Result<(), String> {
         let senses = self.word(word)?.map_or(Vec::new(), |word| word.senses);
         for senses in senses {
-            let known = |entry: &Entry| entry.word == word && entry.part == senses.part;
+            let known = |entry: &Definition| entry.word == word && entry.part == senses.part;
             if part.is_some_and(|part| part != senses.part) || entries.iter().any(known) {
                 continue;
             }
             let meanings = senses.meanings.iter().map(|number| self.meaning(*number));
-            entries.push(Entry {
+            entries.push(Definition {
                 word: word.to_owned(),
                 part: senses.part,
                 meanings: meanings.collect::<Result<_, _>>()?,

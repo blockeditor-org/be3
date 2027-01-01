@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use be_sdk::toolkit::Toolkit;
 use be_sdk_api::blocks::HostingHere;
-use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
+use be_sdk_api::{Failure, MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
 use beui::dock::{LISTED_MENU, TabId};
 use beui::icons::{
@@ -90,6 +90,14 @@ pub(crate) fn FrameChrome(
     let content_slot_writer = chrome.content.clone();
     provide_context(PhoneLayout(editor.on_phone().signal()));
     provide_context(crate::loading::Failing(editor));
+    beui::unstyled::provide_dictionary(move |text| {
+        let asked = editor.look_up(text);
+        async move {
+            // The editor closed, and with it what asked.
+            let said = asked.await.unwrap_or(Err(Failure::Unavailable));
+            said.map_err(|why| why.to_string())
+        }
+    });
     // The editor's own commands: only what its view adds, not another editor's in the same
     // document.
     let items = menu_scope();

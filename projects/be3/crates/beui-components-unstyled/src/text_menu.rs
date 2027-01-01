@@ -3,6 +3,7 @@ use std::time::Duration;
 use beui_text_editor_core::{CopyMode, EditorCommand};
 
 use crate::ContextMenu;
+use crate::LookUp;
 use crate::MenuItem;
 use crate::MenuNote;
 use crate::TextAreaState;
@@ -17,6 +18,7 @@ enum MenuAction {
     Copy,
     Cut,
     Paste,
+    LookUp,
     SelectAll,
 }
 
@@ -27,15 +29,17 @@ impl MenuAction {
             MenuAction::Copy => "Copy",
             MenuAction::Cut => "Cut",
             MenuAction::Paste => "Paste",
+            MenuAction::LookUp => "Look Up",
             MenuAction::SelectAll => "Select All",
         }
     }
 }
 
 /// The context menu of the text `state` holds: a `ContextMenu` whose items open the one of its
-/// `widgets` that stands in place of the selected line, for `on_widget_open` to do, copy, cut, paste
-/// and select all, after a line that names it, and whose toolbar is where the text asks for one; place the menu's popup with
-/// `SheetWhen::Never`, as a sheet would cover the text.
+/// `widgets` that stands in place of the selected line, for `on_widget_open` to do, copy, cut, paste,
+/// look the selection up (`provide_dictionary`) and select all, after a line that names it, and
+/// whose toolbar is where the text asks for one; place the menu's popup with `SheetWhen::Never`, as
+/// a sheet would cover the text, and among what it builds a face of the [`LookUp`] it provides.
 #[component]
 pub fn TextContextMenu(
     state: TextAreaState,
@@ -46,6 +50,7 @@ pub fn TextContextMenu(
     on_widget_open: Callback<usize>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
+    let look_up = LookUp::provide();
     let off = disabled.memo();
     let cursors = state.cursors();
     let toolbar_at = create_memo(move || state.toolbar().filter(|_| !off.get()));
@@ -79,11 +84,13 @@ pub fn TextContextMenu(
         let all = 0..state.with_snapshot(|snapshot| snapshot.bytes.len());
         let copies = selected && !masked.get();
         let edits = !read_only.get();
+        let looks_up = copies && selected_text(&state).is_some_and(|text| look_up.offers(&text));
         [
             (MenuAction::Open, opens.get().is_some()),
             (MenuAction::Copy, copies),
             (MenuAction::Cut, copies && edits),
             (MenuAction::Paste, edits),
+            (MenuAction::LookUp, looks_up),
             // A block's own are as many as a phone has room for.
             (
                 MenuAction::SelectAll,
@@ -111,7 +118,7 @@ pub fn TextContextMenu(
                         label={action.label().to_owned()}
                         on_click={move || {
                             state.focus();
-                            run(&state, action, || {
+                            run(&state, look_up, action, || {
                                 if let Some(block) = opens.get_untracked() {
                                     on_widget_open.call(block);
                                 }
@@ -126,7 +133,21 @@ pub fn TextContextMenu(
     }
 }
 
-fn run(state: &TextAreaState, action: MenuAction, open: impl FnOnce()) {
+/// What of one place alone is selected.
+fn selected_text(state: &TextAreaState) -> Option<String> {
+    let ranges = state.selection_ranges();
+    let mut selected = ranges.into_iter().filter(|range| !range.is_empty());
+    let (range, None) = (selected.next()?, selected.next()) else {
+        return None;
+    };
+    state.with_snapshot(|snapshot| {
+        let bytes = snapshot.bytes.get(range)?;
+        // No more than a word may have, however much is selected.
+        (bytes.len() <= LookUp::LONGEST).then(|| String::from_utf8_lossy(bytes).into_owned())
+    })
+}
+
+fn run(state: &TextAreaState, look_up: LookUp, action: MenuAction, open: impl FnOnce()) {
     match action {
         MenuAction::Open => open(),
         MenuAction::Copy | MenuAction::Cut => {
@@ -137,6 +158,11 @@ fn run(state: &TextAreaState, action: MenuAction, open: impl FnOnce()) {
             state.copy_to_clipboard(mode);
         }
         MenuAction::Paste => request_paste(),
+        MenuAction::LookUp => {
+            if let Some(selected) = selected_text(state) {
+                look_up.ask(&selected, state.layout().get_untracked().selection_rect());
+            }
+        }
         MenuAction::SelectAll => {
             state.execute(EditorCommand::SelectAll);
             if state.touch_mode().get_untracked() {

@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-dictionary = { path = "../be-lib-dictionary" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 serde = { workspace = true, features = ["default", "derive"] }
 serde_json.workspace = true
 

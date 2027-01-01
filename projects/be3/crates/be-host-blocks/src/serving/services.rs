@@ -92,6 +92,14 @@ struct Held {
     aborted: Aborted,
 }
 
+/// Whether `call` is of no block and asks nobody: of the app's own files, or the dictionary.
+fn is_blockless(call: &Call) -> bool {
+    matches!(
+        call,
+        Call::ReadData { .. } | Call::ListData { .. } | Call::LookUp { .. }
+    )
+}
+
 /// The op of `call` and what it reads, of one that may name blocks nothing here shows: one copied
 /// on another device, or from an editor closed since. A paste also reads whether what its blocks
 /// were cut from still refers to them.
@@ -483,15 +491,15 @@ impl Serving {
         self.scoped(instance, true, &mut |visit| {
             call.visit_block_ids(&mut |id| visit(id))
         });
-        // A host component, unattended, reads its app's data; everything that would ask a
-        // person, or reach past its block, is refused.
+        // A host component, unattended, makes only calls that are of no block; everything that
+        // would ask a person, or reach past its block, is refused.
         if self.hosting(instance).is_some()
-            && !matches!(call, Call::ReadData { .. } | Call::ListData { .. })
+            && !is_blockless(&call)
         {
             return self.refuse(call, OpError::Denied);
         }
         if self.previewing(instance)
-            && !matches!(call, Call::ReadData { .. } | Call::ListData { .. })
+            && !is_blockless(&call)
         {
             return self.refuse(call, OpError::Denied);
         }
@@ -508,8 +516,7 @@ impl Serving {
                 call => call,
             };
         }
-        // Its app's own files say nothing of a block.
-        if !matches!(call, Call::ReadData { .. } | Call::ListData { .. }) {
+        if !is_blockless(&call) {
             self.given_other(instance);
         }
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
@@ -1086,6 +1093,14 @@ impl Serving {
                     instance,
                     Some(path),
                     Box::new(move |body| answering.send_or_fail(body)),
+                );
+            }
+            Call::LookUp { reply, text } => {
+                let answering = self.answering(instance, reply);
+                host.look_up(
+                    &self.app_id,
+                    text,
+                    Box::new(move |said| answering.send_or_fail(said)),
                 );
             }
         }

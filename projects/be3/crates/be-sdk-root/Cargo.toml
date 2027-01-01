@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-motion = { path = "../be-lib-motion" }
+be-lib-dictionary = { path = "../be-lib-dictionary" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-failure-budget = { path = "../be-lib-failure-budget" }
 be-lib-glass-look = { path = "../be-lib-glass-look" }

@@ -34,6 +34,7 @@ pub mod glide;
 pub mod layer_policy;
 pub mod layer_stack;
 pub mod link;
+pub mod look_up;
 pub mod menu;
 pub mod menu_popup;
 pub mod modal;
@@ -155,6 +156,8 @@ pub use layer_stack::{
     steps_back, use_layer,
 };
 pub use link::{Link, LinkHandle, SpanLink, SpanLinkHandle};
+pub use be_lib_ui_types::{Definition, Definitions, Meaning, PartOfSpeech};
+pub use look_up::{LookUp, provide_dictionary};
 pub use menu::pages::MenuPages;
 pub use menu::{
     GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,

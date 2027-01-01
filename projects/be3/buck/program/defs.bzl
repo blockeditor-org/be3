@@ -117,7 +117,7 @@ def _lay_out(
     ctx.actions.assembled_dir(packed, contents = packed_contents)
 
 # The app as it runs (projects/be3/crates/be-tool-package's stage): the executable under cargo's name, and
-# beside it every app's module, its worker modules under workers/<app id>/, every library in
+# beside it every app's module, the dictionary, its worker modules under workers/<app id>/, every library in
 # their closures
 # (projects/be3/guides/app_libraries.md) and the type modules. With no binary it
 # is the apps alone. `index` writes the apps.json the app finds the
@@ -217,6 +217,10 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
         add(cmd_args("--tree=", bindings, delimiter = ""), [bindings])
     if ctx.attrs.index:
         add("--index")
+
+        # What every app looks words up in (projects/be3/crates/be-lib-dictionary), once beside them.
+        dictionary = ctx.attrs._dictionary[DefaultInfo].default_outputs[0]
+        add("--file=" + dictionary.basename, [dictionary])
     ctx.actions.run(command, category = "program")
 
     # Not content-based: buck2 would lay the directory out once and copy it to a path
@@ -288,6 +292,7 @@ program = rule(
         "wasm_bindgen": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "_archiver": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-host-archive:bin")),
         "_capabilities_shim": attrs.default_only(attrs.dep(default = "root//projects/be3/crates/be-wasm-capabilities-shim:module")),
+        "_dictionary": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-tool-dictionary:dictionary")),
         "_tools": attrs.default_only(attrs.exec_dep(default = "root//projects/be3/crates/be-tool-package:bin", providers = [RunInfo])),
         "_unpacker": attrs.default_only(attrs.transition_dep(cfg = _native_core_transition, default = "root//projects/be3/crates/be-host-archive:bin")),
     },

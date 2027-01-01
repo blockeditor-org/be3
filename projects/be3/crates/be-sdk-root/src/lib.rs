@@ -66,6 +66,7 @@ mod changes;
 pub use changes::{Kept, changed};
 mod children;
 mod desktop;
+pub mod dictionary;
 pub use desktop::{DisplayWindow, Piece};
 mod embedded;
 mod floating;
