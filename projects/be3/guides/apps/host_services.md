@@ -220,10 +220,10 @@ written, a file that could not be read or saved, a block that could not be
 copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
-it as it shows its own failures: a toast the root draws over the whole window
-(be-root's `guest/notices.rs`), whatever of the editor is in sight, clear of
-what covers the window's edges and of what the dock floats over the page there
-(a stacked page's bar), by the insets the page itself gets. It is the
+it as it shows its own failures: a toast the root draws in the middle of the window's
+foot (be-root's `guest/notices.rs`), whatever of the editor is in sight, clear of
+what covers the window's edges, of the bars and of the controls at the foot that a page
+marks (`keep_clear`; projects/be3/guides/beui/overlays.md, Toasts and `Floating`). It is the
 `notify` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its

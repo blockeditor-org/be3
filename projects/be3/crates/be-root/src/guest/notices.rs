@@ -240,25 +240,6 @@ pub(super) fn failure_toast(own: &[OwnToast], what: &str, why: &str) -> OwnToast
     }
 }
 
-/// How far down a window `height` high, `covered` of it at its foot, the toasts lie, which take the
-/// room of `stack` along the window: above each of the controls `kept` at the foot that they would
-/// cover. What would leave them less than half of the window is no control at its foot.
-pub(super) fn foot(height: f32, covered: f32, stack: Rect, kept: &[Rect]) -> f32 {
-    let needed = stack.height() + TOAST_MARGIN.px();
-    let mut foot = height - covered;
-    let beside = |rect: &&Rect| rect.left() < stack.right() && rect.right() > stack.left();
-    let mut kept: Vec<&Rect> = (kept.iter().filter(beside))
-        .filter(|rect| rect.top() > height / 2.0)
-        .collect();
-    kept.sort_by(|one, other| other.bottom().total_cmp(&one.bottom()));
-    for rect in kept {
-        if rect.bottom() > foot - needed {
-            foot = foot.min(rect.top());
-        }
-    }
-    foot
-}
-
 /// The notices of its host and of the stack's instance (`notices`, made of `cached`) as toasts
 /// by the middle of its surface's foot, each gone at once from here when dismissed,
 /// as whoever showed it lets go of it; and its `own`, which say something of its own or of an

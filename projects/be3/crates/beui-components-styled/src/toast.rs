@@ -7,7 +7,7 @@ use crate::list::List;
 use crate::picture::Picture;
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
-use crate::tokens::{Movement, Padding, Size, Space};
+use crate::tokens::{Length, Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Edge, Toast, ToastAction, ToastHandle, ToastsHandle};
 use beui_view::primitives::Interactive;
@@ -17,7 +17,7 @@ use beui_view::reactive::*;
 use beui_view::types::Extent;
 use beui_view::types::Justify;
 use beui_view::types::TextAlign;
-use beui_view::types::icons::{ICON_CIRCLE_ALERT, ICON_X};
+use beui_view::types::icons::{ICON_CIRCLE_ALERT, ICON_INFO, ICON_X};
 use beui_view::types::{Align, Align2, Direction};
 use beui_view::types::{Overflow, WrapAt};
 
@@ -168,7 +168,7 @@ fn ToastCard(handle: ToastHandle, middle: Memo<bool>) -> NodeId {
                             <Show
                                 value={activates}
                                 fallback={move || view! {
-                                    <ToastContent toast />
+                                    <ToastContent toast middle />
                                 }}
                             >
                                 <unstyled::Button
@@ -183,7 +183,7 @@ fn ToastCard(handle: ToastHandle, middle: Memo<bool>) -> NodeId {
                                     }}
                                     on_click={activate}
                                 >
-                                    <ToastContent toast />
+                                    <ToastContent toast middle />
                                 </unstyled::Button>
                             </Show>
                         </Frame>
@@ -215,9 +215,10 @@ fn ToastCard(handle: ToastHandle, middle: Memo<bool>) -> NodeId {
     }
 }
 
-/// What a toast says, beside its picture or a mark of its kind.
+/// What a toast says, beside its picture or a mark of its kind: cards in a corner all have one,
+/// so that their texts line up, and a line in the middle only where something went wrong.
 #[component]
-fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
+fn ToastContent(toast: ReadSignal<Toast>, middle: Memo<bool>) -> NodeId {
     let source = create_memo(move || toast.with(|toast| toast.source.clone()));
     let title = create_memo(move || toast.with(|toast| toast.title.clone()));
     let message = create_memo(move || toast.with(|toast| toast.message.clone()));
@@ -226,10 +227,28 @@ fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
     let titled = create_memo(move || !title.with(String::is_empty));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-            <Show value={danger}>
-                <Text color=TextColor::Danger>
-                    <Icon glyph=ICON_CIRCLE_ALERT />
-                </Text>
+            <Show value={move || image.with(Option::is_none) && (danger.get() || !middle.get())}>
+                <Frame
+                    width={move || match middle.get() {
+                        true => Length::INTRINSIC,
+                        false => Length::Size(PICTURE_SIZE),
+                    }}
+                >
+                    <Text
+                        color={move || match danger.get() {
+                            true => TextColor::Danger,
+                            false => TextColor::Accent,
+                        }}
+                        align=TextAlign::Center
+                    >
+                        <Icon
+                            glyph={move || Some(match danger.get() {
+                                true => ICON_CIRCLE_ALERT,
+                                false => ICON_INFO,
+                            })}
+                        />
+                    </Text>
+                </Frame>
             </Show>
             <Show value={move || image.with(Option::is_some)}>
                 <Frame width=PICTURE_SIZE height=PICTURE_SIZE>

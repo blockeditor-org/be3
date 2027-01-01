@@ -48,6 +48,8 @@ fn an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast
     host.run(&["pause", "1000"]);
     assert!(strip(&mut host) == background, "under the toast");
     host.click("#toast.0.action.undo");
+    // Off the setting that was beneath the toast, which shows that it is pointed at.
+    host.run(&["move", "1,1"]);
     host.run(&["pause", "1000"]);
     assert!(strip(&mut host) == background, "once the toast is gone");
     host.close();

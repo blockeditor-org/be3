@@ -818,7 +818,7 @@ impl Root {
                 if let Some(dialog) = &mut *self.dialog.borrow_mut() {
                     kept.extend(own(&mut dialog.surface));
                 }
-                let foot = notices::foot(window.height, clear.bottom, stack, &kept);
+                let foot = crate::foot::foot(window.height, clear.bottom, stack, &kept);
                 window.height - foot
             }
         };

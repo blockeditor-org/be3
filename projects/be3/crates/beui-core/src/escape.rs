@@ -27,7 +27,7 @@ use beui_types::geometry::Region;
 use beui_types::layer::Scrim;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
 
-use beui_types::{EscapedLayer, KeptClear, HostTransform, LayerPlacement, LayerSpace, Placement};
+use beui_types::{EscapedLayer, HostTransform, KeptClear, LayerPlacement, LayerSpace, Placement};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 

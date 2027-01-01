@@ -434,23 +434,36 @@ one of them asks for meanwhile is its own once that layer goes (`Windows::keyed`
 ## Toasts and `Floating`
 
 `unstyled::Toasts` is a `Pass` overlay at an `Inside*` edge with a live region;
-`styled::Toasts` takes any anchor, so the desktop stacks toasts in a display's
-corner above its bar, at `LayerLevel::Latest`: each toast that comes raises
-the stack over what is open. A root guest shows the host's
-notices as toasts on a surface of its own over everything, anchored to a
-rectangle (`OverlayAnchor::Rect`), whose layer is hit only where the
-document's overlays are (`Document::overlay_rects`, through be-sdk-beui-root's
-`BeuiSurface::overlay_area`; projects/be3/guides/apps/runtime.md, Apps in a root).
+`styled::Toasts` takes any anchor and lies in the middle of its foot, newest at the
+bottom: one line at least `Size::Touch` high and as wide as its text, with one action
+beside it (more go in a line beneath) and its X. Given a corner (the desktop's stack of
+the programs' notifications, above its bar) its cards have one width. It is at
+`LayerLevel::Latest`: each toast that comes raises the stack over what is open. A root
+guest shows the host's notices as toasts on a surface of its own over everything, whose
+layer is hit only where the document's overlays are (`Document::overlay_rects`, through
+be-sdk-beui-root's `BeuiSurface::overlay_area`; projects/be3/guides/apps/runtime.md, Apps
+in a root).
+A press beside the toasts of a stack goes to what is beneath: each card is a `ToastPiece`,
+and an overlay given `pieces` takes presses, hovers and the wheel only where one of them
+is (`Document::set_overlay_pieces`; the HTML core does it with `pointer-events`).
+Notices never lie over what a person uses at the window's foot. A node that says so with
+`keep_clear(node, KeptClear::Whole)` (every bar of a dock, the buttons of a `DialogFooter`,
+a chat's field, a toast of a page's own) is in `Document::kept_clear`, which each view's frame
+tells its root (`FrameReport::kept_clear`, `Embedding::kept_clear`), and be-root lifts its stack
+over those in its way (`foot.rs`). Mark a control of yours that stays at the foot of a page and
+is in no bar. `KeptClear::Parts` is the other direction: what the host says it lays over the page,
+which revealing keeps clear of and the host isn't told again.
 A toast is never wider than its anchor's part of the window, on either core
 (`Placement::inside`: native measures an `Inside*` overlay in that room, the
 HTML core holds it there with `max-width`), so on a narrow window it narrows
 and its text wraps rather than running past the window's edge.
-Each toast slides in from the side of its `edge` as `provide_settle` says and is dragged across by a finger
-(`gestures::scroll_drag` along the horizontal, so a vertical drag still
-scrolls the stack) or the mouse; let go past `TOAST_SWIPE_SHARE` of its width
-or faster than `TOAST_SWIPE_SPEED`, it flies off at the speed it was let go
-at, otherwise it springs back from that speed, swinging past its rest once and landing there on the way back. Its dismiss button and its time running out
-send it off from rest; while it is held, they send it off once it is let go,
+Its time (`TOAST_DURATION`) stands still while the pointer or the focus is in the stack, and
+begins again after.
+Each toast slides in over its `edge`, at a corner from its side, as `provide_settle` says, and is
+dragged back that way by a finger (`gestures::scroll_drag`) or the mouse; let go past
+`TOAST_SWIPE_SHARE` of its size or faster than `TOAST_SWIPE_SPEED`, it flies off at the speed it
+was let go at, otherwise it springs back from that speed. Its dismiss button and its time running
+out send it off from rest; while it is held, they send it off once it is let go,
 whichever way. `on_dismiss` hears it once it is off, and one its owner keeps
 after that collapses. A toast its owner takes out of `toasts` (after
 `on_action`, or to hide them all) slides off the same way, kept in place in
