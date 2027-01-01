@@ -315,7 +315,7 @@ fn added(compared: &Compared) -> (u64, u64) {
 
 /// How each kind of file is told of, in the order they are: whether others see it, and whether it
 /// is told openly.
-const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
+const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 14] = [
     (
         |arrives| matches!(arrives, Arrives::Another),
         false,
@@ -347,6 +347,20 @@ const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
         true,
         "Changed files that others see",
         "Everyone they are shared with sees your changes, merged with what is there.",
+        true,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Moved | Arrives::Back),
+        true,
+        "Moved files that others see",
+        "They go where they are here, for everyone who sees them or what they go into.",
+        true,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Deleted),
+        true,
+        "Deleted files that others see",
+        "They go to the trash there, for everyone they are shared with.",
         true,
     ),
     (
@@ -385,10 +399,24 @@ const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
         false,
     ),
     (
+        |arrives| matches!(arrives, Arrives::Moved),
+        false,
+        "Moved files",
+        "They go where you moved them.",
+        false,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Back),
+        false,
+        "Back from the trash",
+        "They were deleted there, and changed here since.",
+        true,
+    ),
+    (
         |arrives| matches!(arrives, Arrives::Deleted),
         false,
         "Trash",
-        "",
+        "What you deleted here goes to the trash there.",
         false,
     ),
 ];
@@ -415,9 +443,9 @@ fn groups(compared: &Compared) -> Vec<Group> {
     }
     if !compared.apart.is_empty() {
         groups.push(Group {
-            title: "In different places",
+            title: "Moved or deleted there",
             amount: count(compared.apart.len() as u64),
-            says: "Both accounts have these. Each stays where it is there.",
+            says: "These stay where they are there.",
             told: false,
             files: compared.apart.iter().map(apart).collect(),
         });

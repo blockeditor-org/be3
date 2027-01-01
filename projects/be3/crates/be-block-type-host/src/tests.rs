@@ -240,6 +240,8 @@ mod what_is_new_in_a_folder_that_stays_waits_for_it;
 mod what_my_files_take_after_an_attach_goes_to_the_same_workspace;
 mod what_others_see_of_an_attach_is_told_though_the_account_owns_it;
 mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
+mod what_was_deleted_there_comes_back_where_it_was_changed_here;
+mod what_was_moved_on_one_side_lies_there_on_both_after_an_attach;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
 /// requests.

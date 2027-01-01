@@ -1,10 +1,10 @@
 //! Carrying blocks from one of this device's accounts to another
-//! (projects/be3/plans/attaching_an_account.md): their ids, data keys, objects and commits stay as
+//! (projects/be3/guides/blocks/keys.md, "Carried between a device's accounts"): their ids, data keys, objects and commits stay as
 //! they are, and their access logs, scope keys and every wrap are made anew.
 
 use std::collections::HashMap;
 
-use be_block_commit::CommitId;
+use be_block_commit::{Commit, CommitId};
 use be_block_content::BlockMetadata;
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, KeyKind, KeySet};
@@ -53,11 +53,43 @@ pub struct Brings {
     older: Vec<CommitId>,
 }
 
+/// What goes of a block to the account it is carried to (`Peer::carry`).
+pub enum Goes {
+    /// All it brings: where the account does not have it, it is made in the parent named.
+    Brings(Brings, BlockParent),
+    /// The account has it, and it moves there.
+    Moves(Uuid, BlockParent),
+    /// One of the account's own, which nobody else gave it.
+    Writes(Made),
+    /// The account has it, and it is made from what the other one has.
+    Lists(Made),
+}
+
+impl Goes {
+    fn block(&self) -> Uuid {
+        match self {
+            Self::Brings(brings, _) => brings.summary.id,
+            Self::Moves(block, _) => *block,
+            Self::Writes(made) | Self::Lists(made) => made.block.id,
+        }
+    }
+
+    fn brings(&self) -> Option<&Brings> {
+        match self {
+            Self::Brings(brings, _) => Some(brings),
+            _ => None,
+        }
+    }
+}
+
 /// What of a block goes into the outbox of the account it is carried to.
+#[derive(Default)]
 struct Carried {
     block: Uuid,
     /// None where that account has the block.
     creation: Option<Creation>,
+    /// What the account says of it, and where it moves.
+    moves: Option<(BlockSummary, BlockParent)>,
     /// Sent before the commits.
     before: Vec<Op>,
     commits: Vec<Pending>,
@@ -65,65 +97,72 @@ struct Carried {
 }
 
 impl<S: ObjectStore> Peer<S> {
-    /// Carries what `blocks` bring, each after the one it goes under, from `from`, another account
-    /// of this device whose objects lie in the same store, beside `made`, which come first. Each is
-    /// made under the parent named where this account does not have it, with all of its history
-    /// held here. On one it has goes what was made of it since, to be merged as edits made offline
-    /// are, and it stays where it is.
+    /// Carries what `goes`, each after the one it goes under, from `from`, another account of this
+    /// device whose objects lie in the same store. A block this account does not have is made with
+    /// all of its history held here. On one it has goes what was made of it since, to be merged as
+    /// edits made offline are, and it stays where it is unless it is one that moves.
     ///
     /// All of it waits in the outbox from one write on, or nothing does: done again after a stop,
     /// it carries what is not here yet.
-    pub async fn carry(
-        &self,
-        from: &Self,
-        made: &[Made],
-        blocks: &[(Brings, BlockParent)],
-    ) -> Result<(), ClientError> {
-        let (mut prepared, mut carried) = (Vec::with_capacity(made.len()), Vec::new());
+    pub async fn carry(&self, from: &Self, goes: &[Goes]) -> Result<(), ClientError> {
+        let (mut prepared, mut carried) = (Vec::new(), Vec::new());
         let kept: Result<(), ClientError> = async {
-            let made_ids = made.iter().map(|made| made.block.id);
-            let ids: Vec<Uuid> =
-                (made_ids.chain(blocks.iter().map(|(brings, _)| brings.summary.id))).collect();
+            let ids: Vec<Uuid> = goes.iter().map(Goes::block).collect();
             let there: HashMap<Uuid, BlockSummary> = (self.known_summaries(&ids).await?)
                 .into_iter()
                 .map(|summary| (summary.id, summary))
                 .collect();
             let mut scopes = Scopes::new();
             let time = self.commit_time(None);
-            for made in made {
-                if let Some(there) = there.get(&made.block.id) {
-                    // What lies in it is read by whoever reads it.
-                    if self.signed_onto(there, there.owner_only).await? != self.account {
-                        return Err(ClientError::Forged(there.id));
+            for goes in goes {
+                let there = there.get(&goes.block());
+                carried.push(match (goes, there) {
+                    (Goes::Writes(made), None) => {
+                        let (block, parent) = (&made.block, made.parent);
+                        let ready = self.prepare(block, parent, time, &mut scopes, &async || {});
+                        prepared.push(ready.await?);
+                        continue;
                     }
-                    carried.push(self.written_onto(made).await?);
-                    continue;
-                }
-                let ready = self.prepare(&made.block, made.parent, time, &mut scopes, &async || {});
-                prepared.push(ready.await?);
-            }
-            for (brings, parent) in blocks {
-                carried.push(
-                    match (there.get(&brings.summary.id), brings.owner.is_some()) {
-                        (Some(there), true) => self.carried_onto(from, brings, there).await?,
-                        (None, false) => {
-                            self.carried_whole(from, brings, *parent, &mut scopes)
-                                .await?
+                    (Goes::Writes(made), Some(there)) => {
+                        // What lies in it is read by whoever reads it.
+                        if self.signed_onto(there, there.owner_only).await? != self.account {
+                            return Err(ClientError::Forged(there.id));
                         }
-                        // Made or gone since they were compared.
-                        _ => return Err(ClientError::Contended),
+                        self.written_onto(made).await?
+                    }
+                    (Goes::Moves(block, to), Some(there)) => Carried {
+                        block: *block,
+                        moves: Some((there.clone(), *to)),
+                        ..Carried::default()
                     },
-                );
+                    (Goes::Lists(made), Some(there)) => {
+                        self.signed_onto(there, there.owner_only).await?;
+                        self.written_onto(made).await?
+                    }
+                    (Goes::Brings(brings, _), Some(there)) if brings.owner.is_some() => {
+                        self.carried_onto(from, brings, there).await?
+                    }
+                    (Goes::Brings(brings, parent), None) if brings.owner.is_none() => {
+                        self.carried_whole(from, brings, *parent, &mut scopes)
+                            .await?
+                    }
+                    // Made or gone since they were compared.
+                    _ => return Err(ClientError::Contended),
+                });
             }
             let beside = |batch: &mut crate::refs::batch::Batch<'_>| {
                 for Carried {
                     block,
                     creation,
+                    moves,
                     before,
                     commits,
                     history,
                 } in &carried
                 {
+                    if let Some((there, to)) = moves {
+                        self.move_in(batch, there, *to);
+                    }
                     if let Some(creation) = creation {
                         self.record_creation(batch, creation);
                         batch.push(vec![Op::Create(creation.clone())]);
@@ -151,13 +190,14 @@ impl<S: ObjectStore> Peer<S> {
         kept?;
         // One made here has all that was defined of it: the next time, only what is defined after
         // that goes. Of one that was here, the server says when it has it (`drain_define`).
-        let whole = blocks.iter().filter(|(brings, _)| brings.owner.is_none());
-        for (brings, _) in whole.filter(|_| from.local) {
+        let brought = || goes.iter().filter_map(Goes::brings);
+        let whole = brought().filter(|brings| brings.owner.is_none());
+        for brings in whole.filter(|_| from.local) {
             from.refs.defined_elsewhere(&brings.summary)?;
         }
         self.settle_locally()?;
         if self.local {
-            for (brings, _) in blocks {
+            for brings in brought() {
                 self.carried_here(from, brings).await?;
             }
             // No server tells again what the summaries say.
@@ -187,6 +227,49 @@ impl<S: ObjectStore> Peer<S> {
             self.refs.revise(summary)?;
         }
         Ok(())
+    }
+
+    /// Where the signed log of `block` says it lay, in order, as far as this account may know: a
+    /// block of a local account moves there without a word in it, so that says where it was made or
+    /// brought.
+    pub async fn lay_in(&self, block: Uuid) -> Result<Vec<Option<BlockParent>>, ClientError> {
+        let placements = match self.pending_placement(block) {
+            Some(placement) => vec![placement],
+            None if self.local => {
+                // No server adds to the log it was made with.
+                let steps = self.refs.kept_steps(block);
+                let records = steps.iter().filter_map(|step| Some(&step.entry()?.record));
+                let placements = records.filter_map(|record| match record {
+                    be_block_keys::Record::Parent(parent) => Some(Some(parent.placement)),
+                    _ => None,
+                });
+                placements.collect()
+            }
+            None => {
+                let checked = self.checked_access(block).await?.1;
+                checked.placements.into_iter().map(|(_, it)| it).collect()
+            }
+        };
+        let place = |placement| match placement {
+            be_block_keys::Placement::Top => BlockParent::Root,
+            be_block_keys::Placement::Detached => BlockParent::Detached,
+            be_block_keys::Placement::Block { block, .. } => {
+                BlockParent::Block(Uuid::from_bytes(block))
+            }
+        };
+        Ok((placements.into_iter().map(|it| it.map(place))).collect())
+    }
+
+    /// The oldest commit this device has of the block `summary` tells of, along the first parent of
+    /// each: what a local account was given it with, or made it with.
+    pub fn oldest(&self, summary: &BlockSummary) -> Result<Option<Commit>, ClientError> {
+        let mut oldest = None;
+        let mut at = self.newest(summary);
+        while let Some(commit) = at.map(|at| self.commits.try_get(at)).transpose()?.flatten() {
+            at = commit.parents.first().copied();
+            oldest = Some(commit);
+        }
+        Ok(oldest)
     }
 
     /// The blocks this account keeps summaries of on this device: all it has, for a local one.
@@ -320,7 +403,12 @@ impl<S: ObjectStore> Peer<S> {
         self.note(std::slice::from_ref(there));
         let scope = there.scope.ok_or_else(forged)?;
         self.signed_below(block, scope).await?;
-        let covers = self.keys.owner_only_covers(self.scope_key(scope).await?);
+        let key = match there.parent {
+            // A move to the trash makes no scope of it: its own key says who reads it.
+            Some(BlockParent::Detached) => self.own_key(block, there.key.ok_or_else(forged)?)?,
+            _ => self.scope_key(scope).await?,
+        };
+        let covers = self.keys.owner_only_covers(key);
         if covers != owner_only {
             return Err(forged());
         }
@@ -413,7 +501,8 @@ impl<S: ObjectStore> Peer<S> {
         Ok(same + waiting.count())
     }
 
-    fn newest(&self, summary: &BlockSummary) -> Option<CommitId> {
+    /// The newest commit of the block `summary` tells of, as it is carried.
+    pub fn newest(&self, summary: &BlockSummary) -> Option<CommitId> {
         match self.local {
             true => self.held_head(summary.id).or(summary.head),
             // Nothing of it waits here as it is carried, and the server said so much.
@@ -456,10 +545,8 @@ impl<S: ObjectStore> Peer<S> {
         };
         Ok(Carried {
             block,
-            creation: None,
-            before: Vec::new(),
             commits,
-            history: Vec::new(),
+            ..Carried::default()
         })
     }
 
@@ -502,6 +589,7 @@ impl<S: ObjectStore> Peer<S> {
             Ok(Carried {
                 block,
                 creation: Some(creation),
+                moves: None,
                 before: brings.held(),
                 commits: brings.commits.clone(),
                 history,
@@ -528,8 +616,7 @@ impl<S: ObjectStore> Peer<S> {
         if brings.owner != Some(owner) {
             return Err(ClientError::Contended);
         }
-        self.keep_online(from, block, scope_of(there)?, &brings.keys)
-            .await?;
+        self.keep_online(from, there, &brings.keys).await?;
         let key = self.sealing_key(block).await?;
         let mut before = brings.held();
         if brings.defined {
@@ -549,22 +636,23 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Carried {
             block,
             creation: None,
+            moves: None,
             before,
             commits: brings.commits.clone(),
             history: history.await?,
         })
     }
 
-    /// Puts those of `kept`, data keys that `from` holds of `block`, on the server that this account
+    /// Puts those of `kept`, data keys that `from` holds of the block `there` tells of, on the server that this account
     /// does not have, before what is sealed under them waits here: a stop in between leaves keys
     /// that nothing is sealed under, which are found there the next time.
     async fn keep_online(
         &self,
         from: &Self,
-        block: Uuid,
-        scope: Uuid,
+        there: &BlockSummary,
         kept: &[Uuid],
     ) -> Result<(), ClientError> {
+        let (block, scope) = (there.id, scope_of(there)?);
         let mut again = true;
         loop {
             self.refresh_keys(Some(vec![block])).await?;
@@ -573,6 +661,10 @@ impl<S: ObjectStore> Peer<S> {
                 .collect();
             if kept.is_empty() {
                 return Ok(());
+            }
+            if there.parent == Some(BlockParent::Detached) && self.keys.scope_key(block).is_none() {
+                let own = self.rescope(block, BlockParent::Detached, false).await?;
+                self.put_keys(own).await?;
             }
             let under = (self.scope_key(scope).await?, KeySet::default());
             let put = match self.keys_under(block, under, (&from.keys, &kept)) {

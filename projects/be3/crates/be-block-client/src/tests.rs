@@ -829,9 +829,9 @@ async fn carry(
         let summary = from.summary(*block).await?;
         let there = there.iter().find(|there| there.id == *block);
         let brings = to.brings(from, &summary, there).await?;
-        brought.extend(brings.map(|brings| (brings, *parent)));
+        brought.extend(brings.map(|brings| peer::carry::Goes::Brings(brings, *parent)));
     }
-    to.carry(from, &[], &brought).await
+    to.carry(from, &brought).await
 }
 
 /// Saves each of `words` into the text `block` in turn, on from `head`: the commits made.

@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use be_block_client::peer::carry::{Brings, Made};
+use be_block_client::peer::carry::{Goes, Made};
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
 use be_block_graph::{BlockParent, UNFILED_TYPE};
@@ -287,7 +287,7 @@ pub async fn detach<S: ObjectStore>(
     name: &str,
 ) -> Result<Result<(), Vec<Lacking>>, ClientError> {
     let (own, theirs) = (files(from), files(to));
-    let (mut made, mut carried) = (Vec::new(), Vec::new());
+    let (mut made, mut carried): (Vec<Made>, Vec<Goes>) = Default::default();
     let mut lacking = Vec::new();
     for summary in &found.files {
         // Edited since it was gathered.
@@ -304,8 +304,8 @@ pub async fn detach<S: ObjectStore>(
                     let lies = summary.parent.unwrap_or(BlockParent::Detached);
                     let own = own.iter().position(|own| lies == BlockParent::Block(*own));
                     let lies = own.map_or(lies, |at| BlockParent::Block(theirs[at]));
-                    let brings: Option<Brings> = to.brings(from, summary, None).await?;
-                    carried.extend(brings.map(|brings| (brings, lies)));
+                    let brings = to.brings(from, summary, None).await?;
+                    carried.extend(brings.map(|brings| Goes::Brings(brings, lies)));
                 }
             }
             Ok(())
@@ -321,7 +321,9 @@ pub async fn detach<S: ObjectStore>(
         return Ok(Err(lacking));
     }
     to.keep_former(from, name, &[]).await?;
-    to.carry(from, &made, &carried).await?;
+    let made = made.into_iter().map(Goes::Writes);
+    let goes: Vec<Goes> = made.chain(carried).collect();
+    to.carry(from, &goes).await?;
     Ok(Ok(()))
 }
 

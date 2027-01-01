@@ -161,6 +161,8 @@ fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
             Arrives::Added { .. } => Shown::Added,
             Arrives::Changed => Shown::Changed,
             Arrives::Deleted => Shown::Deleted,
+            Arrives::Moved { .. } => Shown::Moved,
+            Arrives::Back { .. } => Shown::Back,
             Arrives::Another { .. } => Shown::Another,
             Arrives::Stays(why) => Shown::Stays(not_carried(why)),
         },

@@ -364,6 +364,7 @@ impl Accounts {
                     Drained::Created { .. }
                     | Drained::Published { .. }
                     | Drained::Held { .. }
+                    | Drained::Moved { .. }
                     | Drained::Appended { .. } => {}
                     Drained::Diverged { block, remote, .. } => {
                         let ctx = (&self.online, &self.shared);
@@ -514,13 +515,28 @@ pub(in crate::tests) async fn workspace_as(peer: &Peer<MemoryStore>, block: Uuid
 
 /// Has `workspace` list `children`, and nothing else.
 pub(in crate::tests) async fn list(peer: &Peer<MemoryStore>, workspace: Uuid, children: &[Uuid]) {
-    let mut content = WorkspaceContent::default();
-    for child in children {
-        let edit = content.root().add(*child);
-        content.apply(&edit);
-    }
     let summary = peer.summary(workspace).await.expect("it is there");
-    let saved = peer.save(workspace, &content, peer.head_of(&summary)).await;
+    let head = peer.head_of(&summary);
+    let mut content = WorkspaceContent::default();
+    if let Some(head) = head {
+        let commit = peer.load_head(workspace, head).await.expect("it opens");
+        let stored = peer.load_manifest(&commit.manifest).await;
+        let stored = WorkspaceContent::from_stored(&stored.expect("it opens"));
+        content = stored.expect("it decodes");
+    }
+    for child in content.root().blocks() {
+        if !children.contains(&child) {
+            let edit = content.root().remove(child);
+            content.apply(&edit);
+        }
+    }
+    for child in children {
+        if !content.root().blocks().contains(child) {
+            let edit = content.root().add(*child);
+            content.apply(&edit);
+        }
+    }
+    let saved = peer.save(workspace, &content, head).await;
     saved.expect("it is saved");
 }
 

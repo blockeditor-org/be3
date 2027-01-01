@@ -337,6 +337,10 @@ pub mod types {
         Changed,
         /// It is in the trash here, so there.
         Deleted,
+        /// It is there, and moves to where it was moved here.
+        Moved,
+        /// It is in the trash there, and comes back, as it was changed here or what lies in it was.
+        Back,
         /// Another account has it, and nothing is attached while there is one.
         Another,
         /// It is not added, and stays in the account kept on this device.
@@ -426,7 +430,7 @@ pub mod types {
         pub why: NotCarried,
     }
 
-    /// A file that both accounts have, in another place in each, where it stays.
+    /// A file that both accounts have, and that stays where the one on the server moved it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ApartRow {
