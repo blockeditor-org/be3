@@ -138,6 +138,23 @@ impl ChoiceColor {
             .into_iter()
             .find(|color| color.name().eq_ignore_ascii_case(name.trim()))
     }
+
+    /// The color of a choice added to those of the colors `held`: the first that fewest of them
+    /// have, and gray after every other.
+    pub fn next<'a>(held: impl IntoIterator<Item = &'a Self>) -> Self {
+        let mut counts = [0_usize; Self::ALL.len()];
+        for color in held {
+            if let Some(at) = Self::ALL.iter().position(|known| known == color) {
+                counts[at] += 1;
+            }
+        }
+        let [gray, colors @ ..] = Self::ALL;
+        let [grays, counts @ ..] = counts;
+        let after = colors.into_iter().zip(counts).chain([(gray, grays)]);
+        after
+            .min_by_key(|(_, count)| *count)
+            .map_or_else(Self::default, |(color, _)| color)
+    }
 }
 
 /// As `ChoiceColor`, of one a later build adds.
@@ -206,6 +223,15 @@ impl ChoiceIcon {
     }
 }
 
+/// How far a row is, as its choice of a field that has a closed one says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceStage {
+    /// The field's first option.
+    First,
+    Between,
+    Closed,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DatabaseEnumOption {
     pub id: Uuid,
@@ -213,6 +239,8 @@ pub struct DatabaseEnumOption {
     pub color: ChoiceColor,
     pub icon: ChoiceIcon,
     pub closed: bool,
+    /// How far a row that has it is. None in a field that has no closed option.
+    pub stage: Option<ChoiceStage>,
     /// Why this build does not read all the option is, such as its icon, if it does not: a newer
     /// version's takes no change here.
     pub misread: Option<Misread>,
@@ -263,6 +291,16 @@ impl DatabaseField {
 
     pub fn first_closed(&self) -> Option<&DatabaseEnumOption> {
         self.enum_options.iter().find(|option| option.closed)
+    }
+
+    /// Whether its choices say how far a row is (`DatabaseEnumOption::stage`).
+    pub fn is_staged(&self) -> bool {
+        self.field_type == DatabaseFieldType::Enum && self.first_closed().is_some()
+    }
+
+    /// The color an option added to it gets.
+    pub fn next_color(&self) -> ChoiceColor {
+        ChoiceColor::next(self.enum_options.iter().map(|option| &option.color))
     }
 
     /// The default, unless the field was changed to hold something else since it was chosen.
@@ -353,6 +391,7 @@ pub struct EnumOption {
 impl SchemaField {
     /// The field as it is shown, held under `id`.
     pub fn read(&self, id: ObjectId) -> DatabaseField {
+        let staged = self.enum_options.iter().any(|option| option.closed);
         DatabaseField {
             id: id.as_uuid(),
             inverse: None,
@@ -361,12 +400,18 @@ impl SchemaField {
             enum_options: self
                 .enum_options
                 .iter()
-                .map(|option| DatabaseEnumOption {
+                .enumerate()
+                .map(|(at, option)| DatabaseEnumOption {
                     id: option.id.as_uuid(),
                     name: option.name.clone(),
                     color: option.color.clone(),
                     icon: option.icon.clone(),
                     closed: option.closed,
+                    stage: staged.then_some(match (option.closed, at) {
+                        (true, _) => ChoiceStage::Closed,
+                        (false, 0) => ChoiceStage::First,
+                        (false, _) => ChoiceStage::Between,
+                    }),
                     misread: option.misread,
                 })
                 .collect(),
@@ -473,9 +518,15 @@ impl SchemaField {
         said.into()
     }
 
-    pub fn add_option(field: Uuid, name: impl Into<String>) -> (Uuid, Edit) {
+    /// Adds an option of `color`, which `DatabaseField::next_color` chooses.
+    pub fn add_option(
+        field: Uuid,
+        name: impl Into<String>,
+        color: ChoiceColor,
+    ) -> (Uuid, Edit) {
         let option = EnumOption {
             name: name.into(),
+            color,
             ..EnumOption::default()
         };
         let (id, change) =

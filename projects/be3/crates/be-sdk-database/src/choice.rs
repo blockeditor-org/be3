@@ -1,7 +1,11 @@
 use be_sdk_beui::be_block_content::{Misread, unread};
-use be_type_database::database_schema::{ChoiceColor, ChoiceIcon, DatabaseEnumOption};
-use beui::Align;
-use beui::TextAlign;
+use be_type_database::database_schema::{
+    ChoiceColor, ChoiceIcon, ChoiceStage, DatabaseEnumOption,
+};
+use std::rc::Rc;
+
+use beui::styled::Stroke as StrokeWidth;
+use beui::{Align, Painter, Path, Rect, TextAlign, pos2, vec2};
 use beui::icons::Glyph;
 use beui::icons::{
     ICON_CIRCLE, ICON_CIRCLE_CHECK, ICON_CIRCLE_DASHED, ICON_CIRCLE_DOT_DASHED,
@@ -126,6 +130,61 @@ fn choice_literal(color: &ChoiceColor, kind: ThemeKind) -> Color32 {
     Color32::from_rgb(red, green, blue)
 }
 
+/// A ring as full as a row of `stage` is far: empty, half or whole, so that it is told without its
+/// `color`.
+#[component]
+fn StageRing(stage: Memo<Option<ChoiceStage>>, color: Memo<Color>) -> NodeId {
+    let draw = Prop::dynamic(move || {
+        let (stage, color) = (stage.get(), color.get());
+        Rc::new(move |painter: &Painter, rect: Rect| {
+            let width = RING_WIDTH.px();
+            let center = rect.center();
+            let radius = rect.width().min(rect.height()) * RING_RADIUS;
+            let circle = |radius: f32| Path::ellipse(center, vec2(radius, radius));
+            let filled = match stage {
+                None | Some(ChoiceStage::First) => None,
+                Some(ChoiceStage::Between) => Some(right_half(center, radius - width * 1.5)),
+                Some(ChoiceStage::Closed) => Some(circle(radius)),
+            };
+            painter.stroke_path(
+                &circle(radius - width * 0.5),
+                &beui::Stroke::new(width),
+                color,
+            );
+            if let Some(filled) = filled {
+                painter.fill_path(&filled, FillRule::NonZero, color);
+            }
+        }) as Draw
+    });
+    view! {
+        <Drawing draw />
+    }
+}
+
+const RING_WIDTH: StrokeWidth = StrokeWidth::Focus;
+/// Of the side of what the ring is drawn in, as far as the circles of the icons beside it reach.
+const RING_RADIUS: f32 = 0.45;
+
+fn right_half(center: Pos2, radius: f32) -> Path {
+    // How far along its tangent the control point of a quarter of a circle lies.
+    let handle = radius * 0.552_285;
+    Path::new()
+        .move_to(pos2(center.x, center.y - radius))
+        .cubic_to(
+            pos2(center.x + handle, center.y - radius),
+            pos2(center.x + radius, center.y - handle),
+            pos2(center.x + radius, center.y),
+        )
+        .cubic_to(
+            pos2(center.x + radius, center.y + handle),
+            pos2(center.x + handle, center.y + radius),
+            pos2(center.x, center.y + radius),
+        )
+        .close()
+}
+
+/// What stands for a choice: how far it says a row is (`DatabaseEnumOption::stage`), else its icon,
+/// else a dot, in its colour. With no choice it is a broken ring.
 #[component]
 pub fn ChoiceMark(
     option: Prop<Option<DatabaseEnumOption>>,
@@ -148,25 +207,71 @@ pub fn ChoiceMark(
     let glyph = create_memo(move || {
         option.with(|option| match option {
             Some(option) => choice_glyph(&option.icon),
-            None => Some(ICON_CIRCLE),
+            None => Some(ICON_CIRCLE_DASHED),
         })
+    });
+    let stage = create_memo(move || option.with(|option| option.as_ref()?.stage));
+    let ring_color = create_memo(move || {
+        let color = option.with(|option| option.as_ref().map(|option| option.color.clone()));
+        colors.get(&color.unwrap_or_default())
+    });
+    let shape = create_memo(move || match (stage.get(), glyph.get()) {
+        (Some(_), _) => Shape::Ring,
+        (None, Some(_)) => Shape::Icon,
+        (None, None) => Shape::Dot,
     });
     let mark = use_icon_size(size);
     let dot = create_memo(move || Size::Custom(mark.get().px() * 0.5));
     view! {
         <Frame width=mark height=mark>
-            <Show
-                value={move || glyph.get().is_some()}
-                fallback={move || view! {
-                    <Frame align=Align::Center>
-                        <Frame width=dot height=dot radius=Radius::Full fill={dot_color} />
-                    </Frame>
-                }}
-            >
-                <Text size color={color} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            </Show>
+            <Dynamic value={shape}>|shape: Shape| {
+                match shape {
+                    Shape::Ring => view! {
+                        <StageRing stage={stage} color={ring_color} />
+                    },
+                    Shape::Icon => view! {
+                        <Text size color={color} align=TextAlign::Center>
+                            <Icon glyph={glyph} />
+                        </Text>
+                    },
+                    Shape::Dot => view! {
+                        <Frame align=Align::Center>
+                            <Frame width=dot height=dot radius=Radius::Full fill={dot_color} />
+                        </Frame>
+                    },
+                }
+            }</Dynamic>
         </Frame>
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Ring,
+    Icon,
+    Dot,
+}
+
+/// A choice as its name, tinted in its colour, after its icon where it has one.
+#[component]
+pub fn ChoiceChip(option: Prop<Option<DatabaseEnumOption>>) -> NodeId {
+    let colors = use_choice_colors();
+    let option = option.memo();
+    let name = create_memo(move || {
+        option.with(|option| option.as_ref().map(|option| option.name.clone()))
+            .unwrap_or_default()
+    });
+    let color = create_memo(move || {
+        option.with(|option| option.as_ref().map(|option| colors.get(&option.color)))
+    });
+    let iconic = create_memo(move || {
+        option.with(|option| choice_glyph(&option.as_ref()?.icon)).is_some()
+    });
+    view! {
+        <Chip label={name} color={color}>
+            <Show value={iconic}>
+                <ChoiceMark option={option} size=TextSize::Small />
+            </Show>
+        </Chip>
     }
 }

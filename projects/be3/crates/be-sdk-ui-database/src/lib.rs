@@ -11,8 +11,10 @@ use uuid::Uuid;
 use be_lib_datetime::{Date, DateTime};
 use be_sdk_ui::BlockLabel;
 
+mod dates;
 mod number;
 
+pub use dates::{Due, date_text, moment_text};
 pub use number::{CURRENCIES, MOST_DECIMALS, number_text};
 pub use number::{read_number, typed_number};
 
@@ -66,31 +68,59 @@ impl ValueLabels {
     }
 }
 
-/// What a cell shows.
-pub fn cell_text(row: &DatabaseRow, field: &DatabaseField, labels: &ValueLabels) -> String {
+/// What a cell shows on the day `today`.
+pub fn cell_text(
+    row: &DatabaseRow,
+    field: &DatabaseField,
+    labels: &ValueLabels,
+    today: Date,
+) -> String {
     match row.cell(field) {
         Some(CellValue::Value(DatabaseValue::Number(number))) => {
             number_text(number, &row.style(field).number)
         }
-        Some(cell) => shown_text(&cell, field, labels),
+        Some(cell) => shown_text(&cell, field, labels, today),
         None => row
             .misread(field.id)
             .map_or_else(String::new, |misread| unread(misread).to_owned()),
     }
 }
 
-pub fn shown_text(cell: &CellValue, field: &DatabaseField, labels: &ValueLabels) -> String {
+/// What `cell` shows, its number as its field has it written.
+pub fn shown_text(
+    cell: &CellValue,
+    field: &DatabaseField,
+    labels: &ValueLabels,
+    today: Date,
+) -> String {
     match cell {
-        CellValue::Value(value) => database_value_text(value, field, labels),
-        CellValue::Links(links) => {
-            let links = links.iter().map(|link| labels.row(link));
-            links.collect::<Vec<String>>().join(", ")
-        }
+        CellValue::Value(value) => value_text(value, field, labels, today),
+        CellValue::Links(links) => links_text(links, labels),
     }
 }
 
+fn value_text(
+    value: &DatabaseValue,
+    field: &DatabaseField,
+    labels: &ValueLabels,
+    today: Date,
+) -> String {
+    match value {
+        DatabaseValue::Date(days) => date_text(Date::from_days(*days), today),
+        DatabaseValue::LocalDateTime(minutes) => {
+            moment_text(DateTime::from_minutes(*minutes), today)
+        }
+        value => database_value_text(value, field, labels),
+    }
+}
+
+fn links_text(links: &[RowRef], labels: &ValueLabels) -> String {
+    let links = links.iter().map(|link| labels.row(link));
+    links.collect::<Vec<String>>().join(", ")
+}
+
 /// What a cell that looks as `style` says holds, as it is typed there: a number with all its
-/// digits. With no style it is the number itself.
+/// digits, and a date the same on every day. With no style it is the number itself.
 pub fn held_text(
     cell: &CellValue,
     field: &DatabaseField,
@@ -99,7 +129,8 @@ pub fn held_text(
 ) -> String {
     match cell {
         CellValue::Value(DatabaseValue::Number(number)) => typed_number(*number, &style.number),
-        cell => shown_text(cell, field, labels),
+        CellValue::Value(value) => database_value_text(value, field, labels),
+        CellValue::Links(links) => links_text(links, labels),
     }
 }
 
@@ -123,7 +154,7 @@ pub fn copied_text(
     (!stands).then(|| held_text(cell, field, style, labels))
 }
 
-/// A value as its field has it shown, and a number as the field has it written.
+/// A value as it is typed, but a number as its field has it written.
 pub fn database_value_text(
     value: &DatabaseValue,
     field: &DatabaseField,

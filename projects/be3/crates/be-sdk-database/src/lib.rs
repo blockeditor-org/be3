@@ -31,7 +31,7 @@ pub mod tags;
 
 use beui::{Align, Direction};
 pub use choice::{
-    ChoiceColors, ChoiceMark, choice_color_label, choice_glyph, choice_icon_label,
+    ChoiceChip, ChoiceColors, ChoiceMark, choice_color_label, choice_glyph, choice_icon_label,
     use_choice_colors,
 };
 
@@ -365,8 +365,11 @@ fn UnreadValue(
     id: String,
     on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
+    let today = use_today();
     let text = create_memo(move || match (field.get(), value.get()) {
-        (Some(field), Some(value)) => labels.with(|labels| shown_text(&value, &field, labels)),
+        (Some(field), Some(value)) => {
+            labels.with(|labels| shown_text(&value, &field, labels, today.get()))
+        }
         _ => (unread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned()),
     });
     let clears = create_memo(move || {
