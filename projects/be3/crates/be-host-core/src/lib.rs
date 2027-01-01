@@ -74,6 +74,8 @@ pub enum StackEvent {
         last: bool,
         push_address: Option<String>,
     },
+    /// What a local account was given goes: it was never listed, as detaching was given up.
+    GivenUp(Uuid),
 }
 
 /// The block stack as the person deals with it, which a host keeps.

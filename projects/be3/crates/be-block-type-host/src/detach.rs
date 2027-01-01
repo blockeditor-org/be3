@@ -232,8 +232,20 @@ fn whole<S: ObjectStore>(
             lacking.push(Lacking { block, name, why });
         }
     }
-    let waiting = from.outbox_front(usize::MAX).into_iter();
-    let waiting = waiting.map(|(_, block)| (block, name_in(from, block), Why::Unsaved));
+    let waiting: HashSet<Uuid> = (from
+        .outbox_front(usize::MAX)
+        .into_iter()
+        .map(|(_, block)| block))
+    .collect();
+    let names: HashMap<Uuid, Option<String>> = match waiting.is_empty() {
+        true => HashMap::new(),
+        false => (from.held_summaries().iter())
+            .filter(|summary| waiting.contains(&summary.id))
+            .map(|summary| (summary.id, name_of(from, summary)))
+            .collect(),
+    };
+    let named = |block: Uuid| names.get(&block).cloned().flatten();
+    let waiting = (waiting.into_iter()).map(|block| (block, named(block), Why::Unsaved));
     let unsent = from.unsent().into_iter();
     let unsent = unsent.map(|unsent| (unsent.block, unsent.name, Why::SetAside));
     let aside = from.holding_set_aside().into_iter();
@@ -247,12 +259,6 @@ fn whole<S: ObjectStore>(
         true => Ok(found),
         false => Err(lacking),
     }
-}
-
-fn name_in<S: ObjectStore>(from: &Peer<S>, block: Uuid) -> Option<String> {
-    let held = from.held_summaries();
-    let summary = held.iter().find(|summary| summary.id == block)?;
-    name_of(from, summary)
 }
 
 /// Gives `to`, a local account that has nothing yet, the files `found` in `from`, which is called

@@ -344,6 +344,13 @@ impl InstanceCore {
                         },
                     ));
                 }
+                StackEvent::GivenUp(local) => {
+                    let forgotten = be_host_stack::refs_in(&self.data)
+                        .and_then(|refs| refs.forget("", local, local));
+                    if let Err(error) = forgotten {
+                        eprintln!("be-host-core: what a detach left was not let go of: {error}");
+                    }
+                }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
                 // The block stack of the organization open before stops, and what it published
