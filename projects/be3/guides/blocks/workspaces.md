@@ -56,8 +56,7 @@ workspace shell lays the container's page over what the tab of My files shows (`
 tab is always there, as the files are: they are its first page (projects/be3/guides/beui/docking.md),
 so a wide dock has them beside the tabs, a narrower one behind a button, and a phone beneath the
 folders gone into, with My files left out unless somebody opened it (`Workspace::open_place`).
-`Workspace::set_files` names the files' tab and editor. The path in the tab is the blocks above it, from their parents, so it
-follows a move (`path_of`). A page is not the focused block: that stays the document shown last. The
+`Workspace::set_files` names the files' tab and editor. A page is not the focused block: that stays the document shown last. The
 pages of a tab share its view, where how each container is arranged is kept, and the host's undo
 goes by the view, so Undo takes back what was done in a folder since left. Only an editor asked for
 by id (the debug editor, `be-app-example-block-debug`, from Open with) shows a container as a
@@ -92,15 +91,19 @@ My files no Delete. What was
 moved, deleted or renamed is told with Undo beside it, which goes through the view's history
 (`root/history.rs`); the name a new block is given at once is not told.
 
-New, and what else is done in the page as a whole, is in the dock's bar and its More
-(be-app-file-tree's `root/bar.rs`). The View menu there, and nowhere else, lists the page's children as a
-compact tree or a comfortable one (by the main pointer until one is picked), small icons or large icons (a
-grid of tiles, each the block's thumbhash or icon, which are dragged and dropped on as rows are),
-and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
-name, kind, newest or size, which leaves the stored order alone and marks the container's row, and what is dropped among its children goes
-into it. Each
-container's choice is the files' view state
-(projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
+A container's page (`root/page.rs`) has the folders above it, from their parents, so they follow a move
+(`folders_above`), then its name with what is done in it as a whole: the order, rows or tiles, More and
+New. On a narrow dock New and Search float at the bottom (`PageFoot`), and the page ends above them.
+What it holds is one flat list: only the sidebar is a tree. A row and a tile (`root/icons.rs`) show the
+block's picture, else its thumbhash, else its icon, and a folder the icons of its first children. Rows
+are compact or comfortable and pictures small or large, rows by the main pointer until one is picked.
+The order is the block's own (the default, the only one rows are dragged among) or a sort by name, kind,
+newest or size, which leaves the stored order alone; what is dropped on the page then goes into the
+container. Each container's choice is the files' view state
+(projects/be3/decisions/file_tree_arrangements_live_in_the_view.md). While it loads, where it could not,
+where there is no access and where it is empty the page says so in place of its rows; an empty one offers
+the kinds of New as tiles to whoever may add. Beside its name a row says at most two things of its block,
+the most pressing (`root/marks.rs`): the rest is in Inspect.
 
 A picker places a new block where it is asked. A block made without a place
 the person chose goes to Unfiled: a pick with no place (whether it makes the

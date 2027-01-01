@@ -200,7 +200,6 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         adds: false,
         may_rename: false,
         back_closes: true,
-        path: Vec::new(),
         unread: 0,
         side_pane_of: None,
         group: None,

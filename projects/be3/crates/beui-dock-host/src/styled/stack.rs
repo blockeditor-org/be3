@@ -6,7 +6,7 @@ use beui_components_styled::material::{Material, Pane, provide_over_page};
 use beui_components_styled::place::Place;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
-use crate::styled::{DockMenu, PLATE_REACH, back_label, is_location};
+use crate::styled::{DockMenu, PLATE_REACH, back_label};
 use crate::unstyled::{
     DockCarriedCard, DockCoverHandle, DockMarks, DockStackHandle, DockStackPage,
     DockSwitcherCardHandle, DockSwitcherHandle,
@@ -22,7 +22,7 @@ use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::gestures::scroll_drag;
-use beui_dock::{DockPathPlace, Entry, TabId};
+use beui_dock::{Entry, TabId};
 use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -681,8 +681,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     let DockSwitcherHandle {
         open,
         close,
-        places,
-        go_to,
         documents,
         adds,
         add,
@@ -699,12 +697,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     view! {
         <ModalSheet open on_dismiss={close}>
             <List spacing=Space::None>
-                <Dynamic
-                    value={move || Some(places.call(())).filter(|places| !places.is_empty())}
-                    fallback=()
-                >
-                    |places: Vec<DockPathPlace>| <DockSwitcherPlaces places go_to />
-                </Dynamic>
                 <Show value={none}>
                     <Frame padding=SHEET_PADDING>
                         <EmptyState title="Nothing else is open." />
@@ -734,29 +726,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 </Show>
             </List>
         </ModalSheet>
-    }
-}
-
-/// The places above the page shown, from the outermost.
-#[component]
-fn DockSwitcherPlaces(places: Vec<DockPathPlace>, go_to: Callback<usize>) -> NodeId {
-    is_location();
-    view! {
-        <Frame padding=SHEET_PADDING>
-            <List spacing=Space::None>
-                <ForEach value={(0..places.len()).collect::<Vec<_>>()}>|at: usize| {
-                    let DockPathPlace { title, icon } = places[at].clone();
-                    view! {
-                        <ActionRow
-                            @test_id={format!("dock.switcher.place.{at}")}
-                            label={title}
-                            glyph={icon}
-                            on_click={move || go_to.call(at)}
-                        />
-                    }
-                }</ForEach>
-            </List>
-        </Frame>
     }
 }
 

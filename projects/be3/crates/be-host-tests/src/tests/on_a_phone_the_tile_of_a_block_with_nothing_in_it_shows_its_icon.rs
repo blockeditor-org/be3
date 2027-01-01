@@ -14,9 +14,7 @@ fn on_a_phone_the_tile_of_a_block_with_nothing_in_it_shows_its_icon() {
     host.click("#dock.back");
     host.pause(600);
     goes_into(&mut host, "My files");
-    let large = files_view(&mut host, "display.large-icons");
-    host.pause(600);
-    host.click(&large);
+    host.click(AS_TILES);
     host.pause(600);
     host.run(&["settle"]);
     host.run(&["settle"]);
