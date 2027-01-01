@@ -580,7 +580,7 @@ mod a_page_laid_over_the_panes_closes_as_something_opens_or_it_is_left;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_on_its_way_out_hears_no_key_but_escape;
 mod a_page_on_its_way_out_is_not_pressed_nor_read;
-mod a_page_over_another_goes_back_to_it_by_the_row_a_key_the_mouse_and_its_path;
+mod a_page_over_another_goes_back_to_it_by_the_row_a_key_and_the_mouse;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_page_slid_over_another_has_a_glass_edge_and_none_at_rest;
 mod a_page_slid_over_another_hides_it_to_the_edges;
@@ -590,7 +590,6 @@ mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
 mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
-mod a_page_tells_the_places_above_it_and_hears_which_is_picked;
 mod a_page_that_opens_is_covered_until_its_bars_are_there_too;
 mod a_page_that_stays_lies_on_glass_of_its_own;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
@@ -4908,9 +4907,6 @@ struct Stack {
     stays: Signal<Vec<u64>>,
     /// Which page's tab the next one opens in.
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
-    /// The places each page says it is in, and those of them picked.
-    paths: Signal<HashMap<u64, Vec<dock::DockPathPlace>>>,
-    went: Signal<Vec<(u64, usize)>>,
     closed: Signal<Vec<TabId>>,
     pressed: Signal<usize>,
     /// What was typed into each page's field.
@@ -4938,8 +4934,6 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     let late = create_signal(Vec::<u64>::new());
     let stays = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
-    let paths = create_signal(HashMap::<u64, Vec<dock::DockPathPlace>>::default());
-    let went = create_signal(Vec::new());
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
     let typed = create_signal(HashMap::<u64, String>::default());
@@ -4968,9 +4962,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
                                 opens_in={opens_in
                                 .get_untracked()
                                 .map(|opens| opens.map(|from| dock::DockId::of(&from)))}
-                                path={move || paths.with(|paths| paths.get(&id).cloned().unwrap_or_default())}
                                 back_closes={move || !stays.with(|stays| stays.contains(&id))}
-                                on_path={move |place| went.update(|went| went.push((id, place)))}
                                 on_close={move || {
                                     closed.update(|closed| closed.push(TabId::new(id)));
                                     if !late.with(|late| late.contains(&id)) {
@@ -4998,8 +4990,6 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
         late,
         stays,
         opens_in,
-        paths,
-        went,
         closed,
         pressed,
         typed,

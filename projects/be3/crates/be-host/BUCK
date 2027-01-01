@@ -537,7 +537,7 @@ web_host_test(
     bundle = ":web",
     caddyfile = ":Caddyfile",
     server = "//projects/be3/crates/be-server-bin:bin",
-    test = "web-test/a_block_in_large_icons_shows_its_picture_open_and_closed.mjs",
+    test = "web-test/a_blocks_tile_shows_its_picture_open_and_closed.mjs",
 )
 
 # be-root fills its own surface with the backdrop of the workspace's view, under it, so a grown

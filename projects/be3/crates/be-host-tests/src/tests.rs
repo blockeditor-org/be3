@@ -27,7 +27,7 @@ mod a_carried_document_is_seen_where_it_would_land;
 mod a_chat_message_sent_offline_shows_as_sending_until_the_device_reconnects;
 mod a_child_placed_in_a_popover_shows_above_it;
 mod a_click_into_the_second_of_two_empty_texts_types_there;
-mod a_closed_blocks_tile_in_large_icons_shows_its_thumbnail;
+mod a_closed_blocks_tile_shows_its_thumbnail;
 mod a_confirmation_in_one_editor_leaves_the_files_beside_it_live;
 mod a_control_focused_in_the_desktops_apps_panel_reads_as_focused;
 mod a_deleted_blocks_panel_left_alone_says_so_until_its_page_shows;
@@ -1101,15 +1101,12 @@ fn open_add_to_my_files(host: &mut HostTest) {
 /// What runs `action` of the files' page, the page shown: its button on the page or in its bar, or in
 /// the menu behind More, which this opens.
 fn files_button(host: &mut HostTest, action: &str) -> String {
-    host.wait("#file-tree.filter");
     let on_page = format!("#file-tree.{action}");
     if host.shown(&on_page) {
         return on_page;
     }
-    let bar = match action {
-        "new-workspace" => sidebar_or_phone(host),
-        _ => files_bar(host),
-    };
+    host.wait("#file-tree.filter");
+    let bar = sidebar_or_phone(host);
     let pinned = format!("{}.pin.{}{action}", bar.id, bar.within);
     if host.shown(&pinned) {
         return pinned;
@@ -1126,19 +1123,6 @@ struct FilesBar {
     within: &'static str,
 }
 
-/// The bar of the files' page on show: of its tab where that shows one, else the sidebar's.
-fn files_bar(host: &mut HostTest) -> FilesBar {
-    let tree = host.tree();
-    let mut ids = tree.split_whitespace();
-    match ids.find_map(|id| id.strip_suffix("editors.pin.child.file-tree.new")) {
-        Some(dock) => FilesBar {
-            id: format!("{dock}editors"),
-            within: "child.file-tree.",
-        },
-        None => sidebar_or_phone(host),
-    }
-}
-
 fn sidebar_or_phone(host: &mut HostTest) -> FilesBar {
     let (id, within) = match host.shown("#dock.switch") {
         true => ("#dock", "child.file-tree."),
@@ -1150,24 +1134,9 @@ fn sidebar_or_phone(host: &mut HostTest) -> FilesBar {
     }
 }
 
-/// Has the files' page list its rows as `how` says (`display.large-icons`, `sort.size`).
-fn files_arranged(host: &mut HostTest, how: &str) {
-    let choice = files_view(host, how);
-    host.click(&choice);
-}
-
-/// The row of the files' View menu, which this opens, that lists them as `how` says.
-fn files_view(host: &mut HostTest, how: &str) -> String {
-    // The sidebar lists them as rows alone. A phone shows the page by itself.
-    if !host.shown("#dock.switch") {
-        host.wait("#dock.editors.pin.child.file-tree.new");
-    }
-    host.run(&["settle"]);
-    let FilesBar { id, within } = files_bar(host);
-    host.click(&format!("{id}.menu"));
-    host.click(&format!("{id}.menu.file-tree.view"));
-    format!("{id}.menu.{within}{how}")
-}
+/// What has a folder's page list what it holds as tiles, and as rows.
+const AS_TILES: &str = "#file-tree.display.grid";
+const AS_ROWS: &str = "#file-tree.display.list";
 
 /// Makes a folder `name` in the container whose page shows.
 fn makes_a_folder(host: &mut HostTest, name: &str) {
@@ -1189,25 +1158,14 @@ fn goes_into(host: &mut HostTest, name: &str) {
 
 /// Waits until the page of the container `name` shows, and it alone but for the sidebar.
 fn lists_what_is_in(host: &mut HostTest, name: &str) {
-    host.wait(&format!("SearchInput \"Search {name}\""));
+    host.wait(&format!("Label value=\"{name}\" #file-tree.title"));
     host.pause(600);
-    let filters = host.count("SearchInput \"Search ");
-    let beside = usize::from(!host.shown("#dock.switch"));
-    assert_eq!(filters, 1 + beside, "the page of {name} shows alone");
+    assert_eq!(host.count("#file-tree.title"), 1, "the page of {name} shows alone");
 }
 
-/// Goes up from the page the files' tab shows to the place `name` of its path.
+/// Goes from the folder's page that shows to the one `name` of its path.
 fn goes_up_to(host: &mut HostTest, name: &str) {
-    if host.shown("#dock.switch") {
-        host.click("#dock.switch");
-        host.pause(600);
-        host.click(&format!("Button \"{name}\""));
-    } else if host.shown(&format!("Button \"{name}\" #dock.editors.place.")) {
-        host.click(&format!("Button \"{name}\" #dock.editors.place."));
-    } else {
-        host.click("Button \"Places above\"");
-        host.click(&format!("MenuItem \"{name}\""));
-    }
+    host.click(&format!("Button \"Open {name}\""));
 }
 
 /// Back from a page of the files, which a phone shows over another.

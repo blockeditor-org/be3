@@ -29,7 +29,6 @@ as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My file
 - On a medium or wide dock the files' tab shows "My files" while nothing is above it. On a narrow one that is Home,
   unless somebody opened My files, which then goes back to what opened it. The switcher lists the two as one.
 - A dock made wider from Home shows the tab its panes showed last.
-- The path stands above the page's title, and no longer in the tab.
 
 ## Home
 
@@ -45,21 +44,6 @@ as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My file
 - What waits to be sent, and being offline: a dot on the account's button, and the first row of its menu.
 - A place or folder that can be added to has a plus. "Show only this in sidebar" in a folder's menu makes it the root of
   the tree, for this window, and "All files" takes it back.
-
-## A folder's page
-
-- Path, icon, name, the order, list or grid, More, and New, which names where it adds. On a narrow dock New and Search
-  float at the bottom, and the page ends above them; elsewhere they are in the page's head and the sidebar.
-- The list is flat: the sidebar is the tree. Orders: the block's own, name, kind, newest, largest. Sizes: compact or
-  comfortable rows, small or large pictures. The first by the main pointer until picked.
-- A tile and a row show the block's picture, else its thumbhash, else its icon; a folder shows the icons of its first
-  children.
-- An empty folder offers the kinds of New as tiles, where one may add. Loading, failed (with why, and trying again by
-  itself), no access, nothing deleted: each says so in a line, and loading never looks empty.
-- Unfiled says what made each block and where it is used, and has Move on each row.
-- Row states: at most two marks, the rest in Inspect. Unread count, own access, read only, a link, a deleted link's
-  target with Restore, one tag by its name and more as a count, sorted, an offer with Review, waiting for its key, no
-  access, needs a newer app (with Update where there is one), damaged.
 
 ## Touch and selection
 
@@ -79,11 +63,8 @@ block its whole menu, which is how a row without a button for its menu is reache
 ## Steps
 
 2. **Home.** Unfiled, Shared with me and Recently Deleted are pages already, by the block of each
-   (`be_block::FilesSection`): Places opens those.
-3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
-   rows in a page, the path in the tab).
-5. **The selection's bar, and what Panels says.** Depends on: step 3 (Pin: step 2).
+   (`be_block::FilesSection`): Places opens those. The filter in the pane goes, which Search replaces.
+5. **The selection's bar, and what Panels says.** Depends on: step 2 (Pin).
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
-Each step updates the decisions it changes (`file_tree_arrangements_live_in_the_view.md`: View is on the page itself)
-and guides/blocks/workspaces.md, and has paintings at the three widths, light and e-paper.
+Each step updates the decisions it changes and guides/blocks/workspaces.md, and has paintings at the three widths, light and e-paper.

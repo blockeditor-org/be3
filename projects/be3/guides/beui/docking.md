@@ -437,12 +437,6 @@ group itself. A page laid over the one with the keyboard takes it, and Back retu
 Back is a button of the pane's row, named after where it goes, the `dock.back` action (Alt+Left, which text and
 programs keep for themselves, projects/be3/guides/beui_keyboard.md) and the mouse's back button over the pane.
 
-The places above a page are the pages beneath it, or what its `DockTab path` says, each a `DockPathPlace`: a pick then
-calls `on_path` with its index. In a row of tabs the shown one has them before its name, the last two by name and the others in a menu,
-and the switcher starts with them. They take what the tabs leave of the row (`DockPathHandle::spare`), so they fold into the menu
-from the first on, and are gone, before any tab gives up its name. A press on one never carries the tab. They are read only where one of
-those shows. beui-demo's Dock pages page has both.
-
 ## Dragging, groups and locks
 
 Dropping a tab on a tab bar inserts it where the bar parts for it (each bar is a `Reorder`), or, on

@@ -1,4 +1,4 @@
-// A block shown as a tile in Large icons shows what its editor draws, which only that app's worker
+// A block shown as a tile shows what its editor draws, which only that app's worker
 // has on its gpu (projects/be3/guides/blocks/host.md, "Thumbnails"): while it is open here a
 // picture of its preview view, handed from its worker to the files' worker, and once closed the
 // thumbnail read back of it once and kept, with no editor drawing it, on a page opened again too.
@@ -70,16 +70,8 @@ export default async function (test) {
             });
     };
 
-    const display = async (name) => {
-        // Of two panes side by side in a tab, each has a menu of this name: My files is first.
-        const shown = /(#dock(?:\.editors)?\.menu) at (\S+) size (\d+)x(\d+)/.exec(await drive("tree"));
-        const [, menu, at, width, height] = shown;
-        const [x, y] = at.split(",").map(Number);
-        await drive("click", `${x + width / 2},${y + height / 2}`);
-        await press(`${menu}.file-tree.view`);
-        await press(`${menu}.child.file-tree.display.${name}`);
-    };
-    await display("large-icons");
+    const display = (name) => press(`#file-tree.display.${name}`);
+    await display("grid");
     await shown("while it is open");
 
     // The rectangle resized by its corner, moving with no pause and never let go: the tile shows
@@ -127,16 +119,16 @@ export default async function (test) {
     await stopped;
     await drive("settle");
     await drive("wait", "#infinite-canvas.canvas");
-    await display("compact-tree");
-    await display("large-icons");
+    await display("list");
+    await display("grid");
     await shown("once its app was started again");
 
     await press('Tab "Canvas"');
     await press('Button "Close document"');
     await drive("wait", "not", "#infinite-canvas.canvas");
     // A preview drawn live stays so while it is placed: placed again, it is a thumbnail's.
-    await display("compact-tree");
-    await display("large-icons");
+    await display("list");
+    await display("grid");
     await shown("once it is closed");
     await noneRuns("once it is closed");
 
