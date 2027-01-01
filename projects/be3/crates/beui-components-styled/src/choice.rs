@@ -13,7 +13,7 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
-use crate::text::{Text, TextColor, use_text_room};
+use crate::text::{Text, TextColor, Weight, use_text_room};
 use crate::theme::{mark_border, use_tap_height, use_theme};
 use beui_view::types::{Align, Align2, Direction};
 
@@ -180,7 +180,12 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >
-            <Text overflow=Overflow::Ellipsis color={label_color} align=TextAlign::Center>
+            <Text
+                weight=Weight::Medium
+                overflow=Overflow::Ellipsis
+                color={label_color}
+                align=TextAlign::Center
+            >
                 {label}
             </Text>
         </Frame>

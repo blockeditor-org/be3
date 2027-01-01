@@ -115,8 +115,8 @@ impl Theme {
         surface: Color32::from_rgb(22, 26, 34),
         control: Color32::from_rgb(31, 37, 48),
         shade: Color32::from_rgb(31, 37, 48),
-        hover: Color32::from_rgb(36, 43, 56),
-        pressed: Color32::from_rgb(42, 50, 64),
+        hover: Color32::from_rgb(40, 48, 62),
+        pressed: Color32::from_rgb(49, 58, 75),
         border: Color32::from_rgb(42, 50, 64),
         edge: Color32::from_rgb(74, 87, 112),
         menu_line: Color32::from_rgba_unmultiplied(154, 166, 186, 140),
@@ -174,10 +174,10 @@ impl Theme {
         kind: ThemeKind::OledDark,
         background: Color32::BLACK,
         surface: Color32::BLACK,
-        control: Color32::from_rgb(18, 20, 24),
-        shade: Color32::from_rgb(18, 20, 24),
-        hover: Color32::from_rgb(24, 27, 33),
-        pressed: Color32::from_rgb(36, 41, 50),
+        control: Color32::from_rgb(24, 27, 33),
+        shade: Color32::from_rgb(24, 27, 33),
+        hover: Color32::from_rgb(34, 39, 48),
+        pressed: Color32::from_rgb(44, 50, 62),
         border: Color32::from_rgb(40, 45, 55),
         edge: Color32::from_rgb(72, 82, 102),
         menu_line: Color32::from_rgba_unmultiplied(154, 166, 186, 140),
@@ -235,10 +235,10 @@ impl Theme {
         kind: ThemeKind::Light,
         background: Color32::from_rgb(243, 245, 248),
         surface: Color32::WHITE,
-        control: Color32::from_rgb(234, 237, 242),
-        shade: Color32::from_rgb(234, 237, 242),
-        hover: Color32::from_rgb(228, 232, 238),
-        pressed: Color32::from_rgb(214, 219, 228),
+        control: Color32::from_rgb(230, 234, 240),
+        shade: Color32::from_rgb(230, 234, 240),
+        hover: Color32::from_rgb(221, 226, 234),
+        pressed: Color32::from_rgb(212, 218, 228),
         border: Color32::from_rgb(208, 214, 224),
         edge: Color32::from_rgb(150, 160, 178),
         menu_line: Color32::from_rgb(208, 214, 224),
@@ -367,21 +367,29 @@ impl Theme {
         }
     }
 
-    /// How opaque the fill of a control on a panel, of one pointed at and of one pressed are where
-    /// they lie on a control's fill. Both together are no more than what is written there is `held`
-    /// for: on one that is pointed at there is no room for another.
+    /// What lies on the fill of a control, or of an area or a row that is pointed at or pressed, is
+    /// filled with: one on another is still seen, and its states told apart. On a panel, both fills
+    /// together are no more than what is written there is `held` for.
     fn on_fill(&self) -> Self {
-        match self.kind {
-            ThemeKind::Dark | ThemeKind::OledDark => self.controls_at([10, 21, 15]),
-            ThemeKind::Light => self.controls_at([11, 17, 6]),
-            ThemeKind::EPaper => *self,
+        let on_panel = match self.kind {
+            ThemeKind::Dark | ThemeKind::OledDark => [10, 21, 15],
+            ThemeKind::Light => [11, 17, 6],
+            ThemeKind::EPaper => return *self,
+        };
+        Self {
+            control: self.hover,
+            shade: self.hover,
+            hover: self.pressed,
+            pressed: between(self.hover, self.pressed),
+            ..self.controls_at(on_panel)
         }
     }
 
+    /// As `on_fill`, on one that is pointed at or pressed, where a panel has no room for another.
     fn on_hover(&self) -> Self {
         match self.kind {
             ThemeKind::EPaper => *self,
-            _ => self.controls_at([0; 3]),
+            _ => self.on_fill().controls_at([0; 3]),
         }
     }
 
@@ -663,6 +671,10 @@ impl Vars {
                         (self.of(var), SchemeColors::new(of(&light), of(&dark)))
                     };
                     ColorDefinitions::from_iter([
+                        color(role_vars::control, |theme| theme.control),
+                        color(role_vars::shade, |theme| theme.shade),
+                        color(role_vars::hover, |theme| theme.hover),
+                        color(role_vars::pressed, |theme| theme.pressed),
                         color(role_vars::on_panel, |theme| theme.on_panel),
                         color(role_vars::on_panel_hover, |theme| theme.on_panel_hover),
                         color(role_vars::on_panel_pressed, |theme| theme.on_panel_pressed),
@@ -731,22 +743,6 @@ pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
     create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
 }
 
-/// The line around a field. One the pointer is over keeps a `lined` theme's, which a muted colour
-/// would only weaken.
-pub(crate) fn field_border(
-    theme: &ThemeStore,
-    disabled: bool,
-    focused: bool,
-    hovered: bool,
-) -> ColorRole {
-    match (focused, hovered) {
-        _ if disabled => ColorRole::Border,
-        (true, _) => ColorRole::Accent,
-        (false, true) if !theme.lined.get() => ColorRole::TextMuted,
-        (false, _) => ColorRole::Border,
-    }
-}
-
 /// The line around an empty tick box or radio mark, which is all there is to see of it: a muted
 /// colour shows on every surface, and a `lined` theme's line does. One that can't be changed has it
 /// too: that it is empty is still to be read.
@@ -755,6 +751,16 @@ pub(crate) fn mark_border(theme: &ThemeStore) -> ColorRole {
         true => ColorRole::Border,
         false => ColorRole::TextMuted,
     }
+}
+
+/// The colour half way between two that are opaque.
+fn between(one: Color32, other: Color32) -> Color32 {
+    let ([red, green, blue, _], other) = (one.to_array(), other.to_array());
+    Color32::from_rgb(
+        red.midpoint(other[0]),
+        green.midpoint(other[1]),
+        blue.midpoint(other[2]),
+    )
 }
 
 pub fn use_theme() -> ThemeStore {
