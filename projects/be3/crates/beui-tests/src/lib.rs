@@ -389,10 +389,38 @@ fn FrameFixture() -> NodeId {
         ),
         _ => "Inner unmeasured".to_owned(),
     });
+    let shaped = |width: Extent| {
+        let (strip, inside) = (NodeRef::new(), NodeRef::new());
+        let built = view! {
+            <Frame @node_ref=&strip width={Extent::at_most(200.0)} clip=true>
+                <Frame width height={Extent::at_least(10.0)} aspect_ratio={Some(100.0)}>
+                    <Frame @node_ref=&inside fill={AMBER} />
+                </Frame>
+            </Frame>
+        };
+        let (strip, inside) = (measured_rect(strip.get()), measured_rect(inside.get()));
+        let report = create_memo(move || match (strip.get(), inside.get()) {
+            (Some(strip), Some(inside)) => format!(
+                "Strip {} holds {} at {:.0}",
+                size(Some(strip)),
+                size(Some(inside)),
+                inside.min.x - strip.min.x
+            ),
+            _ => "Strip unmeasured".to_owned(),
+        });
+        view! {
+            <List spacing=2.0 align={Align::Start}>
+                {built}
+                <Text color={INK}>{report}</Text>
+            </List>
+        }
+    };
     view! {
         <List spacing=12.0>
             {outer}
             <Text color={INK}>{report}</Text>
+            {shaped(Extent::INTRINSIC)}
+            {shaped(Extent::at_most(500.0))}
             <Button
                 id="frame.grow"
                 label="Grow"
