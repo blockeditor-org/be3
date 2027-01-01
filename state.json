@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -46,15 +46,15 @@
       "builder": "picker",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798760702,
+      "stage": "submitted",
+      "since": 1798762003,
       "review": {
         "commit": "5055946902330f4abbdcc6a6dbbdf9e8758ccf66",
         "passed": true,
         "notes": "Reviewed 5055946902 by reading; no builds or tests run. All three things from the last review are fixed.\n1. Page height: the comment on `fit` says why a list keeps its largest size: the next letter may find a screenful, and growing would move the field typed in where the frame stands on what opened it. That meets the task's condition (only if it doesn't jump while typing). New is still as high as what it holds.\n2. chat.md no longer says \"with templates\".\n3. host.md says a search reads the best 50, then the best 400 and no more, and that the answer says so (SearchResults::unread).\nAlso done: Names::latest skips types no app shows, and the Ctrl+K painting is renamed to going_to_a_file_over_a_canvas_on_the_desktop, with no use of the old name left. It merges with origin/main without conflicts.\nFor the report: the desktop painting offered no kinds because it is the Ctrl+K pick (GoTo), not the canvas's own (Put); and the picker's tall box stays, by the reason above."
       },
-      "commit": null,
-      "report": "",
+      "commit": "5055946902330f4abbdcc6a6dbbdf9e8758ccf66",
+      "report": "Tests: be-app-workspace 146, be-sdk-api 65, beui-demo 212; names::tests 11, going_to_a_file_opens 1, a_search_finds_a_hit_worse 1, what_is_typed_is_found_through 1, every_demo_page 2: all pass. Not run: the whole of be-host-stack and be-host-blocks, web tests, compile_fail.\n\nThe desktop painting offered no kinds because it was of another picker: Ctrl+K's Search (GoTo), which lists recent files and offers to make something only once a name is typed. The canvas's own picker (Put) shows the kinds, on the desktop too. The painting is renamed going_to_a_file_over_a_canvas_on_the_desktop.\n\nThe list's page keeps its height: the next letter may find a screenful, and growing for it would move the field typed in wherever the page stands above what opened it. New is as high as what it holds. The reason is beside `fit`.\n\nA search reads the best 50 hits of an index, then the best 400 and no more, and says when it left some unread.\n\nBacklog: a search that a newer one overtakes isn't cancelled, and widening from 50 to 400 reads the first 50 again; hits in content listed above a named file push the file that Enter opens out of view in the files' filter; the demo's ActionGridRow lies below the fold, so it has no painting of its own.",
       "returned": null
     },
     {
