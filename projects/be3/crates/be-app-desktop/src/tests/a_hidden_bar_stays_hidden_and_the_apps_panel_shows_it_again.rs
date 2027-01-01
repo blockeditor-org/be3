@@ -41,4 +41,12 @@ fn a_hidden_bar_stays_hidden_and_the_apps_panel_shows_it_again() {
         !fixture.test.shown("desktop.apps.bars"),
         "with every bar shown the panel has none to show"
     );
+    let actions = fixture.test.described_actions().iter();
+    let mut named = actions.filter(|action| action.label == "Show Apps bar");
+    let toggle = named.next().expect("the palette turns it off and on too");
+    assert_eq!(toggle.checked, Some(true));
+    let toggle = toggle.id.clone();
+    fixture.test.run_action(&toggle);
+    fixture.settle();
+    assert!(!fixture.test.shown("desktop.bar.apps"));
 }

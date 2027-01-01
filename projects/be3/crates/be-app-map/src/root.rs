@@ -87,6 +87,7 @@ fn MapEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=TOOLBAR
                 parent=STAGE
+                title="Map"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
             >
                 <MapToolbar state={state} />
@@ -94,6 +95,7 @@ fn MapEditor(editor: Editor) -> NodeId {
             <DockBar
                 id=ZOOM
                 parent=STAGE
+                title="Zoom"
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
             >
                 <ZoomBar editor />

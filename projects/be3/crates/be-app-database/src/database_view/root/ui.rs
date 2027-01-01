@@ -105,8 +105,6 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
         _ => data.selected_row(),
     });
     let row_open = create_memo(move || opened.get().is_some());
-    let fields_open = data.fields_open;
-    let beside = create_memo(move || row_open.get() || fields_open.get());
     let code = move || {
         opened
             .get()
@@ -134,35 +132,27 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                         </List>
                     </DockTab>
                 </DockPane>
-                <Show value={beside}>
-                    <DockPane>
-                        <Show value={row_open}>
-                            <DockTab
-                                id=ROW
-                                title={code}
-                                bare=true
-                                on_close={move || data.deselect()}
-                            >
-                                <OpenRow data={data} row={opened} />
-                            </DockTab>
-                        </Show>
-                        <Show value={fields_open}>
-                            <DockTab
-                                id=FIELDS
-                                title="Fields"
-                                bare=true
-                                on_close={move || fields_open.set(false)}
-                            >
-                                <FieldsPanel data={data} @test_id={"database.fields"} />
-                            </DockTab>
-                        </Show>
-                    </DockPane>
-                </Show>
+                <DockPane>
+                    <Show value={row_open}>
+                        <DockTab
+                            id=ROW
+                            title={code}
+                            bare=true
+                            on_close={move || data.deselect()}
+                        >
+                            <OpenRow data={data} row={opened} />
+                        </DockTab>
+                    </Show>
+                    <DockTab id=FIELDS title="Fields" bare=true starts_shown=false>
+                        <FieldsPanel data={data} @test_id={"database.fields"} />
+                    </DockTab>
+                </DockPane>
             </DockSplit>
             <Show value={move || data.kind.get() == DatabaseViewKind::Spreadsheet}>
                 <DockBar
                     id=CELL_BAR
                     parent=STAGE
+                    title="Cell"
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
                 >
                     <DockBarSurface
@@ -185,7 +175,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
 fn FieldsPanel(data: Data) -> NodeId {
     on_back(true, move |gesture| {
         if gesture == BackGesture::Invoked {
-            data.fields_open.set(false);
+            data.layout.turn_off(&FIELDS);
         }
     });
     view! {

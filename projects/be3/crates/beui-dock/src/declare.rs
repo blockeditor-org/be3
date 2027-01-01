@@ -233,6 +233,7 @@ pub(crate) enum NodeKind {
         placement: DockBarPlacement,
         display: Option<String>,
         like: Option<DockId>,
+        title: Option<Memo<String>>,
         content: BuildFn<NodeId>,
     },
     Closed {
@@ -278,6 +279,7 @@ pub(crate) enum EntryKind {
         may_hide: bool,
         see_through: bool,
         bare: bool,
+        starts_shown: bool,
         group: Memo<Option<String>>,
         notice: Memo<Option<String>>,
         content: BuildFn<NodeId>,
@@ -426,7 +428,11 @@ where
 /// A tool bar its owner draws entirely, grip included. With a `parent` it shows only while that tab
 /// is shown, wherever the tab goes; without one it belongs to the dock and wraps it. `placement` is
 /// only where it starts: the user's placement is saved with the layout. A hidden bar keeps its body
-/// built, and the dock offers no way to show it again, so an owner that lets it be hidden offers that.
+/// built.
+///
+/// `title` names one that shows all the time its tab does: the frame's menu turns it on and off
+/// (`Docking`), and so its grip's menu can hide it. One that shows only at times, as a selection's
+/// does, has none, and can't be hidden.
 ///
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
@@ -439,6 +445,7 @@ pub fn DockBar<K>(
     placement: DockBarPlacement,
     display: Option<String>,
     like: Option<K>,
+    title: Option<Prop<String>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -451,6 +458,7 @@ where
             placement,
             display,
             like: like.as_ref().map(DockId::of),
+            title: title.map(|title| title.memo()),
             content,
         },
     }
@@ -526,6 +534,10 @@ where
 /// `Scroll` filling it and padding inside that, around the content. `bare` opts
 /// out, for a body that fills the panel itself, as one that scrolls its own rows does.
 ///
+/// There, one with a title and no `on_close` beside the stage is a pane the frame's menu turns on and
+/// off (`Docking`), which also `DockingLayout::show` turns on. `starts_shown=false` is for one opened
+/// when it is wanted: it starts turned off, and has a close button, which turns it off again.
+///
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
 /// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
@@ -559,6 +571,7 @@ pub fn DockTab(
     #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
     #[prop(default = false)] bare: bool,
+    #[prop(default = true)] starts_shown: bool,
     #[prop(default = None)] group: Prop<Option<String>>,
     #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(children)] content: BuildFn<NodeId>,
@@ -583,6 +596,7 @@ pub fn DockTab(
             may_hide,
             see_through,
             bare,
+            starts_shown,
             group: group.memo(),
             notice: notice.memo(),
             content,

@@ -6,8 +6,11 @@ use be_block::DisplaySettings;
 use be_block_content::SettingsLayer;
 use be_sdk::toolkit::Toolkit;
 use be_sdk_api as api;
+use be_sdk_beui_dock::{lengths, split_size};
 use be_wasm_schema::Schema;
-use beui::dock::{DockHostLink, DockKeeper, DockKept, DockRequest, DockState, TabId};
+use beui::dock::{
+    DockHostLink, DockKeeper, DockKept, DockRequest, DockState, DockTurned, DockTurnedKept, TabId,
+};
 use beui::reactive::*;
 
 use super::{ProtocolLink, TabKeys, kept_nodes, own_arrange, own_arranged, own_state};
@@ -20,6 +23,10 @@ struct SavedDock {
     arranged: api::DockArranged,
     /// What the tabs and bars `arranged` names are known as.
     keys: Vec<(u64, String)>,
+    /// The panes turned on and off, by their keys.
+    shown: Vec<(String, bool)>,
+    /// The sizes the splits dragged before then have again with them.
+    sizes: Vec<(String, (api::DockLength, api::DockLength))>,
 }
 
 /// What a dock's layout keeper last saw kept.
@@ -49,7 +56,7 @@ pub(super) fn dock_layout_key(block_type: uuid::Uuid) -> String {
     format!("{}/frame", block_type.simple())
 }
 
-fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
+fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor, turned: DockTurnedKept) {
     let declares = link.declares.handle();
     let declaring = link.declaring.read_only();
     let pushed = link.pushed;
@@ -62,6 +69,7 @@ fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     });
     keep_layout(
         Rc::downgrade(link),
+        turned,
         editor,
         move || {
             pushed.track();
@@ -78,10 +86,10 @@ pub(super) fn keeper(
     claimed: Signal<bool>,
     joined: Weak<ProtocolLink>,
 ) -> DockKeeper {
-    DockKeeper::new(move |kept: Option<DockKept>| {
+    DockKeeper::new(move |turned: DockTurnedKept, kept: Option<DockKept>| {
         let Some(kept) = kept else {
             if let Some(joined) = joined.upgrade() {
-                keep_joined(&joined, editor);
+                keep_joined(&joined, editor, turned);
             }
             return;
         };
@@ -96,6 +104,7 @@ pub(super) fn keeper(
         let layout = kept.layout;
         keep_layout(
             Rc::downgrade(&standalone),
+            turned,
             editor,
             move || {
                 layout.track();
@@ -109,6 +118,7 @@ pub(super) fn keeper(
 
 fn keep_layout<T: Kept + 'static>(
     kept: Weak<T>,
+    turned: DockTurnedKept,
     editor: Editor,
     changed: impl Fn() + 'static,
     declared: Memo<bool>,
@@ -133,17 +143,18 @@ fn keep_layout<T: Kept + 'static>(
             return;
         }
         let saved = saved.get();
-        untrack(|| follow_saved(&*kept, saved));
+        untrack(|| follow_saved(&*kept, turned, saved));
     });
     create_effect(move || {
         changed();
+        turned.turned.track();
         if !ready.get() || !declared.get() {
             return;
         }
         let Some(kept) = kept.upgrade() else {
             return;
         };
-        if let Some(layout) = untrack(|| changed_layout(&*kept)) {
+        if let Some(layout) = untrack(|| changed_layout(&*kept, turned)) {
             let setting = setting.clone();
             let edit: KeptEdit<DisplaySettings> =
                 Rc::new(move |own| setting.set(own, Some(layout.clone())));
@@ -154,13 +165,17 @@ fn keep_layout<T: Kept + 'static>(
     });
 }
 
-fn encoded(kept: &impl Kept) -> Option<Vec<u8>> {
+fn encoded(kept: &impl Kept, turned: DockTurnedKept) -> Option<Vec<u8>> {
     let state = kept.layout()?;
     let keys = kept.keys();
+    let DockTurned { shown, sizes } = turned.turned.get_untracked();
+    let sizes = sizes.into_iter();
     be_wasm_schema::encode(&SavedDock {
         nodes: kept_nodes(&state, &tab_keys(&keys)),
         arranged: own_arranged(&state),
         keys,
+        shown: shown.into_iter().collect(),
+        sizes: sizes.map(|(key, size)| (key, lengths(size))).collect(),
     })
     .ok()
 }
@@ -174,7 +189,7 @@ fn tab_keys(keys: &[(u64, String)]) -> TabKeys {
 /// Lays the dock out as another instance kept it. What it comes to is no change to keep, even where
 /// this instance holds other tabs than that one and so cannot be laid out quite like it: the two
 /// would follow each other for good.
-fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
+fn follow_saved(kept: &impl Kept, turned: DockTurnedKept, saved: Option<Vec<u8>>) {
     let saving = kept.saving();
     if *saving.seen.borrow() == saved {
         return;
@@ -186,6 +201,18 @@ fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
     let Ok(saved) = be_wasm_schema::decode::<SavedDock>(&saved) else {
         return;
     };
+    let sizes = saved.sizes.into_iter();
+    let sizes = sizes.map(|(key, (first, second))| (key, split_size(first, second)));
+    let kept_turned = DockTurned {
+        shown: saved.shown.into_iter().collect(),
+        sizes: sizes.collect(),
+    };
+    if turned
+        .turned
+        .with_untracked(|turned| *turned != kept_turned)
+    {
+        turned.restore.call(kept_turned);
+    }
     let keys = kept.keys();
     let state = own_state(&saved.nodes, &tab_keys(&keys));
     let current: HashMap<String, TabId> = keys
@@ -198,15 +225,15 @@ fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
         current.get(key).copied()
     });
     kept.restore(state);
-    match encoded(kept) {
+    match encoded(kept, turned) {
         Some(now) => _ = saving.seen.replace(Some(now)),
         None => saving.following.set(true),
     }
 }
 
-fn changed_layout(kept: &impl Kept) -> Option<Vec<u8>> {
+fn changed_layout(kept: &impl Kept, turned: DockTurnedKept) -> Option<Vec<u8>> {
     let saving = kept.saving();
-    let encoded = encoded(kept)?;
+    let encoded = encoded(kept, turned)?;
     let following = saving.following.replace(false);
     if saving.seen.borrow().as_ref() == Some(&encoded) {
         return None;

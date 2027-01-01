@@ -182,10 +182,6 @@ impl State {
                     None => dock.pop_out_bar(bar),
                 },
             });
-            let hide = Callback::new(move |()| match lent {
-                Some(lent) => lent.request.call(DockRequest::HideBar(bar, true)),
-                None => dock.hide_bar(bar, true),
-            });
             let auto_hide = BarAutoHide {
                 offered: create_memo(move || dock.offers_auto_hide(bar)),
                 on: create_memo(move || {
@@ -194,7 +190,7 @@ impl State {
                 }),
                 set: Callback::new(move |hidden: bool| dock.auto_hide_band(bar, hidden)),
             };
-            let menu = bar_menu(placement, place, hide, Some(auto_hide));
+            let menu = bar_menu(placement, place, Some(auto_hide));
             provide_context(match lent {
                 Some(lent) => {
                     DockBarControl::joined(bar, Rc::new(dock), menu, lent.hosted, lent.request)
