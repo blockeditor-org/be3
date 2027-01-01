@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 54,
+  "next_task": 55,
   "next_batch": 52,
   "inbox": 1048,
   "members": {
@@ -336,6 +336,23 @@
         "notes": "yes"
       },
       "commit": "e2ace5845863950c72b59a29133ebd2a493104ab",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 54,
+      "title": "The city game (pull request 1042), on the Node rules cvl adds",
+      "body": "The user asked to merge pull request 1042. Its change as one commit on main, its checks sure to pass (Chromium crashed in seven on CI), the slow browser checks in the thorough group, and its build code shared with cvl's (projects/monorepo/buck/node). Reviewed as any other before it lands.",
+      "branch": "b/citygame",
+      "builder": null,
+      "after": [
+        53
+      ],
+      "hold": "a helper of the orchestrator's is making the branch",
+      "stage": "queued",
+      "since": 1798807400,
+      "review": null,
+      "commit": null,
       "report": "",
       "returned": null
     }
