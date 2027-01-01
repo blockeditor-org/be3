@@ -325,11 +325,11 @@ impl State {
         landed
     }
 
-    /// The batch failed, and is not verified again as it is. A batch of one is to blame itself, and comes back as the
-    /// answer. Otherwise the search goes on among its tasks: first without `blamed`, those
-    /// that changed what failed, since they are most likely it, or else with half of them.
-    /// Nothing is sent back until it fails alone, as the failure may be in code that one task
-    /// changed and another broke.
+    /// The batch failed, and is not verified again as it is. A batch of one is to blame itself,
+    /// and comes back as the answer. Otherwise the search goes on among its tasks: first without
+    /// `blamed`, those that changed what failed, since they are most likely it, or else with half
+    /// of them. Nothing is sent back until it fails alone, as the failure may be in code that one
+    /// task changed and another broke.
     pub fn batch_failed(&mut self, blamed: &BTreeSet<u64>) -> Option<u64> {
         let batch = self.batch.take()?;
         if let [id] = batch.tasks[..] {
