@@ -10550,12 +10550,11 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     }
     // Of a stash the server took no more than of what it was made on.
     let mut left = on.and_then(|on| peer.left_head(block, on));
-    // A head that waits here itself goes on from that only if what it was made on does: this one
-    // may have come after, though what the server thinned away would say so.
-    if let Some(remote) = remote
+    // And of a head that waits here itself, of what it was made on, which `on` may have come
+    // after: not where `local` is known to lack that, as it is older.
+    if let (Some(remote), Some(local)) = (remote, local)
         && let Some(under) = peer.left_head(block, remote).filter(|under| *under != remote)
-        && let Some(on) = left
-        && peer.commits().is_ancestor(on, under)? != Descent::Yes
+        && peer.commits().is_ancestor(under, local)? != Descent::No
     {
         left = Some(under);
     }
