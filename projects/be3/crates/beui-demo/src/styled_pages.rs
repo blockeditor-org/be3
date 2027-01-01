@@ -4120,17 +4120,22 @@ fn DiskFiles() -> NodeId {
                                 </CollectionTree>
                             },
                             Arranged::List => view! {
-                                <Scroll><CollectionList
-                                    keys={disk_rows(None, &[])}
-                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
-                                    leading={move |row: CollectionEntryHandle<usize>| {
-                                        Children::from([into_segment(view! {
-                                            <Text color=TextColor::Muted align=TextAlign::Center>
-                                                <Icon glyph={move || glyph(row.key.get())} />
-                                            </Text>
-                                        })])
-                                    }}
-                                /></Scroll>
+                                <Scroll>
+                                    <CollectionList
+                                        keys={disk_rows(None, &[])}
+                                        entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                        leading={move |row: CollectionEntryHandle<usize>| {
+                                            Children::from([into_segment(view! {
+                                                <Text
+                                                    color=TextColor::Muted
+                                                    align=TextAlign::Center
+                                                >
+                                                    <Icon glyph={move || glyph(row.key.get())} />
+                                                </Text>
+                                            })])
+                                        }}
+                                    />
+                                </Scroll>
                             },
                             Arranged::Groups => view! {
                                 <Scroll>

@@ -385,12 +385,19 @@ impl Theme {
         }
     }
 
-    /// As `on_fill`, on one that is pointed at or pressed, where a panel has no room for another.
+    /// As `on_fill`, on one that is pointed at or pressed. What is written over a panel can't be read
+    /// on any more of its controls' colour, so one there goes back towards the panel instead.
     fn on_hover(&self) -> Self {
-        match self.kind {
-            ThemeKind::EPaper => *self,
-            _ => self.on_fill().controls_at([0; 3]),
-        }
+        let back = match self.kind {
+            ThemeKind::Dark | ThemeKind::OledDark => Color32::BLACK,
+            ThemeKind::Light => Color32::WHITE,
+            ThemeKind::EPaper => return *self,
+        };
+        let on_fill = Self {
+            on_panel: back,
+            ..self.on_fill()
+        };
+        on_fill.controls_at([90, 180, 135])
     }
 
     fn controls_at(&self, [rest, hover, pressed]: [u8; 3]) -> Self {

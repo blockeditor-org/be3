@@ -51,7 +51,7 @@ pub fn TextInput(
     let glyph = glyph.memo();
     let clearable = clearable.memo();
     let copyable = copyable.memo();
-    let named = label.clone();
+    let (named, off) = (label.clone(), disabled.clone());
     let copy_label = create_memo(move || match named.with(String::is_empty) {
         true => "Copy".to_owned(),
         false => format!("Copy {}", named.get()),
@@ -70,8 +70,8 @@ pub fn TextInput(
             select_on_focus
             label
             geometry={field_geometry()}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
+            text={move |row: TextRowHandle| view! {
+                <FieldText row disabled={off.clone()} />
             }}
             on_submit={on_submit}
             on_focus_change={on_focus_change}

@@ -1,18 +1,24 @@
 use super::*;
+use beui_components_styled::state_shade::StateShade;
+
+const FILLS: [styled::ColorRole; 3] = [
+    styled::ColorRole::Shade,
+    styled::ColorRole::State(StateShade::Hover),
+    styled::ColorRole::State(StateShade::Pressed),
+];
 
 #[test]
 fn what_is_written_on_a_control_that_lies_on_another_on_a_panel_can_be_read() {
-    for theme in [Theme::DARK, Theme::OLED, Theme::LIGHT] {
+    for (theme, fill) in [Theme::DARK, Theme::OLED, Theme::LIGHT]
+        .into_iter()
+        .flat_map(|theme| FILLS.map(|fill| (theme, fill)))
+    {
         let _root = RootScope::new();
         let document = build_node(move || {
             view! {
                 <ThemeProvider theme>
                     <Dialog open=true title="Cards" on_dismiss={|| ()}>
-                        <styled::Frame
-                            @test_id="card"
-                            fill=styled::ColorRole::Shade
-                            padding=styled::Space::Lg
-                        >
+                        <styled::Frame @test_id="card" fill={fill} padding=styled::Space::Lg>
                             <styled::Button @test_id="button" label="Open" />
                         </styled::Frame>
                     </Dialog>
@@ -55,8 +61,9 @@ fn what_is_written_on_a_control_that_lies_on_another_on_a_panel_can_be_read() {
                 let ratio = contrast(held(ink, theme.kind, READABLE), under);
                 assert!(ratio >= READABLE, "{:?}: {ratio} on {fills:?}", theme.kind);
             }
-            assert!(!seen.contains(&fills[1]), "each state shows: {fills:?}");
-            seen.push(fills[1]);
+            assert!(!seen.contains(&under), "each state shows: {fills:?}");
+            assert_ne!(under, over(fills[0], ground), "it shows: {fills:?}");
+            seen.push(under);
         }
     }
 }
