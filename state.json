@@ -576,9 +576,9 @@
       "stage": "working",
       "since": 1798817447,
       "review": {
-        "commit": "57b2e3a2b91fc948710092d4489de1e03f0b56ad",
+        "commit": "a9fb2bc0ce921a393ccc0da56545399ad024adb1",
         "passed": true,
-        "notes": "Reviewed 57b2e3a2b9 by reading; nothing was built or run. The cure is in the one place every carry goes through (Board::read_at): over a window that holds no place for it, a carry is read in the last window that did, so tabs, cards, clips, files and text items need nothing of their own; another window with places still takes it. The thumb's kept_in goes, and the two left (a dock's bar, a canvas's move) have their reasons in the guide. Edge scrolling reads the same point. Tests cover the row's place, its drop, the other window, the list's scroll and the canvas's.\n\nSuggestions, none blocking:\n1. sites.rs read_at: any window without a place counts as a bar, also the one the item was lifted from. An item lifted in a window with no places, carried over a page and back onto its own window to call it off, is read on the page beneath and may drop there, where it used to float. Say so in the guide, or test it, if that is meant.\n2. drag_board.rs track: a kept_in carry that can't be read in its window still edge-scrolls the other window's scroller, as read_at's second value is dropped (so before this change too). Stopping the scroll there would match \"reads no other\".\n3. read_at also moves `home`, and track calls it twice a point. place could return the point it read, for edge_scroll to take."
+        "notes": "Reviewed a9fb2bc0ce, the commit since 57b2e3a2b9, by reading; nothing was built or run. All three suggestions are answered:\n1. Back over the window it was lifted from, an item is read there, so over no place if that holds none, and no longer drops on the page beneath. A new test covers it and, beside it, another bar that still passes the item to the page. The guide and read_at's comment say so. A row lifted in the page itself is unaffected.\n2. A kept_in carry that can't be read in its window stops its edge scrolling. No test covers that; not blocking, as it is a small case from before this task.\n3. place returns the point it read, and track reads each point once; read_at is private.\nNothing further to fix."
       },
       "commit": null,
       "report": "",
