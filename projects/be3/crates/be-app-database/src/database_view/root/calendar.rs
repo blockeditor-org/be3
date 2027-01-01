@@ -188,7 +188,7 @@ fn Calendar(
                         @test_id={"database-view.calendar.next"}
                         on_click={next}
                     />
-                    <Text>{header}</Text>
+                    <Text style=TextStyle::HEADING>{header}</Text>
                     <SegmentedControl
                         label="Layout"
                         options={view! {

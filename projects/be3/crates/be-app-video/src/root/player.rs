@@ -2,13 +2,12 @@ use be_sdk_beui::beui::Color32;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ChildBlock, ChildMode};
+use be_sdk_beui::{ChildBlock, ChildMode, KindTile};
 use uuid::Uuid;
 
 use super::state::VideoState;
 
 const DEFAULT_ASPECT_RATIO: f32 = 16.0 / 9.0;
-const STAGE: Color32 = Color32::from_gray(18);
 
 #[component]
 pub(crate) fn Player(state: VideoState) -> NodeId {
@@ -21,7 +20,7 @@ pub(crate) fn Player(state: VideoState) -> NodeId {
     let empty = create_memo(move || visible.get().is_empty());
 
     view! {
-        <Frame fill={ColorRole::Custom(STAGE.into())} padding=Space::Md fill_insets=true>
+        <Frame fill=ColorRole::Background padding=Space::Md fill_insets=true>
             <List spacing=Space::None>
                 <Show
                     value={empty}
@@ -44,6 +43,9 @@ pub(crate) fn Player(state: VideoState) -> NodeId {
                                 true => "No clips yet".to_owned(),
                                 false => "No clip at the playhead".to_owned(),
                             })}
+                            tile={view! {
+                                <KindTile editor={state.editor()} />
+                            }}
                         />
                     </ListItem>
                 </Show>
