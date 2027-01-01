@@ -372,15 +372,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798816198,
+      "stage": "submitted",
+      "since": 1798817442,
       "review": {
         "commit": "5d60fb2a43ce5b2a751e5cd4f7047f52c0f85086",
         "passed": true,
         "notes": "-"
       },
-      "commit": null,
-      "report": "",
+      "commit": "5d60fb2a43ce5b2a751e5cd4f7047f52c0f85086",
+      "report": "The formula engine is there: a new crate without a UI, be-sdk-formula, and how a formula is stored, `be_type_database::formula` (unfrozen). No table holds a formula yet and no app uses the engine.\n\n- The grammar is recorded in the test `the_grammar_is_as_recorded`, about 190 texts with the result of each. guides/formulas.md says what a text means.\n- `Book` reads what is typed, as names or as A1, shows it with today's names, copies it (A1 moves, names and `$` stay), moves a range's corner inwards when it is deleted, and works results out. `set_table`, `set_row` and `set_today` return the cells whose result no longer holds.\n- Everything the plan said to settle is settled there, and what this finished is out of it.\n\nIt differs from the design in these, each written down in the plan or the guide:\n- A formula this build can't read (an unknown word or function, a syntax error) is not caught by IFERROR, also through another cell, as a later build would come to something else.\n- A loop is one whichever branch of an IF is taken.\n- MIN and MAX of dates give a date, where the design gives 0.\n- A test that is a text, as in IF(\"a\", 1, 2), is an error, where the design takes it as true.\n- Text less than or more than a number is an error, and a blank meets no \">5\" or \"<5\" of SUMIF and its like.\n- Two tables or columns of one name are told apart as `Costs (2)`.\n\nTests: be-sdk-formula 18 of 18 passed and, before the last commit, which doesn't touch it, be-type-database 37 of 37. The `:fix` of both was built and applied. Nothing else was run: no other crate uses what changed.\n\nLeft for the second half of step 2, in the plan: storing formulas in cells and fields, keeping the blank rows a formula names when a cell is cleared, and everything shown.\n\nKnown limits, small: an A1 shown in a table that has since got a column of that very name reads as the column if it is typed again; a formula that names a deleted thing and is then edited as text keeps only `#REF` of it.",
       "returned": null
     },
     {
