@@ -238,18 +238,44 @@ impl Fixture {
         self.settle();
     }
 
+    fn on_page(&self) -> bool {
+        self.test.document().find_test_id("file-tree.page").is_some()
+    }
+
     fn new(&mut self) {
-        self.test.pick_menu("file-tree.new");
+        match self.on_page() {
+            true => self.test.click("file-tree.new"),
+            false => self.test.pick_menu("file-tree.new"),
+        }
         self.settle();
     }
 
-    fn show_as(&mut self, display: &str) {
-        self.test.pick_menu(&format!("file-tree.display.{display}"));
-        self.settle();
+    /// Shows a page as a list, `compact` or `comfortable`, or as a grid, `small` or `large`.
+    fn show_as(&mut self, size: &str) {
+        if self.on_page() {
+            let display = match size {
+                "small" | "large" => "grid",
+                _ => "list",
+            };
+            self.test.click(format!("file-tree.display.{display}"));
+            self.settle();
+        }
+        self.arrange(&format!("file-tree.size.{size}"));
     }
 
     fn sort_by(&mut self, sort: &str) {
-        self.test.pick_menu(&format!("file-tree.sort.{sort}"));
+        self.arrange(&format!("file-tree.sort.{sort}"));
+    }
+
+    fn arrange(&mut self, choice: &str) {
+        match self.on_page() {
+            true => {
+                self.test.click("file-tree.order");
+                self.settle();
+                self.test.click(format!("view.{choice}"));
+            }
+            false => self.test.pick_menu(choice),
+        }
         self.settle();
     }
 

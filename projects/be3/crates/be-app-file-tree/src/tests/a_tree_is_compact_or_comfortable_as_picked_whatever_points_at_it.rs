@@ -1,14 +1,14 @@
 use super::a_block_s_children_show_as_small_or_large_icons::projects;
 use super::*;
 
-const COMPACT: &str = "compact-tree";
-const COMFORTABLE: &str = "comfortable-tree";
+const COMPACT: &str = "compact";
+const COMFORTABLE: &str = "comfortable";
 
 /// The displays the page's menu marks as the one shown.
 fn marked(fixture: &Fixture) -> Vec<String> {
     let ids = fixture.test.menu_ids();
     let shown = ids.iter().filter_map(|id| {
-        let display = id.strip_prefix("file-tree.display.")?;
+        let display = id.strip_prefix("file-tree.size.")?;
         (fixture.test.menu_entry(id).checked == Some(true)).then(|| display.to_owned())
     });
     shown.collect()
@@ -53,7 +53,7 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
         assert_eq!(pitch(&fixture), sizes(other));
 
         let displays: &[&str] = match on_phone {
-            true => &[COMPACT, COMFORTABLE, "small-icons", "large-icons"],
+            true => &[COMPACT, COMFORTABLE, "small", "large"],
             false => &[COMFORTABLE],
         };
         let device = if on_phone { "a_phone" } else { "a_desktop" };

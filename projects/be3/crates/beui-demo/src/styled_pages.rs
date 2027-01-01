@@ -1763,6 +1763,14 @@ fn PeriodSegments() -> NodeId {
                 selected={period}
             />
             <Text style=TextStyle::CAPTION>{period_text}</Text>
+            <SegmentedControl
+                label="Shown as"
+                options={view! {
+                    <ChoiceItem value="list" label="List" glyph={beui::icons::ICON_LIST} />
+                    <ChoiceItem value="grid" label="Grid" glyph=ICON_LAYOUT_GRID />
+                }}
+                selected="grid"
+            />
         </List>
     }
 }
@@ -4167,17 +4175,20 @@ fn DiskFiles() -> NodeId {
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     leading={move |tile: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
-                                            <Text
-                                                size={size.icon()}
-                                                color=TextColor::Muted
-                                                align=TextAlign::Center
-                                            >
-                                                <Icon glyph={move || glyph(tile.key.get())} />
-                                            </Text>
+                                            <ListItem grow=1.0>
+                                                <Frame align={beui::Align2::CENTER}>
+                                                    <Text
+                                                        size={size.icon()}
+                                                        color=TextColor::Muted
+                                                    >
+                                                        <Icon glyph={move || glyph(tile.key.get())} />
+                                                    </Text>
+                                                </Frame>
+                                            </ListItem>
                                         })])
                                     }}
                                 >|tile: CollectionEntryHandle<usize>|
-                                    <Text align=TextAlign::Center>{name(tile.key)}</Text>
+                                    <Text overflow={beui::Overflow::Ellipsis}>{name(tile.key)}</Text>
                                 </CollectionGrid>
                             },
                         }
