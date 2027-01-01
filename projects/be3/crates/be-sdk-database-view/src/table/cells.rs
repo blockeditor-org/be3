@@ -396,6 +396,8 @@ impl TableView {
         let held_far = reach.map(|reach| reach.row.map(|line| (line, place(line))));
 
         let content = self.editor.content_signal::<DatabaseContent>(table);
+        // What a cell holds and how it looks are two edits, and one to undo.
+        let alone = alone || !styles.is_empty();
         let step = alone.then(|| content.begin_gesture());
         let edit = content.read(|content| Database::set_cells(content, self.made(), own));
         if let Ok(edit) = edit

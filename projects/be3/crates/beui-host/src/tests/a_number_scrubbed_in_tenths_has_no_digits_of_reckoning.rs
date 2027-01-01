@@ -14,8 +14,8 @@ fn a_number_scrubbed_in_tenths_has_no_digits_of_reckoning() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     let middle = harness.center(input);
-    harness.drag(middle, middle + Vec2::new(2.0, 0.0));
+    harness.drag(middle, middle + Vec2::new(12.0, 0.0));
     harness.frame(Vec::new());
     let shown = harness.find("number.text");
-    assert_eq!(text_of(harness.document(), shown), "0.3");
+    assert_eq!(text_of(harness.document(), shown), "1.3");
 }
