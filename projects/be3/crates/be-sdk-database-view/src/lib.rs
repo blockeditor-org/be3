@@ -4,6 +4,7 @@
 pub mod clip;
 pub mod grid;
 pub mod groups;
+pub mod sheets;
 pub mod sort;
 pub mod styles;
 pub mod table;

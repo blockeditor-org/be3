@@ -5,6 +5,7 @@ use be_sdk_beui::beui::styled::text_to_cells;
 use be_sdk_ui_database::{ValueLabels, copied_text, typed_cell};
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
+use be_type_database::formula::Formula;
 use be_type_database::style::CellStyle;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -19,6 +20,8 @@ pub struct CopiedCell {
     pub text: Option<String>,
     /// None where only its text came.
     pub style: Option<CellStyle>,
+    /// What it is worked out from: `value` is what that came to.
+    pub formula: Option<Formula>,
 }
 
 impl CopiedCell {
@@ -40,6 +43,7 @@ impl CopiedCell {
                     .is_none()
                     .then(String::new),
                 style: Some(style),
+                formula: None,
             },
         }
     }
@@ -54,6 +58,7 @@ impl CopiedCell {
             text: copied_text(&value, field, &style, labels),
             value: Some(value),
             style: Some(style),
+            formula: None,
         }
     }
 
@@ -86,8 +91,11 @@ impl CopiedCell {
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct CopiedCells {
-    /// The fields they are of, where they came from a table.
+    /// The table they are of, where they came from one.
+    pub table: Option<Uuid>,
+    /// The fields they are of there, and where its rows stand among its own.
     pub fields: Vec<Uuid>,
+    pub lines: Vec<u64>,
     pub rows: Vec<Vec<CopiedCell>>,
 }
 
@@ -113,8 +121,8 @@ impl CopiedCells {
             let rows = text_to_cells(&item.as_text()?).into_iter();
             let rows = rows.map(|row| row.into_iter().map(CopiedCell::typed).collect());
             Some(Self {
-                fields: Vec::new(),
                 rows: rows.collect(),
+                ..Self::default()
             })
         })?;
         cells

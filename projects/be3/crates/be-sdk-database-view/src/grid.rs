@@ -58,15 +58,23 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
     GridSource {
         column: Func::new(move |id: Uuid| column(data, id)),
         value: Func::new(move |(line, id): (Line, Uuid)| {
-            let row = match line {
-                Line::Row(row) => data.row(row),
-                Line::New(_) => None,
+            let (row, working) = match line {
+                Line::Row(row) => (data.row(row), data.working(row, id)),
+                Line::New(_) => (None, None),
             };
             let value = data.with_field(id, |field| {
                 data.labels
                     .with(|labels| value(row.as_deref(), field, labels, colors))
             });
-            value.unwrap_or_default()
+            let value = value.unwrap_or_default();
+            match working.and_then(|working| working.error) {
+                Some(error) => GridValue {
+                    text: error.code().to_owned(),
+                    wrong: Some(error.message()),
+                    ..value
+                },
+                None => value,
+            }
         }),
         takes: Func::new(move |(line, id): (Line, Uuid)| data.takes(line, id)),
         read_only: data.table_read_only,
