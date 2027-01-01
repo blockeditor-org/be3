@@ -90,8 +90,13 @@ pub fn look() -> impl Request<Result<Option<Leaves>, String>> {
 
 /// Has every file of the account open here, telling `going` how far it is, and then gives them to
 /// `to`, which has nothing else: what an earlier one that was stopped gave it goes first. The
-/// account is called `name`.
-pub fn detach(to: Local, name: String, going: Going) -> impl Request<Result<Outcome, String>> {
+/// account is called `name`. `without_lost` goes on without what the server lost.
+pub fn detach(
+    to: Local,
+    name: String,
+    without_lost: bool,
+    going: Going,
+) -> impl Request<Result<Outcome, String>> {
     call(Ask::reads("detach the account"), async move |at: At| {
         let had = |had: Had| {
             going.state().fetched = Fetched {
@@ -101,7 +106,9 @@ pub fn detach(to: Local, name: String, going: Going) -> impl Request<Result<Outc
             };
             crate::changes::wake();
         };
-        let found = match detach::gather(&*at.peer, &mut InLoop(&at.tasks), &had).await {
+        let mut modules = InLoop(&at.tasks);
+        let gathered = detach::gather(&*at.peer, without_lost, &mut modules, &had);
+        let found = match gathered.await {
             Ok(Ok(found)) => found,
             Ok(Err(lacking)) => return Ok(Outcome::Lacking(rows(lacking))),
             Err(error) if cut_off(&error) => return Ok(Outcome::CutOff),

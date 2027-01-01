@@ -3399,6 +3399,13 @@ impl Refs {
         batch.write()
     }
 
+    /// The entries this device keeps of the access log of `block` (`KeptLog::steps`).
+    pub fn kept_steps(&self, block: Uuid) -> Vec<be_block_keys::Step> {
+        let state = self.state.lock().unwrap();
+        let kept = state.logs.get(&block);
+        kept.map(|kept| kept.steps.clone()).unwrap_or_default()
+    }
+
     /// How far this device last checked each scope's access log (`KeptLog`).
     pub fn kept_logs(&self) -> Vec<(Uuid, KeptLog)> {
         self.state

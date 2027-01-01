@@ -79,11 +79,21 @@ pub fn AttachPage(
     on_refused: Callback<()>,
     on_add: Callback<()>,
     on_again: Callback<()>,
+    /// The other accounts of this device on the server of this one.
+    beside: Memo<Vec<AccountRow>>,
+    on_move: Callback<String>,
     on_switch: Callback<()>,
     on_cancel: Callback<()>,
 ) -> NodeId {
     let from = create_memo(move || attaching.with(|attaching| attaching.from.clone()));
     let busy = create_memo(move || attaching.with(|attaching| attaching.busy));
+    let moving = create_memo(move || {
+        attaching.with(|attaching| match &attaching.comparing {
+            Comparing::Moving(from) => Some(format!("Moving files from “{from}”")),
+            _ => None,
+        })
+    });
+    let held = create_memo(move || busy.get() || moving.with(Option::is_some));
     let error = create_memo(move || attaching.with(|attaching| attaching.error.clone()));
     let compared = create_memo(move || {
         attaching.with(|attaching| match &attaching.comparing {
@@ -101,10 +111,8 @@ pub fn AttachPage(
         create_memo(move || attaching.with(|attaching| attaching.comparing == comparing))
     };
     let stopped = create_memo(move || {
-        compared.with(|compared| {
-            let another = |row: &AttachedRow| row.arrives == Arrives::Another;
-            (compared.as_ref()).is_none_or(|it| it.lacks > 0 || it.rows.iter().any(another))
-        })
+        compared
+            .with(|compared| (compared.as_ref()).is_none_or(|it| it.lacks > 0 || in_another(it)))
     });
     let empty = create_memo(move || {
         compared.with(|compared| compared.as_ref().is_some_and(|it| added(it).0 == 0))
@@ -126,21 +134,21 @@ pub fn AttachPage(
                     role=ButtonRole::Primary
                     wide=true
                     busy
-                    disabled={move || stopped.get() || busy.get()}
+                    disabled={move || stopped.get() || held.get()}
                     @test_id="attach.add"
                     on_click={on_add}
                 />
                 <Button
                     label="Use a different account"
                     wide=true
-                    disabled={busy}
+                    disabled={held}
                     @test_id="account.switch"
                     on_click={on_switch}
                 />
                 <Button
                     label="Cancel"
                     wide=true
-                    disabled={busy}
+                    disabled={held}
                     @test_id="attach.cancel"
                     on_click={on_cancel}
                 />
@@ -148,6 +156,9 @@ pub fn AttachPage(
         >
             <Show value={is(Comparing::UnderWay)}>
                 <LoadingState label="Comparing your files" />
+            </Show>
+            <Show value={moving}>|label: ReadSignal<String>|
+                <LoadingState label />
             </Show>
             <Show value={is(Comparing::Offline)}>
                 <Text @test_id="attach.offline">
@@ -180,10 +191,54 @@ pub fn AttachPage(
                 </List>
             </Show>
             <Show value={compared}>|compared: ReadSignal<Compared>|
-                <Brings from refused compared />
+                <List spacing=Space::Lg>
+                    <Brings from refused compared />
+                    <Show value={create_memo(move || compared.with(in_another))}>
+                        <MoveHere beside on_move />
+                    </Show>
+                </List>
             </Show>
             <ErrorText text={error} />
         </StepPage>
+    }
+}
+
+fn in_another(compared: &Compared) -> bool {
+    let mut rows = compared.rows.iter();
+    rows.any(|row| row.arrives == Arrives::Another)
+}
+
+/// A way for the files that another account has to come to this one.
+#[component]
+fn MoveHere(beside: Memo<Vec<AccountRow>>, on_move: Callback<String>) -> NodeId {
+    let says = create_memo(move || {
+        match beside.with(Vec::is_empty) {
+            true => {
+                "If that account is yours too, sign in to it on this device. Its files \
+                         can be moved here then."
+            }
+            false => {
+                "If that account is yours too, move them here with all that is in them. \
+                         They leave it on all its devices, and the two become contacts."
+            }
+        }
+        .to_owned()
+    });
+    view! {
+        <List spacing=Space::Md>
+            <Text>{says}</Text>
+            <ForEach
+                value={beside}
+                key={|account: &AccountRow| account.key.clone()}
+            >|account: ReadSignal<AccountRow>|
+                <Button
+                    label={move || account.with(|account| format!("Move them from “{}”", account.name))}
+                    wide=true
+                    @test_id={account.with_untracked(|account| format!("attach.move.{}", account.name))}
+                    on_click={move || on_move.call(account.with_untracked(|account| account.key.clone()))}
+                />
+            </ForEach>
+        </List>
     }
 }
 
@@ -315,12 +370,12 @@ fn added(compared: &Compared) -> (u64, u64) {
 
 /// How each kind of file is told of, in the order they are: whether others see it, and whether it
 /// is told openly.
-const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
+const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 14] = [
     (
         |arrives| matches!(arrives, Arrives::Another),
         false,
         "In another account",
-        "Another account on this server has these, so nothing can be added to this one. Use that account.",
+        "Another account on this server has these, so nothing can be added to this one while it does.",
         true,
     ),
     (
@@ -347,6 +402,20 @@ const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
         true,
         "Changed files that others see",
         "Everyone they are shared with sees your changes, merged with what is there.",
+        true,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Moved | Arrives::Back),
+        true,
+        "Moved files that others see",
+        "They go where they are here, for everyone who sees them or what they go into.",
+        true,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Deleted),
+        true,
+        "Deleted files that others see",
+        "They go to the trash there, for everyone they are shared with.",
         true,
     ),
     (
@@ -385,10 +454,24 @@ const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
         false,
     ),
     (
+        |arrives| matches!(arrives, Arrives::Moved),
+        false,
+        "Moved files",
+        "They go where you moved them.",
+        false,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Back),
+        false,
+        "Back from the trash",
+        "They were deleted there, and changed here since.",
+        true,
+    ),
+    (
         |arrives| matches!(arrives, Arrives::Deleted),
         false,
         "Trash",
-        "",
+        "What you deleted here goes to the trash there.",
         false,
     ),
 ];
@@ -415,9 +498,9 @@ fn groups(compared: &Compared) -> Vec<Group> {
     }
     if !compared.apart.is_empty() {
         groups.push(Group {
-            title: "In different places",
+            title: "Moved or deleted there",
             amount: count(compared.apart.len() as u64),
-            says: "Both accounts have these. Each stays where it is there.",
+            says: "These stay where they are there.",
             told: false,
             files: compared.apart.iter().map(apart).collect(),
         });
@@ -444,6 +527,7 @@ fn file(row: &AttachedRow) -> File {
 pub(crate) fn not_carried(why: NotCarried) -> &'static str {
     match why {
         NotCarried::Damaged => "Damaged",
+        NotCarried::Lost => "The server has lost some of it",
         NotCarried::Newer => "Needs an update of the app",
         NotCarried::Forged => "The server’s copy can’t be trusted",
         NotCarried::Unsaved => "Has unsaved changes",

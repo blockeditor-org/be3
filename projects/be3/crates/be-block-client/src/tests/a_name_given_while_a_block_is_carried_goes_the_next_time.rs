@@ -26,7 +26,10 @@ async fn a_name_given_while_a_block_is_carried_goes_the_next_time() {
     let brings = brings.unwrap().unwrap();
     names("Groceries").await;
     device
-        .carry(&local, &[], &[(brings, BlockParent::Root)])
+        .carry(
+            &local,
+            &[peer::carry::Goes::Brings(brings, BlockParent::Root)],
+        )
         .await
         .unwrap();
     let name = |peer: &Peer<MemoryStore>, summary| peer.metadata(&summary).unwrap().name();

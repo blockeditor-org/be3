@@ -1,12 +1,13 @@
 //! What attaching an account on a server to a local account of this device brings there
-//! (projects/be3/plans/attaching_an_account.md): shown whole before anything is sent (`survey`),
+//! (projects/be3/guides/blocks/client.md, "Attaching a local account"): shown whole before anything is sent (`survey`),
 //! then carried as shown (`attach`).
 
 use std::collections::{HashMap, HashSet};
 
-use be_block_client::peer::carry::{Brings, Made};
+use be_block_client::peer::carry::{Goes, Made};
 use be_block_client::transfer::SavedBlock;
 use be_block_client::{ClientError, Peer};
+use be_block_commit::CommitId;
 use be_block_content::{
     BlockMetadata, BlockMove, DeletedFrom, Misread, MoveStep, MovedBlock, NAME,
 };
@@ -19,6 +20,10 @@ use be_sdk_type_api::{Change, Description};
 use uuid::Uuid;
 
 use crate::transfer::Asked;
+
+mod places;
+
+use places::{Place, Places};
 
 /// Why nothing is attached.
 #[derive(Debug)]
@@ -55,6 +60,10 @@ pub enum Arrives {
     Deleted,
     /// On both sides and changed here.
     Changed,
+    /// On both sides and moved here, to this place there.
+    Moved { to: BlockParent },
+    /// Deleted there, and it comes back to this place: it was changed here, or what lies in it was.
+    Back { to: BlockParent },
     /// New, in this block that is there.
     Added { inside: Uuid },
     /// Another's there, who does not let this account edit it, if it may know who: nothing is
@@ -69,6 +78,8 @@ pub enum Arrives {
 pub enum Why {
     /// It is damaged, or lies in what is not to be found.
     Unread,
+    /// The server no longer has all it lists of it, so nobody does.
+    Lost,
     /// A newer version of the app wrote it.
     Newer,
     /// What the server says of it, which has it too, is not what its signed logs say.
@@ -141,15 +152,16 @@ pub struct Shared {
     pub owner: Option<Uuid>,
 }
 
-/// A file that both sides have, and that lies elsewhere on one of them: attaching leaves it where it
-/// is on each.
+/// A file that both sides have, and that was moved or deleted there alone: it stays where it is
+/// there.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Apart {
+    pub block: Uuid,
     pub name: Option<String>,
     pub lies: Lies,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Lies {
     Elsewhere,
     /// In the trash of the local account alone.
@@ -188,7 +200,7 @@ pub struct Survey {
     /// The bytes the account has room for: none where there is no limit.
     pub room: Option<u64>,
     made: Vec<Made>,
-    carried: Vec<(Brings, BlockParent)>,
+    goes: Vec<Goes>,
 }
 
 impl Survey {
@@ -254,10 +266,38 @@ pub async fn attach<S: ObjectStore>(
         let workspaces: Vec<Uuid> = survey.arriving(&own).collect();
         to.keep_former(from, &names.account, &workspaces).await?;
     }
-    match to.carry(from, &survey.made, &survey.carried).await {
+    let made = survey.made.into_iter().map(Goes::Writes);
+    let goes: Vec<Goes> = made.chain(survey.goes).collect();
+    match to.carry(from, &goes).await {
         Err(ClientError::Contended) => Err(NotAttached::Changed),
         carried => Ok(carried?),
     }
+}
+
+/// Has My files of `peer`'s account, online, list none of `blocks`, which another account took over:
+/// it would go on showing each as one it may not open.
+pub async fn unlist<S: ObjectStore>(
+    peer: &Peer<S>,
+    modules: &mut impl Lists,
+    blocks: &[Uuid],
+) -> Result<(), NotAttached> {
+    let [files, _] = files(peer);
+    let there = known(peer, &[files]).await?;
+    if !there.contains_key(&files) {
+        return Ok(());
+    }
+    let mut into = Into {
+        to: peer,
+        modules,
+        there: &there,
+        leaves: HashMap::from([(files, blocks.to_vec())]),
+    };
+    let files = blank(files, WORKSPACE_TYPE, "My files");
+    if let Some(made) = into.listed(files, BlockParent::Root, &[]).await? {
+        peer.carry(peer, &[Goes::Writes(made)]).await?;
+        peer.drain(|_| false).await?;
+    }
+    Ok(())
 }
 
 /// My files and Unfiled of `peer`'s account.
@@ -317,7 +357,8 @@ pub async fn survey<S: ObjectStore>(
         let listing = be_block_protocol::Listing::Children(BlockParent::Block(*files));
         empty &= to.listing(listing).await?.blocks.is_empty();
     }
-    let mut in_own = !there.contains_key(&beside(0)[0]) && (empty || came_from_there);
+    let detached = (from.former_accounts().iter()).any(|(account, _)| *account == to.account());
+    let mut in_own = !there.contains_key(&beside(0)[0]) && (empty || came_from_there || detached);
     // Whoever made one under its id first would read all that goes into it.
     for files in theirs.iter().filter_map(|files| there.get(files)) {
         in_own = in_own && is_mine(to, files).await?;
@@ -362,8 +403,16 @@ pub async fn survey<S: ObjectStore>(
         apart: Vec::new(),
         room: (storage.quota).map(|most| most.saturating_sub(storage.held + storage.pending)),
         made: Vec::new(),
-        carried: Vec::new(),
+        goes: Vec::new(),
     };
+    let stand_for: HashSet<Uuid> = asides.iter().map(|pair| pair[0]).collect();
+    let mut lies = Places::new((from, to), &order, &there, (own, places, asides)).await?;
+    let mut goes: Vec<(usize, Goes)> = Vec::new();
+    // The row of each block that both have, and the blocks of which something goes.
+    let mut told: HashMap<Uuid, usize> = HashMap::new();
+    let mut brought: HashSet<Uuid> = HashSet::new();
+    // What goes from each My files there.
+    let mut leaves: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     let row = |summary: &BlockSummary, arrives, shared, blocks, bytes| Row {
         block: Some(summary.id),
         name: name_of(from, summary),
@@ -379,8 +428,8 @@ pub async fn survey<S: ObjectStore>(
     // Who else reads each block that something new goes into (`goes_onto`).
     let mut readers: HashMap<Uuid, Result<Option<Shared>, Why>> = HashMap::new();
     // What comes into My files and into Unfiled.
-    let mut into: [Vec<Uuid>; 2] = Default::default();
-    for summary in order {
+    let mut into_files: [Vec<Uuid>; 2] = Default::default();
+    for (order_at, summary) in order.iter().copied().enumerate() {
         let block = summary.id;
         if taken.contains(&block) {
             let at = survey.row(row(summary, Arrives::Another { of: None }, None, 1, 0));
@@ -389,55 +438,88 @@ pub async fn survey<S: ObjectStore>(
         }
         let all_there = &there;
         let there = there.get(&block);
-        if let Some(there) = there {
-            let place = |parent: Option<BlockParent>| parent.unwrap_or(BlockParent::Detached);
-            let (here, elsewhere) = (place(summary.parent), place(there.parent));
-            let same = match lies_in(summary, &own) {
-                Some(at) => (asides.iter()).any(|files| BlockParent::Block(files[at]) == elsewhere),
-                None => here == elsewhere,
-            };
-            if !same {
-                survey.apart.push(Apart {
-                    name: row(summary, Arrives::Changed, None, 0, 0).name,
-                    lies: match (here, elsewhere) {
-                        (BlockParent::Detached, _) => Lies::TrashedHere,
-                        (_, BlockParent::Detached) => Lies::TrashedThere,
-                        _ => Lies::Elsewhere,
-                    },
-                });
-            }
-        }
         let brings = match to.brings(from, summary, there).await {
-            Ok(None) => continue,
-            Ok(Some(brings)) => Ok(brings),
+            Ok(brings) => Ok(brings),
             Err(error) => Err(Why::of(error)?),
         };
         if let Some(there) = there {
-            if !there.access.can_edit() {
+            let above = summary.parent.and_then(|parent| parent.block());
+            let listed = above.is_some_and(|above| brought.contains(&above));
+            let mut place = lies.of(summary, there, listed).await?;
+            let changed = !matches!(brings, Ok(None));
+            if !there.access.can_edit() && changed {
                 let another = Arrives::Another { of: there.author };
                 survey.row(row(summary, another, None, 1, 0));
                 continue;
             }
-            let onto = goes_onto(to, there).await?;
-            match onto.and_then(|shared| Ok((brings?, shared))) {
-                Ok((brings, shared)) => {
-                    let bytes = summary.size.saturating_sub(there.size);
-                    let lies = there.parent.unwrap_or(BlockParent::Detached);
-                    survey.carried.push((brings, lies));
-                    survey.row(row(summary, Arrives::Changed, shared, 1, bytes));
+            // Who else reads where it goes reads it from then on.
+            let mut readers_there = None;
+            if let Place::Moves(into) = place {
+                let stays = |at: &usize| matches!(survey.rows[*at].arrives, Arrives::Stays(_));
+                let into = into.block();
+                let reads = match into.and_then(|into| all_there.get(&into)) {
+                    Some(into) => goes_onto(to, into).await?,
+                    None => Ok(None),
+                };
+                match reads {
+                    Ok(reads)
+                        if !into.is_some_and(|into| counted_in.get(&into).is_some_and(stays)) =>
+                    {
+                        readers_there = reads;
+                    }
+                    _ => place = Place::Stays(Lies::Elsewhere),
                 }
+            }
+            if let Place::Stays(lies) = place {
+                let name = name_of(from, summary);
+                survey.apart.push(Apart { block, name, lies });
+            }
+            let arrives = match place {
+                Place::Moves(to) if !lies.is_gone(block) => Arrives::Moved { to },
+                Place::Moves(_) | Place::LetGo | Place::Unlisted => Arrives::Deleted,
+                Place::Same | Place::Stays(_) if changed => Arrives::Changed,
+                Place::Same | Place::Stays(_) => continue,
+            };
+            let onto = goes_onto(to, there).await?;
+            let (brings, shared) = match onto.and_then(|shared| Ok((brings?, shared))) {
+                Ok(both) => both,
                 // What is new in it stays too, as nothing there would list it.
                 Err(why) => {
                     let at = survey.row(row(summary, Arrives::Stays(why), None, 1, 0));
                     counted_in.insert(block, at);
+                    continue;
+                }
+            };
+            if let Place::Moves(into) = place {
+                lies.moves(block, into);
+                goes.push((order_at, Goes::Moves(block, into)));
+                if let Some(files) = lies_in(summary, &own).filter(|_| !lies.is_gone(block)) {
+                    into_files[files].push(block);
                 }
             }
+            if let (Place::Moves(_) | Place::Unlisted, Some(BlockParent::Block(files))) =
+                (place, there.parent)
+                && stand_for.contains(&files)
+            {
+                leaves.entry(files).or_default().push(block);
+            }
+            let bytes = match brings.is_some() {
+                true => summary.size.saturating_sub(there.size),
+                false => 0,
+            };
+            if let Some(brings) = brings {
+                brought.insert(block);
+                goes.push((order_at, Goes::Brings(brings, BlockParent::Detached)));
+            }
+            let shared = readers_there.or(shared);
+            told.insert(block, survey.row(row(summary, arrives, shared, 1, bytes)));
             continue;
         }
+        let brings = brings.and_then(|brings| brings.ok_or(Why::Unread));
         let lay_in = lies_in(summary, &own);
         let parent = match lay_in {
             Some(at) => BlockParent::Block(places[at]),
-            None => summary.parent.unwrap_or(BlockParent::Detached),
+            None => summary.parent.unwrap_or_default(),
         };
         let known = parent.block().and_then(|parent| counted_in.get(&parent));
         let known = known.copied().filter(|_| lay_in.is_none());
@@ -503,19 +585,77 @@ pub async fn survey<S: ObjectStore>(
         counted_in.insert(block, at);
         if let Some(brings) = brings {
             survey.rows[at].bytes += summary.size;
-            survey.carried.push((brings, parent));
+            goes.push((order_at, Goes::Brings(brings, parent)));
             if let Some(files) = lay_in {
-                into[files].push(block);
+                into_files[files].push(block);
             }
         }
     }
-    meet(to, &mut survey.rows).await?;
-    let told: HashSet<Option<Uuid>> = (survey.rows.iter())
+    // What was deleted there comes back where something goes to it, or into it.
+    let places_of: HashMap<Uuid, usize> = (order.iter().enumerate())
+        .map(|(at, summary)| (summary.id, at))
+        .collect();
+    let mut again: Vec<(Uuid, Vec<Uuid>)> = Vec::new();
+    for summary in &order {
+        let at = told.get(&summary.id).or(counted_in.get(&summary.id));
+        let goes_there = at.is_some_and(|at| {
+            let arrives = survey.rows[*at].arrives;
+            !matches!(arrives, Arrives::Stays(_) | Arrives::Another { .. })
+        });
+        if !goes_there || lies.is_gone(summary.id) {
+            continue;
+        }
+        for back in lies.back(summary.id).await? {
+            let (at, above) = (places_of[&back], order[places_of[&back]].parent);
+            let above = above.unwrap_or_default();
+            let into = lies.there(above);
+            let over = above.block().and_then(|above| counted_in.get(&above));
+            let stays = over.and_then(|over| match survey.rows[*over].arrives {
+                Arrives::Stays(why) => Some(why),
+                _ => None,
+            });
+            let readers = match into.block().and_then(|into| there.get(&into)) {
+                Some(into) => goes_onto(to, into).await?,
+                None => Ok(None),
+            };
+            survey.apart.retain(|apart| apart.block != back);
+            let row_at = *told
+                .entry(back)
+                .or_insert_with(|| survey.row(row(order[at], Arrives::Changed, None, 1, 0)));
+            let told = &mut survey.rows[row_at];
+            let readers = match (stays, readers) {
+                (None, Ok(readers)) => readers,
+                (Some(why), _) | (None, Err(why)) => {
+                    told.arrives = Arrives::Stays(why);
+                    continue;
+                }
+            };
+            told.arrives = Arrives::Back { to: into };
+            told.shared = readers.or(told.shared.take());
+            if there.get(&back).and_then(|there| there.parent) != Some(into) {
+                goes.push((at, Goes::Moves(back, into)));
+            }
+            match (
+                own.iter().position(|own| above.block() == Some(*own)),
+                above,
+            ) {
+                (Some(files), _) => into_files[files].push(back),
+                (None, BlockParent::Block(above)) => {
+                    match again.iter_mut().find(|(block, _)| *block == above) {
+                        Some((_, blocks)) => blocks.push(back),
+                        None => again.push((above, vec![back])),
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let stay: HashSet<Option<Uuid>> = (survey.rows.iter())
         .filter(|row| matches!(row.arrives, Arrives::Stays(_)))
         .map(|row| row.block)
         .collect();
     let unread = unread(from, &lost).into_iter();
-    (survey.rows).extend(unread.filter(|row| !told.contains(&row.block)));
+    (survey.rows).extend(unread.filter(|row| !stay.contains(&row.block)));
     // What the account's own My files and Unfiled say themselves goes nowhere, so nothing of them
     // may be unread: without it, all in My files is taken as listed.
     let mut listed = Vec::new();
@@ -531,34 +671,74 @@ pub async fn survey<S: ObjectStore>(
                 let why = Why::of(error)?;
                 survey.row(row(summary, Arrives::Stays(why), None, 1, 0));
                 if summary.id == own[0] {
-                    listed.clone_from(&into[0]);
+                    listed.clone_from(&into_files[0]);
                 }
             }
         }
     }
-    if my_files.is_none() {
-        return Ok(survey);
+    let mut into = Into {
+        to,
+        modules,
+        there: &there,
+        leaves,
+    };
+    let mut lists = Vec::new();
+    for (above, blocks) in again {
+        let above = order[places_of[&above]];
+        if let Some(made) = into.again(from, above, &blocks).await? {
+            lists.push(Goes::Lists(made));
+            continue;
+        }
+        // It takes none back, so they go where one goes whose place is gone.
+        for back in blocks {
+            let unfiled = BlockParent::Block(places[1]);
+            survey.rows[told[&back]].arrives = Arrives::Back { to: unfiled };
+            goes.retain(|(_, goes)| !matches!(goes, Goes::Moves(block, _) if *block == back));
+            goes.push((places_of[&back], Goes::Moves(back, unfiled)));
+            into_files[1].push(back);
+        }
     }
-    let [filed, loose] = into;
+    goes.sort_by_key(|(at, _)| *at);
+    survey.goes = (goes.into_iter().map(|(_, goes)| goes))
+        .chain(lists)
+        .collect();
+    let made = match in_own {
+        true => "My files",
+        false => &names.workspace,
+    };
+    meet(&mut lies, &mut survey.rows, made).await?;
+    let [filed, loose] = into_files;
     // In the order My files lists them: one it doesn't is in the trash, and stays there.
     let filed: HashSet<Uuid> = filed.into_iter().collect();
     let listed: Vec<Uuid> = (listed.into_iter())
         .filter(|block| filed.contains(block))
         .collect();
-    let mut into = Into {
-        to,
-        modules,
-        there: &there,
-    };
     survey.made = match in_own {
+        _ if filed.is_empty() && loose.is_empty() => Vec::new(),
         true => into.own(theirs, &listed, !loose.is_empty()).await?,
         false => into.beside(places, names, listed, &loose).await?,
     };
+    let left: Vec<Uuid> = into.leaves.keys().copied().collect();
+    for files in left {
+        if let Some(files) = there.get(&files)
+            && is_mine(to, files).await?
+        {
+            let files = blank(files.id, files.content_type, "");
+            let made = into.listed(files, BlockParent::Root, &[]).await?;
+            survey.made.extend(made);
+        }
+    }
     Ok(survey)
 }
 
-/// Says of each of `rows` that only the account reads what `to` has where it goes.
-async fn meet<S: ObjectStore>(to: &Peer<S>, rows: &mut [Row]) -> Result<(), ClientError> {
+/// Says of each of `rows` that only the account reads what it has where that goes: the workspace for
+/// what lay in My files is called `made` where it is yet to be made.
+async fn meet<S: ObjectStore>(
+    lies: &mut Places<'_, S>,
+    rows: &mut [Row],
+    made: &str,
+) -> Result<(), ClientError> {
+    let to = lies.to;
     let arrives = |row: &&mut Row| row.arrives == Arrives::Workspace && row.name.is_some();
     let mut arriving = rows.iter_mut().filter(arrives).peekable();
     if arriving.peek().is_some() {
@@ -571,33 +751,19 @@ async fn meet<S: ObjectStore>(to: &Peer<S>, rows: &mut [Row]) -> Result<(), Clie
             row.there = Some(There::SameName);
         }
     }
-    let mut workspaces: HashMap<Uuid, Option<String>> = HashMap::new();
     for row in rows.iter_mut().filter(|row| row.shared.is_none()) {
-        let Arrives::Added { inside } = row.arrives else {
-            continue;
+        row.there = match row.arrives {
+            Arrives::Added { inside }
+            | Arrives::Moved {
+                to: BlockParent::Block(inside),
+            }
+            | Arrives::Back {
+                to: BlockParent::Block(inside),
+            } => Some(There::In(lies.workspace_over(inside, made).await?)),
+            _ => continue,
         };
-        if !workspaces.contains_key(&inside) {
-            workspaces.insert(inside, workspace_over(to, inside).await?);
-        }
-        row.there = Some(There::In(workspaces[&inside].clone()));
     }
     Ok(())
-}
-
-/// The name of the workspace `block` lies in, or is.
-async fn workspace_over<S: ObjectStore>(
-    to: &Peer<S>,
-    block: Uuid,
-) -> Result<Option<String>, ClientError> {
-    let mut above = to.summary(block).await?;
-    // It ends where the server says that one lies in itself.
-    let mut passed = HashSet::from([block]);
-    while let Some(parent) = above.parent.and_then(|parent| parent.block())
-        && passed.insert(parent)
-    {
-        above = to.summary(parent).await?;
-    }
-    Ok(name_of(to, &above))
 }
 
 pub(crate) fn name_of<S: ObjectStore>(peer: &Peer<S>, summary: &BlockSummary) -> Option<String> {
@@ -768,6 +934,8 @@ struct Into<'a, S: ObjectStore, M: Lists> {
     modules: &'a mut M,
     /// What `to` has of the blocks compared.
     there: &'a HashMap<Uuid, BlockSummary>,
+    /// What each My files there lists no longer.
+    leaves: HashMap<Uuid, Vec<Uuid>>,
 }
 
 impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
@@ -817,8 +985,8 @@ impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
         Ok(made.into_iter().chain(folders).collect())
     }
 
-    /// The block `made`, or what the account has of it, listing `children` after what it holds:
-    /// none where it is there and lists them all.
+    /// The block `made`, or what the account has of it, listing `children` after what it holds,
+    /// and none of what leaves it: none where it is there and does so already.
     async fn listed(
         &mut self,
         mut made: SavedBlock,
@@ -829,43 +997,24 @@ impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
         if let Some(there) = self.there.get(&made.id) {
             lists.extend(self.to.content_references(there).await?);
             over = self.to.head_of(there);
-            made.block_type = there.content_type;
-            made.metadata = self.to.metadata(there)?;
-            if let Some(head) = over {
-                let manifest = self.to.load_head(there.id, head).await?.manifest;
-                made.content = Some(self.to.read_manifest(&manifest).await?);
-            }
+            made = held(self.to, there, over).await?;
         }
-        let new = children.iter().filter(|child| !lists.contains(child));
-        let blocks: Vec<MovedBlock> = new
-            .map(|block| MovedBlock {
-                block: *block,
-                parent: Some(DeletedFrom::Block(made.id)),
-            })
+        let gone = self.leaves.remove(&made.id).unwrap_or_default();
+        let gone: Vec<Uuid> = (gone.into_iter())
+            .filter(|block| lists.contains(block))
             .collect();
-        if blocks.is_empty() && self.there.contains_key(&made.id) {
+        let new: Vec<Uuid> = (children.iter().copied())
+            .filter(|child| !lists.contains(child))
+            .collect();
+        if new.is_empty() && gone.is_empty() && self.there.contains_key(&made.id) {
             return Ok(None);
         }
-        let kind = made.block_type;
-        if !blocks.is_empty() {
-            let change = Change::Move {
-                of: BlockMove {
-                    id: Uuid::now_v7(),
-                    blocks,
-                    from: None,
-                    to: Some(made.id),
-                },
-                step: MoveStep::Made,
-                into: true,
-                made: None,
-            };
-            let content = made.content.take();
-            let listed = self.modules.list(kind, content, change).await;
-            let none = || NotAttached::Unlisted(format!("a block of type {kind} lists no other"));
-            let (listed, described) = listed.map_err(NotAttached::Unlisted)?.ok_or_else(none)?;
-            made.content = Some(listed);
-            made.references = described.references;
-            made.metadata.derived = described.derived;
+        for (blocks, into) in [(gone, false), (new, true)] {
+            if !blocks.is_empty() && !self.relist(&mut made, &blocks, into).await? {
+                let kind = made.block_type;
+                let none = format!("a block of type {kind} lists no other");
+                return Err(NotAttached::Unlisted(none));
+            }
         }
         Ok(Some(Made {
             block: made,
@@ -873,4 +1022,75 @@ impl<S: ObjectStore, M: Lists> Into<'_, S, M> {
             over,
         }))
     }
+
+    /// What `from` has of the block `summary` tells of, listing `blocks` anew, which the same block
+    /// there lists no longer: merged, they are listed. None where it can't.
+    async fn again<F: ObjectStore>(
+        &mut self,
+        from: &Peer<F>,
+        summary: &BlockSummary,
+        blocks: &[Uuid],
+    ) -> Result<Option<Made>, NotAttached> {
+        let over = from.newest(summary);
+        let mut made = held(from, summary, over).await?;
+        for into in [false, true] {
+            if !matches!(self.relist(&mut made, blocks, into).await, Ok(true)) {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Made {
+            block: made,
+            parent: summary.parent.unwrap_or_default(),
+            over,
+        }))
+    }
+
+    /// Has `made` take `blocks` in (`into`), or let them go: whether a block of its type can.
+    async fn relist(
+        &mut self,
+        made: &mut SavedBlock,
+        blocks: &[Uuid],
+        into: bool,
+    ) -> Result<bool, NotAttached> {
+        let parent = Some(DeletedFrom::Block(made.id));
+        let blocks = blocks.iter().map(|block| MovedBlock {
+            block: *block,
+            parent,
+        });
+        let change = Change::Move {
+            of: BlockMove {
+                id: Uuid::now_v7(),
+                blocks: blocks.collect(),
+                from: (!into).then_some(made.id),
+                to: into.then_some(made.id),
+            },
+            step: MoveStep::Made,
+            into,
+            made: None,
+        };
+        let content = made.content.take();
+        let listed = self.modules.list(made.block_type, content, change).await;
+        let Some((listed, described)) = listed.map_err(NotAttached::Unlisted)? else {
+            return Ok(false);
+        };
+        made.content = Some(listed);
+        made.references = described.references;
+        made.metadata.derived = described.derived;
+        Ok(true)
+    }
+}
+
+/// The block `summary` tells of as `peer` has it at `head`.
+async fn held<S: ObjectStore>(
+    peer: &Peer<S>,
+    summary: &BlockSummary,
+    head: Option<CommitId>,
+) -> Result<SavedBlock, ClientError> {
+    let mut block = blank(summary.id, summary.content_type, "");
+    block.metadata = peer.metadata(summary)?;
+    if let Some(head) = head {
+        let manifest = peer.load_head(summary.id, head).await?.manifest;
+        block.content = Some(peer.read_manifest(&manifest).await?);
+    }
+    Ok(block)
 }

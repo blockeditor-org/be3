@@ -261,6 +261,8 @@ pub mod types {
         Offline,
         /// Why the two could not be compared, in words.
         Failed(String),
+        /// Files of another account are being moved to this one first: of the one of this name.
+        Moving(String),
         Done(Compared),
     }
 
@@ -337,6 +339,10 @@ pub mod types {
         Changed,
         /// It is in the trash here, so there.
         Deleted,
+        /// It is there, and moves to where it was moved here.
+        Moved,
+        /// It is in the trash there, and comes back, as it was changed here or what lies in it was.
+        Back,
         /// Another account has it, and nothing is attached while there is one.
         Another,
         /// It is not added, and stays in the account kept on this device.
@@ -349,6 +355,8 @@ pub mod types {
     pub enum NotCarried {
         /// It is damaged, or some of it is nowhere to be had.
         Damaged,
+        /// The server no longer has all of it, so nobody does.
+        Lost,
         /// A newer version of the app changed it.
         Newer,
         /// What the server says of it does not check.
@@ -426,7 +434,7 @@ pub mod types {
         pub why: NotCarried,
     }
 
-    /// A file that both accounts have, in another place in each, where it stays.
+    /// A file that both accounts have, and that stays where the one on the server moved it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct ApartRow {
@@ -1587,6 +1595,8 @@ pub mod types {
         AttachAccount,
         /// Add its files to the account open now, as `core-view.attaching` shows.
         AddAttached,
+        /// Have what the account of this key has of its files given to the account open now.
+        MoveFromAccount(String),
         /// Compare the two accounts again.
         CompareAgain,
         /// Attach nothing, and open the account kept on this device again.
@@ -1595,7 +1605,8 @@ pub mod types {
         DetachAccount,
         /// Have all its files here, and then it on this device alone.
         Detach,
-        /// Go on with what `core-view.detaching` says did not.
+        /// Go on with what `core-view.detaching` says did not: where all it names is `lost`,
+        /// without that.
         DetachAgain,
         /// Detach nothing, and open the account again.
         CancelDetach,

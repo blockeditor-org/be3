@@ -48,7 +48,7 @@ fn a_detach_waits_for_what_a_kill_left_unsealed_and_names_what_does_not_open() {
 }
 
 fn detach(to: &Local) -> Outcome {
-    let detached = crate::detach::detach(to.clone(), "Counter".to_owned(), Going::default());
+    let detached = crate::detach::detach(to.clone(), "Counter".to_owned(), false, Going::default());
     runtime().block_on(detached).expect("it is answered")
 }
 

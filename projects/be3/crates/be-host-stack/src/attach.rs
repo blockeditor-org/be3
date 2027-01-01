@@ -1,8 +1,11 @@
 //! Attaching a local account of this device to the account open, one on a server: what that brings
 //! is compared (`compare`), added (`add`), and the local account let go of once all of it is there
-//! (`finish`). be-block-type-host's `attach` does it.
+//! (`finish`). be-block-type-host's `attach` does it. Files that another account has are had from
+//! that one first, where this device holds it too (`offer`, `take`).
 
-use be_block_client::Peer;
+use be_block_client::{ClientError, Peer, contacts};
+use be_block_keys::{ContactCard, RecoverySecret};
+use be_block_protocol::ErrorCode;
 use be_block_store::ObjectStore;
 use be_block_type_host::attach::{self, Arrives, Lists, Names, NotAttached, Row, Survey, Why};
 use be_block_type_host::transfer::Asked;
@@ -52,6 +55,39 @@ impl Local {
         let (mut modules, names) = (InLoop(&at.loops), self.names());
         let surveyed = attach::survey(&*local, &*at.peer, &mut modules, &names);
         surveyed.await.map_err(unmade)
+    }
+}
+
+/// Another account of this device on the server of the one open.
+#[derive(Clone)]
+pub struct Beside {
+    pub account: Uuid,
+    pub identity: [u8; 32],
+    pub token: String,
+    pub name: String,
+    pub email: String,
+}
+
+impl Beside {
+    async fn peer(&self, beside: &Config) -> Result<Peer<worker::Store>, ClientError> {
+        let config = Config {
+            account: self.account,
+            identity: self.identity,
+            token: self.token.clone(),
+            display_name: self.name.clone(),
+            email: self.email.clone(),
+            local: false,
+            server_url: beside.server_url.clone(),
+            organization: beside.organization,
+            data_dir: beside.data_dir.clone(),
+            clock: beside.clock.clone(),
+        };
+        worker::beside(&config).await
+    }
+
+    fn card(&self) -> ContactCard {
+        let identity = RecoverySecret::from_bytes(self.identity);
+        contacts::card(self.account, &identity, &self.name, &self.email)
     }
 }
 
@@ -114,6 +150,61 @@ pub fn add(local: Local, compared: &Compared) -> impl Request<Result<bool, Strin
     })
 }
 
+/// Has `from` offer the account open those of the files `compared` says another account has that are
+/// its own. Answers what it offered: nothing of it moves until it is taken (`take`).
+pub fn offer(from: Beside, compared: &Compared) -> impl Request<Result<Vec<Uuid>, String>> + use<> {
+    let another = |row: &&Row| matches!(row.arrives, Arrives::Another { .. });
+    let blocks: Vec<Uuid> = (compared.rows.iter())
+        .filter(another)
+        .filter_map(|row| row.block)
+        .collect();
+    call(Ask::rekeying("offer files"), async move |at: At| {
+        let peer = match from.peer(&at.config).await {
+            Err(ClientError::Refused(ErrorCode::InvalidCredentials, _)) => {
+                let name = &from.name;
+                let ended = format!("The sign-in of “{name}” ended. Sign in to it again.");
+                return Err(Unmade::Refused(ended));
+            }
+            peer => peer?,
+        };
+        // It could send none of it once the files are not its own.
+        if peer.pending().operations > 0 || !peer.unsealed_here().is_empty() {
+            return Err(Unmade::Refused(format!(
+                "“{}” has changes on this device that were not sent. Open it, and come back once \
+                 they are.",
+                from.name
+            )));
+        }
+        let cards = [&from.card(), &at.card()];
+        Ok(peer.hand_over(&at.peer, cards, &blocks).await?)
+    })
+}
+
+/// Has the account open take `blocks`, which `from` offered it, to the top of its own files, and
+/// `from` no longer read them. `signed_in` is that account, while this device has it.
+pub fn take(
+    from: Uuid,
+    signed_in: Option<Beside>,
+    blocks: Vec<Uuid>,
+) -> impl Request<Result<(), String>> {
+    call(Ask::rekeying("take files over"), async move |at: At| {
+        at.peer.take_over(from, &blocks).await?;
+        if let Some(from) = signed_in {
+            let unlisted = async {
+                let peer = from.peer(&at.config).await?;
+                attach::unlist(&peer, &mut InLoop(&at.loops), &blocks).await
+            };
+            // They are this account's all the same.
+            if let Err(error) = unlisted.await {
+                eprintln!(
+                    "be-host-stack: what was taken over stays listed where it was: {error:?}"
+                );
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Lets go of what this device keeps of `local`, whose files were added, once all of them are at
 /// the server.
 pub fn finish(local: Local) -> impl Request<Result<Left, String>> {
@@ -131,7 +222,7 @@ pub fn finish(local: Local) -> impl Request<Result<Left, String>> {
         let config = local.config(&at.config);
         let gone = crate::refs(&config)
             .and_then(|refs| refs.forget("", config.account, config.organization));
-        gone.map_err(be_block_client::ClientError::from)?;
+        gone.map_err(ClientError::from)?;
         Ok(Left::Nothing)
     })
 }
@@ -161,6 +252,8 @@ fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
             Arrives::Added { .. } => Shown::Added,
             Arrives::Changed => Shown::Changed,
             Arrives::Deleted => Shown::Deleted,
+            Arrives::Moved { .. } => Shown::Moved,
+            Arrives::Back { .. } => Shown::Back,
             Arrives::Another { .. } => Shown::Another,
             Arrives::Stays(why) => Shown::Stays(not_carried(why)),
         },
@@ -195,6 +288,7 @@ pub(crate) fn shared_by<S: ObjectStore>(owner: Option<Uuid>, peer: &Peer<S>) -> 
 pub(crate) fn not_carried(why: Why) -> NotCarried {
     match why {
         Why::Unread => NotCarried::Damaged,
+        Why::Lost => NotCarried::Lost,
         Why::Newer => NotCarried::Newer,
         Why::Forged => NotCarried::Forged,
         Why::Unsaved => NotCarried::Unsaved,
