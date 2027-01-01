@@ -778,9 +778,9 @@
       "stage": "working",
       "since": 1798836154,
       "review": {
-        "commit": "a068f69a00f38bf7a3993528ab596469472ab681",
-        "passed": false,
-        "notes": "Reviewed a068f69a00, by reading, and the pictures. The code is right now: workspaces are moved to the top too, so the payer follows; trash goes back to the trash, also after a stop between the two moves; both are tested. All the earlier suggestions are taken up. No code has to change.\n\nMust fix:\n1. The first picture does not show what it is said to. \"what was moved or deleted on one side since the detach is told in groups of its own\" is the phone painting, where those groups are below the fold: before and after differ only in \"258 items\" and \"260 items\". Use what_attaching_adds_is_told_by_group_tablet_light, which shows \"Moved files\" and \"Back from the trash\". The other three pictures show their change, and are on a phone in light, so nothing else is needed.\n\nSuggestions, not blocking:\n- While files move, the page shows only a bar, with every button disabled: LoadingState's label is not painted. A visible line saying that files are being moved from \"Robin\" would say why nothing can be pressed.\n- The doc comments of `gather` and `detach` (\"the files `without`\") and the two changed lines of client.md are wrapped unevenly."
+        "commit": "bebfb55a13743568ccf6a62cd4e7ecc4cd395917",
+        "passed": true,
+        "notes": "Reviewed bebfb55a13: it only rewraps comments and client.md, and the first picture now shows the groups \"Moved files\" and \"Back from the trash\". All that had to be fixed is. Read only: nothing was built or run.\n\nSuggestion, not blocking: while files move from another account the page shows only a bar with every button disabled, as LoadingState does not paint its label. A visible line saying that files are being moved from \"Robin\" would say why."
       },
       "commit": null,
       "report": "",
