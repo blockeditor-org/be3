@@ -241,7 +241,13 @@ pub(crate) fn prepare(
             .map(|base| changed_snapshots(base))
             .unwrap_or_default(),
     };
-    let mut bxl = bxl_arguments(host, &parts, &events, &again);
+    let named = target.join(format!("verify{suffix}-again.buckconfig"));
+    if !again.is_empty() {
+        std::fs::write(&named, again_config(&again))
+            .map_err(|error| format!("could not write {}: {error}", named.display()))?;
+    }
+    let named = (!again.is_empty()).then_some(named.as_path());
+    let mut bxl = bxl_arguments(host, &parts, &events, named);
     for setting in config.iter().rev() {
         bxl.splice(1..1, ["-c".to_owned(), setting.clone()]);
     }
@@ -314,21 +320,26 @@ fn changed_snapshots(base: &str) -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// The buck2 config that names `again`, the accepted snapshots the pull request changed, as
+/// `monorepo.again`, whose tests run a second time (_again in projects/monorepo/buck/dev/test.bzl)
+/// even when the checkout already holds what they make. It is a file, as Linux takes no argument
+/// over 128 KiB, which the paths of some 1,400 snapshots fill.
+pub(crate) fn again_config(again: &[String]) -> String {
+    format!("[monorepo]\nagain = {}\n", again.join(","))
+}
+
 /// The buck2 command: projects/monorepo/buck/dev/verify.bxl with the parts asked for, which
 /// prints the manifest projects/monorepo/crates/be-tool-verify reads, whole even when something
 /// fails to build. --keep-going builds everything that can be, so that it
 /// reads what did; the tools it runs here are built for host. The event log
 /// is for projects/monorepo/crates/be-tool-verify too, which checks from it where Rust links
-/// ran (be-tool-verify's links.rs). `again` is the accepted snapshots the pull
-/// request changed, as `monorepo.again`, whose tests run a second time
-/// (_again in projects/monorepo/buck/dev/test.bzl) even when the checkout already holds what
-/// they make. That value grows with the pull request, by a path of about a
-/// hundred bytes for each snapshot it changed.
+/// ran (be-tool-verify's links.rs). `again` is the file that again_config was
+/// written to, when the pull request changed any snapshot.
 pub(crate) fn bxl_arguments(
     host: &str,
     parts: &[&str],
     events: &std::path::Path,
-    again: &[String],
+    again: Option<&std::path::Path>,
 ) -> Vec<String> {
     let mut arguments: Vec<String> = [
         "bxl",
@@ -339,10 +350,10 @@ pub(crate) fn bxl_arguments(
     .into_iter()
     .map(str::to_owned)
     .collect();
-    if !again.is_empty() {
+    if let Some(again) = again {
         arguments.extend([
-            "-c".to_owned(),
-            format!("monorepo.again={}", again.join(",")),
+            "--config-file".to_owned(),
+            again.to_string_lossy().into_owned(),
         ]);
     }
     arguments.extend(
