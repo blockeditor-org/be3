@@ -184,6 +184,9 @@ pub fn Fixture(name: String) -> Root {
         "text_gap" => view! {
             <TextGapFixture />
         },
+        "text_lines" => view! {
+            <TextLines />
+        },
         "text_rule" => view! {
             <controls::TextRuleFixture />
         },
@@ -2764,6 +2767,43 @@ fn TextItemFixture() -> NodeId {
 
 /// Where an item after a `Gap` sharing half the width lands: halfway across a wrapping `Text`,
 /// and at its start in one that wraps nowhere, where a share has no room.
+/// The bytes of a text's lines, as it is laid out and as it is measured.
+#[component]
+fn TextLines() -> NodeId {
+    let (content, font) = ("one two\n\nthree\n", FontId::monospace(16.0));
+    let text = view! {
+        <Text color={INK} font>{content}</Text>
+    };
+    let geometry = measure_text(text);
+    let scale = beui::reactive::pixels_per_point();
+    let bytes = |lines: Vec<beui::reactive::LineBox>| {
+        let lines: Vec<String> = lines
+            .iter()
+            .map(|line| format!("{:?}", line.bytes))
+            .collect();
+        lines.join(" ")
+    };
+    let laid = create_memo(move || {
+        let lines = geometry.get().map(|geometry| geometry.lines());
+        format!("Laid {}", bytes(lines.unwrap_or_default()))
+    });
+    let measured = create_memo(move || {
+        let layout = beui::TextLayout::wrapped(50.0);
+        let block = lay_out_text(&[beui::TextRun::new(content, font)], layout, scale.get());
+        format!(
+            "Measured {}",
+            bytes(block.map(|block| block.lines()).unwrap_or_default())
+        )
+    });
+    view! {
+        <List spacing=12.0>
+            <Frame width=50.0 fill={PAPER}>{text}</Frame>
+            <Text color={INK}>{laid}</Text>
+            <Text color={INK}>{measured}</Text>
+        </List>
+    }
+}
+
 #[component]
 fn TextGapFixture() -> NodeId {
     let placed = |overflow: beui::Overflow, id: &'static str| {
