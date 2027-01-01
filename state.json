@@ -91,7 +91,7 @@
       "title": "Home, the files' first page and the sidebar",
       "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.\n\nDecided by the orchestrator: removing the filter in the pane, which step 3 of the plan names, is part of this task.",
       "plan": null,
-      "branch": "b/files-home-1",
+      "branch": "b/files-home-13",
       "builder": "home",
       "after": [
         7,
