@@ -1,0 +1,8 @@
+// Runs the game of pig.cvl while compiling: cvl run examples/play.cvl
+
+(simulate) := #import("./dice")
+pig := #import("./pig")
+
+main := () {
+  simulate(pig.pig.play, 7)
+}

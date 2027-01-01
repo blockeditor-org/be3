@@ -48,6 +48,19 @@ One answer depends on more than that: the layout of a compiled text (`image`), w
 (`src/jit.ts`), which has to give exactly what `ev` gives. A change to one needs the same change in the other. `audit` and
 the random edits compare against a build that only interprets.
 
+## The tree a target is given
+
+`src/reflect.ts` runs a definition with values that are partly known (`X`): all of one, only a node that gives it, its parts, a
+block. Types are worked out along with it and hang on nodes and locals out of sight (`ty`), where `shape` reads them.
+
+- Something is run while compiling only if every definition it reaches needs nothing but `program` and instructions that have a
+  meaning and aren't the target's (`harmless`). `facts.ts` keeps those needs by name: `word TYPE.CASE`, `outside` for a
+  reference that everything shares, `print`, and contexts by their key.
+  One that only comes from what an instruction means has the instruction's type in front, since a target that knows it doesn't care.
+- What isn't simple is held in a local before it is used twice or out of order (`hold`, `inOrder`).
+- The key of a piece is a definition, `DEFINITION<HASH` for a generic one with its type arguments, or `=<HASH` for `==` on a type.
+- A target's own operations are in its key too, since they decide what it is given.
+
 ## Unfinished values
 
 `#compile` gives a `Later`, a value that only names a fact. `src/core.ts` passes one on like any other value, and settles it
@@ -105,6 +118,8 @@ moves nothing.
   file with a build from nothing, and `out` with what `build` returned. The build from nothing takes over the layouts and
   checks them, since they can't come out the same. It also plays the patched game against a clean one. `SHOW=1` prints both.
   `./scripts/verify` runs a short one; the long ones are thorough tests (projects/cvl/BUCK).
+- `test/programs.ts` runs `test/programs.cvl` in the interpreter and in each target, which have to print the same. Add a few lines
+  there for everything a target learns. The random edits compare them as well.
 - `test/mistakes.ts` has small programs and the mistake each should give. Add one for every mistake the checker learns.
 - `test/unfinished.ts` has small builds that read compiled text, and which calls each should run.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.

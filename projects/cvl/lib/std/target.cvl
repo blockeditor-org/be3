@@ -7,7 +7,26 @@ Reference := struct(name: Text, title: Text, key: Text, parameters: List(Text))
 // One that the program didn't name, such as the place that a `+=` changes, has the name "".
 Local := struct(name: Text, title: Text, id: Integer)
 
+// What a compiler needs to know about a type. `simple` enums have no case that holds anything.
+Shape := enum(
+  .unit
+  .integer
+  .text
+  .never
+  .function
+  list: (Shape) Shape
+  mut: (Shape) Shape
+  tuple: (count: Integer) Shape
+  struct: (name: Text) Shape
+  cases: (name: Text, simple: Bool) Shape
+  other: (name: Text) Shape
+)
+
 // `data` is a value with parts: a struct, a case of an enum, a tuple (no type and no case) or a list (the case "list").
+// `field` takes one out again: part `index` of a struct, a tuple or the case that a `match` has found.
+// `primitive` is something the language can do, by its name, if the compiler said that it knows it.
+// `provide` gives `body` another context, which has one more value, and `within` goes back to an earlier one. The context that
+// the function was given has the `id` 0.
 Node := (Op: Type) Type :: enum(
   local: (Local) Node(Op)
   integer: (Integer) Node(Op)
@@ -22,14 +41,30 @@ Node := (Op: Type) Type :: enum(
   exit: (label: Local, body: Node(Op)) Node(Op)
   leave: (label: Local, value: Node(Op)) Node(Op)
   data: (type: Text, case: Text, parts: List(Node(Op))) Node(Op)
+  field: (value: Node(Op), index: Integer, name: Text, title: Text) Node(Op)
+  match: (value: Node(Op), cases: List(Case(Op))) Node(Op)
+  primitive: (name: Text, operands: List(Node(Op))) Node(Op)
+  loop: (body: Node(Op)) Node(Op)
+  context: (key: Reference) Node(Op)
+  provide: (key: Reference, value: Node(Op), context: Local, body: Node(Op)) Node(Op)
+  within: (context: Local, body: Node(Op)) Node(Op)
 )
 
-// `returns` is the name of the type of its result, or "" if it gives nothing.
+// One case of a `match`, which applies if any of the tests passes. They are tried in order, and the last always fits.
+Case := (Op: Type) Type :: struct(tests: List(Test), parameters: List(Local), body: Node(Op))
+
+Test := enum(case: (name: Text, index: Integer) Test, integer: (Integer) Test, text: (Text) Test, .any)
+
+// The type of a node or a local.
+shape := (A: Type = _, value: A) Shape :: #shapeOf(value)
+
+// `context` says whether it is given one: it is only if it, or something it calls, reads a value from it.
 Function := (Op: Type) Type :: struct(
   self: Reference
   isFunction: Bool
   parameters: List(Local)
-  returns: Text
+  returns: Shape
+  context: Bool
   body: Node(Op)
 )
 
@@ -55,8 +90,12 @@ Order := enum(.any, .fixed)
 // no padding and only depends on the program.
 Layout := enum(.patched, .clean)
 
+// Does a definition need a context, or use an instruction with this name, itself or through what it calls?
+uses := (reference: Reference, name: Text) Bool :: #uses(reference, name)
+
 // The text a compiler returns: a definition and everything it uses. `unit` makes the piece of one definition. Pieces in any
-// order can move; the others stay in a row.
+// order can move; the others stay in a row. `primitives` has the names of the operations of the language that the compiler can do
+// itself. Others come from std/lists, or are a mistake.
 compiled := (
   Op: Type = _
   Start: Type = _
@@ -65,9 +104,10 @@ compiled := (
   padding: Text
   order: Order
   layout: Layout = .patched
+  primitives: List(Text) = ()
   first: Chunk = ""
   last: (Reference) Chunk = (_) ""
-) Text :: #compile(Op, start, unit, padding, order, layout, first, last)
+) Text :: #compile(Op, start, unit, padding, order, layout, primitives, first, last)
 
 // A path may name folders: "web/index.html".
 File := struct(path: Text, text: Text)
