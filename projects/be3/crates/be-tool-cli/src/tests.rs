@@ -43,6 +43,7 @@ mod a_page_deleted_or_moved_leaves_its_row_without_one;
 mod a_page_saved_elsewhere_keeps_both_changes;
 mod a_pull_request_moves_the_rows_it_names;
 mod a_reader_sees_edits_a_session_journaled_before_they_are_committed;
+mod a_relation_made_by_a_databases_name_links_to_it;
 mod a_restarted_terminal_host_keeps_the_history_and_marks_the_restore;
 mod a_row_blocked_by_another_shows_as_blocking_there;
 mod a_row_id_resolves_through_the_workspaces_prefixes;
@@ -138,11 +139,16 @@ async fn shared_with_an_agent(
     )
     .await
     .unwrap();
+    (block, an_agent_given(harness, owner, block).await)
+}
+
+/// How an agent given Edit on `block` signs in.
+async fn an_agent_given(harness: &Harness, owner: &Tracker<MemoryStore>, block: Uuid) -> Settings {
     let (settings, account, identity) = agent(harness, owner, None).await;
-    peer.share(block, account, be_block_graph::Access::Edit, &identity)
-        .await
-        .unwrap();
-    (block, settings)
+    let access = be_block_graph::Access::Edit;
+    let peer = owner.peer();
+    peer.share(block, account, access, &identity).await.unwrap();
+    settings
 }
 
 /// An agent of the owner's, bound to `bound_to` when it names a block (which grants it Edit
@@ -298,6 +304,16 @@ async fn edit_table(tracker: &Tracker<MemoryStore>, table: Uuid, edit: &be_block
     content.apply(edit);
     peer.save(table, &content, head).await.unwrap();
     tracker.invalidate().await;
+}
+
+/// Gives `table` a relation of its rows to one another, Blocked by, which shows as Blocking.
+async fn add_blocked_by(tracker: &Tracker<MemoryStore>, table: Uuid) {
+    let (field, mut edit) = Database::add_field("Blocked by", DatabaseFieldType::Relation);
+    edit.0
+        .extend(SchemaField::set_links_to(field, Some(table)).0);
+    edit.0.extend(SchemaField::set_multiple(field, true).0);
+    edit.0.extend(SchemaField::set_inverse(field, "Blocking").0);
+    edit_table(tracker, table, &edit).await;
 }
 
 async fn board(tracker: &Tracker<MemoryStore>) -> Board {

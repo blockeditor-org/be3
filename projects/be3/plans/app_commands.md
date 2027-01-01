@@ -4,8 +4,9 @@ Depends on: none.
 
 The commands that work on a block come from the app its type belongs to, not from `be`
 (projects/be3/VISION.md, section 4): a program of the app's that is also an editor nobody sees
-(projects/be3/guides/adding_an_app.md, Commands; projects/be3/guides/apps/runtime.md, Headless). The text block's do.
-The database's are still built into be-tool-cli, about 2,000 lines of it. At the end:
+(projects/be3/guides/adding_an_app.md, Commands; projects/be3/guides/apps/runtime.md, Headless). The text block's do,
+and a database's `fields`, `option` and `add-column`. The rest of the database's are still built into be-tool-cli, about
+1,700 lines of it. At the end:
 
 - `be` knows no block type but the block stack's own and, for terminal-host, be-type-terminal.
 - An app added later brings its commands with it. Nothing in `be` changes.
@@ -91,11 +92,11 @@ Estimates from reading, without tests.
 
 | | lines |
 |---|---|
-| Out of be-tool-cli: of `tracker.rs` | 1,500 |
-| of `cli.rs` (verbs, row printing, pull requests, usage, flags) | 430 |
+| Out of be-tool-cli: of `tracker.rs` | 1,230 |
+| of `cli.rs` (verbs, row printing, pull requests, usage, flags) | 370 |
 | `csv.rs`, and of `prefixes.rs` | 70 |
 | Into be-tool-cli: `new` | 50 |
-| be-command-database | 1,750 |
+| be-command-database, with the 500 it has | 1,750 |
 
 ## Steps
 
@@ -103,21 +104,13 @@ Each updates projects/be3/guides/tracker.md, apps/runtime.md ("Headless") and ad
 wrong, and `USAGE`. Each verb leaves `be` in the step its app gets it. The tests of be-tool-cli that call a `Tracker`
 method that leaves run the command line instead, against a real server, and keep what they check.
 
-### 4. The database's fields
-
-be-command-database with `fields`, `option` and `add-column`. Reading a database with its inverse columns (`load`, 40
-lines) is in both places until step 5. What `be` still has built in comes first as its own verbs do, `be DATABASE` alone
-among it.
-
-Tests: a relation made by a database's name links to it, and named through a view of it too; `fields` of a database says
-which others link to it. What `a_choice_option_takes_a_colour_an_icon_and_closes_rows` checks holds.
-
 ### 5. The database's rows
-
-Depends on: step 4.
 
 `rows`, `new`, `import` and a row's verbs after its id, so `be ID` too. `pull-request` stays in `be` until step 6, with
 what it uses of `tracker.rs` (`show`, `update`, `closed_option` and reading the prefix).
+
+be-tool-cli's `load` and `find_database` go with them, which be-command-database has its own of. What `be` still has built
+in comes first as its own verbs do, `be DATABASE` alone among it.
 
 An import looks titles and old ids up in maps. Today it goes through every row for each cell.
 

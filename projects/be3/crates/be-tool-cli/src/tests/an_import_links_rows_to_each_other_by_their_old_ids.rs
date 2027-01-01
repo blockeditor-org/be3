@@ -7,13 +7,10 @@ async fn an_import_links_rows_to_each_other_by_their_old_ids() {
     run(&tracker, "new-database Issues --prefix BE")
         .await
         .unwrap();
-    run(&tracker, "Issues add-column ID text").await.unwrap();
-    run(
-        &tracker,
-        "Issues add-column Blocked_by relation --links Issues --multiple --inverse Blocking",
-    )
-    .await
-    .unwrap();
+    let database = tracker.find_database("Issues").await.unwrap();
+    let (_, old_id) = Database::add_field("ID", DatabaseFieldType::String);
+    edit_table(&tracker, database, &old_id).await;
+    add_blocked_by(&tracker, database).await;
     let records = crate::csv::parse(
         "ID,Title,Blocked by\n\
          OLD-1,Fix the login,\n\
@@ -21,7 +18,6 @@ async fn an_import_links_rows_to_each_other_by_their_old_ids() {
          OLD-3,Show a retry banner,\"OLD-1, OLD-2\"\n",
     )
     .unwrap();
-    let database = tracker.find_database("Issues").await.unwrap();
     let imported = tracker
         .import(database, records, "Description")
         .await

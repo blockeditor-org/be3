@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use be_block_client::{BlockRead, ClientError, NewContent, Peer, Saved, Write};
@@ -15,8 +15,7 @@ use be_type_database::database::{
     inverses, short_id,
 };
 use be_type_database::database_schema::{
-    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType, EnumOption,
-    FieldDefault, HoldsFields, SchemaField, defaults,
+    DatabaseField, DatabaseFieldType, HoldsFields, SchemaField, defaults,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use be_type_database::style::CellStyle;
@@ -185,14 +184,6 @@ pub struct Imported {
     pub linked_rows: Vec<String>,
     pub ignored: Vec<String>,
     pub problems: Vec<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct NewColumn {
-    pub options: Vec<String>,
-    pub links: Option<String>,
-    pub multiple: bool,
-    pub inverse: String,
 }
 
 enum Column {
@@ -967,84 +958,6 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(view)
     }
 
-    pub async fn fields(&self, database: Uuid) -> Result<Vec<String>, String> {
-        let loaded = self.load(database).await?;
-        let title = loaded.title_field();
-        let linked = loaded
-            .fields()
-            .into_iter()
-            .filter_map(|field| field.relation_options.database)
-            .chain(loaded.inverses.iter().map(|inverse| inverse.source));
-        let mut names = HashMap::new();
-        for id in linked {
-            let name = self.entry(id).await.map_or_else(
-                |_| id.to_string(),
-                |entry| format!("{} ({})", entry.label(), entry.short),
-            );
-            names.insert(id, name);
-        }
-        let name_of = |id: Uuid| names.get(&id).cloned().unwrap_or_else(|| id.to_string());
-        let mut lines = Vec::new();
-        for field in loaded.fields() {
-            let kind = match field.field_type {
-                DatabaseFieldType::String if Some(field.id) == title => {
-                    "text, the title".to_owned()
-                }
-                DatabaseFieldType::String => "text".to_owned(),
-                DatabaseFieldType::Number => "number".to_owned(),
-                DatabaseFieldType::Boolean => "boolean".to_owned(),
-                DatabaseFieldType::Color => "color".to_owned(),
-                DatabaseFieldType::Date => "date".to_owned(),
-                DatabaseFieldType::LocalDateTime => "datetime".to_owned(),
-                DatabaseFieldType::Block => "block".to_owned(),
-                DatabaseFieldType::Enum => format!(
-                    "one of {}",
-                    field
-                        .enum_options
-                        .iter()
-                        .map(|option| option_text(&field, option))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                DatabaseFieldType::Relation => {
-                    let options = &field.relation_options;
-                    let target = options
-                        .database
-                        .map_or_else(|| "no database yet".to_owned(), name_of);
-                    let many = match options.multiple {
-                        true => "rows",
-                        false => "a row",
-                    };
-                    match options.inverse.trim() {
-                        "" => format!("{many} of {target}"),
-                        inverse => format!("{many} of {target}, shown there as {inverse}"),
-                    }
-                }
-            };
-            lines.push(format!("{}\t{kind}", field.name));
-        }
-        for inverse in &loaded.inverses {
-            let source = self
-                .table(inverse.source)
-                .await
-                .ok()
-                .and_then(|table| {
-                    table
-                        .fields()
-                        .into_iter()
-                        .find(|field| field.id == inverse.field)
-                        .map(|field| field.name)
-                })
-                .unwrap_or_default();
-            lines.push(format!(
-                "{}\trows of {} whose {source} links here",
-                inverse.name,
-                name_of(inverse.source)
-            ));
-        }
-        Ok(lines)
-    }
-
     pub async fn create_database(
         &self,
         name: &str,
@@ -1076,171 +989,6 @@ impl<S: ObjectStore> Tracker<S> {
         self.register(database, &prefix).await?;
         self.invalidate().await;
         Ok(database)
-    }
-
-    pub async fn add_column(
-        &self,
-        database: Uuid,
-        name: &str,
-        kind: &str,
-        column: &NewColumn,
-    ) -> Result<(), String> {
-        let loaded = self.load(database).await?;
-        if loaded.field(name).is_ok() {
-            return Err(format!(
-                "{} already has a column called {name}",
-                loaded.name
-            ));
-        }
-        let field_type = match kind.trim().to_ascii_lowercase().as_str() {
-            "text" | "string" => DatabaseFieldType::String,
-            "number" => DatabaseFieldType::Number,
-            "enum" | "select" | "option" | "status" => DatabaseFieldType::Enum,
-            "bool" | "boolean" | "checkbox" => DatabaseFieldType::Boolean,
-            "date" => DatabaseFieldType::Date,
-            "datetime" => DatabaseFieldType::LocalDateTime,
-            "color" | "colour" => DatabaseFieldType::Color,
-            "block" => DatabaseFieldType::Block,
-            "relation" | "link" | "links" => DatabaseFieldType::Relation,
-            other => {
-                return Err(format!(
-                    "{other} is not a column type; use text, number, enum, boolean, date, datetime, color, block or relation"
-                ));
-            }
-        };
-        let (id, add) = Database::add_field(name.trim(), field_type);
-        let mut edits = vec![add];
-        for option in &column.options {
-            edits.push(SchemaField::add_option(id, option.trim()).1);
-        }
-        if field_type == DatabaseFieldType::Relation {
-            let target = match &column.links {
-                Some(target) => self.find_database(target).await?,
-                None => {
-                    return Err("a relation column needs --links DATABASE".to_owned());
-                }
-            };
-            edits.push(SchemaField::set_links_to(id, Some(target)));
-            edits.push(SchemaField::set_multiple(id, column.multiple));
-            edits.push(SchemaField::set_inverse(id, column.inverse.trim()));
-        }
-        self.change::<DatabaseContent>(database, |_| Ok(edits.clone()))
-            .await?;
-        self.invalidate().await;
-        Ok(())
-    }
-
-    pub async fn set_option(
-        &self,
-        database: Uuid,
-        field: &str,
-        option: &str,
-        settings: &[Assignment],
-        adding: bool,
-    ) -> Result<Option<String>, String> {
-        let loaded = self.load(database).await?;
-        let field = field_named(&loaded.fields(), field)
-            .filter(|field| field.field_type == DatabaseFieldType::Enum)
-            .ok_or_else(|| format!("{} has no choice column called {field}", loaded.name))?;
-        let named = |name: &str| {
-            field
-                .enum_options
-                .iter()
-                .find(|option| option.name.eq_ignore_ascii_case(name.trim()))
-                .map(|option| option.id)
-                .ok_or_else(|| {
-                    format!(
-                        "{} is not one of {}: {}",
-                        name.trim(),
-                        field.name,
-                        option_names(&field)
-                    )
-                })
-        };
-        if option.trim().is_empty() {
-            return Err(format!("name an option of {}", field.name));
-        }
-        let mut edits = Vec::new();
-        let id = match (named(option), adding) {
-            (Ok(id), false) => id,
-            (Err(error), false) => return Err(format!("{error}; add it with --new")),
-            (Ok(_), true) => {
-                return Err(format!("{} already has {}", field.name, option.trim()));
-            }
-            (Err(_), true) => {
-                let (id, add) = SchemaField::add_option(field.id, option.trim());
-                edits.push(add);
-                id
-            }
-        };
-        for setting in settings {
-            let value = setting.value.trim();
-            if setting.change != Change::Set {
-                return Err(format!("an option takes {}=VALUE", setting.field));
-            }
-            let edit = match setting.field.to_ascii_lowercase().as_str() {
-                "color" | "colour" => EnumOption::set_color(
-                    id,
-                    ChoiceColor::named(value).ok_or_else(|| {
-                        format!(
-                            "{value} is not a colour; use {}",
-                            ChoiceColor::ALL
-                                .each_ref()
-                                .map(ChoiceColor::name)
-                                .join(", ")
-                        )
-                    })?,
-                ),
-                "icon" => EnumOption::set_icon(
-                    id,
-                    ChoiceIcon::named(value).ok_or_else(|| {
-                        format!(
-                            "{value} is not an icon; use {}",
-                            ChoiceIcon::ALL.each_ref().map(ChoiceIcon::name).join(", ")
-                        )
-                    })?,
-                ),
-                "closed" => EnumOption::set_closed(id, yes(&setting.field, value)?),
-                "default" => match yes(&setting.field, value)? {
-                    true => SchemaField::set_default(field.id, Some(DatabaseValue::Enum(id))),
-                    false
-                        if field.default == Some(FieldDefault::Value(DatabaseValue::Enum(id))) =>
-                    {
-                        SchemaField::set_default(field.id, None)
-                    }
-                    false => continue,
-                },
-                "name" if value.is_empty() => return Err("an option needs a name".to_owned()),
-                "name" => {
-                    let clash = field
-                        .enum_options
-                        .iter()
-                        .any(|other| other.id != id && other.name.eq_ignore_ascii_case(value));
-                    if clash {
-                        return Err(format!("{} already has {value}", field.name));
-                    }
-                    EnumOption::rename(id, value)
-                }
-                "after" => match named(value)? {
-                    after if after == id => continue,
-                    after => SchemaField::move_option(field.id, id, Some(after)),
-                },
-                "first" => match yes(&setting.field, value)? {
-                    true => SchemaField::move_option(field.id, id, None),
-                    false => continue,
-                },
-                other => {
-                    return Err(format!(
-                        "an option takes color, icon, closed, default, name, after and first, not {other}"
-                    ));
-                }
-            };
-            edits.push(edit);
-        }
-        self.change::<DatabaseContent>(database, |_| Ok(edits.clone()))
-            .await?;
-        self.invalidate().await;
-        Ok(adding.then(|| format!("added {} to {}", option.trim(), field.name)))
     }
 
     fn made(&self) -> Made {
@@ -2061,26 +1809,4 @@ fn option_names(field: &DatabaseField) -> String {
         .map(|option| option.name.clone())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn option_text(field: &DatabaseField, option: &DatabaseEnumOption) -> String {
-    let mut traits = vec![option.color.name().to_owned()];
-    if option.icon != ChoiceIcon::None {
-        traits.push(format!("icon {}", option.icon.name()));
-    }
-    if option.closed {
-        traits.push("closed".to_owned());
-    }
-    if field.default_value() == Some(&DatabaseValue::Enum(option.id)) {
-        traits.push("default".to_owned());
-    }
-    format!("{} ({})", option.name, traits.join(", "))
-}
-
-fn yes(setting: &str, value: &str) -> Result<bool, String> {
-    match value.to_ascii_lowercase().as_str() {
-        "yes" | "true" | "on" | "1" => Ok(true),
-        "no" | "false" | "off" | "0" => Ok(false),
-        _ => Err(format!("{setting} is yes or no, not {value}")),
-    }
 }
