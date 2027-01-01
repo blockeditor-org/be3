@@ -1243,6 +1243,28 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
+    /// Paints what it shows wide on a white ground and on e-paper, and on a phone in a light theme
+    /// and with large text, each as `name` and the look.
+    pub fn snapshot_looks(&mut self, name: &str) {
+        let before = self.size;
+        let phone = Vec2::new(390.0, 844.0);
+        for (look, size, theme, text) in [
+            ("light", before, be_sdk_api::ThemeKind::Light, 1.0),
+            ("e_paper", before, be_sdk_api::ThemeKind::EPaper, 1.0),
+            ("phone_light", phone, be_sdk_api::ThemeKind::Light, 1.0),
+            ("phone_large_text", phone, be_sdk_api::ThemeKind::Dark, 1.5),
+        ] {
+            self.set_size(size);
+            self.set_preferences(be_sdk_api::Preferences {
+                theme,
+                text_scale: beui::TextScale::new(text),
+                ..Default::default()
+            });
+            self.settle();
+            self.snapshot(&format!("{name}_{look}"));
+        }
+    }
+
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
         self.set_surroundings(be_sdk_api::Surroundings {
             preferences,

@@ -146,6 +146,8 @@ pub fn DialogMessage(
     }
 }
 
+/// What a dialog says and asks: its title over its content, which asks the room it has with
+/// `narrower_than`, over its actions.
 #[component]
 pub fn DialogBody(
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
@@ -167,7 +169,7 @@ pub fn DialogBody(
             narrow
             on_dismiss={on_dismiss}
         >|handle: DialogContentHandle|
-            <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>
+            <DialogBodyFace handle title id scrolls inset content />
         </unstyled::DialogContent>
     }
 }
@@ -186,7 +188,7 @@ fn DialogBodyFace(
     id: Memo<String>,
     scrolls: bool,
     inset: Memo<f32>,
-    children: Children<ListItem>,
+    content: Build<Children<ListItem>>,
 ) -> NodeId {
     let title = title.memo();
     let closable = handle.kind == DialogKind::Dialog;
@@ -204,7 +206,9 @@ fn DialogBodyFace(
     });
     let body = view! {
         <Frame padding={gaps}>
-            <List spacing=SPACING>{children}</List>
+            <unstyled::Container>|_size|
+                <List spacing=SPACING>{content.call()}</List>
+            </unstyled::Container>
         </Frame>
     };
     let content = match scrolls {
