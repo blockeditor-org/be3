@@ -1,0 +1,34 @@
+# What ./scripts/factory submit builds before it hands a task in
+# (projects/monorepo/crates/be-tool-factory/src/changed.rs), in one buck2 command: the
+# fixes of each --crate, a package the task changed, and the compile of the tests of those
+# crates and of each --naming that depends on one of them. A test is compiled by rustc's check
+# pass ([check]) where its harness has one, in the configuration projects/monorepo/buck/dev/verify.bxl
+# builds it in: linking them takes several times as long, and nothing is run.
+#
+#   ./scripts/buck bxl --keep-going -M none //projects/monorepo/buck/dev/changed.bxl:main -- --crate projects/be3/crates/be-lib-geometry
+
+def _impl(ctx: bxl.Context):
+    changed = {crate: True for crate in ctx.cli_args.crate}
+    packages = ["root//{}:".format(crate) for crate in changed]
+    naming = {crate: True for crate in ctx.cli_args.naming}
+    above = {target.label.package: True for target in ctx.uquery().rdeps("root//projects/...", packages)} if naming else {}
+    tested = packages + ["root//{}:".format(crate) for crate in naming if crate in above and crate not in changed]
+
+    built = []
+    for fix in ctx.configured_targets([str(fix.label) for fix in ctx.uquery().kind("_fix$", packages)]):
+        built.extend(ctx.analysis(fix).providers()[DefaultInfo].default_outputs)
+    tests = ctx.uquery().kind("^_be_test$", tested)
+    tests = tests - ctx.uquery().attrregexfilter("part_of", ".", tests)
+    for test in ctx.configured_targets([str(test.label) for test in tests]):
+        harness = ctx.analysis(test.attrs_lazy().get("harness").value()).providers()[DefaultInfo]
+        check = harness.sub_targets.get("check")
+        built.extend((check[DefaultInfo] if check else harness).default_outputs)
+    ctx.output.ensure_multiple(built)
+
+main = bxl_main(
+    cli_args = {
+        "crate": cli_args.list(cli_args.string()),
+        "naming": cli_args.list(cli_args.string(), default = []),
+    },
+    impl = _impl,
+)

@@ -3,6 +3,7 @@
 //! branch, and says what its caller does next, which may be to send the message that wakes whoever
 //! was waiting for that. None waits for anything.
 
+mod changed;
 mod git;
 mod github;
 mod run;
@@ -46,7 +47,8 @@ A builder:
   next                      the task to work on
   review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
   branch NAME               the task it works on is now on the pushed branch NAME
-  submit REPORT             hand in the task it works on
+  submit REPORT             hand in the task it works on, once the fixes and the tests of what its
+                            branch changed build, in the worktree that has the branch checked out
 
 WHY, NOTES and REPORT are the text itself, not a file's name, and do not begin with --.
 FILE may be - for standard input.
@@ -589,7 +591,7 @@ impl Factory<'_> {
             Some(reviewed) => *reviewed != tip && self.git.same_change(reviewed, &tip)?,
             None => false,
         };
-        let update = self.update(&format!("submit {id}"), |state| {
+        let hand_in = |state: &mut State| {
             if state.working(&name)?.id != id {
                 return Err(format!("{name} no longer works on task {id}"));
             }
@@ -602,7 +604,17 @@ impl Factory<'_> {
             }
             self.end_search(state, id, &tip)?;
             state.submit(id, &tip, report, self.now)
+        };
+        // What is refused anyway is so before the build, which may take minutes.
+        hand_in(&mut state.clone())?;
+        let checkout = self.git.clean_worktree_at(&tip).map_err(|why| {
+            format!("{why}; what {branch} changed is built where it is checked out")
         })?;
+        let main = self.git.needed_tip("main")?;
+        let base = self.git.run(&["merge-base", &main, &tip])?;
+        changed::builds(&checkout, &base)?;
+
+        let update = self.update(&format!("submit {id}"), hand_in)?;
         Ok(format!(
             "Handed in task {id}.\n{}Now run: ./scripts/factory next\n",
             update.said

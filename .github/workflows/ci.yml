@@ -520,7 +520,8 @@ jobs:
   # Wakes the factory's orchestrator (projects/monorepo/guides/parallel_agents.md) once a batch's
   # verification is over, by a comment on the pull request it is subscribed to, which the first
   # line of the batch's description names. When autofixes were pushed, the run they start does.
-  # projects/monorepo/crates/be-tool-factory/src/github.rs knows this job by its name.
+  # projects/monorepo/crates/be-tool-factory/src/github.rs knows the two jobs this needs by their
+  # names, and waits for no others.
   wake-factory:
     name: wake the factory
     needs: [ci, autofix]
