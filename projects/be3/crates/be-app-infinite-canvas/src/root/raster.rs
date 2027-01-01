@@ -570,18 +570,20 @@ fn BrushSection(state: CanvasState) -> NodeId {
     view! {
         <Disclosure title="Brush" open={open}>
             <List spacing=Space::Sm>
-                <Form>||<Field label="Brush size">
-                <NumberInput
-                    value={Binding::new(size_value, move |value: f64| {
-                        size.set(value.round().clamp(1.0, f64::from(MAX_BRUSH_SIZE)) as u16)
-                    })}
-                    min=1.0
-                    max={f64::from(MAX_BRUSH_SIZE)}
-                    decimals={Some(0)}
-                    label="Brush size"
-                    @test_id={"infinite-canvas.raster.brush-size"}
-                />
-                </Field></Form>
+                <Form>||
+                    <Field label="Brush size">
+                        <NumberInput
+                            value={Binding::new(size_value, move |value: f64| {
+                                size.set(value.round().clamp(1.0, f64::from(MAX_BRUSH_SIZE)) as u16)
+                            })}
+                            min=1.0
+                            max={f64::from(MAX_BRUSH_SIZE)}
+                            decimals={Some(0)}
+                            label="Brush size"
+                            @test_id={"infinite-canvas.raster.brush-size"}
+                        />
+                    </Field>
+                </Form>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <ToggleButton
                         glyph=ICON_SQUARE
@@ -812,63 +814,67 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
         move |value: f64| signal.set(value.round().clamp(1.0, f64::from(MAX_RASTER_SIZE)) as u16)
     };
     view! {
-            <List spacing=Space::None>
-                <Dialog
-                    open={resizing}
-                    title="Resize raster layer"
-                    anchor={DialogAnchor::Control(tools.resize_button)}
-                    id="infinite-canvas.raster.resizing"
-                    actions={vec![
-                        DialogAction::cancel("Cancel"),
-                        DialogAction::primary("Resize", apply),
-                    ]}
-                    on_dismiss={dismiss}
-                >
-                    <List spacing=DIALOG_SPACING>
-                        <Form>||
-    <Field label="Width"><NumberInput
-                                    value={Binding::new(width_value, dimension(width))}
-                                    min=1.0
-                                    max={f64::from(MAX_RASTER_SIZE)}
-                                    decimals={Some(0)}
-                                    label="Width"
-                                    @test_id={"infinite-canvas.raster.resize-width"}
-                                /></Field>
-    <Field label="Height"><NumberInput
-                                    value={Binding::new(height_value, dimension(height))}
-                                    min=1.0
-                                    max={f64::from(MAX_RASTER_SIZE)}
-                                    decimals={Some(0)}
-                                    label="Height"
-                                    @test_id={"infinite-canvas.raster.resize-height"}
-                                /></Field>
-                        </Form>
-                        <Text style=TextStyle::CAPTION>"Anchor"</Text>
-                        <ForEach value={(0..3).collect::<Vec<usize>>()}>|row: usize|
-                            <AnchorRow tools={tools} row={row} />
-                        </ForEach>
-                        <Show value={cropping}>
-                            <Text style=TextStyle::CAPTION color=TextColor::Warning>
-                                "Shrinking crops the pixels outside the anchored region."
-                            </Text>
-                        </Show>
-                    </List>
-                </Dialog>
-                <Dialog
-                    open={clearing}
-                    kind=DialogKind::Alert
-                    title="Clear the raster layer?"
-                    id="infinite-canvas.raster.clearing"
-                    actions={vec![
-                        DialogAction::destructive("Clear", clear),
-                        DialogAction::cancel("Cancel"),
-                    ]}
-                    on_dismiss={dismiss}
-                >
-                    <DialogMessage text="This makes every pixel of the layer transparent." />
-                </Dialog>
-            </List>
-        }
+        <List spacing=Space::None>
+            <Dialog
+                open={resizing}
+                title="Resize raster layer"
+                anchor={DialogAnchor::Control(tools.resize_button)}
+                id="infinite-canvas.raster.resizing"
+                actions={vec![
+                    DialogAction::cancel("Cancel"),
+                    DialogAction::primary("Resize", apply),
+                ]}
+                on_dismiss={dismiss}
+            >
+                <List spacing=DIALOG_SPACING>
+                    <Form>||
+                        <Field label="Width">
+                            <NumberInput
+                                value={Binding::new(width_value, dimension(width))}
+                                min=1.0
+                                max={f64::from(MAX_RASTER_SIZE)}
+                                decimals={Some(0)}
+                                label="Width"
+                                @test_id={"infinite-canvas.raster.resize-width"}
+                            />
+                        </Field>
+                        <Field label="Height">
+                            <NumberInput
+                                value={Binding::new(height_value, dimension(height))}
+                                min=1.0
+                                max={f64::from(MAX_RASTER_SIZE)}
+                                decimals={Some(0)}
+                                label="Height"
+                                @test_id={"infinite-canvas.raster.resize-height"}
+                            />
+                        </Field>
+                    </Form>
+                    <Text style=TextStyle::CAPTION>"Anchor"</Text>
+                    <ForEach value={(0..3).collect::<Vec<usize>>()}>|row: usize|
+                        <AnchorRow tools={tools} row={row} />
+                    </ForEach>
+                    <Show value={cropping}>
+                        <Text style=TextStyle::CAPTION color=TextColor::Warning>
+                            "Shrinking crops the pixels outside the anchored region."
+                        </Text>
+                    </Show>
+                </List>
+            </Dialog>
+            <Dialog
+                open={clearing}
+                kind=DialogKind::Alert
+                title="Clear the raster layer?"
+                id="infinite-canvas.raster.clearing"
+                actions={vec![
+                    DialogAction::destructive("Clear", clear),
+                    DialogAction::cancel("Cancel"),
+                ]}
+                on_dismiss={dismiss}
+            >
+                <DialogMessage text="This makes every pixel of the layer transparent." />
+            </Dialog>
+        </List>
+    }
 }
 
 #[component]
