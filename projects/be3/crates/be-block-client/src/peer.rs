@@ -2750,6 +2750,52 @@ impl<S: ObjectStore> Peer<S> {
         Some((known, all))
     }
 
+    /// The deleted blocks as this device has them, which no server tells it of: those put nowhere,
+    /// and those the content of their parent names no more, nor does it wait to
+    /// (`be_block_graph::Unplaced`). What lies in a parent whose content cannot be read is where
+    /// its summary says (`refs::lies_in`). Like `backrefs_here`, it reads the head of every block
+    /// with others in it.
+    async fn deleted_here(&self) -> Vec<BlockSummary> {
+        let mut deleted = Vec::new();
+        let mut inside: HashMap<Uuid, Vec<BlockSummary>> = HashMap::new();
+        for summary in self.refs.summaries() {
+            match summary.parent {
+                _ if !summary.access.can_know_exists() => {}
+                Some(BlockParent::Block(parent)) => inside.entry(parent).or_default().push(summary),
+                Some(BlockParent::Detached) => deleted.push(summary),
+                Some(BlockParent::Root) | None => {}
+            }
+        }
+        for (parent, children) in inside {
+            let parent = (self.refs.summary(parent)).filter(|parent| parent.access.can_view());
+            let (named, over) = match &parent {
+                Some(parent) if parent.content_type == be_block_graph::UNFILED_TYPE => continue,
+                Some(parent) => (
+                    self.content_references(parent).await.ok(),
+                    self.head_of(parent),
+                ),
+                None => (None, None),
+            };
+            let named: Option<HashSet<Uuid>> = named.map(|named| named.into_iter().collect());
+            deleted.extend(children.into_iter().filter_map(|child| {
+                let left_out = match &named {
+                    Some(named) => {
+                        !named.contains(&child.id)
+                            && child.unplaced != Some(be_block_graph::Unplaced { over })
+                    }
+                    None => crate::refs::lies_in(Listing::Deleted, &child) == Some(true),
+                };
+                left_out.then_some(BlockSummary {
+                    held: false,
+                    unplaced: None,
+                    ..child
+                })
+            }));
+        }
+        deleted.sort_by_key(|summary| summary.id);
+        deleted
+    }
+
     /// The blocks this device holds whose content references `block`: a local account's answer
     /// to `Listing::Backrefs`, which has no server keeping references. One whose content cannot
     /// be read is left out. It reads every head the account holds, each from the local store:
@@ -4527,6 +4573,7 @@ impl<S: ObjectStore> Peer<S> {
                     known.map(|(blocks, _)| blocks).unwrap_or_default()
                 }
                 Listing::Backrefs(block) => self.backrefs_here(block).await,
+                Listing::Deleted => self.deleted_here().await,
                 _ => self.refs.local_listing(listing),
             };
             blocks.sort_by_key(|summary| summary.id);
@@ -4572,11 +4619,12 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What this device has of `listing`, as `listing` answers it offline, and whether that is
     /// the listing rather than only a part of it: what a block references from the content it
-    /// kept of it, else the listing as it last fetched it, as summaries now place its blocks.
+    /// kept of it and, with no server, the deleted blocks from that of their parents, else the listing as it last fetched it, as summaries now place its blocks.
     async fn held_listing(&self, listing: Listing) -> Option<(Listed, bool)> {
         let fetched = self.refs.cached_listing(listing);
         let known = match listing {
             Listing::References(block) => self.references_here(block).await,
+            Listing::Deleted if !self.is_attached() => Some((self.deleted_here().await, false)),
             _ => None,
         };
         let (blocks, whole) = match known {
@@ -4811,24 +4859,13 @@ impl<S: ObjectStore> Peer<S> {
             placed.insert(block, (order, summary));
             order += 1;
         };
-        for block in sent {
+        for block in sent.into_iter().chain(self.refs.placements()) {
             let Some(summary) = self.refs.summary(block) else {
                 continue;
             };
-            let here = match (listing, summary.parent) {
-                (Listing::Children(under), Some(parent)) => under == parent,
-                (Listing::Deleted, Some(parent)) => parent == BlockParent::Detached,
-                _ => continue,
-            };
-            place(block, here.then_some(summary));
-        }
-        for (block, parent) in self.refs.placements() {
-            let here = match listing {
-                Listing::Children(under) => under == parent,
-                Listing::Deleted => parent == BlockParent::Detached,
-                _ => continue,
-            };
-            place(block, here.then(|| self.refs.summary(block)).flatten());
+            if let Some(here) = crate::refs::lies_in(listing, &summary) {
+                place(block, here.then_some(summary));
+            }
         }
         if placed.is_empty() {
             return blocks;

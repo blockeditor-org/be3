@@ -722,7 +722,10 @@ listing answers as the summaries place its blocks now:
   was fetched shows, or the listing as fetched when it kept none. So does a block whose
   creation waits in the outbox answer online, as the server cannot;
 - its `Backrefs` are the listing as fetched;
-- a block's `Children`, and the `Deleted` blocks, are those the listing held
+- the `Deleted` blocks are those put nowhere and those their parent's content
+  names no more (`Peer::deleted_here`, which answers a local account too); where
+  that content is not here, as their summaries say (`refs::lies_in`);
+- a block's `Children` are those the listing held
   that their summaries still put there, then those whose summaries put them
   there and changed after the sequence the server answered the listing at
   (`Refs::listed`, kept with the listing). So a block made online, moved in,
