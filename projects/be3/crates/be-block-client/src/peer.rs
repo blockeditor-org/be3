@@ -1104,7 +1104,8 @@ impl<S: ObjectStore> Peer<S> {
             reads.forgets += 1;
             reads.answered.clear();
         }
-        over(&connection, self.open_session()).await?;
+        // Boxed, as it is a large future that whoever connects a peer would hold on its stack.
+        over(&connection, Box::pin(self.open_session())).await?;
         *self.connection.lock().unwrap() = connection;
         Ok(())
     }
