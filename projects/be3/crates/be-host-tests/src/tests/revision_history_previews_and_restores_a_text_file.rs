@@ -14,21 +14,13 @@ fn revision_history_previews_and_restores_a_text_file() {
     host.synced();
     host.click(MORE);
     host.click(HISTORY);
-    host.wait("Current");
-    let original = host
-        .tree()
-        .lines()
-        .find(|line| line.contains("Current") && line.contains("#workspace.revision."))
-        .and_then(|line| line.split('#').nth(1))
-        .and_then(|tail| tail.split_whitespace().next())
-        .map(|id| format!("#{id}"))
-        .expect("the original content has a saved revision");
+    let (original, older) = current_revision(&mut host);
     host.pause(60_000);
     host.click("#text.surface");
     host.key("ctrl+a");
     host.type_text("Latest revision");
     host.wait("Latest revision");
-    host.wait(&format!("UTC\" {original}"));
+    host.wait(&older);
     // The list is asked for again as the edit is sealed and sent: click it once every answer is
     // in, or the row may move under the click.
     host.synced();

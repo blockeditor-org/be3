@@ -487,44 +487,41 @@ pub(super) fn InvitationsDialog(
                     <Text style=TextStyle::CAPTION>
                         "An invite link joins whoever opens it as an editor, once, within seven days. Revoke one you no longer want used; remove someone who joined from Members."
                     </Text>
-                    <ForEach
-                        value={rows}
-                        key={|row: &InvitationRow| row.id}
-                        fallback={|| view! {
-                            <EmptyState title="No invitations yet." />
-                        }}
-                    >|row: ReadSignal<InvitationRow>| {
-                        let id = row.with_untracked(|row| row.id);
-                        let title = create_memo(move || row.with(invitation_title));
-                        let open = create_memo(move || {
-                            row.with(|row| matches!(row.state, InvitationState::Waiting | InvitationState::Opened))
-                        });
-                        let has_link = create_memo(move || row.with(|row| row.has_link));
-                        view! {
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Sm
-                            >
-                                <ListItem grow=1.0>
-                                    <Text style=TextStyle::CAPTION>{title}</Text>
-                                </ListItem>
-                                <Show value={has_link}>
-                                    <Button
-                                        label="Show link"
-                                        disabled={pending}
-                                        on_click={move || ask.call(SecretCommand::InvitationLink(id))}
-                                    />
-                                </Show>
-                                <Show value={open}>
-                                    <Button
-                                        label="Revoke"
-                                        on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
-                                    />
-                                </Show>
-                            </List>
-                        }
-                    }</ForEach>
+                    <Section grouped=true>
+                        <ForEach
+                            value={rows}
+                            key={|row: &InvitationRow| row.id}
+                            fallback={|| view! {
+                                <EmptyState title="No invitations yet." />
+                            }}
+                        >|row: ReadSignal<InvitationRow>| {
+                            let id = row.with_untracked(|row| row.id);
+                            let title = create_memo(move || row.with(invitation_title));
+                            let open = create_memo(move || {
+                                row.with(|row| matches!(row.state, InvitationState::Waiting | InvitationState::Opened))
+                            });
+                            let has_link = create_memo(move || row.with(|row| row.has_link));
+                            view! {
+                                <SettingsRow label={title}>||
+                                    <Show value={has_link}>
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_LINK
+                                            label="Show link"
+                                            disabled={pending}
+                                            on_click={move || ask.call(SecretCommand::InvitationLink(id))}
+                                        />
+                                    </Show>
+                                    <Show value={open}>
+                                        <Button
+                                            label="Revoke"
+                                            on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
+                                        />
+                                    </Show>
+                                </SettingsRow>
+                            }
+                        }</ForEach>
+                    </Section>
                     <be_root_accounts_ui::ErrorText text={error} />
                 </List>
             </Show>
@@ -561,6 +558,8 @@ pub(super) fn InvitationsDialog(
         </Dialog>
     }
 }
+
+const UNSIGNED: &str = "No invitation signed them in: the server added them. Remove them unless you know why they are here.";
 
 /// The organization's members: each with their email and role, a change of role (administrator
 /// or editor) but for the person themselves and agents, and Remove but for the person
@@ -616,60 +615,56 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                 <Text style=TextStyle::CAPTION>
                     "Administrators can open every block in this organization. Removing someone takes away what was shared with them here, and gives new keys to everything they could open."
                 </Text>
-                <ForEach
-                    value={members}
-                    key={|member: &MemberRow| member.account}
-                >|member: ReadSignal<MemberRow>| {
-                    let account = member.with_untracked(|member| member.account);
-                    let name = create_memo(move || member.with(|member| member.name.clone()));
-                    let detail = create_memo(move || member.with(member_detail));
-                    let fixed = create_memo(move || member.with(|member| member.me || member.agent) || busy.get());
-                    let kept = create_memo(move || member.with(|member| member.me) || busy.get());
-                    let unsigned = create_memo(move || member.with(|member| member.unsigned));
-                    let promote = create_memo(move || member.with(|member| member.role != MemberRole::Administrator));
-                    let role_label = create_memo(move || match promote.get() {
-                        true => "Make administrator".to_owned(),
-                        false => "Make editor".to_owned(),
-                    });
-                    let change = move || {
-                        let role = match promote.get_untracked() {
-                            true => MemberRole::Administrator,
-                            false => MemberRole::Editor,
-                        };
-                        ask_core(CoreCommand::SetMemberRole(RoleChange { account, role }));
-                    };
-                    view! {
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <List spacing=Space::Xs2>
-                                    <Text>{name}</Text>
-                                    <Text style=TextStyle::CAPTION>{detail}</Text>
-                                    <Show value={unsigned}>
-                                        <Text style={TextStyle::CAPTION.color(TextColor::Warning)}>
-                                            "No invitation signed them in: the server added them. Remove them unless you know why they are here."
-                                        </Text>
-                                    </Show>
-                                </List>
-                            </ListItem>
-                            <Toolbar label="Member">||
-                                <Button
-                                    label={role_label}
-                                    disabled={fixed}
-                                    @test_id={format!("host.members.role.{}", account)}
-                                    on_click={change}
-                                />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_USER_MINUS
-                                    label="Remove member"
-                                    disabled={kept}
-                                    @test_id={format!("host.members.ask-remove.{}", account)}
-                                    on_click={move || removing.set(Some(account))}
-                                />
-                            </Toolbar>
-                        </List>
-                    }
-                }</ForEach>
+                <Show value={move || members.with(|members| !members.is_empty())}>
+                    <Section grouped=true>
+                        <ForEach
+                            value={members}
+                            key={|member: &MemberRow| member.account}
+                        >|member: ReadSignal<MemberRow>| {
+                            let account = member.with_untracked(|member| member.account);
+                            let name = create_memo(move || member.with(|member| member.name.clone()));
+                            let detail = create_memo(move || member.with(member_detail));
+                            let fixed = create_memo(move || member.with(|member| member.me || member.agent) || busy.get());
+                            let kept = create_memo(move || member.with(|member| member.me) || busy.get());
+                            let warning = create_memo(move || match member.with(|member| member.unsigned) {
+                                true => UNSIGNED.to_owned(),
+                                false => String::new(),
+                            });
+                            let promote = create_memo(move || member.with(|member| member.role != MemberRole::Administrator));
+                            let role_label = create_memo(move || match promote.get() {
+                                true => "Make administrator".to_owned(),
+                                false => "Make editor".to_owned(),
+                            });
+                            let change = move || {
+                                let role = match promote.get_untracked() {
+                                    true => MemberRole::Administrator,
+                                    false => MemberRole::Editor,
+                                };
+                                ask_core(CoreCommand::SetMemberRole(RoleChange { account, role }));
+                            };
+                            view! {
+                                <SettingsRow label={name} description={detail} warning={warning}>||
+                                    <Toolbar label="Member">||
+                                        <Button
+                                            label={role_label}
+                                            disabled={fixed}
+                                            @test_id={format!("host.members.role.{}", account)}
+                                            on_click={change}
+                                        />
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_USER_MINUS
+                                            label="Remove member"
+                                            disabled={kept}
+                                            @test_id={format!("host.members.ask-remove.{}", account)}
+                                            on_click={move || removing.set(Some(account))}
+                                        />
+                                    </Toolbar>
+                                </SettingsRow>
+                            }
+                        }</ForEach>
+                    </Section>
+                </Show>
                 <Show value={busy}>
                     <Progress width=INLINE_PROGRESS_WIDTH />
                 </Show>
@@ -838,35 +833,29 @@ pub(super) fn ContactsDialog(
                 <Text style=TextStyle::CAPTION>
                     "You can share only with your contacts. Someone becomes one when you send them a contact link yourself, through an app you trust, and they open it, or when they send you theirs."
                 </Text>
-                <ForEach
-                    value={contacts}
-                    key={|contact: &ContactRow| contact.account}
-                    fallback={|| view! {
-                        <EmptyState title="No contacts yet." />
-                    }}
-                >|contact: ReadSignal<ContactRow>| {
-                    let account = contact.with_untracked(|contact| contact.account);
-                    let name = create_memo(move || contact.with(|it| it.name.clone()));
-                    let detail = create_memo(move || contact.with(contact_detail));
-                    view! {
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <List spacing=Space::Xs2>
-                                    <Text>{name}</Text>
-                                    <Text style=TextStyle::CAPTION>{detail}</Text>
-                                </List>
-                            </ListItem>
-                            <Toolbar>||
+                <Section grouped=true>
+                    <ForEach
+                        value={contacts}
+                        key={|contact: &ContactRow| contact.account}
+                        fallback={|| view! {
+                            <EmptyState title="No contacts yet." />
+                        }}
+                    >|contact: ReadSignal<ContactRow>| {
+                        let account = contact.with_untracked(|contact| contact.account);
+                        let name = create_memo(move || contact.with(|it| it.name.clone()));
+                        let detail = create_memo(move || contact.with(contact_detail));
+                        view! {
+                            <SettingsRow label={name} description={detail} compact=true>||
                                 <Button
                                     icon_only=true
                                     glyph=ICON_TRASH
                                     label="Remove contact"
                                     on_click={move || removing.set(Some(account))}
                                 />
-                            </Toolbar>
-                        </List>
-                    }
-                }</ForEach>
+                            </SettingsRow>
+                        }
+                    }</ForEach>
+                </Section>
                 <Dialog
                     open={asks}
                     kind=DialogKind::Alert
@@ -1235,38 +1224,31 @@ pub(super) fn AgentsDialog(
                     <Text style=TextStyle::CAPTION>
                         "An agent is an account for a program, such as a coding agent. It sees only the blocks you share with it. Share a workspace or blocks with it from this device after setup. This list shows the agents you created."
                     </Text>
-                    <ForEach
-                        value={agents}
-                        key={|agent: &AgentRow| agent.account}
-                        fallback={move || view! {
-                            <Show value={listed}>
-                                <EmptyState title="No agents yet." />
-                            </Show>
-                        }}
-                    >|agent: ReadSignal<AgentRow>| {
-                        let account = agent.with_untracked(|agent| agent.account);
-                        let label = create_memo(move || agent.with(|agent| agent.name.clone()));
-                        view! {
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <ListItem grow=1.0>
-                                    <Text overflow=Overflow::Ellipsis>{label}</Text>
-                                </ListItem>
-                                <Toolbar>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Remove agent"
-                                        disabled={busy}
-                                        on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
-                                    />
-                                </Toolbar>
-                            </List>
-                        }
-                    }</ForEach>
+                    <Show value={listed}>
+                        <Section grouped=true>
+                            <ForEach
+                                value={agents}
+                                key={|agent: &AgentRow| agent.account}
+                                fallback={|| view! {
+                                    <EmptyState title="No agents yet." />
+                                }}
+                            >|agent: ReadSignal<AgentRow>| {
+                                let account = agent.with_untracked(|agent| agent.account);
+                                let label = create_memo(move || agent.with(|agent| agent.name.clone()));
+                                view! {
+                                    <SettingsRow label={label} compact=true>||
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_TRASH
+                                            label="Remove agent"
+                                            disabled={busy}
+                                            on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
+                                        />
+                                    </SettingsRow>
+                                }
+                            }</ForEach>
+                        </Section>
+                    </Show>
                     <Text style=TextStyle::CAPTION>"Name"</Text>
                     <TextInput
                         value={name}
