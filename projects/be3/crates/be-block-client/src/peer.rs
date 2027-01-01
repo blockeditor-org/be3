@@ -483,6 +483,8 @@ pub enum Reconciled {
         ours: CommitId,
         theirs: CommitId,
     },
+    /// What the base held cannot be told, and would count twice: nothing is merged.
+    Uncombined,
 }
 
 /// How a lowering this device made ended, once its write's answer was lost and a read settled

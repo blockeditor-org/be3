@@ -590,16 +590,20 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
-    /// `seal`, the base of a merge, said without its content, which may be gone: the commit it goes
-    /// on from with the entries it sealed replayed on that. None for any other commit, and for a
-    /// seal that holds edits unanswered, which no entry says.
-    pub fn resealed(&self, seal: CommitId) -> Result<Option<MergeBase>, StoreError> {
-        let Some(commit) = self.try_get(seal)? else {
+    /// `base`, the base of a merge whose content is gone, said without it: a seal by the commit it
+    /// goes on from with the entries it sealed replayed on that, and `Unreached` for a commit that
+    /// sealed none. None where nothing tells what it held: the store lacks it, or it holds edits
+    /// unanswered, which no entry says.
+    pub fn without_content(&self, base: CommitId) -> Result<Option<MergeBase>, StoreError> {
+        let Some(commit) = self.try_get(base)? else {
             return Ok(None);
         };
-        let Some(sealed) = commit.sealed().filter(|_| commit.unanswered.is_empty()) else {
-            return Ok(None);
+        let Some(sealed) = commit.sealed() else {
+            return Ok(Some(MergeBase::Unreached));
         };
+        if !commit.unanswered.is_empty() {
+            return Ok(None);
+        }
         let order = sealed.run.order;
         let after = match sealed.from {
             Some(from) => self.counted(from, order)?,

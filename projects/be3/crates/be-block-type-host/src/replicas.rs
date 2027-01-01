@@ -6110,6 +6110,11 @@ impl<H: Host> Replicas<H> {
             };
             let (base, entries, ours, theirs) = match reconciled {
                 Reconciled::Done => return Ok(peer.known_remote_head(block)),
+                Reconciled::Uncombined => {
+                    peer.set_uncombined_aside(block).await?;
+                    self.uncombined((peer, shared), block);
+                    return Ok(None);
+                }
                 Reconciled::Merge {
                     base,
                     shared: entries,
@@ -9753,6 +9758,12 @@ impl<H: Host> Replicas<H> {
                 let io = self.io.clone();
                 let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
                 self.resume_later(replica, module, reply, async move {
+                    let uncombined = async |theirs| {
+                        if peer.set_uncombined_aside(block).await? {
+                            let _ = io.send(Io::Uncombined { replica, epoch });
+                        }
+                        Ok(Resumed::As(Resume::Uncombined { theirs }))
+                    };
                     let resumed = async {
                         // Commits this device kept that the server has yet to take (a definition
                         // the worker wrote beside the replica) go on top of the server's head:
@@ -9766,8 +9777,11 @@ impl<H: Host> Replicas<H> {
                                 None => peer.remote_head(block).await?,
                             },
                         };
+                        let first_part = kind.as_ref().is_some_and(|kind| kind.first_part);
+                        let sides = (local, on);
                         let (resumed, shared) =
-                            relates(&peer, block, (local, on), remote, named.is_some()).await?;
+                            relates(&peer, block, sides, remote, named.is_some(), first_part)
+                                .await?;
                         if let Resume::Merge {
                             base,
                             ours,
@@ -9784,7 +9798,13 @@ impl<H: Host> Replicas<H> {
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
                             let sides = (ours, theirs);
-                            return match base.found(&peer, &kind, tag, sides, &shared).await? {
+                            let found = match base.found(&peer, &kind, tag, sides, &shared).await {
+                                Err(ClientError::Contended) => {
+                                    return Ok(Resumed::As(Resume::Moved));
+                                }
+                                found => found?,
+                            };
+                            return match found {
                                 Found::Made(making, scope) => Ok(Resumed::Making {
                                     making,
                                     scope,
@@ -9798,13 +9818,11 @@ impl<H: Host> Replicas<H> {
                                     theirs,
                                     unanswered,
                                 })),
-                                Found::Unknown => {
-                                    if peer.set_uncombined_aside(block).await? {
-                                        let _ = io.send(Io::Uncombined { replica, epoch });
-                                    }
-                                    Ok(Resumed::As(Resume::Uncombined { theirs }))
-                                }
+                                Found::Unknown => uncombined(theirs).await,
                             };
+                        }
+                        if let Resume::Uncombined { theirs } = resumed {
+                            return uncombined(theirs).await;
                         }
                         let resumed = match named {
                             // A seal named is one the replica asks about.
@@ -10495,13 +10513,15 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
 
 /// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
 /// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
-/// only whether that holds the commit it is on, and merges nothing: there are none.
+/// only whether that holds the commit it is on, and merges nothing: there are none. Of a type that
+/// loads by its `first_part`, what a base lacks is fetched as it is read.
 pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     (local, on): (Option<CommitId>, Option<CommitId>),
     remote: Option<CommitId>,
     named: bool,
+    first_part: bool,
 ) -> Result<(Resume, Option<be_block_store::SharedEntries>), ClientError> {
     for head in [remote, local].into_iter().flatten() {
         peer.fetch_history(head).await?;
@@ -10530,7 +10550,36 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
                 .collect(),
         };
     }
-    Ok((resume, shared.filter(|_| !named)))
+    if named {
+        return Ok((resume, None));
+    }
+    // The content of a base held here only in part may be gone.
+    if let (
+        Resume::Merge {
+            base: base @ Some(_),
+            theirs,
+            ..
+        },
+        None,
+    ) = (&mut resume, &shared)
+        && !first_part
+        && let Some(on) = *base
+    {
+        use be_block_store::MergeBase;
+        match peer.at_hand(MergeBase::Base(on)).await? {
+            Some(MergeBase::Replayed { on, shared }) => {
+                *base = on;
+                return Ok((resume, Some(shared)));
+            }
+            Some(MergeBase::Base(_)) => {}
+            Some(_) => *base = left.filter(|left| *left != on),
+            None => {
+                let theirs = *theirs;
+                return Ok((Resume::Uncombined { theirs }, None));
+            }
+        }
+    }
+    Ok((resume, shared))
 }
 
 /// What the replica of `block` on `local`, which holds its order through `sealed` in its run

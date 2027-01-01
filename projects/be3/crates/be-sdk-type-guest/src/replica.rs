@@ -4148,11 +4148,16 @@ where
         };
         let unsealed = self.has_unsealed_work();
         // A resume that needs no merge settles any merge that was failing.
-        if !matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. }) {
+        let merges = matches!(
+            resume,
+            Resume::Merge { .. } | Resume::FastForward { .. } | Resume::Moved
+        );
+        if !merges {
             self.merge_retry.settled();
         }
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
+            Resume::Moved => self.merge_waits(),
             Resume::Uncombined { theirs } => {
                 self.merge_refused(self.applied, theirs);
                 self.uncombined = true;

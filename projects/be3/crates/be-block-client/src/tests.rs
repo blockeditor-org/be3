@@ -74,6 +74,7 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
     Ok(())
 }
 
+mod a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_not_at_all;
 mod a_banned_member_is_refused_until_a_grant_lifts_the_ban;
 mod a_block_a_shared_one_links_to_shows_only_that_it_exists;
 mod a_block_deleted_after_its_folder_was_listed_is_listed_only_as_deleted_offline;
@@ -458,7 +459,7 @@ mod an_invitation_makes_its_first_opener_a_contact_with_the_access_chosen;
 mod an_invitation_whose_contact_link_fails_leaves_no_share_link;
 mod an_offer_of_ownership_ends_with_the_access_of_whom_it_was_made_to;
 mod an_offline_edit_merges_against_the_head_it_left_after_the_server_pruned_it;
-mod an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it;
+mod an_offline_edit_on_a_head_it_never_held_is_not_merged_once_the_server_pruned_it;
 mod an_offline_edit_on_a_head_the_device_never_had_is_sealed;
 mod an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base;
 mod an_offline_edit_on_a_merge_whose_stash_the_server_pruned_reaches_it;
