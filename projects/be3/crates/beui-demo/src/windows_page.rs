@@ -65,7 +65,7 @@ fn OpenedWindows() -> NodeId {
             id: WindowId::next(),
             name: create_signal(format!("{name} {}", count.get_untracked())),
             glyph,
-            at: beui::pos2(down, FLOATS_BELOW + down),
+            at: beui::pos2(down, FLOATS_BELOW * 3.0 + down),
             handle: create_signal(None),
         });
         opened.update(|opened| opened.push(window));
