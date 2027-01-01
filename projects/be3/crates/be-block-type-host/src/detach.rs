@@ -138,9 +138,8 @@ pub async fn find<S: ObjectStore>(from: &Peer<S>) -> Result<Found, ClientError> 
 /// Fetches all the server has of the files of `from` and this device lacks, every version with
 /// them, until the server has nothing of them that is not here, telling `had` how far it is: the
 /// files, or those that can't be had. What was fetched stays on the device, so done again after a
-/// stop it goes on from there. Of the files `without`, which the
-/// person was told of, it goes on without what the server lost: one it has no more, or an older
-/// version of one.
+/// stop it goes on from there. Of the files `without`, which the person was told of, it goes on
+/// without what the server lost: one it has no more, or an older version of one.
 pub async fn gather<S: ObjectStore>(
     from: &Peer<S>,
     without: &[Uuid],

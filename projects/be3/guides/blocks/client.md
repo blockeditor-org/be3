@@ -890,13 +890,14 @@ sends it. `Peer::write` does both.
   deleted there and changed here comes back. Where it was at the detach is what the local
   account's own log says first, to which local moves add nothing. One that was moved or deleted
   there alone is told apart from the rows (`Apart`), as nothing is sent for it.
-  Files that the server has under another account stop it (`Arrives::Another`). Where that account is signed in
-  on this device too, it offers its own of them to this one (`Peer::hand_over`, which makes the two contacts first),
-  the tops alone, and this one takes them over (`Peer::take_over`): accepts, moves each to the top of its
-  own files, one in the trash back there after that, and takes the other's grant away. The move is sent at once and never kept for later, as until it lies
-  elsewhere the other account reads it in the folder it was in. A stop after any of these is gone on from. They
-  are on both sides then. The space they take counts against the other until the move, and what lies in them goes on
-  counting among its number of blocks.
+  Files that the server has under another account stop it (`Arrives::Another`). Where that account
+  is signed in on this device too, it offers its own of them to this one (`Peer::hand_over`, which
+  makes the two contacts first), the tops alone, and this one takes them over (`Peer::take_over`):
+  accepts, moves each to the top of its own files, one in the trash back there after that, and takes
+  the other's grant away. The move is sent at once and never kept for later, as until it lies
+  elsewhere the other account reads it in the folder it was in. A stop after any of these is gone on
+  from. They are on both sides then. The space they take counts against the other until the move,
+  and what lies in them goes on counting among its number of blocks.
   Each new workspace's row says whether one there has its name already, and what goes into a
   workspace only the account reads says which (`Row::there`).
   Before anything is carried, the account's block keeps the local account (`Peer::keep_former`,
@@ -916,12 +917,13 @@ sends it. `Peer::write` does both.
   there. What the host takes into commits includes the edits a kill left on this device alone (`Peer::unsealed_here`),
   of a block that stays too, as they would go with the account. A file that can't be had, that others don't stop
   writing to (`TRIES`), or a block with changes that do not read, that no commit takes or that the
-  server doesn't take is named (`Lacking`), and nothing is detached. Where the server lost what it lists (`Why::Lost`)
-  nobody can have that any more, and the person can go on without it: a file whose newest version is whole
-  is given without the older one that is gone, any other stays out, and what lay in it goes to Unfiled, or to the trash if it was there.
-  `detach` then gives the local account
-  everything in one write (`Peer::carry`), what lay in My files and Unfiled in its own, under a new
-  data key, so that what is written here later opens to nobody the file was shared with. The
+  server doesn't take is named (`Lacking`), and nothing is detached. Where the server lost what it
+  lists (`Why::Lost`) nobody can have that any more, and the person can go on without it: a file
+  whose newest version is whole is given without the older one that is gone, any other stays out,
+  and what lay in it goes to Unfiled, or to the trash if it was there. `detach` then gives the local
+  account everything in one write (`Peer::carry`), what lay in My files and Unfiled in its own,
+  under a new data key, so that what is written here later opens to nobody the file was shared with.
+  The
   versions the server thinned the history between are named by no commit that is here, so the local
   account keeps their list (`Table::Older`), written after the rest, as is that a chat is only read: cut off
   between, the next try first forgets what the local account got. It keeps who the account was too (`Peer::keep_former`), whose entries say "You".

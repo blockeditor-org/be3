@@ -90,8 +90,7 @@ pub fn look() -> impl Request<Result<Option<Leaves>, String>> {
 
 /// Has every file of the account open here, telling `going` how far it is, and then gives them to
 /// `to`, which has nothing else: what an earlier one that was stopped gave it goes first. The
-/// account is called `name`. It goes on without what the server lost of
-/// the files `without`.
+/// account is called `name`. It goes on without what the server lost of the files `without`.
 pub fn detach(
     to: Local,
     name: String,
