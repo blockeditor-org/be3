@@ -39,8 +39,8 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         .expect("the second toast shows");
     assert!(first.bottom() <= second.top(), "the toasts stack in order");
     assert!(
-        second.right() > VIEWPORT.x - 40.0 && second.bottom() > VIEWPORT.y - 40.0,
-        "the toasts sit in the bottom corner, at {second:?}"
+        (second.center().x - VIEWPORT.x / 2.0).abs() < 1.0 && second.bottom() > VIEWPORT.y - 40.0,
+        "the toasts lie by the middle of the foot, at {second:?}"
     );
 
     let dismiss = harness
@@ -61,6 +61,7 @@ fn a_toast_goes_away_when_dismissed_or_when_its_time_is_up() {
         "the other toast stays"
     );
 
+    // The pointer is where the first was, off the second.
     harness.advance(TOAST_DURATION);
     harness.frame(Vec::new());
     harness.settle();

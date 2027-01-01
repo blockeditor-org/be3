@@ -19,7 +19,7 @@ use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Color, Modifiers, Pos2, Rect};
+use beui_view::types::{Color, KeptClear, Modifiers, Pos2, Rect};
 
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
@@ -838,7 +838,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             let covers = create_memo(move || {
                 bars_hosted.with(|hosted| {
                     let hosted = hosted.as_ref();
-                    hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
+                    KeptClear::Parts(hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab)))
                 })
             });
             keep_clear(node, covers);

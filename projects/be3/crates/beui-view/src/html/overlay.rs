@@ -28,6 +28,7 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
         inert_below,
         takes_input,
         shuts_out,
+        pieces,
         level,
         contains_focus,
         shown_in,
@@ -81,6 +82,8 @@ pub(crate) fn overlay(props: OverlayProps) -> NodeId {
     });
     let held = layer.clone();
     bind(shuts_out, move |shuts_out| held.set_shuts_out(shuts_out));
+    let held = layer.clone();
+    bind(pieces, move |pieces| held.set_pieces(pieces));
     let held = layer.clone();
     bind(level, move |level| held.set_level(level));
     let held = layer.clone();

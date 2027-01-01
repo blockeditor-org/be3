@@ -52,6 +52,8 @@ const BASE_STYLES: &str = "\
 .beui-overlay::backdrop { background: var(--beui-scrim, transparent); }
 .beui-inert, .beui-inert * { pointer-events: none !important; }
 .beui-inert [data-beui-shuts-out] { pointer-events: auto !important; }
+.beui-pieces, .beui-pieces :not([data-beui-piece], [data-beui-piece] *) { pointer-events: none !important; }
+.beui-pieces [data-beui-piece] { pointer-events: auto; }
 .beui-overlay:popover-open::backdrop { pointer-events: none; }
 .beui-beak { position: absolute; z-index: -1; width: var(--beui-beak); height: var(--beui-beak); top: calc(var(--beui-beak) / -2); left: calc(50% - var(--beui-beak) / 2); transform: rotate(45deg); }
 .beui-beak[hidden] { display: none; }

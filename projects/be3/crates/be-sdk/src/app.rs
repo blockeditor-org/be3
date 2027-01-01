@@ -170,6 +170,7 @@ pub struct Frame {
     pub marks_painted: Vec<Rect>,
     pub claims: Vec<be_sdk_api::PressClaim>,
     pub keeps_focus: Vec<Rect>,
+    pub kept_clear: Vec<Rect>,
     pub window: WindowRequests,
     pub description: Option<be_sdk_api::Description>,
     /// The view's actions when they changed since its last frame, whether or not the host asks

@@ -785,18 +785,44 @@ impl Root {
         });
     }
 
-    /// Draws its toasts clear of what covers the window's edges and, at the top, where they stand, of
-    /// what its dock floats over the page there, such as a stacked page's bar.
     fn toasts_frame(&self) {
-        let window = self.window.get().safe_area;
-        let over = (self.dock.borrow().as_ref()).map_or(0.0, dock::RootDock::over_pages);
         if let Some(toasts) = &mut *self.toasts.borrow_mut() {
-            toasts.set_safe_area(Sides {
-                top: window.top.max(over),
-                ..window
-            });
             toasts.frame();
         }
+    }
+
+    /// Has its toasts, as their frame laid them out, stand clear of what covers the window's edges
+    /// and of each control at its foot that `session`'s apps, its dock and its dialogs name
+    /// (`keep_clear`).
+    fn place_toasts(&self, session: &[Layer]) {
+        let Some(toasts) = &mut *self.toasts.borrow_mut() else {
+            return;
+        };
+        let window = self.window.get();
+        let clear = window.safe_area;
+        let stack = toasts.read(|document| document.overlay_rects(beui::WindowId::MAIN));
+        let bottom = match stack.into_iter().reduce(|all, rect| all.union(rect)) {
+            None => clear.bottom,
+            Some(stack) => {
+                let mut kept = self.embedding.borrow().kept_clear(session);
+                let own = |surface: &mut BeuiSurface| {
+                    surface.read(|document| document.kept_clear(beui::WindowId::MAIN))
+                };
+                if let Some(dock) = &mut *self.dock.borrow_mut() {
+                    kept.extend(dock.kept_clear());
+                }
+                if let Some(accounts) = &mut *self.onboarding.borrow_mut() {
+                    kept.extend(own(&mut accounts.surface));
+                }
+                if let Some(dialog) = &mut *self.dialog.borrow_mut() {
+                    kept.extend(own(&mut dialog.surface));
+                }
+                let foot = notices::foot(window.height, clear.bottom, stack, &kept);
+                window.height - foot
+            }
+        };
+        toasts.set_safe_area(Sides { bottom, ..clear });
+        toasts.frame();
     }
 
     /// Has fingers draw on canvases (`be_sdk_root::settings::turn_touch_on`).
@@ -3281,8 +3307,8 @@ impl frames::exports::Guest for Root {
                         layer.shown = false;
                     }
                 }
-                // The dock may have laid its pages out anew.
-                root.toasts_frame();
+                // Its apps and its dock may have laid out anew what the toasts keep clear of.
+                root.place_toasts(&session);
                 root.tab_on();
                 root.keys_on();
                 let list = root.layers(session);

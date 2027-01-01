@@ -910,6 +910,7 @@ impl EditorSession {
                     marks_painted: frame.marks_painted.clone(),
                     claims: frame.claims.clone(),
                     keeps_focus: frame.keeps_focus.clone(),
+                    kept_clear: frame.kept_clear.clone(),
                     // Merged above, and taken in as the report is sent (`frame_reports`).
                     description: None,
                     anchored: state.anchored,

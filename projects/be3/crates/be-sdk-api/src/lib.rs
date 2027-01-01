@@ -820,6 +820,9 @@ pub mod types {
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
         /// of its own, beside the text it is for).
         pub keeps_focus: Vec<be_lib_geometry::Rect>,
+        /// The view's controls that what the root lays over it keeps clear of, such as its bars
+        /// and the buttons at a sheet's foot.
+        pub kept_clear: Vec<be_lib_geometry::Rect>,
         /// What changed of its accessibility tree since its last report: none when nothing did.
         pub description: Option<Description>,
         /// Set on the report of a screen the app opened for a view it

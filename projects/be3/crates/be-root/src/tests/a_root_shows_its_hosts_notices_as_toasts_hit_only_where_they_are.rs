@@ -1,4 +1,4 @@
-use be_lib_geometry::pos2;
+use be_lib_geometry::{Rect, pos2};
 use be_lib_layers::Area;
 use be_wasm_host_types::Notice;
 
@@ -45,7 +45,7 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         .map(|time| step(&mut root, time))
         .find(|done| toasts(done).is_some())
         .expect("the root shows its host's notices within a few frames");
-    // They slide in from the side; once they rest, they are hit where they are drawn.
+    // They slide in from beneath; once they rest, they are hit where they are drawn.
     let drawn = step(&mut root, SETTLED);
     let layer = toasts(&drawn).expect("the toasts' layer shows");
     assert_eq!(
@@ -57,21 +57,21 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         !layer.input.focuses,
         "a press on a toast never takes the focus"
     );
-    let Area::Region(rects) = &layer.input.hit else {
-        panic!(
-            "the toasts' layer is hit only where a toast is: {:?}",
-            layer.input.hit
-        );
+    let rects = cards(&layer);
+    let [failure, refusal] = rects.as_slice() else {
+        panic!("it is hit only where its toasts are: {rects:?}");
     };
     let hit = |x: f32, y: f32| rects.iter().any(|rect| rect.contains(pos2(x, y)));
     let (width, height) = WINDOW;
     assert!(
-        hit(width - 40.0, 40.0),
-        "a toast at the top right takes a press there: {rects:?}"
+        (refusal.center().x - width / 2.0).abs() < 1.0
+            && (height - refusal.bottom() - 16.0).abs() < 1.0
+            && failure.bottom() < refusal.top(),
+        "they stack upwards from the middle of the window's foot, the newest at the bottom: {rects:?}"
     );
     assert!(
-        !hit(10.0, 10.0) && !hit(width - 40.0, height - 40.0),
-        "past the toasts, a press reaches what lies under them: {rects:?}"
+        !hit(10.0, 10.0) && !hit(width / 2.0, (failure.bottom() + refusal.top()) / 2.0),
+        "beside and between the toasts, a press reaches what lies under them: {rects:?}"
     );
     // As the root's router hits its layers: the root's own surface under the toasts' takes a
     // press beside them, and the toasts one on them.
@@ -95,13 +95,14 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         Some(ROOT_LAYER),
         "a press beside the toasts reaches what lies under them"
     );
-    assert_eq!(under(width - 40.0, 40.0), Some(TOAST_LAYER));
-    // The first toast, the failure, is at the top right, where the accepted painting shows it:
-    // its close button at its top right, its action under its message, at the right.
-    let close = pos2(width - 40.0, 36.0);
-    let action = pos2(width - 52.0, 72.0);
+    let on = failure.center();
+    assert_eq!(under(on.x, on.y), Some(TOAST_LAYER));
+    // Its button is beside its text, and its X at its end, as the accepted painting shows.
+    let close = |card: Rect| pos2(card.right() - 20.0, card.center().y);
+    let action = |card: Rect| pos2(card.right() - 70.0, card.center().y);
+    let failure = *failure;
 
-    // What beui drew: the failure as an alert with its action, the refusal under it.
+    // What beui drew: the failure as an alert with its action, the refusal beneath it.
     let mut time = SETTLED;
     let painting = painting_of(&mut root, &mut time, TOAST_SURFACE);
     beui_paint_snapshot::assert_painting(
@@ -116,7 +117,7 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
     // Pressed through the root's router: the failure's Copy report, which the root does with
     // its own host and which ends the failure.
     assert_eq!(
-        press(&mut root, &mut time, action),
+        press(&mut root, &mut time, action(failure)),
         vec![1],
         "pressing the failure's action ends it"
     );
@@ -162,9 +163,9 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         report: None,
         link: Some(link.clone()),
     }]);
-    settle(&mut root, &mut time);
+    let card = settle(&mut root, &mut time);
     assert_eq!(
-        press(&mut root, &mut time, action),
+        press(&mut root, &mut time, action(card)),
         vec![3],
         "pressing Open ends the notice"
     );
@@ -182,9 +183,9 @@ fn a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are() {
         report: None,
         link: None,
     }]);
-    settle(&mut root, &mut time);
+    let card = settle(&mut root, &mut time);
     assert_eq!(
-        press(&mut root, &mut time, close),
+        press(&mut root, &mut time, close(card)),
         vec![4],
         "pressing its close button dismisses it"
     );
@@ -205,10 +206,21 @@ fn press(root: &mut Root, time: &mut u64, at: be_lib_geometry::Pos2) -> Vec<u64>
         .collect()
 }
 
-/// Draws frames from `*time` until the toasts shown slid in and rest.
-fn settle(root: &mut Root, time: &mut u64) {
+/// Draws frames from `*time` until the toast shown slid in and rests, and where that is.
+fn settle(root: &mut Root, time: &mut u64) -> Rect {
+    let mut card = None;
     for _ in 0..12 {
         *time += FRAME;
-        step(root, *time);
+        let done = step(root, *time);
+        card = layer_of(&done, TOAST_LAYER).and_then(|layer| cards(&layer).first().copied());
+    }
+    card.expect("a toast shows")
+}
+
+/// Where the toasts' layer is hit.
+fn cards(layer: &be_lib_layers::Layer) -> Vec<Rect> {
+    match &layer.input.hit {
+        Area::Region(rects) => rects.clone(),
+        hit => panic!("the toasts' layer is hit only where a toast is: {hit:?}"),
     }
 }

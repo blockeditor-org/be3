@@ -66,6 +66,10 @@ fn frame_screens_and_reports_round_trip() {
                 Pos2::new(0.0, 0.0),
                 Vec2::new(320.0, 40.0),
             )],
+            kept_clear: vec![Rect::from_min_size(
+                Pos2::new(40.0, 430.0),
+                Vec2::new(240.0, 48.0),
+            )],
             description: Some(crate::accessibility::Description {
                 kept: Vec::new(),
                 tree: (&checklist_tree()).into(),
