@@ -61,13 +61,17 @@ impl RunOptions {
 
     /// Opens the program with the links and files its command line names. Android and a browser say
     /// what opens it themselves.
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub fn opened_by_arguments(mut self) -> Self {
-        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-        for argument in std::env::args().skip(1) {
-            self.opened.extend(crate::named(&argument));
+        for argument in std::env::args_os().skip(1) {
+            self.opened
+                .extend(crate::named(&argument.to_string_lossy()));
         }
-        #[cfg(any(target_os = "android", target_arch = "wasm32"))]
-        let _ = &mut self;
+        self
+    }
+
+    #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+    pub fn opened_by_arguments(self) -> Self {
         self
     }
 }

@@ -103,7 +103,10 @@ async fn run(root_secret: Option<String>) -> Result<(), Box<dyn Error>> {
     if let Ok(path) = std::env::var(sessions::SESSIONS) {
         return sessions::serve(&path).await;
     }
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
     let platform = std::env::var(beui_host::native::environment::PLATFORM).ok();
     let arguments = arguments::parse(&arguments, platform.as_deref(), arguments::LINUX)?;
     #[cfg(target_os = "linux")]

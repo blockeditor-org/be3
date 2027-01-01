@@ -65,7 +65,7 @@ pub fn claim(directory: &Path) -> Result<Claim, String> {
         .port();
     let token = uuid::Uuid::new_v4().simple().to_string();
     let written = directory.join(format!("{ADDRESS}.new"));
-    std::fs::write(&written, format!("{port} {token}\n"))
+    write_for_this_user(&written, &format!("{port} {token}\n"))
         .and_then(|()| std::fs::rename(&written, directory.join(ADDRESS)))
         .map_err(|error| {
             format!(
@@ -78,6 +78,21 @@ pub fn claim(directory: &Path) -> Result<Claim, String> {
         listener,
         token,
     }))
+}
+
+/// Writes `text` to `path`, which on Unix no other user may read: who knows the token opens the
+/// program with what they like.
+fn write_for_this_user(path: &Path, text: &str) -> io::Result<()> {
+    // One left behind would keep the mode it has.
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(text.as_bytes())
 }
 
 impl Instance {

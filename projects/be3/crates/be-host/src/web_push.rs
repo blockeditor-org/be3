@@ -1,6 +1,7 @@
 //! What the page's push notifications (web/push.js, web/sw.js) call into the host: subscribing
-//! registers an endpoint with the server, the service worker hands a push to be opened and named,
-//! and pressing a notification hands the root what it opens. Each asks the root (`root::push`).
+//! registers an endpoint with the server, the service worker hands a push to be opened and named.
+//! Each asks the root (`root::push`). Pressing a notification opens the program with what it opens
+//! (`be_lib_window_system::opened`).
 //! projects/be3/guides/blocks/server.md, "Notifications", has the design.
 
 use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
