@@ -30,7 +30,9 @@ editors without a UI framework. Bundles stage it only for `be` to download: be-h
 nor the modules the page fetches grow. The code is a crate beside the type's (be-command-text, be-command-database).
 
 be-sdk gets `be_sdk::commands!(run)`, where `run` is `async fn(Editor, Vec<String>) -> Result<(), String>`. It is library
-code over what is above: it runs `run` once the editor opens, waits until the stack has answered every edit it sent, and
+code over what is above. An opening names an editor of the app: a command's names the one the app edits that type with, and
+`commands!` takes whichever it is, as it has one thing to run. It counts as unseen, as be-sdk counts a host component
+(`editor_session.rs`). It runs `run` once the editor opens, waits until the stack has answered every edit it sent, and
 exits 0, or prints `be: ` and the error on standard error and exits 1. An app may exit with any other code itself. Beside
 it is `Arguments`, which takes flags out by name and refuses what is left over, so that every app's errors read alike.
 
@@ -98,23 +100,30 @@ Only manifests are read for help, and no module starts:
 - **Standard input and files.** A command reads standard input, and `-` for a TEXT means it, as now. It opens no files:
   the shell does, `be Issues import < issues.csv`.
 - **Output** is the program's own, as it prints it, so one that follows a block prints as it goes.
-- **The end.** Once the program exits the root stops the stack, which sends what is on its way for up to 5 seconds and
-  says what it could not (`StackStopped`). `be` exits with the program's code, or 1 if an edit was lost or is still
-  unsent, which it says. A program that stopped without exiting fails with the app's name and why.
+- **The end.** Once the program exits, the root has the stack send what is left, and stops it once the server took
+  everything or took nothing more for 15 seconds. Then `be` exits with the program's code. If an edit was lost or not sent it
+  drops it (below), exits 1 and says that the command did not finish, that some of its edits may have been made, and to
+  read the block before trying again. A program that stopped without exiting fails with the app's name and why.
 - **Ctrl-C** ends it as it ends `be BLOCK host`.
 - **The command is no open editor to the stack's `Hosts`**, as a preview is none: `be` must not start to host a game's
   world because a command reads it.
 - **Nobody is there to ask.** What an editor asks of a person (a file to pick, a dialog) is answered as cancelled, as it
   is for a host component.
 
-**Only reading.** For a task whose `edits` is false, be-host-stack's `access` answers at most View for every block, in the
-place where it applies a simulated access, and be-host-blocks' `Serving` refuses the calls that make, move, define, share
+**Only reading.** For a task whose `edits` is false every block's access is at most View, in both places where a simulated
+access is applied (be-host-stack's `access`, and `app_graph.rs`, which editors are told from), and be-host-blocks'
+`Serving` refuses the calls that make, move, define, share
 or delete. So it is enforced in the stack, whatever the command asks.
 
 **Where the stack keeps its data.** One stack may use a directory at a time (`hold_host_data`), and several agents run
-`be` at once. A command takes the first of `cache/command/ORGANIZATION/ACCOUNT/0`, `1`, … that no other holds. What one
-could not send is sent the next time its directory is used. The next command there also finds the graph and the objects it
-read before, which is what makes it start faster than the first.
+`be` at once. A command takes the first of `cache/command/ORGANIZATION/ACCOUNT/0`, `1`, … that no other holds. It finds
+there the graph and the objects an earlier one read.
+
+No edit ever waits in one. A command that failed may be run again, by an agent at once, so an edit it left behind and sent
+later would be made twice, or by an unrelated command. So `be` deletes the directory of a command that ended with an edit
+unsent. It writes the file `ended` in one that ended with none and removes it as it takes the directory, so it also
+deletes one found without it, whose `be` was killed. What is lost with a directory is a cache and the edits of a command that
+did not say it succeeded. And what the stack says is unsent is always this command's own.
 
 ### Reaching the server
 
@@ -124,9 +133,12 @@ their messages as HTTP posts to `/api/be/http`, through be-block-client's own tr
 every command does today.
 
 A live stack hears things it did not ask for: the edits of others, and where its own were ordered. The server hands those
-over only as it answers the next post, so a stack with nothing to send would wait for good. So an empty post is held: it is
-answered once there is something to say, once another post of the session comes, or after 20 seconds. The client keeps
-one out whenever it has nothing to send. That is a real long poll, with no timer asking again and again.
+over only as it answers the next post, so a stack with nothing to send would wait for good. So an empty post is held: it
+is answered once there is something to say, once another post of the session comes, once the session ends, or after 20
+seconds. The client keeps one out whenever it has nothing to send, and sends what comes meanwhile on a second connection,
+as its first is busy with the held post. The server lets go of the session's lock while it holds one (`http.rs`'s
+`answer`), since the next post, `revoke_invalid` and `close_all` wait for that lock and `sweep` passes over a session
+that has it. That is a real long poll, with no timer asking again and again.
 
 ### How long it takes
 
@@ -153,14 +165,14 @@ the start too slow in a cloud environment, where every session starts with an em
 ## The two apps
 
 **Text** (be-command-text): `cat` (bare), `write TEXT` and `append TEXT`, on the live content, so a write merges with the
-edits of others as an editor's does.
+edits of others as an editor's does. The crate is also a library, whose `run_on(editor, block, arguments)` works on any
+block of text through `editor.content(block)`. Its own `run` calls it with `editor.block_id()`.
 
 **Database** (be-command-database): `rows`, `new`, `fields`, `option`, `add-column`, `import`, `pull-request`, `create`, and
 `row` with its verbs. It reads other databases by following them, finds a block by name in the graph, and registers its
 prefix in the workspace's `PrefixRegistry`, all as its editor does.
 
-**A row's page** is a text block. be-command-text is also a library: `row ID page ARGS` hands `ARGS` to its `run` for the
-page, so `cat`, `write`, `append` and whatever it gets later work with no copy of them, and no call from one app to another
+**A row's page** is a text block. `row ID page ARGS` calls be-command-text's `run_on` with the page and `ARGS`, so `cat`, `write`, `append` and whatever it gets later work with no copy of them, and no call from one app to another
 is needed. An app's modules ship with the release they were built in, so the two don't drift apart. The page is made first
 when what follows edits. With no page `cat` and the bare `page` print nothing, as now. `row ID --json` has the page's text
 in `body`. `new --body` and `import` write a new page through be-type-text, as the database's editor already does.
@@ -239,8 +251,8 @@ Estimates from reading, without tests. be-tool-cli's `src` goes from 6,030 to ab
 | be-server and be-block-client: the held post | 100 |
 | be-sdk-manifest, the two manifests and BUCK | 240 |
 
-So about 2,050 go and 3,000 come: the repository grows by some 950 lines. Of those, 760 are for any app's commands, and no
-part of them is a protocol a command must learn.
+So about 2,050 go and 3,000 come: the repository grows by some 950 lines. Of the 3,000, the two apps'
+commands are 1,820 and some 1,180 serve any app's.
 
 ## Steps
 
@@ -254,14 +266,14 @@ The server holds an empty post and the client keeps one out, as above (`http.rs`
 client.md). Nothing else changes: what `be` does today sends as it did.
 
 Tests: a client over posts hears another's edit with nothing to send; a held post gives way to one with frames; one held
-for 20 seconds of the test's clock is answered empty, and its session goes on.
+for 20 seconds of the test's clock is answered empty, and its session goes on; a session revoked while its post is held ends at once.
 
 ### 2. Commands, and the text block's
 
 Depends on: step 1.
 
 The manifest's `commands`, `Grant::Process`, the task and its role, a stack that only reads, the network over posts,
-`be_sdk::commands!` and `Arguments`, help from the manifests, and be-command-text. `edit` becomes `be`'s for any type. `be ROW
+`be_sdk::commands!` and `Arguments`, help from the manifests, and be-command-text with its `run_on`. `edit` becomes `be`'s for any type. `be ROW
 page VERB` stays as it is, built in, until step 5.
 
 Its report says how long `be TEXT cat` takes from a cloud environment against the deployed server's build, first and again,
@@ -270,7 +282,8 @@ and what it downloaded.
 Tests: a command of a type `be` does not link runs, is listed by help with no module started, and its exit code is
 `be`'s; it reads standard input, and its output and error are not mixed; one without `edits` has a write, a creation and
 a deletion refused; one edits a block of another app's type; one runs where websockets are refused; two at once each
-get a directory; one on a hosted block does not host it; a module that stops is named; an edit the server refuses fails
+get a directory; one whose server went away fails, and its edit is not sent by the next; a `be` that was killed leaves
+nothing that the next sends; one on a hosted block does not host it; a module that stops is named; an edit the server refuses fails
 `be`; a manifest that takes one of `be`'s verbs is refused; be-host refuses `Grant::Process`.
 
 ### 3. `be`'s own verbs know no type
