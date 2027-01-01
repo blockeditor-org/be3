@@ -1,49 +1,24 @@
 use beui::styled::on_back;
-use std::cell::Cell;
-use std::rc::Rc;
 
+use be_sdk::DialogAnswer;
 use be_sdk::placer::Placer;
 use be_sdk::toolkit::Toolkit;
-use be_sdk::{DialogAnswer, DialogFrame};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId};
 
 use crate::{Artifact, Editor, LiveExt, keep};
 
-#[derive(Clone, Copy)]
-pub(crate) struct DialogControl {
-    narrow: Signal<bool>,
-    inset: Signal<f32>,
-    modal: Signal<bool>,
-}
-
-impl DialogControl {
-    pub(crate) fn frame(&self, frame: Option<DialogFrame>) {
-        let frame = frame.unwrap_or_default();
-        self.narrow.set(frame.narrow);
-        self.inset.set(frame.bottom_inset);
-        self.modal.set(frame.modal);
-    }
-}
-
 #[component]
-pub(crate) fn AppDialog(
-    editor: Editor,
-    /// Filled with what lays it out in the frame its placer gives it; without one it is laid out as
-    /// in a wide one.
-    control: Option<Rc<Cell<Option<DialogControl>>>>,
-    #[prop(children)] content: Build<NodeId>,
-) -> NodeId {
-    let narrow = create_signal(false);
-    let inset = create_signal(0.0_f32);
-    let modal = create_signal(false);
-    provide_context(Modality(create_memo(move || modal.get())));
-    let wide_or_narrow = create_memo(move || narrow.get());
+pub(crate) fn AppDialog(editor: Editor, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    // Placed as anything else, it is laid out as in a wide one that blocks nothing.
+    let shown = editor.dialog().signal();
+    let narrow = create_memo(move || shown.get().is_some_and(|shown| shown.narrow));
+    let modal = create_memo(move || shown.get().is_some_and(|shown| shown.modal));
+    provide_context(Modality(modal));
     provide_context(DialogLayout {
-        narrow: wide_or_narrow,
-        sheet: wide_or_narrow,
-        bottom_inset: create_memo(move || inset.get()),
+        narrow,
+        sheet: narrow,
     });
     let dismissal = DialogDismissal::new();
     provide_context(dismissal);
@@ -59,13 +34,6 @@ pub(crate) fn AppDialog(
             keep(toolkit.on_dismiss(move |()| dismiss.call(())));
         }
     });
-    if let Some(control) = control {
-        control.set(Some(DialogControl {
-            narrow,
-            inset,
-            modal,
-        }));
-    }
     on_key(
         KeyAt::Root,
         KeyPhase::Bubble,

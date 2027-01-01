@@ -460,6 +460,7 @@ pub struct Fields {
     pub(crate) child_statuses: RefCell<HashMap<ChildId, ChildStatus>>,
     pub(crate) presenting: Cell<bool>,
     pub(crate) on_phone: Cell<bool>,
+    pub(crate) dialog: Cell<Option<be_sdk_api::DialogFrame>>,
     pub(crate) visible: Cell<bool>,
     pub(crate) child_details: RefCell<HashSet<ChildId>>,
     pub(crate) child_focuses: RefCell<HashSet<ChildId>>,
@@ -1297,6 +1298,10 @@ impl Host {
         self.on_phone.get()
     }
 
+    pub(crate) fn dialog(&self) -> Option<be_sdk_api::DialogFrame> {
+        self.dialog.get()
+    }
+
     pub(crate) fn visible(&self) -> bool {
         self.visible.get()
     }
@@ -1498,6 +1503,11 @@ impl Host {
 
     pub(crate) fn set_on_phone(&self, on_phone: bool) {
         self.on_phone.set(on_phone);
+        self.changed();
+    }
+
+    pub(crate) fn set_dialog(&self, dialog: Option<be_sdk_api::DialogFrame>) {
+        self.dialog.set(dialog);
         self.changed();
     }
 

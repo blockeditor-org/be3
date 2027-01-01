@@ -243,6 +243,9 @@ impl EditorSession {
         if held.on_phone != shown.on_phone {
             self.host.set_on_phone(shown.on_phone);
         }
+        if held.dialog != shown.dialog {
+            self.host.set_dialog(shown.dialog);
+        }
         self.tell_visible();
         self.tell_looking();
     }

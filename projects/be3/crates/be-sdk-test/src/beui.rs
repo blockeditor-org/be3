@@ -437,22 +437,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             kind: open.clone(),
             context: context.clone(),
         };
-        let framed = |dialog| be_sdk_api::FrameSpec {
-            top_bar: TopBar::Hidden,
-            dialog,
-            anchor: None,
-        };
         let frame = match &open {
-            OpeningKind::Block(_) | OpeningKind::Join(_) if !preview => Some(framed(None)),
-            OpeningKind::Picker(_) | OpeningKind::Rename(_) => Some(framed(None)),
-            OpeningKind::Creation(_) | OpeningKind::Export(_) => {
-                Some(framed(Some(be_sdk_api::DialogFrame {
-                    modal: true,
-                    ..be_sdk_api::DialogFrame::default()
-                })))
+            OpeningKind::Block(_) | OpeningKind::Join(_) if !preview => {
+                Some(be_sdk_api::FrameSpec::default())
             }
             _ => None,
         };
+        // An Export dialog is a dialog over the whole host.
+        let dialog = matches!(open, OpeningKind::Export(_)).then_some(be_sdk_api::DialogFrame {
+            modal: true,
+            narrow: false,
+        });
         // A headless editor is given no screen.
         let headless = matches!(
             open,
@@ -498,7 +493,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             fit: false,
             card: false,
             anchor_space: None,
-            shown: be_sdk_api::EditorShown::default(),
+            shown: be_sdk_api::EditorShown {
+                dialog,
+                ..be_sdk_api::EditorShown::default()
+            },
             docks: Vec::new(),
             output: None,
             tree: Default::default(),
@@ -731,7 +729,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn with_bar(mut self, top_bar: TopBar) -> Self {
         self.frame = Some(be_sdk_api::FrameSpec {
             top_bar,
-            dialog: None,
             anchor: None,
         });
         self.place();
@@ -788,14 +785,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn dismiss(&mut self) {
         self.surface(SurfaceEvent::Dismiss);
-        self.run();
-    }
-
-    pub fn set_dialog(&mut self, dialog: be_sdk_api::DialogFrame) {
-        if let Some(frame) = &mut self.frame {
-            frame.dialog = Some(dialog);
-        }
-        self.place();
         self.run();
     }
 

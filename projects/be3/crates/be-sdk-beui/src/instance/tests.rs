@@ -93,7 +93,6 @@ fn frame(session: &mut EditorSession, top_bar: TopBar) {
             },
             frame: Some(FrameSpec {
                 top_bar,
-                dialog: None,
                 anchor: None,
             }),
             windows: false,

@@ -253,12 +253,12 @@ it was given. A template made of a file (`template-descriptor.file`) needs no
 instance: the picker asks the host for such a file (`import-blocks` with the
 block type), which makes the block.
 
-An instance shown as a dialog (its frame's `dialog` is set, which an editor
+An instance shown as a dialog (`editor-shown.dialog`, which an editor
 asks for by placing a child with `dialog` set) gets the whole area inside the
 card or sheet, with no padding and no title bar of the host's: it draws the
 title, the content and the actions, and reports the height it wants as its
-content (the host passes the size it got as the frame's, and how much of its
-bottom is covered as `bottom-inset`). Nothing in the instance's own tree
+content (the host passes the size it got as the view's; the card or sheet keeps it
+clear of an on-screen keyboard and a phone's gesture bar). Nothing in the instance's own tree
 blocks anything around its dialog, so the host says as `modal` whether the
 dialog blocks everything else it shows, and the instance tells assistive
 technology that the dialog is modal only then. Escape, back and a press outside it go to

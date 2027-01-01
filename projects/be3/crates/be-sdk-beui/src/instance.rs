@@ -18,7 +18,7 @@ use beui::reactive::{NodeId, RenderFn, Scope};
 use beui::styled::WindowHandle;
 
 use crate::beui_frame::{BeuiFrame, FrameBar, FrameChrome};
-use crate::dialog::{AppDialog, DialogControl, SettingsDialog};
+use crate::dialog::{AppDialog, SettingsDialog};
 use crate::docked::{DockedTabBody, DockedTabs};
 use crate::editor::{beside, state};
 use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
@@ -134,7 +134,6 @@ impl<A: BeuiRoot> BeuiApp<A> {
             _owned: owned,
             shows,
             dialog: Rc::default(),
-            dialog_control: Rc::default(),
             docked: Rc::default(),
             main_loads: crate::loading::Loads::default(),
             preview_loads: crate::loading::Loads::of_preview(),
@@ -181,7 +180,6 @@ struct Parts<A: BeuiRoot> {
     shows: Shows,
     /// The content of the dialog it shows, but for an editor.
     dialog: Rc<Cell<Option<beui::NodeId>>>,
-    dialog_control: Rc<Cell<Option<DialogControl>>>,
     docked: Rc<DockedTabs>,
     /// What the editor's frame, in every view that shows it, and the preview still wait for (`crate::loading::Loads`).
     main_loads: crate::loading::Loads,
@@ -228,14 +226,13 @@ impl<A: BeuiRoot> Parts<A> {
     /// The dialog `body` shows, in the frame its host gives it.
     fn dialog(&self, body: impl Fn() -> NodeId + 'static) -> RenderFn<WindowHandle, NodeId> {
         let dialog = Rc::clone(&self.dialog);
-        let control = Rc::clone(&self.dialog_control);
         let editor = self.editor;
         let body = Rc::new(body);
         RenderFn::new(move |_: WindowHandle| {
-            let (control, body) = (Rc::clone(&control), Rc::clone(&body));
+            let body = Rc::clone(&body);
             let node = beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                    <AppDialog editor control>|| { body() }</AppDialog>
+                    <AppDialog editor>|| { body() }</AppDialog>
                 </beui::styled::Root>
             }
             .child();
@@ -430,14 +427,6 @@ fn take_turn(editor: Editor, document: &mut Document) {
     beui::native::with_reactive_scope(document, || Toolkit::of(editor).begin_frame());
 }
 
-fn steer(document: &mut Document, control: Option<DialogControl>, view: &View) {
-    if let Some(control) = control {
-        beui::native::with_reactive_scope(document, || {
-            control.frame(view.frame.and_then(|frame| frame.dialog))
-        });
-    }
-}
-
 fn measured(
     document: &mut Document,
     context: &beui::native::Context,
@@ -531,7 +520,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             preview, chrome, ..
         } = &self.shows
         else {
-            steer(document, self.dialog_control.get(), view);
             return take_turn(self.editor, document);
         };
         match view.placement {
@@ -565,7 +553,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         } = &self.shows
         else {
             state(self.editor).end_frame(document, window);
-            if self.dialog_control.get().is_some() {
+            if self.dialog.get().is_some() {
                 context.text_input().want_keyboard();
             }
             return Report {

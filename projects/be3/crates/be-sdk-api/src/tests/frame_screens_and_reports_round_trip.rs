@@ -25,15 +25,14 @@ fn frame_screens_and_reports_round_trip() {
     let mut request = view_screen(View::MAIN, 1, 2, 640, 480, 1.0);
     request.frame = Some(FrameSpec {
         top_bar: TopBar::Shown,
-        dialog: Some(DialogFrame {
-            narrow: true,
-            bottom_inset: 24.0,
-            modal: false,
-        }),
         anchor: Some(Rect::from_min_size(
             Pos2::new(40.0, -28.0),
             Vec2::new(120.0, 28.0),
         )),
+    });
+    request.shown.dialog = Some(DialogFrame {
+        narrow: true,
+        modal: false,
     });
     round_trips(&vec![request]);
 

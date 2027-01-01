@@ -686,6 +686,7 @@ impl Editor {
             editor,
             EditorShown {
                 hidden: hidden || shown.hidden,
+                dialog: main_place.and_then(|ask| ask.placement.dialog),
                 ..shown
             },
         );
@@ -4138,7 +4139,6 @@ pub fn child_screen(
         placement: ViewPlacement::Parent(ParentView::Main),
         frame: framed(placement).then(|| FrameSpec {
             top_bar: placement.top_bar,
-            dialog: placement.dialog,
             anchor: placement.anchor.map(|anchor| anchor.translate(-origin)),
         }),
         metrics: metrics_over(size, raster),
@@ -4176,6 +4176,7 @@ fn shown_within(within: EditorShown) -> EditorShown {
         presenting: within.presenting,
         on_phone: crate::phone(),
         hidden: within.hidden,
+        dialog: None,
     }
 }
 

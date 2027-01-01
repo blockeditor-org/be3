@@ -566,7 +566,7 @@ enum DialogAnswer
 
 struct DialogFrame
   1 narrow
-  2 bottom_inset
+  2 retired bottom_inset
   3 modal
 
 struct DialogRequest
@@ -1087,6 +1087,7 @@ struct EditorShown
   4 hidden
   5 retired on_canvas
   6 on_phone
+  7 dialog
 
 struct EditorState
   1 intrinsic
@@ -1151,7 +1152,7 @@ struct FrameSpec
   1 retired chrome
   2 retired content
   3 top_bar
-  4 dialog
+  4 retired dialog
   5 anchor
   6 retired phone
 

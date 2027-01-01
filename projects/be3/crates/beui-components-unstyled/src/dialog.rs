@@ -364,7 +364,6 @@ fn enter(actions: &[DialogAction], run: Callback<usize>) -> bool {
 pub struct DialogLayout {
     pub narrow: Memo<bool>,
     pub sheet: Memo<bool>,
-    pub bottom_inset: Memo<f32>,
 }
 
 /// Lets an outer part in another document (an app dialog's host) dismiss the
@@ -578,7 +577,6 @@ pub fn Dialog(
     let layout = DialogLayout {
         narrow,
         sheet: sheeted,
-        bottom_inset: create_memo(|| 0.0),
     };
     provide_context(layout);
     provide_context(Modality(create_memo(|| true)));

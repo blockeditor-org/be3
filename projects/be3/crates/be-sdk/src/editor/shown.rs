@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_lib_geometry::Rect;
+use be_sdk_api::DialogFrame;
 
 use super::Editor;
 use crate::host::Host;
@@ -14,6 +15,7 @@ pub(crate) enum ShownValue {
     Editable,
     Presenting,
     OnPhone,
+    Dialog,
     Placed,
     PixelsPerPoint,
     Visible,
@@ -27,6 +29,7 @@ pub(super) struct ShownEditor {
     pub(super) editable: Shown<bool>,
     pub(super) presenting: Shown<bool>,
     pub(super) on_phone: Shown<bool>,
+    pub(super) dialog: Shown<Option<DialogFrame>>,
     pub(super) placed: Shown<Rect>,
     pub(super) pixels_per_point: Shown<f32>,
     pub(super) visible: Shown<bool>,
@@ -68,6 +71,7 @@ impl ShownEditor {
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
             presenting: Shown::new(told, ShownValue::Presenting, false),
             on_phone: Shown::new(told, ShownValue::OnPhone, false),
+            dialog: Shown::new(told, ShownValue::Dialog, None),
             placed: Shown::new(told, ShownValue::Placed, Rect::ZERO),
             pixels_per_point: Shown::new(told, ShownValue::PixelsPerPoint, 1.0),
             visible: Shown::new(told, ShownValue::Visible, false),
@@ -101,6 +105,11 @@ impl Editor {
     /// Whether the shell lays out as on a phone.
     pub fn on_phone(&self) -> Live<bool> {
         self.state().shown.on_phone.live()
+    }
+
+    /// How its dialog is laid out, while it is shown as one.
+    pub fn dialog(&self) -> Live<Option<DialogFrame>> {
+        self.state().shown.dialog.live()
     }
 
     /// Where the editor's content is laid out.
