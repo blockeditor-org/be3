@@ -9,6 +9,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
+use be_sdk_database_view::grid::CellsMenu;
 use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::short_id;
@@ -311,6 +312,7 @@ fn CellEditor(data: Data) -> NodeId {
     view! {
         <Frame height={use_tap_room(CELL_EDITOR_HEIGHT)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <CellsMenu data={*data} />
                 <ListItem min=CELL_LABEL_WIDTH>
                     <Frame>
                         <Text @test_id={"database-view.cell-editor.cell"}>{label}</Text>

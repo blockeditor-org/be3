@@ -24,6 +24,9 @@ use be_type_database::database_view::{
 };
 use uuid::Uuid;
 
+mod cells;
+
+use crate::area::{Area, Editing, Reach, Selection};
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
 use crate::sort::{BlockLabels, column_width};
 
@@ -33,12 +36,6 @@ use crate::sort::{BlockLabels, column_width};
 pub enum Line {
     Row(ObjectId),
     New(usize),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Selection {
-    pub line: Line,
-    pub field: Option<Uuid>,
 }
 
 /// What a row's place in the view is worked out from. It reads the labels and the inverses only
@@ -165,12 +162,22 @@ pub struct TableView {
     pub columns: Memo<Vec<DatabaseField>>,
     /// The columns that were drawn wider or narrower than their type says (`column_width`).
     pub widths: Memo<BTreeMap<Uuid, f32>>,
+    /// The column whose edge is being dragged, and how wide it is meanwhile.
+    pub drawn: Signal<Option<(Uuid, f32)>>,
+    /// The cell being typed in.
+    pub editing: Signal<Option<Editing>>,
+    /// What has the keyboard while the cells are gone over.
+    pub(crate) keyboard: NodeRef,
     pub show_empty_groups: Memo<bool>,
     pub defaults: Memo<Vec<(Uuid, DatabaseValue)>>,
     pub search: Signal<String>,
     pub groups: Memo<Vec<Group>>,
     pub lines: Memo<Vec<Line>>,
     pub selected: Signal<Option<Selection>>,
+    /// How far the selection goes from the selected cell, if it is more than that.
+    pub reach: Signal<Option<Reach>>,
+    /// The cells selected, by their places.
+    pub area: Memo<Option<Area>>,
     /// Where the selected line is among `lines`, or was when it left them.
     selected_at: Signal<usize>,
     /// The row whose clearing selected the blank line it left, selected again if it comes back.
@@ -368,6 +375,8 @@ impl TableView {
             })
         });
 
+        let reach = create_signal(None::<Reach>);
+        let area = Self::watch_area(lines, columns, selected, reach);
         let selected_at = create_signal(0);
         let cleared = create_signal(None);
         create_effect(move || {
@@ -421,12 +430,17 @@ impl TableView {
             hidden_fields,
             columns,
             widths,
+            drawn: create_signal(None),
+            editing: create_signal(None),
+            keyboard: NodeRef::new(),
             show_empty_groups,
             defaults,
             search,
             groups,
             lines,
             selected,
+            reach,
+            area,
             selected_at,
             cleared,
             view_read_only,
@@ -467,6 +481,7 @@ impl TableView {
     }
 
     pub fn select(&self, line: Line, field: Option<Uuid>) {
+        self.reach.set(None);
         self.selected.set(Some(Selection { line, field }));
     }
 
@@ -539,6 +554,13 @@ impl TableView {
     pub fn set_hidden(&self, column: ColumnRef, hidden: bool) {
         self.view
             .edit(|view| view.set_hidden(self.view_id(), column, hidden));
+    }
+
+    /// Has the column as wide as this, or as its type says.
+    pub fn set_width(&self, column: ColumnRef, width: Option<f32>) {
+        let width = width.map(f64::from);
+        self.view
+            .edit(|view| view.set_width(self.view_id(), column, width));
     }
 
     pub fn set_search(&self, query: String) {
@@ -678,8 +700,11 @@ impl TableView {
 
     /// How wide the spreadsheet draws `field`.
     pub fn width(&self, field: &DatabaseField) -> f32 {
-        let drawn = self.widths.with(|widths| widths.get(&field.id).copied());
-        drawn.unwrap_or_else(|| column_width(field.field_type))
+        if let Some((_, width)) = self.drawn.get().filter(|(drawn, _)| *drawn == field.id) {
+            return width;
+        }
+        let set = self.widths.with(|widths| widths.get(&field.id).copied());
+        set.unwrap_or_else(|| column_width(field.field_type))
     }
 
     /// What a view stores to name `field`, if it is shown.
@@ -708,7 +733,11 @@ impl TableView {
         })
     }
 
-    fn with_field<T>(&self, field: Uuid, read: impl FnOnce(&DatabaseField) -> T) -> Option<T> {
+    pub(crate) fn with_field<T>(
+        &self,
+        field: Uuid,
+        read: impl FnOnce(&DatabaseField) -> T,
+    ) -> Option<T> {
         self.fields
             .with(|fields| fields.iter().find(|known| known.id == field).map(read))
     }
@@ -737,9 +766,21 @@ impl TableView {
     }
 
     fn set_inverse(&self, inverse: &Inverse, row: ObjectId, value: Option<CellValue>) {
-        let Some(database) = self.database_id.get_untracked() else {
-            return;
-        };
+        if let Some(edit) = self.inverse_edit(inverse, row, value) {
+            self.editor
+                .content_signal::<DatabaseContent>(inverse.source)
+                .operate(edit);
+        }
+    }
+
+    /// The edit of the table whose rows link to this one's that has those of `value` link to `row`.
+    fn inverse_edit(
+        &self,
+        inverse: &Inverse,
+        row: ObjectId,
+        value: Option<CellValue>,
+    ) -> Option<Edit> {
+        let database = self.database_id.get_untracked()?;
         let wanted = value.map_or_else(Vec::new, CellValue::links);
         let target = RowRef {
             database,
@@ -757,14 +798,12 @@ impl TableView {
             cell.ok().flatten() == Some(Misread::Newer)
         };
         if wanted.iter().any(locked) {
-            return;
+            return None;
         }
         let edit = inverse.edits(target, &wanted, &self.made(), |row| {
             source.read(|rows| rows.read::<DatabaseRow>(row)).ok()?
         });
-        if !edit.0.is_empty() {
-            source.operate(edit);
-        }
+        (!edit.0.is_empty()).then_some(edit)
     }
 
     /// Sets the cell, or clears it. The selection follows the line it is on: a blank one typed
