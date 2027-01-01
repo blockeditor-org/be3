@@ -13,8 +13,8 @@ fn a_section_of_the_files_is_a_page_that_a_restart_keeps() {
     host.gone("TreeItem \"Old plans\"");
     host.double_click("#file-tree.unfiled.row");
     lists_what_is_in(&mut host, "Unfiled");
-    host.click("#dock.files.back");
-    lists_what_is_in(&mut host, "files");
+    host.click("#dock.editors.back");
+    lists_what_is_in(&mut host, "My files");
     host.run(&["click", "#file-tree.shared.row", "right"]);
     host.click("#file-tree.open-in-new-tab");
     host.wait("Tab \"Shared with me\"");
