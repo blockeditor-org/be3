@@ -253,15 +253,15 @@
       "builder": "accounts",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798769288,
+      "stage": "submitted",
+      "since": 1798772920,
       "review": {
         "commit": "2cfdf295bb6081bbe4bf109d64195a4877d54694",
         "passed": true,
         "notes": "Reviewed the new commit 2cfdf295bb (8aa47aa1f4..2cfdf295bb) by reading; no builds run.\n\nThe must-fix is done: `create_block` asks `uncreated(above)`, so a child of a set-aside block goes to the outbox and the drain sets it aside with its parent. The test makes a child through `create_block` too, and restores it with the rest. `pending_placement`'s comment and the backlog's wording are right now. Merges with main c6c47ec7a7 without conflicts.\n\nSuggestion, not blocking: the edits leave overlong lines in the comment in `create_block` and in `pending_placement`'s (peer.rs), in guides/blocks/client.md and in backlog.md item 60. Rewrap them."
       },
-      "commit": null,
-      "report": "",
+      "commit": "2cfdf295bb6081bbe4bf109d64195a4877d54694",
+      "report": "Not done: why the server refused the first creation in CI is not found. Backlog item 60 has it, as inferred from matching output. The flaky test now passes even when that refusal is forced, so it may not show it again.\n\nWhat went wrong: the settings block's creation was refused as lost access and set aside. The profile made in it was set aside too, and the display settings made in the profile were refused and lost. Forcing that refusal gives CI's output to the line.\n\nCured:\n- What is made in a block whose creation was set aside is kept and set aside with it, by keep_creation and by create_block.\n- A creation, move or definition the server's store fails on, or is asked to send slower, waits and is sent again. Before, a creation was set aside and a move or definition put back.\n- A wait that gives up in the stack's tests prints what is set aside and why.\n\nTests: two new ones in be-block-client, each failing without its cure. Whole suites of be-block-client (595), be-host-stack and be-host-core pass. The flaky test passed 10 of 10 with each of two refusals forced on the settings block, where it failed every time before. That was before the second commit (create_block).",
       "returned": null
     }
   ],
