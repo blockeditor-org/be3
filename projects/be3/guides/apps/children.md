@@ -104,7 +104,8 @@ A child placed as a preview runs its editor too, asked for its preview view the
 size of its place, at most `PREVIEW_PIXELS` along a side (`preview_screen`; laid out at its
 `intrinsic` size where it was placed with one, so that a zoom of its placer changes only its
 pixels, else as large as its place but at least `PREVIEW_POINTS`, a page in small in a tile). A place that changes size but not shape, as in a zoom of its placer, has the last picture
-stretched until its size stood for `drawn_at::RESTS`, and only then a new one. It
+stretched until its size stood for `drawn_at::RESTS`, and only then a new one. One that only moves keeps its picture, which shows pixel for pixel wherever
+between two pixels its place begins (beui-core's `draw::pictured`), so that it stays as sharp. It
 is a picture, not a layer: the root names one for each frame the editor presents
 that view (`shown-child.picture`: the surface and an image id). The root holds
 which pictures each placer's app has (be-sdk-root's `children::pictures`): it

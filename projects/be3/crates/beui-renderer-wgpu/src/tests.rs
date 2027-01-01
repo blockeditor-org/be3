@@ -81,6 +81,7 @@ mod a_picture_larger_or_smaller_than_its_texels_is_blended;
 mod a_picture_let_go_before_its_frame_is_rendered_still_shows;
 mod a_picture_replaced_in_place_is_drawn_where_it_changed_alone;
 mod a_picture_shown_at_its_size_is_its_texels;
+mod a_picture_that_moves_keeps_its_texels;
 mod a_picture_turns_and_fades_with_what_is_around_it;
 mod a_pictures_changed_parts_are_on_it_and_apart;
 mod a_punch_clears_what_it_covers;
@@ -764,7 +765,8 @@ pub fn texture_of(target: &Target, width: u32, texels: &[[u8; 4]]) -> wgpu::Text
 
 /// `texture` as painters take it.
 pub fn shown(texture: wgpu::Texture) -> beui_core::pictured::TextureImage {
-    beui_core::pictured::TextureImage::new(std::rc::Rc::new(texture), 1)
+    let size = [texture.width(), texture.height()];
+    beui_core::pictured::TextureImage::new(std::rc::Rc::new(texture), size, 1)
 }
 
 pub fn paint_quad(target: &Target, texture: &wgpu::Texture, quad: be_lib_texture_quad::Quad) {

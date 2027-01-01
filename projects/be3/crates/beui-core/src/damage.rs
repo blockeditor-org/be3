@@ -1,6 +1,7 @@
 use crate::frame_output::Moved;
 use crate::painter::Shape;
 use crate::path::PathPaint;
+use crate::pictured::Pictured;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
@@ -153,6 +154,14 @@ pub fn bounds(shape: &Shape) -> Rect {
             clip,
             ..
         } => line_bounds(*from, *to, *width).intersect(*clip),
+        // It may reach a pixel past its place (`draw::pictured`).
+        Shape::Image {
+            rect,
+            image: Pictured::Texture(_),
+            rotation,
+            clip,
+            ..
+        } => rotation.bounds(rect.expand(1.0)).intersect(*clip),
         Shape::Image {
             rect,
             rotation,
