@@ -42,6 +42,7 @@ fn discarding_puts_the_head_back_on_the_servers() {
         block,
         metadata: vec![1],
         references: Vec::new(),
+        from: None,
     }))
     .unwrap();
 
