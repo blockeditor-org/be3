@@ -241,6 +241,7 @@ impl ThumbCarry {
                     .item(Rect::ZERO)
                     .drawn_by_site()
                     .scrolls(CarryScrolls::Nothing)
+                    .kept_in(press.window)
                     .reads_outside(),
             )
         })

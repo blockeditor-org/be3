@@ -82,7 +82,7 @@ Notes on particular calls:
   an `Arrival` (`blocks()`, `files()`, `read::<F>()`, `action()`), which its board
   chooses among as for any carry (projects/be3/guides/beui/components.md, Carries
   and drop sites); be-sdk-beui's `drags.rs` turns the protocol below into
-  those. While the pointer is over the views of the editor it was lifted in, the
+  those. While the pointer is over the views of the editor it was lifted in, or the windows it floats, the
   carry is that editor's own; once it is over none of them,
   `shell-message.drag` hands it to the root: the pointer that
   pressed, the clip, a label and where it was. The press ends cancelled in

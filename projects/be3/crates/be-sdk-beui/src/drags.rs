@@ -86,8 +86,8 @@ pub(crate) struct Drags {
 
 impl Drags {
     /// Hands each carry of `document`'s board that can leave it to the host of the view it was
-    /// lifted in, once its pointer is over none of that editor's views; `view_in` finds a view by its
-    /// window.
+    /// lifted in, once its pointer is over none of that editor's views, nor of the windows it
+    /// floats; `view_in` finds a view by its window.
     pub(crate) fn of(
         document: &mut Document,
         views: Views,
@@ -100,7 +100,14 @@ impl Drags {
                 let Some((view, toolkit)) = view_in(leaving.lifted.window) else {
                     return false;
                 };
-                let over = view_in(leaving.at.window).and_then(|(over, _)| views.view(over));
+                let window = leaving.at.window;
+                let of_editor = |(over, held): &(ViewRef, WindowId)| {
+                    *held == window && over.instance == view.instance
+                };
+                if views.floated().iter().any(of_editor) {
+                    return false;
+                }
+                let over = view_in(window).and_then(|(over, _)| views.view(over));
                 if over.is_some_and(|over| {
                     over.id.instance == view.instance
                         && Rect::from_min_size(Pos2::ZERO, over.size).contains(leaving.at.pos)

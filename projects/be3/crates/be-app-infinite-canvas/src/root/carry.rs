@@ -91,6 +91,7 @@ impl CanvasState {
             grab: item.min.to_vec2(),
         })
         .item(item)
+        .kept_in(press.window)
         .drawn_by_site();
         Some(match clip {
             Some((items, label)) => carry.leaves_as(items, label),

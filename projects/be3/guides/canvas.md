@@ -294,7 +294,8 @@ place by place, that Escape puts back, written once when dropped. While the
 board carries the selection, the canvas's own keys and commands wait, so nothing
 deletes or reselects what is carried. The
 canvas is a `free(..).unbounded()` site whose place is the world point under the
-pointer, applied to the move through the hold; the board's drop commits it, and
+pointer, over a tool bar of the canvas in a window of its own too (`Carry::kept_in`),
+applied to the move through the hold; the board's drop commits it, and
 a put-down (Escape, a cancelled press) drops it. While the board carries a move
 the release leaves it to the board, and `gesture_ended` puts the carry down. Out
 of the canvas's view it leaves as the `be3/canvas-items` a copy makes, and shows
