@@ -86,8 +86,6 @@ pub struct DockDeclaredTab {
     /// Its title may be edited in it (`DockTab`'s `may_rename`).
     pub may_rename: bool,
     pub back_closes: bool,
-    /// The places above the tab's page (`DockTab`'s `path`).
-    pub path: Vec<DockPathPlace>,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
     /// Whose windows a key goes through together (`DockTab`'s `group`).
@@ -98,13 +96,6 @@ pub struct DockDeclaredTab {
     pub may_fullscreen: bool,
     /// The menu offers to hide the tab's floating window, as something lists it then.
     pub may_hide: bool,
-}
-
-/// A place above a tab's page, such as the folder it is in.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DockPathPlace {
-    pub title: String,
-    pub icon: Option<Glyph>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -314,8 +305,6 @@ pub enum DockHostEvent {
     Add(TabId),
     /// The person typed a name in the tab (`DockDeclaredTab::may_rename`).
     Rename(TabId, String),
-    /// The person goes from this tab's page to that place of its path (`DockDeclaredTab::path`).
-    GoTo(TabId, usize),
     /// The person opens a tab the dock does not have: one closed before (`DockDeclaration::closed`), or
     /// one dropped on it (`DockDeclaration::lifted`).
     Open(TabId),

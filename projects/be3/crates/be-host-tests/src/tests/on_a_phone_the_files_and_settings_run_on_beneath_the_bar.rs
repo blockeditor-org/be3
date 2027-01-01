@@ -26,13 +26,9 @@ fn on_a_phone_the_files_and_settings_run_on_beneath_the_bar() {
         );
     }
 
-    host.click("#dock.menu");
+    host.click(AS_TILES);
     host.pause(600);
-    host.click("#dock.menu.file-tree.view");
-    host.pause(600);
-    host.click("#dock.menu.child.file-tree.display.large-icons");
-    host.pause(600);
-    scrolled_into_the_middle(&mut host, "on_a_phone_large_icons_scrolled_beneath_the_bar");
+    scrolled_into_the_middle(&mut host, "on_a_phone_tiles_scrolled_beneath_the_bar");
     host.click("#dock.back");
     host.wait("SearchInput \"Search files\"");
     host.pause(600);
