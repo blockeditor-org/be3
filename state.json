@@ -656,9 +656,9 @@
       "stage": "working",
       "since": 1798832066,
       "review": {
-        "commit": "d8d70bf2984d565ad4382f395fb04e240d49ad5c",
-        "passed": false,
-        "notes": "Reviewed d8d70bf298 by reading only. It merges cleanly with main, and the four findings and both suggestions are dealt with in the code, guide and plan. Two small things in projects/be3/crates/beui-tests are left to fix:\n\n1. text_lines.drive runs only in the browser, not on both cores. The native test needs src/tests/text_lines.rs calling drive(\"text_lines\", include_str!(\"../drive/text_lines.drive\")) and `mod text_lines;` in src/tests.rs (projects/be3/guides/testing_a_gui.md, 7); neither exists. The web test finds the script by itself but is labelled THOROUGH. Add the native test and see it pass, also with delayed measurement.\n\n2. In src/lib.rs, TextLines was put between TextGapFixture and its doc comment. So \"Where an item after a `Gap` sharing half the width lands...\" now documents TextLines, and TextGapFixture has none. Move TextLines and its own line of doc above that comment or below TextGapFixture.\n\nNothing else blocks landing."
+        "commit": "ab97eff7a076f4b97b61b311fc6624bfa2e94700",
+        "passed": true,
+        "notes": "Reviewed ab97eff7a0 by reading only. Both findings left from d8d70bf298 are fixed: text_lines.drive has its native test, and TextGapFixture has its doc comment back. Tracking use_font_changes() in the fixture is what lay_out_text's doc asks of its callers, not a workaround. The branch merges cleanly with main. No suggestions."
       },
       "commit": null,
       "report": "",
