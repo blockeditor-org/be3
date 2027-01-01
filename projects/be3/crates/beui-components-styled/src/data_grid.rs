@@ -384,9 +384,7 @@ fn CellFace(handle: GridCellHandle, height: Memo<Size>) -> NodeId {
                     <Marks cell_id={id} value />
                 </Show>
                 <ListItem grow=1.0>
-                    <Text align={align} color={color} overflow=Overflow::Ellipsis>
-                        {text}
-                    </Text>
+                    <Text align={align} color={color} overflow=Overflow::Ellipsis>{text}</Text>
                 </ListItem>
             </List>
         </Frame>

@@ -20,7 +20,9 @@ fn a_row_handed_on_lays_out_its_boxes_of_a_set_size_in_the_same_frame() {
                         view! {
                             <List direction=Direction::Horizontal spacing=0.0>
                                 <Frame width=200.0 height=ROW>
-                                    <List direction=Direction::Horizontal spacing=0.0><Text>{says}</Text></List>
+                                    <List direction=Direction::Horizontal spacing=0.0>
+                                        <Text>{says}</Text>
+                                    </List>
                                 </Frame>
                             </List>
                         }

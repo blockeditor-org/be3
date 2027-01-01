@@ -12,9 +12,8 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockClosedTab, DockEntry, DockId, DockLiftedTab, DockNode, DockOpensIn, DockPane,
-    DockTab, DockWindow, DockWindowOpening, DockWindowPlace, DockingLayout,
-    DockingSnapshot, TabId,
+    DockClosedTab, DockEntry, DockId, DockLiftedTab, DockNode, DockOpensIn, DockPane, DockTab,
+    DockWindow, DockWindowOpening, DockWindowPlace, DockingLayout, DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
