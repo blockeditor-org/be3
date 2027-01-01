@@ -29,7 +29,8 @@ fn a_builder_moves_its_task_to_another_branch() {
     world.write("orchestrator", B, "b2\n");
     world.commit("orchestrator", "main", "fix: b");
     git.run(&["fetch", "--quiet", "origin"]).unwrap();
-    git.run(&["switch", "--quiet", "-c", "b/rebased-2"]).unwrap();
+    git.run(&["switch", "--quiet", "-c", "b/rebased-2"])
+        .unwrap();
     git.run(&["rebase", "--quiet", "origin/main"]).unwrap();
     push("b/rebased-2");
     world.ok("ada", &["branch", "b/rebased-2"]);

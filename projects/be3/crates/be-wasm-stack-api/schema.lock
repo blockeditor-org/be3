@@ -223,6 +223,7 @@ struct DrawnThumbnail
   6 height
   7 given
   8 intrinsic
+  9 empty
 
 struct EditorApp
   1 app
@@ -678,6 +679,7 @@ enum ShownPreview
   1 None
   2 View
   3 Label
+  4 Empty
 
 struct ShownWindow
   1 id
@@ -890,6 +892,7 @@ struct StoredThumbnail
   6 retired nested
   7 given
   8 intrinsic
+  9 empty
 
 enum SyncState
   1 Saved

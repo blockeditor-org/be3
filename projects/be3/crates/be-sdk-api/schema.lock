@@ -1995,6 +1995,7 @@ struct PresentedFrame
   4 loading
   5 effects
   6 failed
+  7 empty
 
 struct PreviewImage
   1 image
