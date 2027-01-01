@@ -172,15 +172,15 @@
       "builder": "glass",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798807581,
+      "stage": "submitted",
+      "since": 1798808295,
       "review": {
         "commit": "32918b5a4e17cf497541601e4ca9bbec0aa9e867",
         "passed": true,
         "notes": "Both must-fix items are mended in 32918b5a4e, each with a test: a word that ends in a full stop is text, and a batch made while its search ended is made again. I read the code and ran no tests. Suggestions, which don't block: (1) say in the report what the orchestrator does as this lands, since the live state is of version 2 and every command that reads it is refused until it is changed by hand on factory/state: version 3, no_review false on every task, and batch in search if there is a search. (2) parallel_agents.md names projects/cvl and projects/citygame, and main has only projects/cvl2: check the names once those land."
       },
-      "commit": null,
-      "report": "",
+      "commit": "32918b5a4e17cf497541601e4ca9bbec0aa9e867",
+      "report": "Task 43: the factory refuses a file's name as a report, ends a search at the cure, and takes subagents and tasks without a review.\n\nTO DO AS IT LANDS, once, by the orchestrator: the state is now of version 3, so every command from main's tip is refused until it is converted, and every command from an older checkout after that. When the `run` that lands this has ended, in any checkout:\ngit fetch origin factory/state && old=$(git rev-parse FETCH_HEAD) &&\nblob=$(git show $old:state.json | jq '.version = 3 | .tasks[] |= . + {no_review: false} | if .search then .search.batch = {} else . end' | git hash-object -w --stdin) &&\ntree=$(printf '100644 blob %s\\tstate.json\\n' $blob | git mktree) &&\ngit push origin $(git commit-tree $tree -p $old -m \"the state's version 3\"):refs/heads/factory/state\nI ran exactly this on a copy of the live state, and the new factory's `status` read it. Builders whose branches are older then run ./scripts/factory from a worktree of main's tip. projects/monorepo/servers/build has to be deployed for the dashboard's part; the old page goes on working.\n\nWhat changed\n- Reports: a file that exists, or one word that reads as a file's name, is refused for REPORT, NOTES and WHY, and the answer says to give \"$(cat FILE)\". protocol.md says the same.\n- Search: once a task of the failed batch is handed in again (submit or ready) with another change, the search ends and the others go on with everything ready. A rebase alone does not count. A cure handed in while `run` makes a batch counts too: that batch is made again.\n- Subagents: `join NAME AGENT`, run in the subagent's own worktree, makes it a member like any other. It is known by its worktree, as it shares the machine. Commands print SendMessage for it; only the orchestrator's session reaches it, so another builder is told to send the orchestrator the call to make. parallel_agents.md says when to use one and how to start it.\n- `review: no` on a task in the sheet: next, show, status, the sheet and the dashboard say so, and submit takes it unreviewed. parallel_agents.md names projects/cvl and projects/citygame, which are to land with tasks 53 and 54.\n\nRan: be-tool-factory's whole suite, 38 passed, six of the tests new. The dashboard's script was only checked to parse. Not tried: waking a real subagent with SendMessage, and a subagent starting its own reviewer; one that can't needs the orchestrator to start it.",
       "returned": null
     },
     {
