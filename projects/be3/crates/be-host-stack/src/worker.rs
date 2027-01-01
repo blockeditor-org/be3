@@ -2144,7 +2144,7 @@ impl Session<'_> {
     }
 
     /// Takes what is to be sealed for those who wait (`Tasks::settled`), and answers those for whom
-    /// it was, once the server has all that this device made.
+    /// it was, or whose blocks do not open, once nothing this device made waits to be sent.
     fn take_settling(&mut self) {
         let asked = std::mem::take(&mut *self.tasks.0.settling.borrow_mut());
         for Settling { blocks, settled } in asked {
@@ -2164,7 +2164,9 @@ impl Session<'_> {
         if waiting.iter().any(|(kind, _)| *kind != "unread") {
             return;
         }
-        let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(&self.sealing))
+        let opened = (self.sealing.iter())
+            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block));
+        let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(opened))
             .map(|unsealed| unsealed.block)
             .collect();
         let done = |settling: &mut Settling| {
@@ -5451,8 +5453,9 @@ impl Tasks {
         }
     }
 
-    /// Waits until the server has all that this device made, and the edits of `blocks`, each with
-    /// its type, are in a commit, whoever made them: each that holds any is opened for it. It waits
+    /// Waits until nothing this device made waits to be sent, and the edits of `blocks`, each with
+    /// its type, are in a commit, whoever made them: each that holds any is opened for it, and one
+    /// that does not open is not waited for. It waits
     /// for a connection too. Whether they are: not where the stack stops first.
     pub(crate) async fn settled(&self, blocks: Vec<(Uuid, Uuid)>) -> bool {
         let (settled, answer) = tokio::sync::oneshot::channel();
