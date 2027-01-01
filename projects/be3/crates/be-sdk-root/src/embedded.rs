@@ -4518,8 +4518,7 @@ pub async fn next_frame() -> Duration {
         if FRAMES.get() != seen {
             return std::task::Poll::Ready(now());
         }
-        let waiter = (Duration::ZERO, context.waker().clone());
-        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(waiter));
+        await_frame(Duration::ZERO, context.waker().clone());
         std::task::Poll::Pending
     })
     .await
@@ -4533,11 +4532,30 @@ pub async fn frame_after(wait: Duration) {
         if now() >= at {
             return std::task::Poll::Ready(());
         }
-        let waiter = (at, context.waker().clone());
-        FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push(waiter));
+        await_frame(at, context.waker().clone());
         std::task::Poll::Pending
     })
     .await
+}
+
+/// Has `waker` woken at the first frame from `at` on, and tells the root one is awaited
+/// (`when_frame_awaited`): between two frames nothing else may ask its host for one.
+fn await_frame(at: Duration, waker: std::task::Waker) {
+    FRAME_WAITERS.with_borrow_mut(|waiters| waiters.push((at, waker)));
+    if let Some(heard) = FRAME_AWAITED.with_borrow(Clone::clone) {
+        heard();
+    }
+}
+
+thread_local! {
+    /// What `when_frame_awaited` was handed.
+    static FRAME_AWAITED: RefCell<Option<Rc<dyn Fn()>>> = RefCell::new(None);
+}
+
+/// Has `heard` called as a task starts to wait for a frame (`next_frame`, `frame_after`), which the
+/// end of the next one the root draws says it wants (`Embedding::wants`).
+pub fn when_frame_awaited(heard: impl Fn() + 'static) {
+    FRAME_AWAITED.set(Some(Rc::new(heard)));
 }
 
 /// When a task waits for a frame, if one does: the root then wants one.

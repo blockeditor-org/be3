@@ -5,6 +5,7 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
+mod a_task_that_starts_to_wait_between_frames_has_one_asked_for;
 mod a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_menu_held_for_its_picture_stays_with_the_view_that_scrolled;

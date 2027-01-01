@@ -580,6 +580,7 @@ impl Root {
             changed.set(true);
             heeded.heed();
         });
+        be_sdk_root::when_frame_awaited(redraw.heeds());
         let dock = Rc::default();
         let mut embedding = Embedding::new(ROOT_LAYER);
         embedding.open_by(Rc::new(dock::DockOpens(Rc::clone(&dock))));
