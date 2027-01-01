@@ -6,7 +6,6 @@ use beui_view::types::icons::Glyph;
 use crate::browser;
 use crate::context_menu::TextMenuParts;
 use crate::text_area::{FieldText, text_area_geometry};
-use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRowHandle};
 use beui_view::reactive::NodeId;
@@ -115,21 +114,9 @@ pub(crate) fn TextInputFrame(
     let focused = create_memo(move || focused.get() && keyboard.get());
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
     provide_on_fill(move || raised.get());
-    let theme = use_theme();
-    let border = create_memo(move || {
-        raised.get().then(|| {
-            Border::new(field_border(
-                &theme,
-                disabled.get(),
-                focused.get(),
-                hovered.get(),
-            ))
-        })
-    });
-    let fill = create_memo(move || match (raised.get(), disabled.get()) {
-        (false, _) => ColorRole::None,
-        (true, true) => ColorRole::State(StateShade::Unavailable),
-        (true, false) => ColorRole::Control,
+    let fill = create_memo(move || match raised.get() {
+        true => field_fill(disabled.get(), focused.get(), hovered.get()),
+        false => ColorRole::None,
     });
     view! {
         <Frame
@@ -139,7 +126,6 @@ pub(crate) fn TextInputFrame(
             <Frame
                 height={use_text_room(Size::Control)}
                 fill={fill}
-                border={border}
                 radius=Radius::Control
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
@@ -178,6 +164,14 @@ pub(crate) fn TextInputFrame(
                 </List>
             </Frame>
         </Frame>
+    }
+}
+
+/// What a field is filled with. The focus ring is around one that is `focused`.
+pub(crate) fn field_fill(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
+    match hovered && !focused && !disabled {
+        true => ColorRole::State(StateShade::Hover),
+        false => ColorRole::Control,
     }
 }
 
