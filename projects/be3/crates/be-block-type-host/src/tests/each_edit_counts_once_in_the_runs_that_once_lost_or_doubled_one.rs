@@ -1,7 +1,7 @@
 use super::fleet::{
-    Carries::Next,
+    Carries::{Everything, Next},
     Step::*,
-    Told::{Head, Seal},
+    Told::{Claim, Head, Seal},
     *,
 };
 
@@ -10,7 +10,7 @@ use super::fleet::{
 /// run.
 #[test]
 fn each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one() {
-    let runs: [(&str, &[Step]); 8] = [
+    let runs: [(&str, &[Step]); 12] = [
         (
             "a device away before and after another's merge",
             &[
@@ -126,6 +126,74 @@ fn each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one() {
                 PublishElsewhere,
                 PublishElsewhere,
                 Add(2),
+            ],
+        ),
+        (
+            "a seal heard that the server let go of as the device went offline",
+            &[
+                Tell(1, Claim),
+                PublishElsewhere,
+                Settle,
+                Carries(0, Next(3), Next(1)),
+                Tell(1, Head),
+                Settle,
+                Carries(2, Next(3), Next(0)),
+                Keep(2),
+                Keep(0),
+                Add(2),
+                Settle,
+                Away(0, true),
+            ],
+        ),
+        (
+            "the same, with an entry numbered after the seal",
+            &[
+                Tell(1, Claim),
+                PublishElsewhere,
+                Carries(0, Next(3), Next(1)),
+                Tell(1, Head),
+                Settle,
+                Carries(2, Next(3), Next(0)),
+                Keep(2),
+                Carries(0, Next(0), Next(2)),
+                Add(2),
+                Settle,
+                Away(0, true),
+            ],
+        ),
+        (
+            "a run that starts amid an order, then a crash",
+            &[
+                Away(1, true),
+                Add(1),
+                Settle,
+                Away(1, false),
+                Carries(0, Next(0), Next(2)),
+                Away(2, true),
+                Add(0),
+                Keep(0),
+                Add(0),
+                Tell(0, Head),
+                Settle,
+                Carries(0, Everything, Everything),
+                Crash(0),
+                Stop(1),
+                PublishElsewhere,
+            ],
+        ),
+        (
+            "two devices merge one head, and the server drops what was before it",
+            &[
+                Add(2),
+                Settle,
+                Away(0, true),
+                Away(1, true),
+                PublishElsewhere,
+                Crash(2),
+                PublishElsewhere,
+                Add(0),
+                Settle,
+                Keep(0),
             ],
         ),
     ];

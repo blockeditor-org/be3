@@ -30,6 +30,7 @@ use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::ReplicaId;
+use be_sdk_type_api::SealedEdit;
 use be_sdk_type_api::SessionState;
 use be_sdk_type_api::TypeInfo;
 use be_sdk_type_api::Written;
@@ -112,6 +113,15 @@ pub enum Content<'a> {
     Bytes(&'a [u8]),
 }
 
+/// How `with_edits` of a type of content merges edits sealed by themselves; its last argument is
+/// the type's `Registration::replica_merge`.
+type WithEditsFn = fn(
+    Option<Loaded>,
+    Vec<SealedEdit>,
+    PartReader,
+    Option<std::rc::Rc<dyn std::any::Any>>,
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, Failure>>>>;
+
 pub struct Registration {
     info: TypeInfo,
     open: fn(Opened) -> Box<dyn AnyReplica>,
@@ -133,6 +143,7 @@ pub struct Registration {
     search_text: SearchTextFn,
     unread: Option<UnreadFns>,
     replay: ReplayFn,
+    with_edits: WithEditsFn,
     child: ChildFn,
     to_file: Option<ToFileFn>,
     from_file: Option<FromFileFn>,
@@ -174,6 +185,7 @@ impl Registration {
             search_text: search_text::<C>,
             unread: None,
             replay: replica::replay::<C>,
+            with_edits: with_edits::<C>,
             child: child::<C>,
             to_file: None,
             from_file: None,
@@ -342,6 +354,37 @@ fn replica_merge<C: MergeParts + Default>(
     parts: PartReader,
 ) -> std::pin::Pin<Box<dyn Future<Output = Result<MergeResult<C>, String>>>> {
     Box::pin(C::merge_parts(base, ours, theirs, parts))
+}
+
+fn with_edits<C: BlockContent + Merge + Default>(
+    content: Option<Loaded>,
+    edits: Vec<SealedEdit>,
+    parts: PartReader,
+    by_parts: Option<std::rc::Rc<dyn std::any::Any>>,
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, Failure>>>> {
+    Box::pin(async move {
+        let mut content = loaded_or_blank::<C>(content)?;
+        for SealedEdit { before, after } in edits {
+            let [before, after] = [before, after].map(|side| loaded_or_blank::<C>(Some(side)));
+            let (before, after) = (before?, after?);
+            let merge = by_parts
+                .as_ref()
+                .and_then(|merge| merge.downcast_ref::<replica::PartsMerge<C>>());
+            let merged = match merge {
+                Some(merge) => merge(before, content, after, parts.clone())
+                    .await
+                    .map_err(Failure::Malformed)?,
+                None => C::merge3(&before, &content, &after),
+            };
+            content = match merged {
+                MergeResult::Clean(value) => value,
+                MergeResult::Conflicted { .. } => {
+                    return Err(Failure::Malformed("the edits conflict".to_owned()));
+                }
+            };
+        }
+        Ok(written(&content))
+    })
 }
 
 fn search_text<C: BlockContent>(
@@ -627,9 +670,9 @@ impl Module {
                 tag: opening.tag,
                 origin: opening.origin,
                 numbering: opening.numbering.clone(),
-                doubtful_through: opening.doubtful_through,
                 kept_on: opening.kept_on,
                 kept_submitted: opening.kept_submitted,
+                unanswered: opening.unanswered,
                 carried: opening.carried.clone(),
                 head: opening.head,
                 session: opening.session.clone(),
@@ -879,9 +922,12 @@ impl Module {
                 journal,
                 numbered,
                 counts,
+                unanswered,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::publish(epoch, expected, merging, content, journal, numbered, counts)
+                    host::publish(
+                        epoch, expected, merging, content, journal, numbered, counts, unanswered,
+                    )
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|published| published) {
@@ -923,9 +969,17 @@ impl Module {
                 before_restoring,
                 sealed_through,
                 run,
+                unanswered,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, before_restoring, sealed_through, run)
+                    host::stash(
+                        parent,
+                        content,
+                        before_restoring,
+                        sealed_through,
+                        run,
+                        unanswered,
+                    )
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
@@ -1031,12 +1085,13 @@ impl Module {
                 token,
                 local,
                 on,
+                replaced,
                 sealed,
                 run,
                 remote,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::resume_session(local, on, sealed, run, remote)
+                    host::resume_session(local, on, replaced, sealed, run, remote)
                 });
                 self.answer_later(replica, pending, move |result| Input::Resumed {
                     token,
@@ -1216,6 +1271,21 @@ impl replicas::Guest for Module {
                 commits,
             };
             replay(content, journal, request_parts()).await
+        })
+    }
+
+    fn with_edits(
+        &self,
+        content_type: Uuid,
+        content: Option<Loaded>,
+        edits: Vec<SealedEdit>,
+        ) -> LocalFuture<Result<Written, Failure>> {
+        let kind = self.with_kind(content_type, |kind| {
+            (kind.with_edits, kind.replica_merge.clone())
+        });
+        Box::pin(async move {
+            let (with_edits, by_parts) = kind.ok_or(Failure::UnknownType)?;
+            with_edits(content, edits, request_parts(), by_parts).await
         })
     }
 

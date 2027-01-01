@@ -155,6 +155,14 @@ pub mod types {
         pub content: Loaded,
     }
 
+    /// An edit a device sealed by itself, on what it had then (`with_edits`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SealedEdit {
+        pub before: Loaded,
+        pub after: Loaded,
+    }
+
     /// What a replica's local edits through `through`, from the last one
     /// carried before them, became as it carried them onto the positions its
     /// content has now: an operation of the block's type, or nothing.
@@ -323,9 +331,6 @@ pub mod types {
         pub pending: u32,
         /// Edits waiting to be submitted, behind a seal or a part being put.
         pub unsent: u32,
-        /// Edits an earlier opening may have submitted, shown but held until
-        /// the replica joins.
-        pub doubtful: u32,
         /// A part of one of its operations is being put.
         pub putting: bool,
         pub put_retry_at: Option<u64>,
@@ -556,6 +561,8 @@ pub mod host {
         /// `counts` marks the commit as holding what `journal`'s order made through its base's
         /// number, and nothing else, so a journal still on an earlier commit replays only what
         /// comes after. A merge is not marked: it holds a head no entry of the order brought in.
+        /// `unanswered` says the edits it adds that the server was sent and never answered, as
+        /// nothing else past its parent (`Commit::unanswered`).
         /// Rejected with the head `expected` was: the order numbered a barrier past what the
         /// publish holds, which is on its way here and goes before it.
         /// `epoch` is the opening that asked it (`opening.epoch`): one an earlier
@@ -569,6 +576,7 @@ pub mod host {
             journal: JournalStart,
             numbered: Option<JournalStart>,
             counts: bool,
+            unanswered: Option<be_block_commit::Unanswered>,
         ) -> Result<Publication, String>;
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
@@ -580,6 +588,7 @@ pub mod host {
             before_restoring: bool,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
+            unanswered: Option<be_block_commit::Unanswered>,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither
@@ -608,10 +617,12 @@ pub mod host {
         /// How `local`, which holds the order through `sealed` in its run `run`, relates to
         /// `remote`, or to the block's newest head for none: the host fetches both histories and
         /// runs be-block-type-host's `resume`. It is `on`, the commit the replica is on, or a stash
-        /// made on it.
+        /// made on it, past which the last content `replaced` outright was this commit's, by the
+        /// entry of this number.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
             on: Option<be_block_commit::CommitId>,
+            replaced: Option<(be_block_commit::CommitId, u64)>,
             sealed: u64,
             run: be_block_commit::Run,
             remote: Option<be_block_commit::CommitId>,
@@ -680,6 +691,7 @@ pub mod replicas {
     use super::types::Merged;
     use super::types::MergedParts;
     use super::types::PlainFile;
+    use super::types::SealedEdit;
     use super::types::TypeInfo;
     use super::types::Written;
     use be_wasm_schema::Schema;
@@ -699,12 +711,6 @@ pub mod replicas {
         pub origin: u64,
         /// How the local edits this opening is given are numbered.
         pub numbering: be_block_session::Numbering,
-        /// The last of the local edits it is given again that an earlier
-        /// opening submitted to the server without hearing it ordered, when it
-        /// opens before joining its session (after the host stopped): it shows
-        /// them, but neither numbers nor submits them, since the server may
-        /// hold them already. Once joined, the server's order says which.
-        pub doubtful_through: u64,
         /// The positions (`status.positions`) the local edits it is given again, `carried` and
         /// what its editors still show were made on, if it opens in place of another or after a
         /// stop with edits kept. A replica whose content has others carries them over; one that
@@ -721,6 +727,9 @@ pub mod replicas {
         pub carried: Vec<CarriedEdit>,
         /// The head the host just read; the replica reads it itself.
         pub head: Option<be_block_commit::CommitId>,
+        /// How far `head` holds edits the server never answered, by their origin
+        /// (be-block-commit's `Commit::unanswered`): a copy the order numbers yet is passed over.
+        pub unanswered: Vec<(u64, u64)>,
         pub session: be_block_protocol::SessionState,
         /// The block's journal in this type's formats, when its base is
         /// `head`: the replica loads the base and replays it. It is
@@ -893,6 +902,13 @@ pub mod replicas {
             journal: be_block_protocol::Journal,
             held: u64,
             commits: Vec<LoadedCommit>,
+        ) -> Result<Written, Failure>;
+        /// `content` with each of `edits` merged into it in turn, for the base of a merge whose
+        /// two sides hold those edits: it fails where one of them doesn't merge cleanly.
+        async fn with_edits(
+            content_type: uuid::Uuid,
+            content: Option<Loaded>,
+            edits: Vec<SealedEdit>,
         ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
         async fn merge3(

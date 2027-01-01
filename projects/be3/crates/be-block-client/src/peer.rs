@@ -485,6 +485,8 @@ pub enum Reconciled {
         ours: CommitId,
         theirs: CommitId,
     },
+    /// What the base held cannot be told, and would count twice: nothing is merged.
+    Uncombined,
 }
 
 /// How a lowering this device made ended, once its write's answer was lost and a read settled
@@ -3128,6 +3130,17 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn known_remote_head(&self, block: Uuid) -> Option<CommitId> {
         self.refs.remote(block)
+    }
+
+    /// Whether the server or this device last named `commit` as `block`'s head.
+    pub fn is_known_head(&self, block: Uuid, commit: CommitId) -> bool {
+        let summary = self.refs.summary(block).and_then(|summary| summary.head);
+        [
+            self.known_remote_head(block),
+            self.local_head(block),
+            summary,
+        ]
+        .contains(&Some(commit))
     }
 
     /// Notes that the server's head of `block` moved to `head`, as its session told.
