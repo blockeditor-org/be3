@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "next_task": 105,
+  "next_task": 117,
   "next_batch": 73,
   "inbox": 1048,
   "members": {
@@ -46,6 +46,7 @@
     "app_commands": "The plan: projects/be3/plans/app_commands.md. The user wants a command to have the whole block stack, through a regular instance of it, and as little added protocol as can be: more freedom for apps, and less surface for the security work to come.",
     "beui_platform_services": "The plan: projects/be3/plans/beui_platform_services.md. What a beui program wants and platforms do differently belongs to beui's platforms; what the app decides stays in the app. Remove each step from the plan as it lands.",
     "book_reader": "The plan: projects/be3/plans/book_reader.md. Asked for by the user, for whom KOReader is not good enough: a basic reader for EPUB files, which are converted to Markdown, the app being a viewer of Markdown that turns pages. Its first section is what the user wants; where a step would fall short of that, ask the orchestrator. beui's own components, no options beyond what the plan names, and a turned page is one clean redraw on e-paper.",
+    "database_views": "The plan is projects/be3/plans/database_views.md; the mock-ups are https://claude.ai/artifact/LkJekvLu5NAQjFtWfUQvEW (sessions on the user's account can open it). The design is approved; the user has nothing left to approve, the orchestrator decides what is open. Decided by the user: no animation is a sequence of others. Going from the years to a day is one quick animation, not a run through the steps between; the same holds for everything else in these views. Each task is one step of the plan, with the tests and paintings it names, and removes its step from the plan.",
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
@@ -64,6 +65,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -87,6 +89,7 @@
       },
       "commit": "ccc2ac250b5a49533101953ddfc0287e432c72f0",
       "report": "After batch 65 (b/14-unanswered-edits-5: rebased, each commit as it was reviewed, as submit needs what main got since; two commits more than before, a fix and the guide):\n\nThe walk's failure, what_two_devices_do_on_branches_apart_is_all_there, is a bug that main has too. Main hides it by a check this branch takes out.\n- Cause: a block that joins a session opens first on the head that session's journal starts from, which may be older than the block's newest. The stack took that for the block's head and listed it. A move to another branch just then saved the branch as the block read before, and brought what came since to the branch it moved to: here a merge conflict onto main. No typed text was lost, but it was on a branch nobody typed on.\n- Counts. On an idle machine it never failed (54 runs of all seeds, 360 rounds of seed 4). With 12 to 14 runs at once on 4 cores, seed 4 over and over, runs that failed: this branch before the fix, 2 of 48 in the first count; main, 0 of 130; main with only its \"was every edit answered\" check taken out of version.rs, 5 of 57, the same failure. That check went through the stack's loop and so gave the block time to take the newest head.\n- Cure: a replica says it is behind while the server's head went on past its own, and the block stays listed at the newest. This branch with it: 0 of 184.\n- Tests: a_replica_that_joins_on_an_older_head_is_behind_until_it_takes_the_newest (it does join on the older head each time) and a_replica_on_an_older_head_does_not_take_back_the_one_its_block_is_listed_at.\n- Run on the fix: the whole of be-host-stack, be-block-type-host and be-block-client, 569 targets, none fails. After it only the guide and a comment changed. Not run again: the seed sweep, the other crates' tests, the harnesses, the web module and the Android check.\n\nTwo comments still tell the old behaviour, found in the review, for the backlog: host::Submitted::Unanswered in be-sdk-type-api/src/lib.rs, and the doc of the test an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once.\n\nWhat follows is the report from before that.\n\nAfter batch 62 (b/14-unanswered-edits-4, rebased onto main's tip; the five commits are unchanged, one is new):\n- The detach test that hung: a bug that is on main too. Who waited for files to be sealed was answered before the last one was opened; where that one did not open, nothing woke the stack's loop again. Answered after it now. It hung in 9 of 130 looped runs and in none of 400 since; the test itself is unchanged, so nothing fails every time without the fix.\n- \"The timer seals nothing more\": not a race of the code but a claim of the test that this step ends. An unanswered edit holds no later one back, so the timer seals the edit made since, always; the test looked before that in all but a few runs (3 of 500 failed; main 0 of 600, where the edit does wait). It waits for that seal now, and still checks that each edit lands once: 500 of 500 pass.\n- Run again on this commit: the whole of be-host-stack, be-block-client and be-block-type-host, 568 targets, none fails. Sweep: seeds 0 to 1999, every one run to its end, none fails. Not run again: the other crates' tests, the harnesses, the web module and the Android check listed below.\n\n\nDone: step 3 whole, and the plan is deleted. Nothing is refused any more: Finish, a switch, a restore and a Replace take an edit whose answer never came as they take any other.\n\nNot done, or kept:\n- `held_joining` stays: without it an_edit_numbered_after_a_joins_journal_was_read_lands_once loses the edit.\n- \"may not have been changed\" stays for one case: a replica that ended before it said anything (a module's crash). A server that does not answer no longer leads there.\n- The CPU of a flaky connection is a little higher, see below.\n- A base whose content is gone from the server and that sealed no entries is set aside and told, as agreed.\n- A type that loads by its first part skips the check for a base whose content is gone; only test types do that today.\n\nSeeded runs of faults (each_edit_counts_once_wherever_a_network_or_a_process_stops), now with Finish, Replace, several rounds of doubt and restarts among the steps: seeds 0 to 11999, every one run to its end, 2 fail. An earlier sweep that I had called complete had been cut off at about 5,000 seeds; the first complete one failed on 14 seeds, 12 of which pass now (one, 11300, was the test's own count of what a crash may lose, not the code). Each of the 12, and the first cause of 10037, is pinned as a short run in each_edit_counts_once_in_the_runs_where_one_went_unanswered. That sweep ran on this code before its rebases onto main. The 2 left:\n- 4900: the content of a merge's base is gone from the server, and three commits are set aside and told of, as agreed.\n- 10037: an edit counts twice. The server thinned away what links its head to an older one that a waiting merge here brought in. The newest head a waiting merge went on from is looked up along its first parents only (Peer::left_head). For the backlog; I did not check whether main does the same on that seed.\n\nTests: 671 targets passed after the earlier rebase, none fails: be-block-commit, -store, -protocol, -session, -client, -type-host, -repository, -vcs, be-sdk-type-guest, be-server, be-host-stack, be-host-blocks, be-app-version-control, be-sdk-api, be-sdk, be-sdk-app-host and the whole of be-host-tests. Every crate's test harness, the web module and the Android check build.\n\nMeasured before these last fixes, a drop every 10 s with an edit on its way, an edit every 2 s, 300 edits, 60 drops, three runs each: 59 merges where main makes none; CPU 6.9, 7.0, 7.9 s against 6.1, 6.8, 6.5 s on main. All 300 edits are held in each run. Main makes the same 59 merges where a drop has edits made offline.\n\nBugs found by the sweep and fixed, on main too where noted:\n- Two merges of one head, one of which took in more, met at the head under them, so what both held counted twice (main too).\n- A restart sealed before a replacement and numbered after it took the replacement back (main too).\n- A restart came due beside an edit on its way.\n- A replica waiting to be opened again took 5 s to close, and a crash meanwhile lost what was typed.\n- A block replaced before the server had it lost the replacement: found by looping a test that failed once.\n- A block with commits of its own, back online where the server's head it knew was replaced and gone, opened again without end, at full CPU. This code is on main too.\n- A merge over a replacement in doubt could start from too old a commit, or count the edits stashed under it twice; an edit in doubt numbered as a merge started the order over was not found; a stash kept by a seal counted as held; a seal heard late took the replica back to before its own merge.\n\nTests changed, please look: four guest tests on what a replacement drops use a peer's edit now; edits_never_answered_are_set_aside_where_no_base_can_be_told expects less set aside; an_edit_numbered_between_a_seal_and_its_restart_counts_once is rewritten, as its moment can no longer be seen the old way; a_replica_that_cannot_combine_its_edits_says_so_and_leaves_them_to_another loses a commit's content now to get there.\n\nFor the backlog:\n- A crash between starting an order over offline and numbering the edits in doubt, which takes a change of build, would lose which run they were sent in.\n- Two replacements that don't know of each other, each dropping the same number from a counter, take it away twice when merged. A merge of counters can't tell.",
+      "pictures": null,
       "returned": null
     },
     {
@@ -106,6 +109,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -129,6 +133,7 @@
       },
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -148,6 +153,7 @@
       "review": null,
       "commit": null,
       "report": "Step 1 of android_activities.md: beui opens windows as activities, on b/47-android-beui-opens-windows-as-3, based on main at 0d5828ff83.\n\n- A platform that opens windows on request hands the app `TopLevels`; a `Window` placed at `top_level_placement()` is then one of the system's. Nothing above beui asks whether it runs on Android, and the contract is what winit would answer for several desktop windows too.\n- Each window has its own surface, lease, renderer, insets, keyboard, back, accessibility tree, title and icon. One that loses its surface leaves the others drawing.\n- Android: `BeuiWindow`, an activity of its own for each window beside the main one. The dummy platform does the same, so all above the Java is tested on Linux.\n- beui-demo has a Windows page and an APK (`:android`), and `./scripts/android-emulator windows` opens two windows of it in CI.\n- be-host's permission to notify is asked in the window in front.\n\nNOT SEEN ON ANDROID: it is compile-checked only, as the emulator needs KVM. ci.yml's run-android job is the first time it runs. Before landing, please look at window.png, main.png, side-by-side.png and recents.png of its android-emulator artifact: the job fails on a window that is missing, blank or doubled, but does not check that the two stood side by side.\n\nTests run on this branch, all passing:\nAfter them: beui-host 1779, beui-runner 21, be-lib-window-dummy 4, beui-layer-space 113, beui-components-unstyled 39, beui-platform-drm 90.\nBefore the review's last fixes, which do not touch them: beui-demo 212, beui-core 49, beui-platform-winit 25, beui-dock-host 10, be-sdk-beui-platform 39, be-sdk-beui-root 9, be-sdk-beui 53, be-root 33, be-tool-launcher 24, be-sim-host 17, be-app-workspace 153, be-host-tests on_a_phone 67, display 9, window 47.\nThe Android libraries and Java of beui-demo, be-host and be-tool-launcher build, and so do be-host:web and beui-demo:web. :fix of every changed crate is clean. The broad check finds no compile error on any platform; it fails on clippy, on 341 places nearly all of which main has already (one is new: beui-runner/src/lib.rs:834, `Some(x).filter(..)`).\nNot run: the rest of be-host-tests, the web tests.\nReviewed by a new subagent: pass, after one round of fixes.\n\nBacklog notes (none blocking):\n- BeuiActivity.askPermission holds one waiter, so a second question before the first is answered drops the first unheard. It has one caller.\n- A second window's card left by a process that ended starts the program and goes; that is step 2 of the plan.\n- The broad check's clippy has 341 complaints, so it can't pass for anybody now.\n- It also filled this machine's disk beside other builds: run it after `./scripts/buck clean`.",
+      "pictures": null,
       "returned": "Run in GitHub's emulator from b/47-android-beui-opens-windows-as-4 by the orchestrator, before landing. be-host starts and shows its first page, but scripts/android-emulator fails with \"shown, but its root does not show when it is brought back\": left with Back at 20:55:14 and started again, it never logs \"be-host: the root shows\" a second time, as main does in the same test (main's runs pass). screen.png has the page, which may be the picture kept from before. Find what is missing as an activity comes back in the same process (its surface, the splash held, what the runner tells of a window shown again), and have a test on the dummy platform for it, if the fault can be made there. The log: gh api repos/blockeditor-org/be3/actions/jobs/164738479470/logs, and the android-emulator artifact 18424876877 of run 53194697357 (logcat.txt). The demo's two windows haven't been run yet. Put the new branch's name in the report: the orchestrator runs both in the emulator again before it lands."
     },
     {
@@ -168,6 +174,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -187,6 +194,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -206,6 +214,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -225,6 +234,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -244,6 +254,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -263,6 +274,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -282,6 +294,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -301,6 +314,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -322,6 +336,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -342,6 +357,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -361,6 +377,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -380,6 +397,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -400,6 +418,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -419,6 +438,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -438,6 +458,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -458,6 +479,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -477,6 +499,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -496,6 +519,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -513,6 +537,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -536,6 +561,7 @@
       },
       "commit": "9c61e3808328010fc9a31da2bff6a944e80023f4",
       "report": "Task 72: the database's views, designed anew.\n\nArtifact (private to the user's account): https://claude.ai/artifact/LkJekvLu5NAQjFtWfUQvEW\nPlan: projects/be3/plans/database_views.md, 12 steps. No code.\n\nThe artifact has two working mock-ups, a desktop's and a phone's, over the same made-up rows: list, board, calendar (day, week, month, year, years, with the zoom by pinch, Ctrl+wheel, keys and the picker), chart, table, a row's page, the fields. It switches between light, dark and e-paper, 0/5/24/2,000 rows and 3/15 fields. Below them: what is wrong today per place, and why each thing was decided.\n\nFor the user to look at, since these are choices:\n- The spreadsheet view stays, called Table among a table's views. New's Spreadsheet makes a canvas. Keeping it costs 32 lines over the grid both share.\n- One line of frame, no title and no row count. Views change in place instead of opening another tab.\n- A list and a board show four fields until told otherwise; a table shows all.\n- A phone's week is seven days under each other, its year has months across and days down.\n- A chart has no \"type\": what it is per decides between bars, months and points.\n- Weeks begin on Monday, as in the date picker; the calendar had Sunday.\n\nFor the tasks that are queued:\n- calendaryear (74) is step 9 and needs step 8. Picker (71) is step 12 and need not wait for the others; it says a chart has two numbers, the plan a choice and a number, which the new chart draws as bars. Please merge them as the steps become tasks.\n- The steps that change what a view stores (3, 8, 10) come before the database types are frozen; projects/be3/plans/freezing_block_types.md now says so.\n\nChecked: the mock-ups in Chromium: every kind and state, a two-finger pinch over touch events, Ctrl+wheel through all five views and back, dragging a card, typing in the table, page widths 400 and 700. Today's views from paintings of 5 kinds x 0/5/2,000 rows x 3/15 fields x wide/phone, made for this and not committed. No suites: nothing is built.\n\nSeen on the way:\n- In a view that is a block of its own, Ctrl+Z doesn't take back a change to a row: the frame steps only the editor's own block. From reading beui_frame.rs, not tried. Step 2 cures it.\n- A list with 15 fields is drawn past the window's edge with nothing to scroll it (assert_fits fails on it). Step 6.\n- The app's calendar began weeks on Sunday and beui's date picker on Monday. Step 8.\n- The app has no import of a .csv, only `be` does, so the design has no button for it.\n\nLeft for the builders, from the review: Back from a row opened out of a bar's rows (step 10) goes to those rows; the mock-up goes to the chart. The mock-up's calendar panel has only Starts, the plan also has the field a row ends by.",
+      "pictures": null,
       "returned": null
     },
     {
@@ -557,6 +583,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -576,6 +603,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -593,6 +621,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -616,6 +645,7 @@
       },
       "commit": "ab97eff7a076f4b97b61b311fc6624bfa2e94700",
       "report": "`lay_out_text`, free and on `Painter`, takes runs (`TextRun`: a string and its font) on both cores, and every caller moved over. The first run is a `Text`'s own string, which may be empty, and the others are its `Span`s. Each line says its bytes, without the newline it ends at, its height and its baseline. `TextBlock::line_height` and `baseline` and beui-core's `Painter::layout_text` are gone.\n\nTests: a styled `Text` against what was measured, over random runs and widths, also from each line's start (6000 rounds once by hand, 60 in the suite); the HTML core's lines in a unit test; `text_lines.drive` on both cores.\n\nRun: beui-host, beui-demo, beui-tests (native and Chromium), beui-core, beui-core-html and the whole of be-host-tests on the rebased branch; the other callers' suites before the rebase. After the whole runs only beui-tests changed.\n\nFor you to know:\n- The painting `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main: the test fails there without this branch too (488 shapes, was 490; main's new notices). I did not accept it here.\n- A tab in a wrapped text: beui breaks the line by where tabs stand from the paragraph's start, but draws them from the line's start, so a line with a tab can break early or late, and a part that begins at a later line may break differently. It was so before. The plan now says that the reader shows spaces for a tab. A fix belongs in `RichLayout`.\n- A character that no font has is drawn as the missing box of the font beside it, so its width can change with what stands before it on its line.",
+      "pictures": null,
       "returned": null
     },
     {
@@ -636,6 +666,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -655,6 +686,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -675,6 +707,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -694,6 +727,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -713,6 +747,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -732,6 +767,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -752,6 +788,7 @@
       "review": null,
       "commit": null,
       "report": "",
+      "pictures": null,
       "returned": null
     },
     {
@@ -773,6 +810,256 @@
       },
       "commit": "aa5226cf91fa8d952c521b76492a792ce44e1c1d",
       "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 105,
+      "title": "The database plan: one animation however far the zoom goes",
+      "body": "The orchestrator's own change of the plan and of the guide for orchestrators.",
+      "plan": null,
+      "branch": "b/database-zoom",
+      "builder": null,
+      "after": [
+        72
+      ],
+      "hold": null,
+      "no_review": true,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 106,
+      "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
+      "body": "The user: \"we should make programmatic scroll use the cross fade animation that artifact has everywhere in beui, not just for text\". The artifact is https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU, and its function `cut` is the animation.\n\nA jump is never travelled. The offset is at its new place at once, so reading, pressing and scrolling go on from there and nothing is under way that a touch could stop halfway; only the picture moves. Two pictures are drawn, the one from before and the one from now:\n\n- **A short way** (up to 1.2 times the view): both move by the true distance, without fading, so that it looks like a scroll. 180 ms.\n- **A long way**: both move by 0.4 of the view in the direction one goes, the old one fading out within the first 45%, the new one fading in over the whole. 220 ms. What lies between is neither laid out nor drawn.\n- Easing of both: cubic-bezier(.2,.7,.2,1). A jump during a jump replaces the old picture with what shows now and starts anew. What floats over the scroll, its insets and its bar don't move with it. Where motion is off and on e-paper it is there at once.\n\nOne place does this, in beui's scroll, for both cores: everything that asks a scroll to be somewhere goes through it, and no caller chooses. That is a reveal (the next match of a search, a heading or a link gone to, a row the keyboard goes to, what focus goes to), to the top or the end, Page Up and Down, the scrollbar's track, and a text area's, a virtual list's and a collection's own ways of scrolling; remove whatever animation or sudden jump each has today. A canvas whose camera is sent somewhere does the same, if that fits `Camera` without a second mechanism; say in the report if it doesn't.\nNot a jump: a finger, a wheel, a fling and its coast; a snap stop or sheet settling (`settle_to`); a log that follows its end; what keeps the content in place as something above it grows; the caret kept in sight while one types, and a key held that repeats, which must not lag behind: those are there at once. A place put back as a page opens isn't animated either.\n\nIt is an effect of the picture alone, so a frame of it lays out nothing. Add it to beui-demo, and record it: short, long, and one interrupted by a finger. The guides (projects/be3/guides/beui/components.md, text.md) say it in the place of what they say now. Nothing for the user to approve.",
+      "plan": null,
+      "branch": "b/106-beui-whatever-scrolls-by-itself",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 107,
+      "title": "Zooming out of a text with a pinch, to its outline",
+      "body": "The user: \"queue zoom out on markdown like this https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU\". The artifact is a working page in the text editor's own look: read its code, it is the design, with all that is in it. Nothing for the user to approve: what it leaves open is decided here or by the orchestrator. In short:\n\n- **Four stops**: the text; each paragraph as its first line; the headings; the top headings alone. Two fingers together zoom out, 110 points of their way for a step, the same for each and both ways. Every block has a height at each stop and what shows is between them, so the whole text folds evenly under the fingers; paragraphs leave shortest first. What is under the fingers stays under them. Let go of, it settles on the nearest stop, a flick goes one further and never past the next. At the ends it gives a little.\n- **A tap** on a line, a heading or a part opens the text there, as a jump (task \"beui: whatever scrolls by itself jumps\").  Spreading the fingers opens it where they are, and where nothing was scrolled, just where one came from.\n- **Your place** is where one last tapped or reads. Reading on takes it along; going further than 1.5 views away leaves it, and a button at the bottom, \"Back to (heading)\", goes there; after that it offers the way forward for ten seconds. It shrinks to its arrow after six seconds. A mark at the scroll bar and a line beside the heading that holds the place show it. The last three places are in the ⋯ menu, with the four stops for those who have no pinch.\n- Also by a touchpad's pinch, Ctrl with the wheel, and keys: pick ones that are free while one writes, by projects/be3/guides/beui_keyboard.md.\n\nIt is the real editor, so beyond the artifact: any Markdown, with as many levels of headings as there are (a text with one level has no last stop, and one without headings only the first two; numbers of stops come from the text, without a setting), lists, code, quotes, tables, pictures and embeds, each with one line of its own when folded. Zoomed out one reads and goes places; typing opens the text at the caret first. Folding by heading that the editor has today stays what it is and isn't changed by zooming. Nothing of this is stored in the text. Only what shows is built: a text of a whole novel zooms without a slow frame; measure it and say so. The caret still never shifts the text.\nIt works in every text in the app that fills its page; not in small fields, nor in a preview.\nIf it is more than one step's work, write projects/be3/plans/zooming_a_text.md first, build the first step in this task, and name the others in the report so that they become tasks.\nRecordings of a pinch through all stops and back on a phone; paintings of each stop wide, on a phone, light, dark and e-paper.",
+      "plan": null,
+      "branch": "b/107-zooming-out-of-a-text",
+      "builder": null,
+      "after": [
+        106,
+        104
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 108,
+      "title": "Database views 1: values and colours",
+      "body": "Step 1.",
+      "plan": "database_views",
+      "branch": "b/108-database-views-1-values-and",
+      "builder": null,
+      "after": [
+        105
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 109,
+      "title": "Database views 2: the line",
+      "body": "Step 2.",
+      "plan": "database_views",
+      "branch": "b/109-database-views-2-the-line",
+      "builder": null,
+      "after": [
+        105
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 110,
+      "title": "Database views 3: what is left out, and the panels",
+      "body": "Step 3.",
+      "plan": "database_views",
+      "branch": "b/110-database-views-3-what-is",
+      "builder": null,
+      "after": [
+        109
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 111,
+      "title": "Database views 4 and 5: a row's page, and the fields",
+      "body": "Steps 4 and 5.",
+      "plan": "database_views",
+      "branch": "b/111-database-views-4-and-5",
+      "builder": null,
+      "after": [
+        108,
+        109
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 112,
+      "title": "Database views 6 and 7: list and board",
+      "body": "Steps 6 and 7.",
+      "plan": "database_views",
+      "branch": "b/112-database-views-6-and-7",
+      "builder": null,
+      "after": [
+        108,
+        110
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 113,
+      "title": "Database views 8: the calendar's line, day, week and month",
+      "body": "Step 8.",
+      "plan": "database_views",
+      "branch": "b/113-database-views-8-the-calendar",
+      "builder": null,
+      "after": [
+        108,
+        110
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 114,
+      "title": "Database views 10: chart",
+      "body": "Step 10. New's Chart (task 71) makes a table with two numbers until now: with this step it gets a choice and a number.",
+      "plan": "database_views",
+      "branch": "b/114-database-views-10-chart",
+      "builder": null,
+      "after": [
+        110
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 115,
+      "title": "Database views 11: table",
+      "body": "Step 11.",
+      "plan": "database_views",
+      "branch": "b/115-database-views-11-table",
+      "builder": null,
+      "after": [
+        108,
+        110,
+        60
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 116,
+      "title": "Database views: the whole of it against the design",
+      "body": "Every kind in the app beside the mock-ups and the plan's \"Done when\", wide and on a phone, light, dark and e-paper, with 0, 5 and 2,000 rows and 3 and 15 fields. Fix what differs, or say why it should. Step 12 is what task 71 did: finish what it left of it. The plan goes, if nothing is left.",
+      "plan": "database_views",
+      "branch": "b/116-database-views-the-whole-of",
+      "builder": null,
+      "after": [
+        111,
+        112,
+        114,
+        115,
+        71,
+        74
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
       "returned": null
     }
   ],
@@ -798,448 +1085,512 @@
       "title": "Say that old :dev hosts pile up in target/apps",
       "batch": 3,
       "commit": "c68ab448428e85a3128fc05e7bad193795780f7b",
-      "at": 1798755650
+      "at": 1798755650,
+      "pictures": null
     },
     {
       "id": 2,
       "title": "The dock's \"Close tab\" row has a test id",
       "batch": 4,
       "commit": "5589d1c00955be7b5edeb9c281b99f86a8fe9e39",
-      "at": 1798755917
+      "at": 1798755917,
+      "pictures": null
     },
     {
       "id": 4,
       "title": "The reviewed work of the batch that was being put together by hand",
       "batch": 6,
       "commit": "fdb3dd41877ebb1c7fb3d60558a7744239c10f93",
-      "at": 1798761214
+      "at": 1798761214,
+      "pictures": null
     },
     {
       "id": 19,
       "title": "The check in Firefox presses the picker as it is now",
       "batch": 7,
       "commit": "ae91cfb8a60cd91156684e1d72e0f2bcddfea1ab",
-      "at": 1798761384
+      "at": 1798761384,
+      "pictures": null
     },
     {
       "id": 16,
       "title": "A sheet that sometimes makes one drawing pipeline more than a start",
       "batch": 9,
       "commit": "2826b09b23c3908804d35ddead34a9589200f9b1",
-      "at": 1798763659
+      "at": 1798763659,
+      "pictures": null
     },
     {
       "id": 21,
       "title": "The build server shows the software factory at work",
       "batch": 10,
       "commit": "a80f87246d2e35878f9df661fad2c4b5400d01ea",
-      "at": 1798764124
+      "at": 1798764124,
+      "pictures": null
     },
     {
       "id": 22,
       "title": "A deployment switches the build server to its configuration too",
       "batch": 11,
       "commit": "60f576f6a87878758c519fddd9f058a8a595d2c9",
-      "at": 1798764360
+      "at": 1798764360,
+      "pictures": null
     },
     {
       "id": 18,
       "title": "A replay that once got no answer for its paintings",
       "batch": 12,
       "commit": "baa8d719f631ee685da26fdc6c133d9d7101fa7c",
-      "at": 1798765816
+      "at": 1798765816,
+      "pictures": null
     },
     {
       "id": 23,
       "title": "A failed batch is never run again unchanged",
       "batch": 14,
       "commit": "10e022381f0c7475bebdc26da8d5a96f0e57169a",
-      "at": 1798766097
+      "at": 1798766097,
+      "pictures": null
     },
     {
       "id": 24,
       "title": "Two ways the factory could land or blame the wrong thing",
       "batch": 17,
       "commit": "d1943cc4ca8a6dc2b2c4b02dd97d94508fcbd648",
-      "at": 1798767529
+      "at": 1798767529,
+      "pictures": null
     },
     {
       "id": 13,
       "title": "An offline account taken online: what its last reviews ask for",
       "batch": 18,
       "commit": "c6c47ec7a77bdb1a028214c4b119c9e962b3dfa3",
-      "at": 1798769386
+      "at": 1798769386,
+      "pictures": null
     },
     {
       "id": 5,
       "title": "New and Search: cheap searches, tiles as one stop",
       "batch": 21,
       "commit": "22909a95e0be3bef464e6e598b31e680b59099ea",
-      "at": 1798773094
+      "at": 1798773094,
+      "pictures": null
     },
     {
       "id": 27,
       "title": "A new profile's display settings are refused: its profile \"does not exist\"",
       "batch": 22,
       "commit": "d993a82746660948258f0861d7131a8a72618427",
-      "at": 1798774185
+      "at": 1798774185,
+      "pictures": null
     },
     {
       "id": 17,
       "title": "Two tests of the block stack once waited for good on a loaded server",
       "batch": 24,
       "commit": "fa0fff1bbfa15f702de002457c7d08462c95e6e6",
-      "at": 1798776800
+      "at": 1798776800,
+      "pictures": null
     },
     {
       "id": 30,
       "title": "CI names the changed snapshots in a file, not in an argument",
       "batch": 25,
       "commit": "62e43898f8935c5ca31e9bbec62f867043f93951",
-      "at": 1798777326
+      "at": 1798777326,
+      "pictures": null
     },
     {
       "id": 11,
       "title": "The look, step 2: buttons, menus, rows and cards",
       "batch": 26,
       "commit": "e99bd09e835d9db0477715fd94d00401acaa5edf",
-      "at": 1798777976
+      "at": 1798777976,
+      "pictures": null
     },
     {
       "id": 31,
       "title": "A conflict in snapshots alone sends no task back",
       "batch": 27,
       "commit": "2289e26c0f69b2b197f8bfa891f27ab48fd39c97",
-      "at": 1798778386
+      "at": 1798778386,
+      "pictures": null
     },
     {
       "id": 15,
       "title": "Subeditors without pan and zoom, step 4",
       "batch": 28,
       "commit": "c599e0bae6190d4544f3e6690d6609d8a26b231c",
-      "at": 1798781461
+      "at": 1798781461,
+      "pictures": null
     },
     {
       "id": 29,
       "title": "submit takes \"--help\" for a report",
       "batch": 29,
       "commit": "3eae1162e5bae1f8ad13248678c653ba52ee3d29",
-      "at": 1798782166
+      "at": 1798782166,
+      "pictures": null
     },
     {
       "id": 26,
       "title": "What a screen leaves free never reaches a picker or another dialog of an app",
       "batch": 30,
       "commit": "1434fad1beb9408bb1a54bb3f06ed1c990cf69bd",
-      "at": 1798785661
+      "at": 1798785661,
+      "pictures": null
     },
     {
       "id": 6,
       "title": "The files' Move panel, Rename, Undo in toasts, and a block's one menu",
       "batch": 32,
       "commit": "320a7ca690536bebfe0672394d420e3713c32762",
-      "at": 1798788072
+      "at": 1798788072,
+      "pictures": null
     },
     {
       "id": 12,
       "title": "A table's heading, tabs and search scroll away on narrow windows",
       "batch": 33,
       "commit": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
-      "at": 1798789827
+      "at": 1798789827,
+      "pictures": null
     },
     {
       "id": 36,
       "title": "A builder moves its task to another branch itself",
       "batch": 33,
       "commit": "b4a14926f79e83b50f5eae4085d5b63fe829ae32",
-      "at": 1798789827
+      "at": 1798789827,
+      "pictures": null
     },
     {
       "id": 28,
       "title": "Files that match a search equally well have an order that stays",
       "batch": 36,
       "commit": "c33daa7e2a73f417abf01927a465b2a8d72e84c6",
-      "at": 1798793094
+      "at": 1798793094,
+      "pictures": null
     },
     {
       "id": 32,
       "title": "What the new look's pictures showed",
       "batch": 39,
       "commit": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
-      "at": 1798796723
+      "at": 1798796723,
+      "pictures": null
     },
     {
       "id": 7,
       "title": "The files beside the pages, or beneath them on a phone",
       "batch": 42,
       "commit": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
-      "at": 1798799589
+      "at": 1798799589,
+      "pictures": null
     },
     {
       "id": 33,
       "title": "The look, step 3a: Settings, version history and sharing",
       "batch": 42,
       "commit": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
-      "at": 1798799589
+      "at": 1798799589,
+      "pictures": null
     },
     {
       "id": 41,
       "title": "A builder takes up a returned task while it works on another",
       "batch": 43,
       "commit": "9fa95090c5fed7e74c65a5e684f82bb9f2c16b16",
-      "at": 1798799753
+      "at": 1798799753,
+      "pictures": null
     },
     {
       "id": 25,
       "title": "The rest of step 3 of attaching an account",
       "batch": 46,
       "commit": "12b51e009625923b5e5d8fdf87f4e4f20c775a85",
-      "at": 1798801629
+      "at": 1798801629,
+      "pictures": null
     },
     {
       "id": 39,
       "title": "Sheets on a canvas, step 1: one grid for both apps",
       "batch": 47,
       "commit": "fe16a163d640525c2d12d2c2091ae0a72f44dc14",
-      "at": 1798802000
+      "at": 1798802000,
+      "pictures": null
     },
     {
       "id": 44,
       "title": "Plans: what beui's platforms do for any program, and several activities on Android",
       "batch": 48,
       "commit": "8e3cb6ca3cceb6a4d22b67701e6f957d591e9444",
-      "at": 1798802424
+      "at": 1798802424,
+      "pictures": null
     },
     {
       "id": 38,
       "title": "Unfiled, Shared with me and Recently deleted open as pages",
       "batch": 49,
       "commit": "cd0f7b6ea4c69380c8577365dbcdaed23f78996d",
-      "at": 1798804024
+      "at": 1798804024,
+      "pictures": null
     },
     {
       "id": 35,
       "title": "The look, step 3b: the apps' pages and bars",
       "batch": 50,
       "commit": "c801afa8d3482dd3e0cef08a7881ebaecc03c731",
-      "at": 1798805963
+      "at": 1798805963,
+      "pictures": null
     },
     {
       "id": 51,
       "title": "A surface is configured while another thread submits (crash on coming back to the app)",
       "batch": 51,
       "commit": "9edb831f76270c0e74616da982749bf89dd443a0",
-      "at": 1798807779
+      "at": 1798807779,
+      "pictures": null
     },
     {
       "id": 52,
       "title": "A picture that only moves stays as sharp",
       "batch": 51,
       "commit": "9edb831f76270c0e74616da982749bf89dd443a0",
-      "at": 1798807779
+      "at": 1798807779,
+      "pictures": null
     },
     {
       "id": 40,
       "title": "The look: what is left of the pages",
       "batch": 52,
       "commit": "b9704f9ed7999c789c149bc1651d14556db50d99",
-      "at": 1798810099
+      "at": 1798810099,
+      "pictures": null
     },
     {
       "id": 53,
       "title": "cvl, a small language whose compilers are libraries, replaces cvl2 (pull request 1058)",
       "batch": 52,
       "commit": "b9704f9ed7999c789c149bc1651d14556db50d99",
-      "at": 1798810099
+      "at": 1798810099,
+      "pictures": null
     },
     {
       "id": 43,
       "title": "The factory: a report is text, and a cured task is no suspect",
       "batch": 54,
       "commit": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
-      "at": 1798811137
+      "at": 1798811137,
+      "pictures": null
     },
     {
       "id": 57,
       "title": "Reload for another build waits until what was typed is saved",
       "batch": 54,
       "commit": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
-      "at": 1798811137
+      "at": 1798811137,
+      "pictures": null
     },
     {
       "id": 66,
       "title": "CI: one verify at a time",
       "batch": 55,
       "commit": "325f64828ed6433f06c922e5d4814c794a5330c1",
-      "at": 1798811522
+      "at": 1798811522,
+      "pictures": null
     },
     {
       "id": 67,
       "title": "What is dragged on a canvas stays under the pointer over a floating bar",
       "batch": 56,
       "commit": "af0e9e26e84937472fffbe5f203bf4a980e45687",
-      "at": 1798812558
+      "at": 1798812558,
+      "pictures": null
     },
     {
       "id": 50,
       "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
       "batch": 58,
       "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
-      "at": 1798815445
+      "at": 1798815445,
+      "pictures": null
     },
     {
       "id": 64,
       "title": "The factory: tasks of one plan, what they share, and a picture of what waits for what",
       "batch": 58,
       "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
-      "at": 1798815445
+      "at": 1798815445,
+      "pictures": null
     },
     {
       "id": 34,
       "title": "Steps 4 and 5 of attaching: download everything, detach, attach again",
       "batch": 60,
       "commit": "5b4dc7736cf798ec185ef3514e129279ad7aa8fe",
-      "at": 1798817775
+      "at": 1798817775,
+      "pictures": null
     },
     {
       "id": 55,
       "title": "Plan: apps provide their `be` subcommands",
       "batch": 61,
       "commit": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
-      "at": 1798819318
+      "at": 1798819318,
+      "pictures": null
     },
     {
       "id": 59,
       "title": "Sheets: the formula engine, a crate without a UI",
       "batch": 61,
       "commit": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
-      "at": 1798819318
+      "at": 1798819318,
+      "pictures": null
     },
     {
       "id": 45,
       "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
       "batch": 63,
       "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
-      "at": 1798823311
+      "at": 1798823311,
+      "pictures": null
     },
     {
       "id": 54,
       "title": "The city game (pull request 1042), on the Node rules cvl adds",
       "batch": 63,
       "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
-      "at": 1798823311
+      "at": 1798823311,
+      "pictures": null
     },
     {
       "id": 68,
       "title": "A list's row dragged over a floating bar keeps its place",
       "batch": 63,
       "commit": "eb0fabb64b1d37e09a52df701f95cb54ce71a79a",
-      "at": 1798823311
+      "at": 1798823311,
+      "pictures": null
     },
     {
       "id": 9,
       "title": "Home, the files' first page and the sidebar",
       "batch": 64,
       "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
-      "at": 1798826000
+      "at": 1798826000,
+      "pictures": null
     },
     {
       "id": 42,
       "title": "One grid for both apps, part 2: its abilities",
       "batch": 64,
       "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
-      "at": 1798826000
+      "at": 1798826000,
+      "pictures": null
     },
     {
       "id": 79,
       "title": "`be`'s own verbs know no block type",
       "batch": 64,
       "commit": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
-      "at": 1798826000
+      "at": 1798826000,
+      "pictures": null
     },
     {
       "id": 77,
       "title": "A held post: a client over posts hears what it did not ask for",
       "batch": 66,
       "commit": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
-      "at": 1798829664
+      "at": 1798829664,
+      "pictures": null
     },
     {
       "id": 85,
       "title": "A book reader for EPUB files: the plan",
       "batch": 66,
       "commit": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
-      "at": 1798829664
+      "at": 1798829664,
+      "pictures": null
     },
     {
       "id": 84,
       "title": "Three thorough tests fail on main, so the next deploy would",
       "batch": 68,
       "commit": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
-      "at": 1798831643
+      "at": 1798831643,
+      "pictures": null
     },
     {
       "id": 8,
       "title": "Step 3 of files_pages.md",
       "batch": 68,
       "commit": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
-      "at": 1798831643
+      "at": 1798831643,
+      "pictures": null
     },
     {
       "id": 65,
       "title": "Reports: what each frame of the window was put together from, and replaying it frame by frame",
       "batch": 69,
       "commit": "810dca3a2cdb2073a7a3ab061b008b5fbe7f1025",
-      "at": 1798833160
+      "at": 1798833160,
+      "pictures": null
     },
     {
       "id": 76,
       "title": "The factory: `submit` runs the fixes of the crates a task changed",
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-      "at": 1798835196
+      "at": 1798835196,
+      "pictures": null
     },
     {
       "id": 37,
       "title": "Notices lie at the bottom, in the middle, on one line",
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-      "at": 1798835196
+      "at": 1798835196,
+      "pictures": null
     },
     {
       "id": 69,
       "title": "An app's ⋯ menu turns its panes and tool bars on and off",
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-      "at": 1798835196
+      "at": 1798835196,
+      "pictures": null
     },
     {
       "id": 86,
       "title": "Embeds in a text go from edge to edge",
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-      "at": 1798835196
+      "at": 1798835196,
+      "pictures": null
     },
     {
       "id": 87,
       "title": "The converter: an EPUB to Markdown",
       "batch": 70,
       "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-      "at": 1798835196
+      "at": 1798835196,
+      "pictures": null
     },
     {
       "id": 58,
       "title": "Sheets: styles of cells and columns",
       "batch": 71,
       "commit": "59274cde54eab8b4765dafbe5b8ee6fcfc6ba3e6",
-      "at": 1798838259
+      "at": 1798838259,
+      "pictures": null
     },
     {
       "id": 75,
       "title": "The factory's page shows pictures of each task, and the paint review goes",
       "batch": 71,
       "commit": "59274cde54eab8b4765dafbe5b8ee6fcfc6ba3e6",
-      "at": 1798838259
+      "at": 1798838259,
+      "pictures": null
     }
   ]
 }
