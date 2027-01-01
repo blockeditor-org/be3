@@ -1,9 +1,8 @@
-use be_sdk_beui::be_block::FilesSection;
 use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
-use be_sdk_beui::{BlockParent, Editor, EditorExt, LiveExt};
+use be_sdk_beui::{Editor, EditorExt, LiveExt};
 use uuid::Uuid;
 
 use super::history::History;
@@ -118,17 +117,8 @@ impl Renaming {
         }
     }
 
-    /// Has the name of `id`, made in `parent`, typed once its row shows, for which that opens.
-    pub(crate) fn rename_when_shown(&self, id: Uuid, parent: BlockParent) {
-        self.tree.show_within(parent);
-        let parent = match parent {
-            BlockParent::Block(parent) => Some(RowKey::Block(vec![parent])),
-            BlockParent::Unfiled => Some(RowKey::Section(FilesSection::Unfiled)),
-            BlockParent::Root | BlockParent::Detached => None,
-        };
-        if let Some(parent) = parent.filter(|parent| self.tree.root().as_ref() != Some(parent)) {
-            self.tree.toggle(&parent, false);
-        }
+    /// Has the name of `id` typed once its row shows (`FileTree::show_within`).
+    pub(crate) fn rename_when_shown(&self, id: Uuid) {
         self.editing.set(None);
         self.pending.set(Some(id));
     }

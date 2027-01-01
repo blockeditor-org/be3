@@ -7,8 +7,9 @@ use super::*;
 /// New and New workspace are in the command palette while one folder is shown alone, where what
 /// they make has no row.
 #[test]
-fn what_is_made_outside_the_folder_shown_alone_is_named_among_all_files() {
-    for workspace in [true, false] {
+fn what_is_made_outside_the_folder_shown_alone_is_shown_among_all_files() {
+    // A workspace, a folder to be named, and one named in the picker.
+    for (workspace, name) in [(true, None), (false, None), (false, Some("Trips"))] {
         let Listed {
             mut fixture,
             folder,
@@ -37,11 +38,16 @@ fn what_is_made_outside_the_folder_shown_alone_is_named_among_all_files() {
                     block_id: made,
                     block_type: FolderContent::CONTENT_TYPE,
                     linked: false,
-                    name: None,
+                    name: name.map(str::to_owned),
                     placed: None,
                     at: None,
                 })));
-                let mut info = named_block(90, FolderContent::CONTENT_TYPE, MY_FILES, "Untitled");
+                let mut info = named_block(
+                    90,
+                    FolderContent::CONTENT_TYPE,
+                    MY_FILES,
+                    name.unwrap_or("Untitled"),
+                );
                 info.parent = Some(BlockParent::Unfiled);
                 fixture.host.set_blocks(BlockQuery::Unfiled, vec![info]);
                 fixture.settle();
@@ -50,9 +56,11 @@ fn what_is_made_outside_the_folder_shown_alone_is_named_among_all_files() {
         };
 
         assert!(!fixture.test.shown("file-tree.all-files"));
-        assert!(
+        assert!(fixture.test.shown(&format!("file-tree.{made}.row")));
+        assert_eq!(
             fixture.test.shown(&format!("file-tree.{made}.rename")),
-            "its name is typed in its row"
+            name.is_none(),
+            "its name is typed in its row, unless it has one"
         );
     }
 }
