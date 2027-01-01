@@ -532,7 +532,7 @@ pub fn Mark(children: Children<SpanText>) -> primitives::Span {
 
 /// A run of a [`Text`] in a look of its own. With `on_press` it is a link: in the accent and
 /// underlined, as its colour alone would not tell it from the words around it, and filled while the
-/// keyboard is on it. A press or Enter calls `on_press`; a drag over it selects the text it is in.
+/// keyboard is on it, whatever `color` and `background` it has. A press or Enter calls `on_press`; a drag over it selects the text it is in.
 #[component]
 pub fn Span(
     size: Option<Prop<TextSize>>,
@@ -557,15 +557,18 @@ pub fn Span(
                 let ring = focus_ring(link.focused);
                 let ink = move || match ring.get() {
                     true => TextColor::OnAccent,
-                    false => text_color(false, link.hovered.get(), link.active.get()),
+                    false => match &color {
+                        Some(color) => color.get(),
+                        None => text_color(false, link.hovered.get(), link.active.get()),
+                    },
                 };
                 let fill = move || match ring.get() {
                     true => ColorRole::AccentFill,
-                    false => ColorRole::None,
+                    false => background.as_ref().map_or(ColorRole::None, Prop::get),
                 };
                 (
-                    Some(color.unwrap_or_else(|| Prop::dynamic(ink))),
-                    Some(background.unwrap_or_else(|| Prop::dynamic(fill))),
+                    Some(Prop::dynamic(ink)),
+                    Some(Prop::dynamic(fill)),
                     underline.map(|underline| underline.or(Some(true))),
                 )
             }

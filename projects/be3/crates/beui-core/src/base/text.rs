@@ -128,6 +128,8 @@ struct Placed {
     layout: Rc<RichLayout>,
     spans: Vec<Option<SpanHandle>>,
     ranges: Vec<Range<usize>>,
+    /// The node over each span that has one, with the span's bytes.
+    controls: Vec<(NodeId, Range<usize>)>,
 }
 
 #[derive(Clone)]
@@ -758,11 +760,12 @@ impl TextNode {
                 at - len..at
             })
             .collect();
-        for (control, range) in self.controls(&ranges) {
-            let lines = layout.span_rects(range);
+        let controls = self.controls(&ranges);
+        for (control, range) in &controls {
+            let lines = layout.span_rects(range.clone());
             if let Some(around) = lines.into_iter().reduce(|all, line| all.union(line)) {
                 let around = around.translate(origin.to_vec2());
-                crate::layout::layout(doc, painter, control, around, out);
+                crate::layout::layout(doc, painter, *control, around, out);
             }
         }
         let changed = previous.is_none_or(|previous| {
@@ -782,6 +785,7 @@ impl TextNode {
             layout,
             spans,
             ranges,
+            controls,
         });
         if changed && let Some(id) = doc.laying_out() {
             doc.arena.note_relaid(id);
@@ -940,12 +944,11 @@ pub(crate) fn span_rects(doc: &Document, rects: &Rects, control: NodeId) -> Vec<
     let (Some(placed), Some(visible)) = (&*text.placed.borrow(), rects.visible(&control)) else {
         return Vec::new();
     };
-    let controls = text.controls(&placed.ranges);
-    let Some((_, range)) = controls.into_iter().find(|(node, _)| *node == control) else {
+    let Some((_, range)) = placed.controls.iter().find(|(node, _)| *node == control) else {
         return Vec::new();
     };
     let inset = placed.origin - placed.rect.min;
-    (placed.layout.span_rects(range).into_iter())
+    (placed.layout.span_rects(range.clone()).into_iter())
         .filter_map(|line| rects.local_to_window(&id, line.translate(inset)))
         .map(|line| line.intersect(visible))
         .filter(Rect::is_positive)

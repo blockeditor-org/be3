@@ -1072,12 +1072,18 @@ impl RichLayout {
             .map_or(line.range.start, |(index, _)| index)
     }
 
+    /// The lines `range` is on.
+    fn lines_of(&self, range: &Range<usize>) -> impl Iterator<Item = &RichLine> {
+        let (start, end) = (range.start, range.end);
+        let first = self.lines.partition_point(|line| line.range.end <= start);
+        (self.lines[first..].iter()).take_while(move |line| line.range.start < end)
+    }
+
     /// The rectangles a selection or mark over `range` fills, a line at a time: from where a
     /// caret at its start stands to where one at its end does (`RichLine::x_of`), so it covers a
     /// gap between its characters, and one its end caret is drawn past, as the carets show.
     pub fn selection_rects(&self, range: Range<usize>) -> Vec<Rect> {
-        self.lines
-            .iter()
+        self.lines_of(&range)
             .filter_map(|line| {
                 let start = range.start.max(line.range.start);
                 let end = range.end.min(line.range.end);
@@ -1106,8 +1112,7 @@ impl RichLayout {
     }
 
     pub fn range_boxes(&self, range: Range<usize>) -> Vec<(Rect, f32)> {
-        self.lines
-            .iter()
+        self.lines_of(&range)
             .filter_map(|line| {
                 let start = range.start.max(line.range.start);
                 let end = range.end.min(line.range.end);

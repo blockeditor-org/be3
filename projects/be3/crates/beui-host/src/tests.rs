@@ -478,6 +478,8 @@ mod a_letter_wakes_only_what_its_own_line_shows;
 mod a_lifted_document_goes_to_a_stacked_docks_halves_by_their_edges_alone;
 mod a_lifted_item_floats_as_itself_or_as_its_preview;
 mod a_line_just_wide_enough_for_its_words_hangs_its_trailing_space_and_newline;
+mod a_link_cut_off_with_its_text_takes_no_press_though_tab_reaches_it;
+mod a_link_in_a_text_with_a_look_of_its_own_still_shows_the_keyboard;
 mod a_link_in_a_text_is_a_tab_stop_that_enter_follows_and_space_does_not;
 mod a_link_opens_its_page_in_the_persons_browser;
 mod a_link_reads_as_a_link_with_its_url;
@@ -5996,6 +5998,7 @@ fn text_with_link(width: f32, selectable: bool) -> (Harness, NodeRef, Signal<usi
     harness.frame(Vec::new());
     (harness, text, followed)
 }
+
 /// Where byte `index` of the text is, halfway down its line and `along` to its right.
 fn spot_in(harness: &Harness, text: &NodeRef, index: usize, along: f32) -> Pos2 {
     let node = harness.document().arena.kind_of::<TextNode>(text.get());
@@ -6004,5 +6007,6 @@ fn spot_in(harness: &Harness, text: &NodeRef, index: usize, along: f32) -> Pos2 
     let caret = caret.expect("it is on a line");
     pos2(caret.left() + along, caret.center().y)
 }
+
 /// Where the link of `text_with_link` starts.
 const LINK_AT: usize = "First some words, then ".len();
