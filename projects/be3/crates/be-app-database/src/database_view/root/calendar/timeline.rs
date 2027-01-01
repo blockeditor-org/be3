@@ -105,7 +105,7 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
         true => TextColor::Accent,
         false => TextColor::Default,
     };
-    // With large text the days of a week hold their names only so.
+    // A day of a week on a phone is narrower than its name in large text.
     let size = move || match narrow.get() {
         true => TextSize::Small,
         false => TextSize::Body,
