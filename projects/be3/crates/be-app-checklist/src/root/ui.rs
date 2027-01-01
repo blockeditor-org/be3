@@ -5,7 +5,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{ContentProjection, Editor, EditorExt, no_picture_while};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
-use beui::{Align, Direction};
+use beui::{Align, Direction, Sticky};
 
 type List = ContentProjection<ChecklistContent>;
 
@@ -124,7 +124,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
     view! {
         <Page title="Checklist" description={summary}>
             <Completion total={total} done={done_count} />
-            <ListItem sticky=true gap={Some(Space::Lg.px())}>
+            <ListItem sticky=Sticky::Start gap={Some(Space::Lg.px())}>
                 <Frame fill=ColorRole::Background padding={Padding::vertical(Space::Md)}>
                     <List spacing=Space::Lg>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>

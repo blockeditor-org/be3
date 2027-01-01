@@ -9,7 +9,7 @@ fn a_sticky_header_lies_over_a_row_raised_by_its_handles() {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <ListItem sticky=true>
+                <ListItem sticky=Sticky::Start>
                     <Text @node_ref=&header>"Header"</Text>
                 </ListItem>
                 <Text @node_ref=&held>"Selected"</Text>

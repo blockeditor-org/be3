@@ -18,7 +18,7 @@ fn a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends() {
                 .on_press(move |_: PointerPress| pressed.update(|pressed| pressed.push("row")));
             view! {
                 <List spacing=0.0>
-                    <ListItem sticky=true>
+                    <ListItem sticky=Sticky::Start>
                         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                             <Frame @node_ref=&header height=40.0 />
                         </Interactive>

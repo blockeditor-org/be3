@@ -8,13 +8,13 @@ use beui_tree::reactive::{
     ComponentContext, Get, IntoSlotHost, LazyChild, Prop, Reader, ScopeContext, Set, Signal,
     SlotHost, SlotId, create_effect, create_signal, current_component,
 };
-use beui_types::insets::{CLEAR_LEFT, CLEAR_TOP};
+use beui_types::insets::{CLEAR_BOTTOM, CLEAR_LEFT, CLEAR_RIGHT, CLEAR_TOP};
 pub use beui_types::node::BuildsNode;
 use beui_types::node::{CoreHooks, install_core_hooks};
 pub use beui_types::tree::{
     BareChild, CanvasKind, FromPlaced, GridKind, LayersKind, ListKind, Placed, PlacedItem,
 };
-use beui_types::{Align, Direction, ItemSize, Sizing};
+use beui_types::{Align, Direction, ItemSize, Sizing, Sticky};
 
 use crate::css::px;
 use crate::document::{self, element, placed_element, set_placed_style};
@@ -259,15 +259,19 @@ impl ParentKind for ListKind {
             "align-self",
             sizing.align.map(|align| align_css(align).to_owned()),
         );
-        let (start, clear) = match document::direction(parent) {
-            Direction::Horizontal => ("left", CLEAR_LEFT),
-            Direction::Vertical => ("top", CLEAR_TOP),
+        let edges = match document::direction(parent) {
+            Direction::Horizontal => [("left", CLEAR_LEFT), ("right", CLEAR_RIGHT)],
+            Direction::Vertical => [("top", CLEAR_TOP), ("bottom", CLEAR_BOTTOM)],
         };
         // A wrapping list sticks nothing, as natively.
-        let sticky = sizing.sticky && !document::wraps(parent);
-        set_placed_style(child, "position", sticky.then(|| "sticky".to_owned()));
-        set_placed_style(child, start, sticky.then(|| format!("var({clear}, 0px)")));
-        set_placed_style(child, "z-index", sticky.then(|| STICKY_RISE.to_string()));
+        let sticky = sizing.sticky.filter(|_| !document::wraps(parent));
+        let sticks = sticky.is_some();
+        set_placed_style(child, "position", sticks.then(|| "sticky".to_owned()));
+        for (to, (side, clear)) in [Sticky::Start, Sticky::End].into_iter().zip(edges) {
+            let at = (sticky == Some(to)).then(|| format!("var({clear}, 0px)"));
+            set_placed_style(child, side, at);
+        }
+        set_placed_style(child, "z-index", sticks.then(|| STICKY_RISE.to_string()));
         // What an `Offset` reads, which anchors itself, and what the browser does.
         let missing = sizing.rows_missing;
         set_placed_style(child, ROWS_MISSING, missing.then(|| "1".to_owned()));
