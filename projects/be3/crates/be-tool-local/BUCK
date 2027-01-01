@@ -20,8 +20,8 @@ cargo_test(
 
 cargo_binary()
 
-# What CI downloads for its Android builds and paint previews
-# (the previews part of projects/monorepo/buck/dev/verify.bxl), a quarter the size of :bin.
+# What CI downloads for its Android builds and the pull request's summary (//projects/be3:summary),
+# a quarter the size of :bin.
 released(
     name = "release",
     actual = ":bin",
@@ -63,14 +63,11 @@ released(
     ]
 ]
 
-[
-    genrule(
-        name = name + "-index",
-        cmd = "$(exe :bin) web-page " + name + " $OUT",
-        out = "index.html",
-    )
-    for name in ["host", "paint-review"]
-]
+genrule(
+    name = "host-index",
+    cmd = "$(exe :bin) web-page host $OUT",
+    out = "index.html",
+)
 
 # be-host's icon where a system shows its page as an app (be-host's web/manifest.webmanifest),
 # by its side.

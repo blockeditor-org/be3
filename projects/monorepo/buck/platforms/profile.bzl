@@ -147,8 +147,8 @@ def opt_flags(kind):
     })
 
 # A target in cargo's release profile whatever the command asked for, for what
-# a command downloads: projects/monorepo/crates/be-tool-verify, which it runs here, and the paint review
-# page, a quarter the size of its dev build.
+# a command downloads: projects/monorepo/crates/be-tool-verify, which it runs here, and
+# be-tool-local, a quarter the size of its dev build.
 def _release_impl(platform: PlatformInfo, refs: struct) -> PlatformInfo:
     release = refs.release[ConstraintValueInfo]
     return with_modifiers(platform, [] if modifiers_of(platform.configuration, [release]) else [release])

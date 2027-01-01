@@ -12,7 +12,6 @@ HOST_EXCLUDES = [
     "be-wasm-capabilities-shim",
     "be-server-portal-ui",
     "be-server-bin",
-    "be-tool-paint-review-web",
     "be-wasm-release-testing",
     "be-wasm-root-web-testing",
     "beui-platform-web-conformance",
@@ -47,9 +46,9 @@ _LINKER = "//projects/be3/crates/be-wasm-link:bin"
 _HTML_CFG = ["--cfg", "beui_html"]
 
 PLANS = [
-    # be-host, beui's demo drawn with wgpu and the entry it runs through, the paint
-    # review page, beui-html's live DOM, the pages that test a release module and the root entry for
-    # the web and the page that holds the web platform to the window contract.
+    # be-host, beui's demo drawn with wgpu and the entry it runs through,
+    # beui-html's live DOM, the pages that test a release module and the root entry for the web and
+    # the page that holds the web platform to the window contract.
     plan(
         name = "wasi",
         lib = True,
@@ -58,7 +57,6 @@ PLANS = [
                 "be-host",
                 "beui-demo",
                 "beui-host-window",
-                "be-tool-paint-review-web",
                 "beui-html",
                 "be-wasm-release-testing",
                 "be-wasm-root-web-testing",
@@ -74,7 +72,7 @@ PLANS = [
     # as an app, the guests that drive the gpu (one through wasi:webgpu's bindings, one awaiting
     # it across its steps), the guest that asks its spawner, and its worker, the guests that test
     # capabilities and the block stack's crates over them, the block stack's instance, the apps'
-    # workers, beui's demo, the paint review, whose tests paint as an app's do, be-root, be-space and be-reports, the
+    # workers, beui's demo, be-root, be-space and be-reports, the
     # roots linked as apps are (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), and
     # the pure guests: the games, every app's type module (be-type-bundle runs them in process on
     # the host), the remap module and the testing root, which the host's own tests run. A plan of
@@ -112,7 +110,6 @@ PLANS = [
                 "be-sdk",
                 "be-sdk-beui",
                 "beui-demo",
-                "be-tool-paint-review",
                 "be-root",
                 "be-reports",
                 "be-space",

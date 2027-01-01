@@ -1,5 +1,4 @@
 load("@root//projects/be3/buck/program:drive.bzl", "browser_program")
-load("@root//projects/monorepo/buck/platforms:profile.bzl", "released")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package")
 
 cargo_package()
@@ -11,10 +10,4 @@ cargo_binary()
 browser_program(
     name = "browser-rasterizer",
     program = ":bin",
-)
-
-# What CI downloads to draw the paint previews (the previews part of projects/monorepo/buck/dev/verify.bxl).
-released(
-    name = "release",
-    actual = ":browser-rasterizer",
 )

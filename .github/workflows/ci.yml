@@ -30,7 +30,7 @@ env:
   BE3_AUTHORIZATION: ${{ secrets.BE3_TRACKER_AUTHORIZATION }}
 
 # One job does the work: ci is ./scripts/ci, which verifies and on a pull
-# request renders the paint previews, and uploads what each of those produced.
+# request counts its lines, and uploads what each of those produced.
 # It is also the gate: a pull request is merged once ci passes on it, though
 # no rule of the repository's holds anyone to that.
 # It builds nothing for a device: android does that beside it, so nobody waits
@@ -57,17 +57,10 @@ jobs:
   # job. In a manual run nothing may be written: it asks whether what is there is
   # right, and a fix has nowhere to go.
   #
-  # Accepting a painting that changed, or one that is new, is on purpose:
-  # the commit that carries it is what a reviewer looks at in the paintings on
-  # the pull request's summary comment.
+  # Accepting a painting that changed, or one that is new, is on purpose.
   #
-  # The paint previews are every painting a pull request changes, drawn
-  # before, after, and with what changed marked, for one comment on the pull
-  # request that each run edits rather than adding to, which also counts the
-  # lines the pull request adds and removes, by kind and by crate. The paintings
-  # compared are the ones committed on the head, so a painting the autofix job
-  # accepts shows up in the run its commit starts. A fork's run has no build
-  # server token to build with and no token to comment with, so it has no previews.
+  # A fork's run has no build server token to build with and no token to comment with, so it has
+  # no summary.
   #
   # A factory inbox (projects/monorepo/guides/parallel_agents.md) is a pull request for its
   # comments alone, so nothing runs on one. Nor does this on a push to main, which a factory
@@ -85,7 +78,7 @@ jobs:
       BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
     outputs:
       bootstrap: ${{ steps.outputs.outputs.bootstrap }}
-      previews: ${{ steps.outputs.outputs.previews }}
+      summary: ${{ steps.outputs.outputs.summary }}
     steps:
       # A pull request is checked out at its head rather than at the merge
       # GitHub makes of it, because what this job fixes is pushed back to that
@@ -123,7 +116,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           CHECK: ${{ github.event_name != 'pull_request' }}
-          PREVIEWS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+          SUMMARY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           BOOTSTRAP: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           BASE: ${{ github.event.pull_request.base.sha }}
           # What projects/monorepo/crates/be-tool-bootstrap's release is built from. Its six
@@ -139,8 +132,8 @@ jobs:
           if [ "$CHECK" = true ]; then
             set -- "$@" --check
           fi
-          if [ "$PREVIEWS" = true ]; then
-            set -- "$@" --reports "$BASE" "$RUNNER_TEMP/previews"
+          if [ "$SUMMARY" = true ]; then
+            set -- "$@" --reports "$BASE" "$RUNNER_TEMP/summary"
           fi
           # shellcheck disable=SC2086 # BOOTSTRAP_INPUTS is a list of paths
           if [ "$BOOTSTRAP" = true ] && ! git diff --quiet "$(git merge-base "$BASE" HEAD)" HEAD -- $BOOTSTRAP_INPUTS; then
@@ -153,8 +146,8 @@ jobs:
         id: outputs
         if: ${{ !cancelled() }}
         run: |
-          if [ -f "$RUNNER_TEMP/previews/comment.md" ]; then
-            echo 'previews=true' >> "$GITHUB_OUTPUT"
+          if [ -f "$RUNNER_TEMP/summary/comment.md" ]; then
+            echo 'summary=true' >> "$GITHUB_OUTPUT"
           fi
           if [ -n "$(ls -A "$RUNNER_TEMP/bootstrap" 2> /dev/null)" ]; then
             echo 'bootstrap=true' >> "$GITHUB_OUTPUT"
@@ -167,11 +160,11 @@ jobs:
           path: ${{ runner.temp }}/bootstrap
           retention-days: 1
 
-      - if: ${{ !cancelled() && steps.outputs.outputs.previews == 'true' }}
+      - if: ${{ !cancelled() && steps.outputs.outputs.summary == 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          name: paint-previews
-          path: ${{ runner.temp }}/previews
+          name: summary
+          path: ${{ runner.temp }}/summary/comment.md
           retention-days: 1
 
       # Everything a fix can do shows up in git: an edited file, a moved one,
@@ -594,157 +587,22 @@ jobs:
               "https://storage.bunnycdn.com/be3-ci/bootstrap/$name"
           done
 
-  # The images go to the be-previews Bunny storage zone as <hash>.webp (or
-  # <hash>.png, from a pull request older than the switch to WebP), named by
-  # the SHA-256 of their bytes, and the comment links them through the zone's
-  # CDN, https://be-previews.b-cdn.net. A name that is its content's hash never
-  # changes what it points at, so an upload never has to replace anything a
-  # comment already links, nothing is ever purged from the CDN, and an image
-  # two runs both drew is stored once. The same goes for the review page's
-  # data, <hash>.json, and for the review page itself
-  # (projects/be3/crates/be-tool-paint-review-web), site/<hash>/, named by the hash of all
-  # of its files; a site already there is not uploaded again, and neither is a
-  # file the zone's listing already holds. Uploads run eight at a time, each
-  # site's index.html after all of its other files. The page uses
-  # shared wasm memory, so the pull zone must send
-  # Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy:
-  # require-corp on /site/*, an edge rule in the pull zone's settings rather
-  # than anything an upload can set. The zone's password, the
-  # BUNNY_PREVIEWS_STORAGE_KEY secret, is given to the upload step alone. What
-  # the artifact holds was made by the pull request's code, so it is only ever
-  # data here: files to upload and text to post. A run of an older pull
-  # request uploads only what it made, images.
-  #
-  # Every pull request gets the one comment, which each run edits: the lines it
-  # adds and removes by kind, and the paintings it changes, if any, with a link
-  # to the review page.
-  # The comment is found again by the marker this job puts at its top, rather
-  # than one the pull request's code writes.
+  # Every pull request gets one comment, which each run edits rather than adding to: the lines it
+  # adds and removes by kind and by crate, and the paintings that flaked. It was written by the
+  # pull request's code, so it is only text to post here, and is found again by the marker this
+  # job puts at its top.
   publish-summary:
     name: comment the pull request summary
     needs: [ci]
-    if: ${{ !cancelled() && needs.ci.outputs.previews == 'true' }}
+    if: ${{ !cancelled() && needs.ci.outputs.summary == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       pull-requests: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: paint-previews
-          path: ${{ runner.temp }}/previews
-
-      - name: Upload the previews
-        env:
-          BUNNY_STORAGE_KEY: ${{ secrets.BUNNY_PREVIEWS_STORAGE_KEY }}
-        shell: node {0}
-        run: |
-          const fs = require('node:fs/promises');
-          const path = require('node:path');
-          const store = 'https://ny.storage.bunnycdn.com/be-previews';
-          const previews = path.join(process.env.RUNNER_TEMP, 'previews');
-          const types = {
-            '.webp': 'image/webp',
-            '.png': 'image/png',
-            '.json': 'application/json',
-            '.html': 'text/html',
-            '.js': 'text/javascript',
-            '.wasm': 'application/wasm',
-            '.ttf': 'font/ttf',
-          };
-          const began = Date.now();
-          const since = (start) => `${((Date.now() - start) / 1000).toFixed(1)}s`;
-
-          async function request(name, options = {}) {
-            for (let attempt = 1; ; attempt++) {
-              try {
-                const response = await fetch(`${store}/${name}`, {
-                  ...options,
-                  headers: { AccessKey: process.env.BUNNY_STORAGE_KEY, ...options.headers },
-                });
-                if (attempt === 4 || (response.status < 500 && response.status !== 429)) {
-                  return response;
-                }
-                await response.body?.cancel();
-              } catch (error) {
-                if (attempt === 4) throw error;
-              }
-              await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
-            }
-          }
-
-          async function filesIn(dir) {
-            const entries = await fs.readdir(path.join(previews, dir), { withFileTypes: true });
-            const nested = await Promise.all(entries.map((entry) => {
-              const name = path.posix.join(dir, entry.name);
-              return entry.isDirectory() ? filesIn(name) : [name];
-            }));
-            return nested.flat();
-          }
-
-          async function main() {
-            const listing = await request('');
-            if (!listing.ok) throw new Error(`listing the store: ${listing.status} ${await listing.text()}`);
-            const stored = new Set((await listing.json()).filter((o) => !o.IsDirectory).map((o) => o.ObjectName));
-
-            const made = (await fs.readdir(previews)).filter((name) => /\.(webp|png|json)$/.test(name));
-            const files = made.filter((name) => !stored.has(name));
-            console.log(`${made.length - files.length} of ${made.length} images and data files are already uploaded`);
-
-            const indexes = [];
-            const sites = await fs.readdir(path.join(previews, 'site')).catch(() => []);
-            for (const site of sites.map((name) => `site/${name}`)) {
-              const response = await request(`${site}/index.html`);
-              await response.body?.cancel();
-              if (response.ok) {
-                console.log(`${site} is already uploaded`);
-                continue;
-              }
-              const index = `${site}/index.html`;
-              files.push(...(await filesIn(site)).filter((name) => name !== index));
-              indexes.push(index);
-            }
-
-            const total = files.length + indexes.length;
-            const sizes = new Map();
-            for (const name of [...files, ...indexes]) {
-              sizes.set(name, (await fs.stat(path.join(previews, name))).size);
-            }
-            const bytes = [...sizes.values()].reduce((a, b) => a + b, 0);
-            console.log(`Uploading ${total} files, ${(bytes / 1e6).toFixed(1)} MB`);
-
-            let done = 0;
-            let failed = 0;
-            async function uploadAll(names) {
-              let next = 0;
-              await Promise.all(Array.from({ length: 8 }, async () => {
-                while (next < names.length) {
-                  const name = names[next++];
-                  const start = Date.now();
-                  try {
-                    const response = await request(name, {
-                      method: 'PUT',
-                      headers: { 'Content-Type': types[path.extname(name)] ?? 'application/octet-stream' },
-                      body: await fs.readFile(path.join(previews, name)),
-                    });
-                    if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-                    console.log(`[${++done}/${total}] ${name} (${(sizes.get(name) / 1e3).toFixed(0)} KB, ${since(start)}, ${since(began)} so far)`);
-                  } catch (error) {
-                    failed++;
-                    console.log(`::error::uploading ${name}: ${error.message}`);
-                  }
-                }
-              }));
-              if (failed) throw new Error(`${failed} uploads failed`);
-            }
-            await uploadAll(files);
-            await uploadAll(indexes);
-            console.log(`Uploaded everything in ${since(began)}`);
-          }
-
-          main().catch((error) => {
-            console.log(`::error::${error.message}`);
-            process.exit(1);
-          });
+          name: summary
+          path: ${{ runner.temp }}/summary
 
       - name: Comment
         env:
@@ -753,12 +611,11 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          previews="$RUNNER_TEMP/previews"
           comment="$RUNNER_TEMP/comment.md"
           marker='<!-- pr-summary -->'
           {
             echo "$marker"
-            sed 's|PREVIEW_ROOT|https://be-previews.b-cdn.net|g' "$previews/comment.md"
+            cat "$RUNNER_TEMP/summary/comment.md"
           } > "$comment"
 
           existing="$(gh api --paginate "repos/$REPOSITORY/issues/$NUMBER/comments" |
