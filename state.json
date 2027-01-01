@@ -212,7 +212,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798781518,
-      "review": null,
+      "review": {
+        "commit": "53b02109b46a85a0e42c2d4b5fc79bb22ea7dfbe",
+        "passed": true,
+        "notes": "Every command that keeps free text (submit, return, review pass and fail, and the SESSION of join) goes through one helper that refuses a leading -- and prints the usage; the test covers each and that the state is unchanged. Suggestions that do not block: (1) join --help SESSION still joins a builder named --help, since a name may be any lowercase letters and dashes; putting the name through text() too would close that. (2) text() matches on a bool; an if reads plainer. (3) step 4 of protocol.md now has an overlong line; rewrap it."
+      },
       "commit": null,
       "report": "",
       "returned": null
