@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 56,
+  "next_task": 57,
   "next_batch": 53,
   "inbox": 1048,
   "members": {
@@ -332,6 +332,23 @@
       "hold": null,
       "stage": "working",
       "since": 1798808285,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 56,
+      "title": "The chat's new design",
+      "body": "The user wants the chat (be-app-chat) to look and work like this design: https://claude.ai/artifact/Sq5gYRhDHNMDptKALksEBz (a canvas; list_files and read_file on it, project/Main.dc.html holds all of it, Now.dc.html is today's). In the user's words: \"it doesn't need to be a pixel perfect match, that's the rough design we want\". If you can't open it, this describes it:\n\n- **Runs.** Messages in a row by one author show under one line with the name (semibold, one's own in the accent colour), the time and what is to be said of the signature or a late arrival, in small muted text (a changed key in the warning colour). A run ends at another author, another such note, or five minutes of quiet. Messages are plain text at the left, with no cards or bubbles; runs stand 12 apart. A new day is a thin line with the day's name in its middle.\n- **Acting on a message.** With a mouse or the keyboard's focus the row gets a quiet fill and a small bar over its top right corner: the message's time, Reply, React, and on one's own Edit and Delete. React turns the bar into the five reactions in place. Nothing else moves when it shows. On touch there is no bar: holding a message opens a sheet with who wrote it, when and its start, the five reactions in a row, then Reply, and Edit and Delete on one's own, Delete in the danger colour. Add Copy text to both, since holding can't select text there.\n- **Under a message.** What it replies to is one cut off line above it behind a reply icon; a carried block is an icon and its name as a link; reactions are small pills, one's own with the accent's edge and soft fill. \"edited\" and \"Sending\" follow the text in small muted letters; a message that wasn't sent says \"Not sent\" with Send again and Discard; one removed by someone else is muted.\n- **The composer** is one rounded field: the attach button at its left, the text, Send at its right, filled only while there is something to send. What one replies to or edits is one quiet line over it with a cross.\n\nWhat it must keep: everything guides/chat.md says the editor does, including what the design doesn't draw (refused deletions, edits and reactions, attachments not sent yet, a composer of several lines, no access, earlier and missing messages, imported history, unread). Use the look's own colours, text sizes and radii rather than the design's numbers; the composer's field and its buttons follow the app's sizes (40), and the sheet is the app's sheet. No drop shadows. On e-paper solid black and white, with an outline where the design has a soft fill. The log runs under the floating bars, as every page does. Everything in the bar must be reachable by keys and named to screen readers.\n\nPrefer beui's own components; what other apps would want too (a bar that hangs over a row, if there is none) belongs in beui, with a page in beui-demo. Paintings: a conversation with runs in light, dark, e-paper and on a phone; a message pointed at; the reactions in its bar; the sheet; the message states. Update guides/chat.md, and take chat's part out of plans/the_look.md.",
+      "branch": "b/56-the-chat-s-new-design",
+      "builder": "picker",
+      "after": [
+        37
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798808390,
       "review": null,
       "commit": null,
       "report": "",
