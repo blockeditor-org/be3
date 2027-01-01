@@ -40,15 +40,15 @@ fn long(dock: NodeRef) -> Document {
                                 <Frame @test_id="stage" />
                             </DockTab>
                         </DockPane>
-                            <DockPane id="0.1" locked=true>
-                                <DockTab id="0.1/Panel" title="Panel">
-                                    <Scroll>
-                                        <PanelFrame padding=Space::Lg>
-                                            <Text>"Panel content"</Text>
-                                        </PanelFrame>
-                                    </Scroll>
-                                </DockTab>
-                            </DockPane>
+                        <DockPane id="0.1" locked=true>
+                            <DockTab id="0.1/Panel" title="Panel">
+                                <Scroll>
+                                    <PanelFrame padding=Space::Lg>
+                                        <Text>"Panel content"</Text>
+                                    </PanelFrame>
+                                </Scroll>
+                            </DockTab>
+                        </DockPane>
                     </DockSplit>
                 </Docking>
             </dock_host::styled::DockHost>

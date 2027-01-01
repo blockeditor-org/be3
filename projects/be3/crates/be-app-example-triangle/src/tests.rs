@@ -1,8 +1,6 @@
 use be_sdk::be_block_content::BlockContent;
 use be_sdk::testing::{GraphCommand, Host, open};
-use be_sdk::{
-    App, Creation, EditorInstanceId, Module, Opening, Rect, ShownView, View, pos2, vec2,
-};
+use be_sdk::{App, Creation, EditorInstanceId, Module, Opening, Rect, ShownView, View, pos2, vec2};
 use be_type_example_triangle::TriangleContent;
 
 use crate::root::Triangle;
