@@ -18,7 +18,7 @@ fn a_texts_picture_is_read_in_a_light_theme_and_a_dark_one() {
     host.click("Button \"Close tab\"");
     host.gone("#text.surface");
     host.click("TreeItem \"My files\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click(AS_TILES);
     host.run(&["settle"]);
     host.run(&["settle"]);
     host.snapshot("a_texts_picture_in_the_dark_theme");

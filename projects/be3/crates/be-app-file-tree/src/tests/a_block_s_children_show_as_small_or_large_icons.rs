@@ -22,7 +22,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     let mut fixture = page(folder, inside);
     let tree_row = fixture.row(plans);
 
-    fixture.show_as("small-icons");
+    fixture.show_as("small");
     let (first, second) = (fixture.row(plans), fixture.row(budget));
     assert!(
         first.top() == second.top() && first.right() < second.left(),
@@ -31,7 +31,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     assert_ne!(first, tree_row);
     fixture.test.snapshot("a_folder_s_children_as_small_icons");
 
-    fixture.show_as("large-icons");
+    fixture.show_as("large");
     let large = fixture.row(plans);
     assert!(
         large.width() > first.width() && large.height() > first.height(),
@@ -58,7 +58,7 @@ fn a_block_s_children_show_as_small_or_large_icons() {
     fixture.settle();
     assert_eq!(fixture.opened(), vec![photos]);
 
-    fixture.show_as("compact-tree");
+    fixture.show_as("compact");
     assert_eq!(
         fixture.row(plans),
         tree_row,

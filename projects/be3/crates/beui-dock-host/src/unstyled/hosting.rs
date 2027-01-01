@@ -802,10 +802,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let may_rename =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.may_rename) == Some(true));
     let back_closes = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes));
-    let path = Func::new(move |tab: TabId| {
-        let path = layout.declared_tab(tab, |tab| tab.path.clone());
-        path.unwrap_or_default()
-    });
     let group_title = Func::new(move |group: GroupId| {
         let key = layout
             .state
@@ -950,10 +946,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 adds,
                 may_rename,
                 back_closes,
-                path,
-                on_path: Callback::new(move |(tab, place)| {
-                    layout.tell(DockHostEvent::GoTo(tab, place));
-                }),
                 menu,
                 stack_below,
                 beside_from,

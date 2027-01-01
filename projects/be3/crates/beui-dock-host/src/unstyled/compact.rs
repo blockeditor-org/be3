@@ -342,7 +342,6 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         icons: create_memo(move || dock.icon(tab).into_iter().collect()),
         picture: create_memo(move || dock.picture.call(tab)),
         unread: create_memo(move || dock.unread.call(tab)),
-        path: None,
         tabs: create_memo(move || vec![tab]),
         has_next: create_memo(|| false),
         selected,

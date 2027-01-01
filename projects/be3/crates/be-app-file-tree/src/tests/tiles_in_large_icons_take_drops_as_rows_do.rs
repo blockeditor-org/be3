@@ -22,7 +22,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     let inside = vec![note.clone(), inbox.clone(), plans.clone(), todo.clone()];
     let listed = named_block(4, FolderContent::CONTENT_TYPE, MY_FILES, "Outer");
     let mut fixture = page(listed, inside);
-    fixture.show_as("large-icons");
+    fixture.show_as("large");
     fixture.asked();
 
     // Onto a folder's tile: moved into it.

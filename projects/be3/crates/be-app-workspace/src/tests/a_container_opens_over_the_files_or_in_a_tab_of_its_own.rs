@@ -38,7 +38,7 @@ fn open(fixture: &mut Fixture, folder: Uuid, page: Option<PagePlace>) {
 /// A container has no editor (projects/be3/guides/blocks/workspaces.md): opened from Ctrl+K or a
 /// card it is a page over My files, and the document shown stays the one the person is in.
 #[test]
-fn a_container_opens_over_the_files_and_its_path_leads_up_from_it() {
+fn a_container_opens_over_the_files_or_in_a_tab_of_its_own() {
     let (mut fixture, _) = profiled_sized(Some(Vec2::new(1100.0, 720.0)), None);
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
@@ -60,23 +60,10 @@ fn a_container_opens_over_the_files_and_its_path_leads_up_from_it() {
     fixture.test.settle();
     assert_eq!(pages(&fixture), [(files, Some(files))]);
 
-    // In a tab of its own, whose row has room for its path.
     open(&mut fixture, places.q4, Some(PagePlace::Tab));
     let [_, (shown, own)] = pages(&fixture)[..] else {
         panic!("it shows beside the files");
     };
     assert_eq!(shown, places.q4);
     assert_ne!(own, Some(files), "with a view of its own");
-    fixture
-        .test
-        .snapshot("a_container_in_a_tab_of_its_own_tells_its_path");
-    fixture.test.click("dock.editors.place.1");
-    fixture.settle();
-    fixture.test.settle();
-    let over = pages(&fixture);
-    assert_eq!(
-        over,
-        [(files, Some(files)), (places.work, own)],
-        "a place of its path opens over it"
-    );
 }
