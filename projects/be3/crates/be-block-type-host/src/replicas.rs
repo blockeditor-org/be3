@@ -3255,7 +3255,7 @@ impl<H: Host> Replicas<H> {
                 misread: Some(misread),
                 ..Status::default()
             };
-            H::status(shared, block, &status);
+            H::status(shared, block, &status, false);
             return Err(be_block_content::unopened(status.misread, false).to_owned());
         }
         let arrivals = peer.arrivals();
@@ -3566,7 +3566,7 @@ impl<H: Host> Replicas<H> {
                             gone,
                             ..Status::default()
                         };
-                        H::status(shared, block, &status);
+                        H::status(shared, block, &status, false);
                         return Err(be_block_content::unopened(status.misread, gone).to_owned());
                     }
                     // It opens once the account may view it (`take_openings_due`). Of one the server
@@ -3638,7 +3638,7 @@ impl<H: Host> Replicas<H> {
                         gone: true,
                         ..Status::default()
                     };
-                    H::status(shared, block, &status);
+                    H::status(shared, block, &status, false);
                 }
                 return Err(be_block_content::NOWHERE.to_owned());
             }
@@ -8296,7 +8296,8 @@ impl<H: Host> Replicas<H> {
         }
         self.seal_flushed(replica);
         self.leave_refused((peer, shared), replica);
-        H::status(shared, block, &status);
+        let behind = (status.head).is_some_and(|head| peer.superseded(block, head));
+        H::status(shared, block, &status, behind);
         self.counted((peer, shared));
         true
     }
