@@ -49,12 +49,13 @@ All of it, with what can't be done without each part:
 | the role `command { block }` beside `host` and `exporter` | `be3:stack`'s `HeadlessRole` | the root would not know to spawn the command's module |
 | a task that names a block to run the command of, beside the one to host | `be3:stack`, `be` to the root to the stack | `be` could ask its root only to host |
 
-An app sees only the first: the rest is between `be`, its root and the stack.
+An app sees only the first: the rest is between `be`, its root and the stack. Apart from these one header, `be3-post`,
+is added between be-block-client and the server ("Reaching the server"). It is no part of any protocol a guest speaks.
 
 `Grant::Process` hands an instance the standard streams of the process its host runs in, and the arguments `be` gave its
-host as it started it (be-host-root's `RootStart`), so these cross no protocol. Only `be` gives any, and every other
-host refuses the grant, a browser too. The host sees the program's exit itself, in `proc_exit`, so `be` takes the code
-from there and nothing carries it.
+host as it started it, so these cross no protocol. They are a field of their own in be-host-root's `RootStart`, beside
+`arguments`, which are the root's. Only `be` gives any, and every other host refuses the grant, a browser too. The host
+sees the program's exit itself, in `proc_exit`, so `be` takes the code from there and nothing carries it.
 
 ## What the manifest says
 
@@ -104,8 +105,9 @@ otherwise not limited: permissions come with the security work, for commands as 
 
 **Where the stack keeps its data.** In a new directory for each command, among the system's temporary files, removed at
 the end. So any number of `be` run at once, and an edit that was not sent is never sent later: a command that failed may
-be run again, by an agent at once, and its edit would then be made twice. Each command reads the graph anew. If step 2
-finds that this is what makes one slow, it proposes a cache, with the numbers.
+be run again, by an agent at once, and its edit would then be made twice. Each command reads the graph anew, and fetches
+the objects it reads, which `be` keeps in its cache today. If step 2 finds that this is what makes one slow, it proposes
+a cache, with the numbers.
 
 ### Reaching the server
 
@@ -114,6 +116,11 @@ A cloud environment's proxy refuses websockets, and a guest speaks only websocke
 their messages as HTTP posts to `/api/be/http`, through be-block-client's own transport. Every command uses posts, as
 every command does today.
 
+`be` has signed in over posts by then, and makes the task from that connection: `host_task` opens a websocket of its own
+today. Where the credentials are `"authentication": "proxy"` nobody here holds a token, and the task's is empty: the
+stack then signs in with `Credentials::Header`, which the proxy fills in on the posts, where it always sends a token
+now.
+
 A live stack hears things it did not ask for: the edits of others, and where its own were ordered. The server hands
 those over only as it answers the next post, so a stack with nothing to send would wait for good. So an empty post is
 held: it is answered once there is something to say, once another post of the session comes, once the session ends, or
@@ -121,7 +128,13 @@ after 20 seconds. The client keeps one out whenever it has nothing to send, and 
 connection, as its first is busy with the held post. The server lets go of the session's lock while it holds one
 (`http.rs`'s `answer`), since the next post, `revoke_invalid` and `close_all` wait for that lock and `sweep` passes over
 a session that has it. That is a real long poll, with no timer asking again and again. No call is added for it: an empty
-post is one the route takes already, and only when it is answered changes.
+post is one the route takes already.
+
+What the server says stays in order though two answers may cross. Each post of a session has its number in `be3-post`.
+At most two are out, the held one and one with frames after it. The server takes frames for an answer only for a post
+with no later one before it: one that comes after a later one is answered at once, with nothing. So the answers hold the
+frames in the order of the numbers, the client reads them in that order, and it never waits for a held post whose
+successor the server has. Without the number the server could not tell a post that was overtaken from a new one.
 
 ### How long it takes
 
@@ -167,7 +180,7 @@ Signing in, `whoami`, `ls`, `info`, finding a target, `new`, `edit`, `move`, `de
 `host` and `help`: they are the same for every type, or need the account, the disk or another program. And terminal-host
 (projects/be3/plans/deferred/terminal_host_in_its_app.md).
 
-They keep `be`'s own connection, so of its code: `session.rs` stays, with the account of `host_task` for both tasks. The
+They keep `be`'s own connection, so of its code: `session.rs` stays, with `host_task` for both tasks. The
 general part of `tracker.rs` stays (finding, listing, moving, deleting, plain files). `replica.rs`, a live session by
 hand, stays for terminal-host alone. Everything that reads or writes a database's or a text's content goes.
 
@@ -222,23 +235,23 @@ Nothing here has a version or is frozen. `:dev` stages every app's commands modu
 
 ## Lines
 
-Estimates from reading, without tests. be-tool-cli's `src` goes from 6,030 to about 4,290.
+Estimates from reading, without tests. be-tool-cli's `src` goes from 6,030 to about 4,300.
 
 | | lines |
 |---|---|
 | Out of be-tool-cli: of `tracker.rs` | 1,500 of 2,032 |
 | of `cli.rs` (verbs, row printing, pull requests, usage, flags) | 480 of 959 |
 | `csv.rs`, and of `prefixes.rs` | 70 |
-| Into be-tool-cli: running a command, help from the manifests, `new`, the network over posts | 310 |
+| Into be-tool-cli: running a command, help from the manifests, `new`, the network over posts | 320 |
 | be-command-database | 1,750 |
 | be-command-text | 70 |
 | be-sdk: `commands!`, `Arguments` | 180 |
 | The grant, the task and the role (`be3:sandbox`, `be3:stack`, be-root, be-host-blocks, be-host-stack) | 200 |
-| be-server and be-block-client: the held post | 100 |
+| be-server and be-block-client: the held post and the order | 140 |
 | be-sdk-manifest, the two manifests and BUCK | 120 |
 
-So about 2,050 go and 2,730 come: the repository grows by some 680 lines. Of the 2,730, the two apps' commands are 1,820
-and some 910 serve any app's.
+So about 2,050 go and 2,780 come: the repository grows by some 730 lines. Of the 2,780, the two apps' commands are 1,820
+and some 960 serve any app's.
 
 ## Steps
 
@@ -253,7 +266,8 @@ client.md). Nothing else changes: what `be` does today sends as it did.
 
 Tests: a client over posts hears another's edit with nothing to send; a held post gives way to one with frames; one held
 for 20 seconds of the test's clock is answered empty, and its session goes on; a session revoked while its post is held
-ends at once.
+ends at once; frames come in their order where the held post's answer is read after the next one's, and where the held
+post reaches the server after the next one, which waits for nothing.
 
 ### 2. Commands, and the text block's
 
@@ -264,13 +278,13 @@ The manifest's `commands`, `Grant::Process`, the task and its role, the network 
 page VERB` stays as it is, built in, until step 5.
 
 Its report says how long `be TEXT cat` takes from a cloud environment against the deployed server's build, first and
-again, how much of that reading the graph was, and what it downloaded.
+again, how much of that was reading the graph and fetching objects, and what it downloaded.
 
 Tests: a command of a type `be` does not link runs, its help is printed with no module started, and its exit code is
 `be`'s; it gets what was typed untouched, and standard input; one edits a block of another app's type; one runs where
-websockets are refused; two run at once; one whose server went away fails, and its edit is never sent; an edit the
-server refuses fails `be`; one on a hosted block does not host it; a module that stops is named; be-host refuses
-`Grant::Process`.
+websockets are refused; one runs behind a proxy that fills in the credentials, with no token here; two run at once; one
+whose server went away fails, and its edit is never sent; an edit the server refuses fails `be`; one on a hosted block
+does not host it; a module that stops is named; be-host refuses `Grant::Process`.
 
 ### 3. `be`'s own verbs know no type
 
@@ -294,8 +308,8 @@ which others link to it. What `a_choice_option_takes_a_colour_an_icon_and_closes
 
 Depends on: steps 3 and 4.
 
-`rows`, `new`, `import` and a row's verbs after its id, so `be ID` too. `pull-request` stays in `be` for this step
-and runs `ID --json` and `ID set`.
+`rows`, `new`, `import` and a row's verbs after its id, so `be ID` too. `pull-request` stays in `be` until step 6, with
+what it uses of `tracker.rs` (`show`, `update`, `closed_option` and reading the prefix).
 
 An import looks titles and old ids up in maps. Today it goes through every row for each cell.
 
@@ -306,13 +320,13 @@ Tests: a CSV of 5,000 rows that link to each other imports; `ID --json` has the 
 
 Depends on: step 5.
 
-- `pull-request` in the database app, which reads the event with serde_json. Its options take the place of
-  `BE3_STATUS_FIELD`, `BE3_REVIEW_STATUS` and `BE3_DONE_STATUS`, as a wasm program here has no environment, and
-  `.github/workflows/tracker.yml` passes those the repository has set. GitHub takes that file from the pull request's
-  merge with main, while `be` is always the live one. So the new file fails against the old `be` from the moment this
-  step's pull request opens until its deploy: rerun what failed then. A pull request whose merge is still from before
-  the step runs the old file after the deploy, which names the event's file as an argument: that fails too, and its rows
-  are moved by hand or by rerunning it once its merge is newer.
+- `pull-request` in the database app, which reads the event with serde_json, and what it used of `tracker.rs` goes. Its
+  options take the place of `BE3_STATUS_FIELD`, `BE3_REVIEW_STATUS` and `BE3_DONE_STATUS`, as a wasm program here has no
+  environment, and `.github/workflows/tracker.yml` passes those the repository has set. GitHub takes that file from the
+  pull request's merge with main, while `be` is always the live one. So the new file fails against the old `be` from the
+  moment this step's pull request opens until its deploy: rerun what failed then. A pull request whose merge is still
+  from before the step runs the old file after the deploy, which names the event's file as an argument: that fails too,
+  and its rows are moved by hand or by rerunning it once its merge is newer.
 - `be new` in place of `new-database`, with the database's `setup`. Tests: a database made and set up so has a list
   view, a Title field and its prefix; `setup` run again changes nothing.
 - be-tool-cli no longer depends on be-type-database, be-type-text or be-sdk-ui-database, but for its tests. A test holds
