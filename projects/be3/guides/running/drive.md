@@ -176,7 +176,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `X,Y` in the tree's pixels, or `X,Y,W,H` for an area;
 - `#TEST_ID > TARGET` for a target within that node, such as one of two rows that read the same:
   `'#file-tree.files > TreeItem "Plans"'` is the row of the files, and with `#file-tree.page` that of
-  the page beside them;
+  the page beside them. Text that ends in a quoted name may stand for the node too:
+  `'TreeItem "My files" > Button "New here"'` is the plus of that row;
 - text in one line of the tree: `'"Send invitation"'`, `'Button "Create"'`. A match inside
   another match is the same target; unrelated matches are an error that lists them.
 
