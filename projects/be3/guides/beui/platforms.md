@@ -94,7 +94,21 @@ renderer it makes on the main window's device (`Renderer::beside`) once the plat
 surface; a lost device is replaced by the main window's renderer and the others are made again.
 The fastest
 display's refresh paces the frames, which draw them all, and a driver shoots any of them
-(`drive shot FILE in WINDOW`). Accessibility is published for the main window alone.
+(`drive shot FILE in WINDOW`).
+
+**Top-level windows.** A platform that opens a window beside the main one whenever it is asked
+(activities on Android) hands the app `TopLevels` through `Setup`, and the runner
+then hosts windows `Placed`: a program opens one with
+`<Window placement={top_level_placement()}>` (`beui::top_level_placement`, `None` where the
+platform opens none, and a `Window` placed anywhere else is an overlay). Each has its own title
+and icon (`Appearance`), safe area, back handling and other requests (`show_window`), accessibility tree
+(`publish_accessibility`, `App::accessibility`), surface and renderer. The platform hears
+`raise_window` for `WindowHandle::raise`, and keeps apart what can happen to one:
+`App::suspended(window)` lets its surface go while the others draw on; `WindowReports::covered`
+says what of its own edges is covered; and `WindowReport::Closed` says the person closed it. One
+with no surface stays as it is and draws nothing. The dummy platform opens them too
+(`Dummy::top_levels`, `BEUI_HEADLESS_TOP_LEVELS`), and in a test `Stepped::with_top_levels` does,
+whose `simulate` covers, uncovers, focuses and closes one as the system would.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
 `fullscreen` through its `WindowReports`, which a platform may clone and keep. A window beside the main one tells the
@@ -439,6 +453,17 @@ changed since. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
 unless a long frame is running. The program goes on when its activity is closed, as
 Back does, until Android ends the process; an activity opened again shows it where it was.
+
+A top-level window is an activity of its own, `BeuiWindow`, which the program's manifest lists
+with `documentLaunchMode="intoExisting"`: a document, so a card in Recents, whose intent names the window
+(`beui-window:ID`), and whose name and icon follow the window's. Everything is one process, one
+runner and one GPU device; an activity holds the view, surface, insets, keyboard, back gesture
+and accessibility tree of its window, which every native call names (`activity.rs`'s `Shown`).
+An activity stopped has no surface. One the system ended to save memory leaves its window open and is
+made again when its card is pressed or the window raised; one the person closed, by its card or by
+Back with nothing to go back to, closes its window. A card left by a process that ended starts the
+program and goes. A file picker, a permission and a share go to the activity in front
+(`on_front_activity`), and what is the program's own to the main one (`on_activity`).
 Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
