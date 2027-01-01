@@ -1,5 +1,7 @@
 use be_sdk_ui::bytes_label;
-use be_wasm_stack_api::{ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies};
+use be_wasm_stack_api::{
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn,
+};
 use beui::icons::ICON_CLOUD;
 use beui::reactive::*;
 use beui::styled::*;
@@ -262,10 +264,16 @@ fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
 fn FileLine(file: ReadSignal<(usize, File)>) -> NodeId {
     let name = create_memo(move || file.with(|(_, file)| file.name.clone()));
     let detail = create_memo(move || file.with(|(_, file)| file.detail.clone()));
+    let shared = create_memo(move || file.with(|(_, file)| file.shared.clone()));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <ListItem grow=1.0>
-                <Text>{name}</Text>
+                <List spacing=Space::None>
+                    <Text>{name}</Text>
+                    <Show value={shared}>|shared: ReadSignal<String>|
+                        <Text style=TextStyle::CAPTION>{shared}</Text>
+                    </Show>
+                </List>
             </ListItem>
             <Text style=TextStyle::CAPTION>{detail}</Text>
         </List>
@@ -286,6 +294,8 @@ struct Group {
 #[derive(Clone, Debug, PartialEq)]
 struct File {
     name: String,
+    /// What others read that it goes onto or into.
+    shared: Option<String>,
     detail: String,
 }
 
@@ -298,10 +308,12 @@ fn added(compared: &Compared) -> (u64, u64) {
     })
 }
 
-/// How each kind of file is told of, in the order they are.
-const KINDS: [(&[Arrives], &str, &str, bool); 10] = [
+/// How each kind of file is told of, in the order they are: whether others see it, and whether it
+/// is told openly.
+const KINDS: [(&[Arrives], bool, &str, &str, bool); 10] = [
     (
         &[Arrives::Another],
+        false,
         "In another account",
         "Another account on this server has these, so nothing can be added to this one. Use that account.",
         true,
@@ -314,46 +326,52 @@ const KINDS: [(&[Arrives], &str, &str, bool); 10] = [
             Arrives::Unsaved,
             Arrives::SetAside,
             Arrives::BothWrote,
+            Arrives::Locked,
         ],
+        false,
         "Stay on this device",
         "These can’t be added. The account on this device keeps them.",
         true,
     ),
-    (&[Arrives::Workspace], "New workspaces", "", false),
-    (&[Arrives::MyFiles], "My files", "", false),
     (
-        &[Arrives::MyFilesBeside],
-        "My files, in a new workspace",
-        "",
-        false,
-    ),
-    (&[Arrives::Added], "New files", "", false),
-    (
-        &[Arrives::AddedShared],
-        "New files in workspaces of others",
-        "Everyone they are shared with sees these files.",
-        false,
+        &[Arrives::Added, Arrives::MyFiles, Arrives::MyFilesBeside],
+        true,
+        "New files that others see",
+        "Everyone who sees what they go into sees them too.",
+        true,
     ),
     (
         &[Arrives::Changed],
+        true,
+        "Changed files that others see",
+        "Everyone they are shared with sees your changes, merged with what is there.",
+        true,
+    ),
+    (&[Arrives::Workspace], false, "New workspaces", "", false),
+    (&[Arrives::MyFiles], false, "My files", "", false),
+    (
+        &[Arrives::MyFilesBeside],
+        false,
+        "My files, in a workspace of their own",
+        "",
+        false,
+    ),
+    (&[Arrives::Added], false, "New files", "", false),
+    (
+        &[Arrives::Changed],
+        false,
         "Changed files",
         "Your changes are merged with what is there.",
         false,
     ),
-    (
-        &[Arrives::Shared],
-        "Changed files of others",
-        "Everyone they are shared with sees your changes.",
-        false,
-    ),
-    (&[Arrives::Deleted], "Trash", "", false),
+    (&[Arrives::Deleted], false, "Trash", "", false),
 ];
 
 fn groups(compared: &Compared) -> Vec<Group> {
     let mut groups = Vec::new();
-    for (kinds, title, says, told) in KINDS {
+    for (kinds, others, title, says, told) in KINDS {
         let rows: Vec<&AttachedRow> = (compared.rows.iter())
-            .filter(|row| kinds.contains(&row.arrives))
+            .filter(|row| kinds.contains(&row.arrives) && row.shared.is_some() == others)
             .collect();
         if rows.is_empty() {
             continue;
@@ -363,10 +381,7 @@ fn groups(compared: &Compared) -> Vec<Group> {
         });
         groups.push(Group {
             title,
-            amount: match told {
-                true => count(blocks),
-                false => amount(blocks, bytes),
-            },
+            amount: amount(blocks, bytes),
             says,
             told,
             files: rows.into_iter().map(file).collect(),
@@ -390,6 +405,7 @@ fn file(row: &AttachedRow) -> File {
             Arrives::MyFiles | Arrives::MyFilesBeside => "Files and folders".to_owned(),
             _ => named(row.name.as_ref()),
         },
+        shared: row.shared.as_ref().map(shared),
         detail: match row.arrives {
             Arrives::Another => String::new(),
             Arrives::Damaged => "Damaged".to_owned(),
@@ -398,6 +414,7 @@ fn file(row: &AttachedRow) -> File {
             Arrives::Unsaved => "Has unsaved changes".to_owned(),
             Arrives::SetAside => "Has changes that were set aside".to_owned(),
             Arrives::BothWrote => "Written in on both sides".to_owned(),
+            Arrives::Locked => "Can’t be opened in the other account yet".to_owned(),
             _ => amount(row.blocks, row.bytes),
         },
     }
@@ -411,7 +428,20 @@ fn apart(row: &ApartRow) -> File {
     };
     File {
         name: named(row.name.as_ref()),
+        shared: None,
         detail: detail.to_owned(),
+    }
+}
+
+fn shared(shared: &SharedIn) -> String {
+    let by = match &shared.by {
+        SharedBy::You => "you",
+        SharedBy::Contact(name) => name,
+        SharedBy::Someone => "someone else",
+    };
+    match &shared.name {
+        Some(name) => format!("In “{name}”, shared by {by}"),
+        None => format!("Shared by {by}"),
     }
 }
 
@@ -427,5 +457,8 @@ fn count(blocks: u64) -> String {
 }
 
 fn amount(blocks: u64, bytes: u64) -> String {
-    format!("{}, {}", count(blocks), bytes_label(bytes))
+    match bytes {
+        0 => count(blocks),
+        bytes => format!("{}, {}", count(blocks), bytes_label(bytes)),
+    }
 }

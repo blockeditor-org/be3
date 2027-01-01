@@ -49,10 +49,8 @@ pub enum Arrives {
     Deleted,
     /// On both sides and changed here.
     Changed,
-    /// New, in this block that is there: another's (`by`), or this account's.
-    Added { inside: Uuid, by: Option<Uuid> },
-    /// Changed here, and another's there, who lets this account edit it.
-    Shared { by: Option<Uuid> },
+    /// New, in this block that is there.
+    Added { inside: Uuid },
     /// Another's there, who does not let this account edit it, if it may know who: nothing is
     /// attached while there is one.
     Another { of: Option<Uuid> },
@@ -75,6 +73,8 @@ pub enum Why {
     SetAside,
     /// Its log went on in both places.
     BothWrote,
+    /// This device has no key yet for what the server has of it, or of what it goes into.
+    Locked,
 }
 
 impl Why {
@@ -107,10 +107,21 @@ pub struct Row {
     pub block: Option<Uuid>,
     pub name: Option<String>,
     pub arrives: Arrives,
+    /// Who else reads what it goes onto or into, and so sees it too.
+    pub shared: Option<Shared>,
     /// Of `block` and what is new in it.
     pub blocks: u64,
     /// At most: what the account's space already holds of it counts too.
     pub bytes: u64,
+}
+
+/// A block that others were let into, as its signed logs say (`Peer::shared_at`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Shared {
+    pub block: Uuid,
+    pub name: Option<String>,
+    /// Whose it is, if this account may know.
+    pub owner: Option<Uuid>,
 }
 
 /// A file that both sides have, and that lies elsewhere on one of them: attaching leaves it where it
@@ -273,7 +284,11 @@ pub async fn survey<S: ObjectStore>(
         let listing = be_block_protocol::Listing::Children(BlockParent::Block(*files));
         empty &= to.listing(listing).await?.blocks.is_empty();
     }
-    let in_own = !there.contains_key(&beside(0)[0]) && (empty || came_from_there);
+    let mut in_own = !there.contains_key(&beside(0)[0]) && (empty || came_from_there);
+    // Whoever made one under its id first would read all that goes into it.
+    for files in theirs.iter().filter_map(|files| there.get(files)) {
+        in_own = in_own && is_mine(to, files).await?;
+    }
     let mut places = theirs;
     let mut asides = vec![theirs];
     if !in_own {
@@ -285,9 +300,7 @@ pub async fn survey<S: ObjectStore>(
             loop {
                 let place = beside(time)[at];
                 let gone = match there.get(&place) {
-                    Some(there) => {
-                        whose(to, there).await? != Ok(None) || deleted(to, there).await?
-                    }
+                    Some(there) => !is_mine(to, there).await? || deleted(to, there).await?,
                     None => taken.contains(&place),
                 };
                 if !gone {
@@ -310,27 +323,28 @@ pub async fn survey<S: ObjectStore>(
         made: Vec::new(),
         carried: Vec::new(),
     };
-    let row = |summary: &BlockSummary, arrives, blocks, bytes| Row {
+    let row = |summary: &BlockSummary, arrives, shared, blocks, bytes| Row {
         block: Some(summary.id),
         name: from
             .metadata(summary)
             .ok()
             .and_then(|metadata| metadata.name()),
         arrives,
+        shared,
         blocks,
         bytes,
     };
     // The row each new block counts in.
     let mut counted_in: HashMap<Uuid, usize> = HashMap::new();
     let mut my_files = None;
-    // Whose each block is that something new goes into (`whose`).
-    let mut owners: HashMap<Uuid, Result<Option<Uuid>, Why>> = HashMap::new();
+    // Who else reads each block that something new goes into (`goes_onto`).
+    let mut readers: HashMap<Uuid, Result<Option<Shared>, Why>> = HashMap::new();
     // What comes into My files and into Unfiled.
     let mut into: [Vec<Uuid>; 2] = Default::default();
     for summary in order {
         let block = summary.id;
         if taken.contains(&block) {
-            let at = survey.row(row(summary, Arrives::Another { of: None }, 1, 0));
+            let at = survey.row(row(summary, Arrives::Another { of: None }, None, 1, 0));
             counted_in.insert(block, at);
             continue;
         }
@@ -345,7 +359,7 @@ pub async fn survey<S: ObjectStore>(
             };
             if !same {
                 survey.apart.push(Apart {
-                    name: row(summary, Arrives::Changed, 0, 0).name,
+                    name: row(summary, Arrives::Changed, None, 0, 0).name,
                     lies: match (here, elsewhere) {
                         (BlockParent::Detached, _) => Lies::TrashedHere,
                         (_, BlockParent::Detached) => Lies::TrashedThere,
@@ -362,24 +376,20 @@ pub async fn survey<S: ObjectStore>(
         if let Some(there) = there {
             if !there.access.can_edit() {
                 let another = Arrives::Another { of: there.author };
-                survey.row(row(summary, another, 1, 0));
+                survey.row(row(summary, another, None, 1, 0));
                 continue;
             }
-            match brings {
-                Ok(brings) => {
-                    let arrives = match brings.owner() {
-                        owner if owner == Some(to.account()) => Arrives::Changed,
-                        by => Arrives::Shared { by },
-                    };
+            let onto = goes_onto(to, there).await?;
+            let told = match brings.and_then(|brings| Ok((brings, onto?))) {
+                Ok((brings, shared)) => {
                     let bytes = summary.size.saturating_sub(there.size);
-                    survey.row(row(summary, arrives, 1, bytes));
                     let lies = there.parent.unwrap_or(BlockParent::Detached);
                     survey.carried.push((brings, lies));
+                    row(summary, Arrives::Changed, shared, 1, bytes)
                 }
-                Err(why) => {
-                    survey.row(row(summary, Arrives::Stays(why), 1, 0));
-                }
-            }
+                Err(why) => row(summary, Arrives::Stays(why), None, 1, 0),
+            };
+            survey.row(told);
             continue;
         }
         let lay_in = lies_in(summary, &own);
@@ -389,31 +399,30 @@ pub async fn survey<S: ObjectStore>(
         };
         let known = parent.block().and_then(|parent| counted_in.get(&parent));
         let known = known.copied().filter(|_| lay_in.is_none());
-        let onto = match parent
-            .block()
-            .filter(|_| known.is_none() && lay_in.is_none())
-        {
-            Some(inside) => all_there.get(&inside),
-            None => None,
-        };
+        let onto = parent.block().filter(|_| known.is_none());
+        let onto = onto.and_then(|inside| all_there.get(&inside));
         if let Some(onto) = onto.filter(|onto| !onto.access.can_edit()) {
             let another = Arrives::Another { of: onto.author };
-            let at = survey.row(row(summary, another, 1, 0));
+            let at = survey.row(row(summary, another, None, 1, 0));
             counted_in.insert(block, at);
             continue;
         }
         if let Some(onto) = onto
-            && !owners.contains_key(&onto.id)
+            && !readers.contains_key(&onto.id)
         {
-            owners.insert(onto.id, whose(to, onto).await?);
+            readers.insert(onto.id, goes_onto(to, onto).await?);
         }
-        let owner = onto.map_or(Ok(None), |onto| owners[&onto.id]);
+        let shared = onto.map_or(Ok(None), |onto| readers[&onto.id].clone());
         let stays = |at: usize| matches!(survey.rows[at].arrives, Arrives::Stays(_));
         let (at, brings) = match (brings, known) {
             (_, Some(at)) if stays(at) => (at, None),
-            (Err(why), _) => (survey.row(row(summary, Arrives::Stays(why), 0, 0)), None),
-            (Ok(_), None) if let Err(why) = owner => {
-                (survey.row(row(summary, Arrives::Stays(why), 0, 0)), None)
+            (Err(why), _) => {
+                let stays = row(summary, Arrives::Stays(why), None, 0, 0);
+                (survey.row(stays), None)
+            }
+            (Ok(_), None) if let Err(why) = shared => {
+                let stays = row(summary, Arrives::Stays(why), None, 0, 0);
+                (survey.row(stays), None)
             }
             (Ok(brings), Some(at)) => (at, Some(brings)),
             (Ok(brings), None) if lay_in.is_some() => {
@@ -422,22 +431,26 @@ pub async fn survey<S: ObjectStore>(
                         block: None,
                         name: (!in_own).then(|| names.workspace.clone()),
                         arrives: Arrives::MyFiles { own: in_own },
+                        shared: None,
                         blocks: 0,
                         bytes: 0,
                     })
                 });
+                let others = &mut survey.rows[at].shared;
+                *others = others.take().or(shared.ok().flatten());
                 (at, Some(brings))
             }
             (Ok(brings), None) => {
                 let arrives = match parent {
                     BlockParent::Root => Arrives::Workspace,
                     BlockParent::Detached => Arrives::Deleted,
-                    BlockParent::Block(inside) => Arrives::Added {
-                        inside,
-                        by: owner.ok().flatten(),
-                    },
+                    BlockParent::Block(inside) => Arrives::Added { inside },
                 };
-                (survey.row(row(summary, arrives, 0, 0)), Some(brings))
+                let shared = shared.ok().flatten();
+                (
+                    survey.row(row(summary, arrives, shared, 0, 0)),
+                    Some(brings),
+                )
             }
         };
         survey.rows[at].blocks += 1;
@@ -469,7 +482,7 @@ pub async fn survey<S: ObjectStore>(
             Ok(_) => {}
             Err(error) => {
                 let why = Why::of(error)?;
-                survey.row(row(summary, Arrives::Stays(why), 1, 0));
+                survey.row(row(summary, Arrives::Stays(why), None, 1, 0));
                 if summary.id == own[0] {
                     listed.clone_from(&into[0]);
                 }
@@ -508,6 +521,7 @@ fn unread<S: ObjectStore>(from: &Peer<S>, lost: &[&BlockSummary]) -> Vec<Row> {
                 block: Some(block),
                 name,
                 arrives: Arrives::Stays(why),
+                shared: None,
                 blocks,
                 bytes: 0,
             }),
@@ -581,14 +595,30 @@ fn walk(held: &[BlockSummary]) -> Walked<'_> {
     Walked { order, lost }
 }
 
-/// The account whose the block is that `there` tells of, as its signed logs say, not the server:
-/// none where it is this one's. What goes into it is read by whoever may read it.
-async fn whose<S: ObjectStore>(
+/// Whether the block `there` tells of is this account's, as its signed logs say, not the server.
+async fn is_mine<S: ObjectStore>(to: &Peer<S>, there: &BlockSummary) -> Result<bool, ClientError> {
+    match to.signed_onto(there, there.owner_only).await {
+        Ok(owner) => Ok(owner == to.account()),
+        Err(error) => Why::of(error).map(|_| false),
+    }
+}
+
+/// Who else reads what goes onto or into the block `there` tells of, as its signed logs say.
+async fn goes_onto<S: ObjectStore>(
     to: &Peer<S>,
     there: &BlockSummary,
-) -> Result<Result<Option<Uuid>, Why>, ClientError> {
-    match to.signed_onto(there, there.owner_only).await {
-        Ok(owner) => Ok(Ok(Some(owner).filter(|owner| *owner != to.account()))),
+) -> Result<Result<Option<Shared>, Why>, ClientError> {
+    let shared = async {
+        to.signed_onto(there, there.owner_only).await?;
+        let Some((block, owner)) = to.shared_at(there.id).await? else {
+            return Ok(None);
+        };
+        let name = to.metadata(&to.summary(block).await?)?.name();
+        Ok(Some(Shared { block, name, owner }))
+    };
+    match shared.await {
+        Ok(shared) => Ok(Ok(shared)),
+        Err(ClientError::Locked(_)) => Ok(Err(Why::Locked)),
         Err(error) => Why::of(error).map(Err),
     }
 }

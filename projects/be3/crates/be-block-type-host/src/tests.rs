@@ -205,6 +205,7 @@ mod edits_set_aside_that_read_again_are_told_once;
 mod edits_typed_offline_beside_a_commit_kept_here_reach_the_server_with_it;
 mod edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges;
 mod edits_typed_offline_whose_seal_before_joining_fails_reach_the_server;
+mod files_go_beside_a_my_files_or_unfiled_that_is_anothers;
 mod files_in_my_files_that_does_not_open_are_brought;
 mod fleet;
 mod memory_store;
@@ -226,6 +227,7 @@ mod what_an_attach_writes_is_there_once_wherever_it_stops;
 mod what_an_edit_is_numbered_by_is_on_the_disk_before_it_goes;
 mod what_goes_into_a_block_of_another_account_is_told;
 mod what_my_files_take_after_an_attach_goes_to_the_same_workspace;
+mod what_others_see_of_an_attach_is_told_though_the_account_owns_it;
 mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless

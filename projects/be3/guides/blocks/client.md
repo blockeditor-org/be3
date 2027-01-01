@@ -860,7 +860,9 @@ sends it. `Peer::write` does both.
   there, else into a workspace made for it, whose id is worked out from the local
   account, so a second attach finds it, or makes the next one where it was deleted or is another's.
   Whose a block is that something goes onto or into is read from its signed logs
-  (`Peer::signed_onto`), never from its summary, and told where it isn't the account's.
+  (`Peer::signed_onto`), never from its summary, and so is who else reads it
+  (`Peer::shared_at`), which its row tells whoever owns it (`Row::shared`). A My files or Unfiled
+  that is another's by its log takes nothing.
   What a block brings is `Peer::brings`: its commits, what it holds for good
   (`Table::ForGood`: a repository's versions, which none of its commits names),
   its name where no commit holds that, and its signed log as imported history, each

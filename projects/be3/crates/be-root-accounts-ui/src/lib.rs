@@ -11,6 +11,7 @@ mod step;
 mod welcome;
 
 pub use attach::{AttachPage, AttachToPage};
+use be_wasm_stack_api::AttachedTo;
 pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
 pub use open_link::LinkPage;
 pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
@@ -27,8 +28,8 @@ pub struct AccountRow {
     pub has_last_organization: bool,
     pub current: bool,
     pub companies: Vec<String>,
-    /// The account its files were added to, where some of them stayed.
-    pub attached_to: Option<String>,
+    /// The account its files were added to.
+    pub attached_to: Option<AttachedTo>,
 }
 
 #[component]
@@ -164,9 +165,13 @@ pub fn AccountDetails(account: Memo<AccountRow>) -> NodeId {
     let seen_by = create_memo(move || administrators_note(&account.get().companies));
     let attached = create_memo(move || {
         let to = account.get().attached_to?;
-        Some(format!(
-            "Its files were added to {to}. Some stayed here, or were not taken."
-        ))
+        let name = to.name;
+        Some(match to.stays {
+            true => format!("Its files were added to {name}. Some stayed here, or were not taken."),
+            false => format!(
+                "Its files are being added to {name}. It goes from this device once all are there."
+            ),
+        })
     });
     view! {
         <List spacing=Space::Xs2>

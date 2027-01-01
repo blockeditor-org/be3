@@ -5,7 +5,7 @@
 use be_host_base::{host, notices};
 use be_host_stack::accounts::{Attached, ServerLocation};
 use be_host_stack::attach::{self, Compared, Left, Local};
-use be_wasm_stack_api::Comparing;
+use be_wasm_stack_api::{AttachedTo, Comparing};
 use uuid::Uuid;
 
 use crate::{Account, StackState};
@@ -16,6 +16,9 @@ pub struct Attaching {
     local: Local,
     /// Whether the two are being compared, or its files added.
     asked: Option<host::Mailbox>,
+    /// The edits kept back, as the two were compared: one sent or discarded since says anew what
+    /// is left to add.
+    unsent: usize,
     compared: Option<Result<Compared, String>>,
     adding: bool,
     error: Option<String>,
@@ -63,12 +66,14 @@ impl StackState {
         if !self.signed_in || self.account.server != ServerLocation::Local {
             return;
         }
+        // Closed first: a stop in between leaves it an account like any other.
+        self.choose_account();
         if let Err(error) = self.store.set_attaching(Some(self.account.id)) {
             notices::report(format!("The account could not be attached: {error}"));
+            self.switch_account(self.account.clone());
             return;
         }
         self.resume_attaching();
-        self.choose_account();
     }
 
     /// Attaches nothing, and opens the local account again.
@@ -161,6 +166,10 @@ impl StackState {
     pub(crate) fn serve_attaching(&mut self, changed: bool) {
         let status = be_host_stack::status();
         if let Some(attaching) = &mut self.attaching {
+            if attaching.asked.is_none() && attaching.unsent != status.unsent {
+                attaching.unsent = status.unsent;
+                attaching.compared = None;
+            }
             if status.connected && attaching.compared.is_none() && attaching.asked.is_none() {
                 let compared = attach::compare(attaching.local.clone());
                 attaching.asked = Some(crate::request(compared, StackState::compared));
@@ -175,7 +184,11 @@ impl StackState {
         if again {
             self.finishing = Finishing::Due;
         }
-        if !status.connected || status.waiting > 0 || status.syncing {
+        // They wait to be sent in the organization they were added in (`goes_on_in`).
+        let personal = (self.organization.as_ref()).is_some_and(|organization| {
+            organization.kind == be_block_protocol::OrganizationKind::Personal
+        });
+        if !personal || !status.connected || status.waiting > 0 || status.syncing {
             return;
         }
         let open = |attached: &Attached| {
@@ -232,8 +245,7 @@ impl StackState {
         };
     }
 
-    /// The accounts the person is shown: not a local one whose files are only still to be sent, nor
-    /// the one being attached to another.
+    /// The accounts the person is shown: not the one being attached to another.
     pub(crate) fn account_rows(&self, listed: bool) -> Vec<be_wasm_stack_api::AccountRow> {
         let attached = self.store.attached();
         let mut rows =
@@ -255,14 +267,17 @@ impl StackState {
             if self.attaching.is_some() {
                 return false;
             }
-            let Some(attached) = attached.iter().find(|attached| attached.local == id) else {
-                return true;
-            };
-            let to = (self.book.accounts().iter()).find(|account| {
-                account.server.key() == attached.to.0 && account.id == attached.to.1
+            let attached = attached.iter().find(|attached| attached.local == id);
+            row.attached_to = attached.and_then(|attached| {
+                let to = (self.book.accounts().iter()).find(|account| {
+                    account.server.key() == attached.to.0 && account.id == attached.to.1
+                })?;
+                Some(AttachedTo {
+                    name: to.name.clone(),
+                    stays: attached.stays,
+                })
             });
-            row.attached_to = to.map(|to| to.name.clone());
-            attached.stays
+            true
         });
         rows
     }
@@ -274,8 +289,10 @@ impl StackState {
             && (self.organizations_loaded || self.organizations_load_failed);
         let comparing = match &attaching.compared {
             _ if unlisted => {
-                let why = self.organization_error.as_ref().map(|error| &error.why);
-                Comparing::Failed(why.map_or("You’re offline.", |why| why).to_owned())
+                let why = self.organization_error.as_ref();
+                why.map_or(Comparing::Offline, |error| {
+                    Comparing::Failed(error.why.clone())
+                })
             }
             Some(Ok(compared)) => Comparing::Done(compared.shown.clone()),
             Some(Err(why)) => Comparing::Failed(why.clone()),
@@ -302,6 +319,7 @@ impl Attaching {
             account,
             local,
             asked: None,
+            unsent: 0,
             compared: None,
             adding: false,
             error: None,

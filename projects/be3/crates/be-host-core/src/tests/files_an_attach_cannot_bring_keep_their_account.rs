@@ -1,4 +1,5 @@
 use be_type_text::TextBlock;
+use be_wasm_stack_api::AttachedTo;
 
 use super::*;
 
@@ -31,7 +32,11 @@ fn files_an_attach_cannot_bring_keep_their_account() {
         Some(local.attached_to.clone())
     };
     let view = opens(&mut core, |view| view.settings.is_some());
-    assert_eq!(attached_to(&view), Some(Some("Counter".to_owned())));
+    let to = AttachedTo {
+        name: "Counter".to_owned(),
+        stays: true,
+    };
+    assert_eq!(attached_to(&view), Some(Some(to)));
     core.ask(CoreCommand::ForgetAccount(key));
     let view = opens(&mut core, |view| view.accounts.len() == 1);
     assert_eq!(attached_to(&view), Some(None));

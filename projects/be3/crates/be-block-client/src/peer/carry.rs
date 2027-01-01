@@ -225,6 +225,8 @@ impl<S: ObjectStore> Peer<S> {
             }
             None => false,
         };
+        // What it came to hold for good needs no look: that is held before what names it is saved,
+        // and until then nobody has it.
         if there.is_some() && commits.is_empty() && logged == log.len() && !defined {
             return Ok(None);
         }
@@ -283,6 +285,58 @@ impl<S: ObjectStore> Peer<S> {
         }
         let owner = self.checked_access(block).await?.1.owner;
         owner.map(Uuid::from_bytes).ok_or_else(forged)
+    }
+
+    /// Where others were let in of `block` and what it lies in, as the signed logs say: the
+    /// highest such block, all below which they read too, with whose it is. None where this
+    /// account alone reads `block`, but for who administers the organization.
+    pub async fn shared_at(
+        &self,
+        block: Uuid,
+    ) -> Result<Option<(Uuid, Option<Uuid>)>, ClientError> {
+        use be_block_keys::{Level, Placement};
+        let me = self.account.into_bytes();
+        let (mut shared, mut at, mut root) = (None, block, None);
+        for _ in 0..be_block_keys::MAX_ANCESTRY {
+            let placement = match self.pending_placement(at) {
+                Some(placement) => placement,
+                None => {
+                    let checked = match root {
+                        Some(root) => self.checked_from(at, root).await,
+                        None => self.checked_access(at).await.map(|(_, checked)| checked),
+                    };
+                    let checked = match checked {
+                        // What it lies in is another's, who reads it.
+                        Err(error) if error.is_lost_access() => {
+                            return Ok(shared.or(Some((block, None))));
+                        }
+                        checked => checked?,
+                    };
+                    let mut levels = checked.grants.iter();
+                    let others =
+                        levels.any(|(account, (level, _))| *account != me && *level >= Level::View);
+                    if others
+                        || checked.partial
+                        || checked.share_links.values().any(Option::is_some)
+                    {
+                        shared = Some((at, checked.owner.map(Uuid::from_bytes)));
+                    }
+                    checked.placement()
+                }
+            };
+            // Nothing above one that its owner alone reads opens it.
+            let alone = self.keys.scope_key(at);
+            let alone = alone.is_some_and(|key| self.keys.owner_only_covers(key));
+            let Some(Placement::Block {
+                block: up,
+                root: pinned,
+            }) = placement.filter(|_| !alone)
+            else {
+                break;
+            };
+            (at, root) = (Uuid::from_bytes(up), Some(pinned));
+        }
+        Ok(shared)
     }
 
     /// How many entries of `log`, its first, are what the log of the block `there` tells of holds,
@@ -540,12 +594,6 @@ impl<S: ObjectStore> Peer<S> {
 }
 
 impl Brings {
-    /// Whose the block is that it goes on in the account it goes to: none where that has no such
-    /// block.
-    pub fn owner(&self) -> Option<Uuid> {
-        self.owner
-    }
-
     /// The hold of what it holds for good.
     fn held(&self) -> Vec<Op> {
         let hold = (!self.for_good.is_empty()).then(|| {

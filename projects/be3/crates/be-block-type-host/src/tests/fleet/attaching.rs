@@ -210,6 +210,16 @@ impl Attaching {
         signed_in(&self.server, &self.rounds, &phrase, &token)
     }
 
+    /// Has `another` make the workspace `id`, whoever that id is kept for.
+    pub(in crate::tests) fn plant(&mut self, another: &Peer<MemoryStore>, id: Uuid) {
+        let account = self.elsewhere.account();
+        self.server.overlook(account, true);
+        self.beside(async {
+            workspace_as(another, id, "Planted").await;
+        });
+        self.server.overlook(account, false);
+    }
+
     /// Has the network carry so much from now on.
     pub(in crate::tests) fn carries(&self, up: Carries, down: Carries) {
         self.wire.up.send_replace(up);
@@ -411,7 +421,8 @@ pub(in crate::tests) async fn said(peer: &Peer<MemoryStore>, block: Uuid) -> Vec
         .collect()
 }
 
-/// Has `repository` hold a version for good, as a commit of its own.
+/// Has `repository` hold a version for good, as a commit of its own, then saves what names it, as
+/// a version command does.
 pub(in crate::tests) async fn hold_version(
     peer: &Peer<MemoryStore>,
     repository: Uuid,
@@ -429,6 +440,7 @@ pub(in crate::tests) async fn hold_version(
     let objects = [version];
     let held = peer.hold(repository, &objects, be_block_protocol::Hold::Lasting);
     held.await.expect("it is held");
+    write(peer, repository, &format!("{version:?}")).await;
     version
 }
 
