@@ -5641,7 +5641,8 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Some(carried))
     }
 
-    /// Uploads the objects among `objects` the server lacks and has `block` hold them all.
+    /// Uploads the objects among `objects` the server lacks and has `block` hold them all: once it
+    /// has the block, where that waits to be made.
     pub async fn hold(
         &self,
         block: Uuid,
@@ -5651,7 +5652,7 @@ impl<S: ObjectStore> Peer<S> {
         if objects.is_empty() {
             return Ok(());
         }
-        if self.is_attached() {
+        if self.is_attached() && !self.refs.creating(block) {
             match self.send_hold(block, objects, hold).await {
                 Err(error) if offline::unreachable(&error) => {}
                 sent => return sent,

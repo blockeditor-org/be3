@@ -212,6 +212,7 @@ mod a_move_taken_back_just_before_a_crash_stays_taken_back;
 mod a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again;
 mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
+mod a_new_block_replaced_before_the_server_has_it_holds_the_replacement;
 mod a_new_branch_takes_the_change_along_and_undoing_it_loses_none;
 mod a_new_branch_undone_as_the_connection_drops_gives_back_the_edit_made_on_it;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
@@ -1270,13 +1271,17 @@ impl Unanswered {
         asked: fn(be_wasm_ops::MethodId, &[u8]) -> bool,
         edits: impl FnOnce(),
     ) {
+        // An edit made before its block is in the session again goes as a seal.
+        wait_until("joined the sessions", |shared| {
+            shared.unsynced().is_empty()
+                && (shared.blocks.keys()).all(|block| shared.joined.contains(block))
+        });
         let relay = harness.relay();
-        let mut sent = relay.count(asked);
+        let sent = relay.count(asked);
         // From the edit on: what the block still had to say before it goes and is answered.
         relay.hold_requests_at(Arc::new(asked));
         edits();
-        let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
-        assert!(went, "the edit went to the server");
+        wait_until("sent the edit", |_| *sent.borrow() > 0);
         match self {
             Self::Lost => relay.offline(true),
             Self::Taken => {
