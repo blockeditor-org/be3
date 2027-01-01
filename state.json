@@ -278,15 +278,15 @@
       "builder": "glass",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798793941,
+      "stage": "submitted",
+      "since": 1798794408,
       "review": {
         "commit": "531c01f7f2fadd49b86a1675677e117902a90526",
         "passed": true,
         "notes": "Reviewed 531c01f7f2, the fixes since e822cca4d2, by reading only; no tests were run. Both must-fix items are settled: a task that itself came back is not set aside for another, which follows once it is handed in, with a test; and the timeline drops only the queued step before a task began. `next` and `wake` now share one rule, State::takes, which is simpler than before.\n\nSuggestion, which doesn't block: the doc comment of State::next still says \"its own that came back, else the one it has\" without the exception that `takes` states."
       },
-      "commit": null,
-      "report": "",
+      "commit": "531c01f7f2fadd49b86a1675677e117902a90526",
+      "report": "Task 41 is done on b/41-a-builder-takes-up-a.\nnext gives a builder its own task that came back before the one it works on, which goes back to the queue with its branch and review and is the next of its own after. A task that itself came back is not set aside for another: they follow one after another. To make the set-aside one come straight after, a builder now takes tasks given to it (builder:) before those anyone may take; the sheet's head says so.\nA builder at work is woken for each task of its that came back, by run and by return, and for a held one once it is released. Its message is the usual one, and the protocol says to commit and push first.\nreview on a task nobody works on says that nothing was recorded and what to run first.\nThe dashboard's timeline shows a task set aside as a gap, and a builder's lane names what it takes next. Only its script's syntax and that one filter were checked, not the page in a browser; it changes with the next deploy of the build server.\nRan: be-tool-factory:test, 32 pass, 3 of them new; its :fix builds. No conflict with main. Left: the doc comment of State::next does not repeat the exception State::takes states.",
       "returned": null
     }
   ],
