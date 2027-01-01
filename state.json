@@ -1086,15 +1086,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798845361,
+      "stage": "submitted",
+      "since": 1798846883,
       "review": {
         "commit": "b626b36071f4a5690c6bd9b63e2f050d09c83c6e",
         "passed": true,
         "notes": "Reviewed b626b36071. Both points are fixed.\n1. used.rs: both passes now go by what an at-rule holds (`Rule::holds_rules`): one around rules is filtered as `@media` is, one of declarations is kept whole. A statement without a body, or text after the last rule, panics. The test covers `@supports` (used and unused) and `@property`.\n2. testing_a_gui.md, Browser pages, says what a painting leaves out of its styles, and core.md no longer repeats it.\nNo painting changed in this commit, and from reading the code none should: the sheets have only @media, @keyframes and @font-face, which are treated as before. I ran no tests.\nDoes not block: `mentioned` would keep two unused faces of one font family, each for the other's sake. There is one face per family now."
       },
-      "commit": null,
-      "report": "",
+      "commit": "b626b36071f4a5690c6bd9b63e2f050d09c83c6e",
+      "report": "A browser painting now keeps, of its page's style sheets, only the rules, fonts, animations and theme colours that the page uses (beui-paint-snapshot, browser/used.rs), each rule on a line of its own. It still holds all it needs to be drawn. A rule stays when each tag, class, id and attribute its selector names is on some element of the page.\n\nChecked: all 71 paintings are remade, and the pinned rasterizer draws each exactly as before, pixel for pixel. Changing the .beui-beak[hidden] rule failed only tests of paintings that hold it, 4 of the 71.\n\nTests, all passing: beui-paint-snapshot (a new one for this), be-tool-paint-compare, beui-paint-raster, beui:html-test, beui-view:html-test, be-server-portal-ui:test.\n\nTime: a run of the three suites takes 1.2, 0.1 and 1.6 CPU seconds. They stay thorough all the same, because an edit beneath them compiles beui once more for linux_x86_64_html: 213 seconds of actions after an edit to beui-types, on this machine with 4 at once. projects/monorepo/decisions/verify_compiles_one_configuration_per_target.md rejects that cost in every verify. So a change to a rule or colour that a page does use still shows only in a thorough run.\n\nLeft undone: nothing.",
       "pictures": null,
       "returned": null
     }
