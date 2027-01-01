@@ -362,21 +362,21 @@ impl Painter {
         if color.is_clear() {
             return;
         }
-        let style = escaped(&format!(
-            "font: {}; fill: {}; white-space: pre;",
-            css::font(block.font()),
-            css::color(color)
-        ));
-        for line in block.lines() {
-            let shown = &block.text()[line.shown.clone()];
+        for part in block.lines().iter().flat_map(|line| &line.parts) {
+            let shown = &block.text()[part.bytes.clone()];
             if shown.trim().is_empty() {
                 continue;
             }
+            let style = escaped(&format!(
+                "font: {}; fill: {}; white-space: pre;",
+                css::font(part.font),
+                css::color(color)
+            ));
             self.emit(&format!(
                 "<text x=\"{}\" y=\"{}\" textLength=\"{}\" lengthAdjust=\"spacing\" style=\"{style}\">{}</text>",
-                number(origin.x + line.left),
-                number(origin.y + line.top + block.baseline()),
-                number(line.width),
+                number(origin.x + part.at.x),
+                number(origin.y + part.at.y),
+                number(part.width),
                 escaped(shown)
             ));
         }

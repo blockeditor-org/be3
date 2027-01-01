@@ -11,7 +11,7 @@ use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_SQUARE,
     ICON_SQUARE_CHECK, ICON_TRIANGLE_ALERT,
 };
-use beui_view::types::{Align, Color, Direction, Overflow, TextAlign, TextLayout};
+use beui_view::types::{Align, Color, Direction, Overflow, TextAlign, TextLayout, TextRun};
 
 use crate::button::Button;
 use crate::context_menu::{MenuAnchor, MenuPopup};
@@ -60,7 +60,11 @@ where
     let (scale, pixels) = (use_text_scale(), pixels_per_point());
     let text_width = move |text: &str| {
         let font = TextStyle::BODY.font(scale.get());
-        let laid = lay_out_text(text, font, TextLayout::DEFAULT, pixels.get());
+        let laid = lay_out_text(
+            &[TextRun::new(text, font)],
+            TextLayout::DEFAULT,
+            pixels.get(),
+        );
         laid.map_or(0.0, |laid| laid.size().x)
     };
     let metrics = GridMetrics {
