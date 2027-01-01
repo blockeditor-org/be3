@@ -6,7 +6,7 @@ use be_type_text::{TextBlock, TextContent};
 #[test]
 fn edits_from_elsewhere_land_in_order() {
     let block = Uuid::from_u128(0x7e47);
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     store.own(block, TextContent::CONTENT_TYPE);
     store.hold(None, TextBlock::of("hello world"));
     for (at, typed) in [(0, ">> "), (14, "!")] {

@@ -40,11 +40,11 @@ pub struct NewContent {
 }
 
 impl NewContent {
-    /// `content` as written by a member of `organization`, as `Peer::save` writes it.
-    pub fn of<C: BlockContent>(content: &C, organization: Uuid) -> Self {
+    /// `content` as `Peer::save` writes it.
+    pub fn of<C: BlockContent>(content: &C) -> Self {
         Self {
             parts: content.parts().into_owned(),
-            references: content.references_in(organization),
+            references: content.references(),
             derived: derived_metadata(content),
         }
     }
@@ -145,7 +145,6 @@ impl<S: ObjectStore> Peer<S> {
         C: LiveEdit + Clone + Default,
         Fut: Future<Output = Result<Vec<C::Op>, ClientError>>,
     {
-        let organization = self.organization();
         self.update(block, C::CONTENT_TYPE, |read: BlockRead| {
             let content = match &read.stored {
                 Some(stored) => C::from_stored(stored).map_err(ClientError::from),
@@ -168,7 +167,7 @@ impl<S: ObjectStore> Peer<S> {
                 if content.encode() == before {
                     return Ok(None);
                 }
-                Ok(Some(NewContent::of(&content, organization)))
+                Ok(Some(NewContent::of(&content)))
             }
         })
         .await

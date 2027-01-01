@@ -1198,20 +1198,12 @@ impl Modules {
             bytes,
             parts: Vec::new(),
         });
-        let (held, organization) = (journal.base.sequence, peer.organization());
+        let held = journal.base.sequence;
         let mut scope = Scope::of_block(summary.id);
         let answer = self
             .ask_reading(module, peer, &mut scope, |connection| {
                 let commits = Vec::new();
-                replicas::replay(
-                    connection,
-                    content_type,
-                    head,
-                    journal,
-                    held,
-                    commits,
-                    organization,
-                )
+                replicas::replay(connection, content_type, head, journal, held, commits)
             })
             .await;
         Ok(match (answer, scope.take_failure()) {
@@ -1249,7 +1241,6 @@ impl Modules {
         peer: &Peer<S>,
         content_type: Uuid,
         [base, ours, theirs]: [Option<Loaded>; 3],
-        organization: Uuid,
     ) -> Result<(Written, bool), String> {
         let Some(module) = self.module_of(content_type) else {
             return Err(unknown(content_type));
@@ -1257,7 +1248,7 @@ impl Modules {
         let mut scope = Scope::of([&base, &ours, &theirs].into_iter().flatten());
         let answer = self
             .ask_reading(module, peer, &mut scope, |connection| {
-                replicas::merge_parts(connection, content_type, base, ours, theirs, organization)
+                replicas::merge_parts(connection, content_type, base, ours, theirs)
             })
             .await;
         if let Some(failed) = scope.take_failure() {
@@ -1360,11 +1351,10 @@ impl Modules {
         &mut self,
         content_type: Uuid,
         bytes: &[u8],
-        organization: Uuid,
     ) -> Result<Description, String> {
         let bytes = bytes.to_vec();
         self.ask_type(content_type, |connection| {
-            replicas::describe(connection, content_type, bytes, organization)
+            replicas::describe(connection, content_type, bytes)
         })
         .await
     }
