@@ -27,12 +27,19 @@ export default async function (test) {
     await press("#text.surface");
     await drive("type", "mice");
     await drive("settle");
+    await drive("synced");
+    // The second page's build is the one the worker keeps.
+    await test.close();
+    await test.openPage();
+    const kept = async () => (await caches.open("be-host")).match("/?kept").then(Boolean);
+    await test.until(() => test.page.evaluate(kept), "the build to be the one kept");
     if (asked.length !== 0) throw new Error("the page reads the dictionary before a word is looked up");
     await looksUp("mice", "rodents");
     if (asked.length === 0) throw new Error("the page never read the dictionary");
+    await drive("synced");
 
     await test.close();
     await context.setOffline(true);
-    await test.openPage("", 'Label value="mice"');
+    await test.openPage();
     await looksUp("mice", "rodents");
 }
