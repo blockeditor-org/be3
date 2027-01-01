@@ -88,9 +88,9 @@ impl Factory<'_> {
         let head = self.git.needed_tip(&batch.branch)?;
         let pull = format!("{}/pull/{}", self.github.url(), batch.pull);
         if self.git.is_ancestor(&head, &main) {
-            return self.landed(&head, said);
+            return self.landed(batch.number, &head, said);
         }
-        let check = self.github.check(&head)?;
+        let check = self.github.check(&batch.branch, &head)?;
         // An autofix pushed since is verified by a run of its own.
         if self.git.needed_tip(&batch.branch)? != head || check == Check::Pending {
             let _ = writeln!(
@@ -141,16 +141,22 @@ impl Factory<'_> {
                     "origin",
                     &format!("{head}:refs/heads/main"),
                 ])?;
-                self.landed(&head, said)
+                self.landed(batch.number, &head, said)
             }
         }
     }
 
-    fn landed(&self, head: &str, said: &mut String) -> Result<Step> {
-        let update = self.update("run: land", |state| Ok(state.land(head, self.now)))?;
-        said.push_str("Landed on main:\n");
-        for landed in &update.answer {
-            let _ = writeln!(said, "  {}: {}", landed.id, landed.title);
+    fn landed(&self, number: u64, head: &str, said: &mut String) -> Result<Step> {
+        let update = self.update("run: land", |state| Ok(state.land(number, head, self.now)))?;
+        let _ = writeln!(
+            said,
+            "Batch {number} is on main, with its builders' reports:"
+        );
+        for task in &update.answer {
+            let _ = writeln!(said, "  {}: {}", task.id, task.title);
+            for line in task.report.lines() {
+                let _ = writeln!(said, "    {line}");
+            }
         }
         let _ = writeln!(
             said,
