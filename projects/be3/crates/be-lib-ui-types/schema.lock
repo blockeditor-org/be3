@@ -82,6 +82,15 @@ enum CursorIcon
   35 ResizeSouthWest
   36 Touch
 
+struct Definition
+  1 word
+  2 part
+  3 meanings
+
+struct Definitions
+  1 entries
+  2 credit
+
 struct DisplayConfig
   1 displays
   2 main
@@ -281,6 +290,16 @@ enum MarkValue
 
 struct MarkValue#Block
   1 id
+
+struct Meaning
+  1 text
+  2 examples
+
+enum PartOfSpeech
+  1 Noun
+  2 Verb
+  3 Adjective
+  4 Adverb
 
 struct Pen
   1 pressure

@@ -600,6 +600,11 @@ struct ServicesKeepStorageArgs
   2 app
   3 ask
 
+struct ServicesLookUpArgs
+  1 instance
+  2 app
+  3 text
+
 struct ServicesOpenLinkArgs
   1 instance
   2 url
@@ -1001,6 +1006,7 @@ interface services
   5 read_data
   6 set_push_device
   7 keep_storage
+  8 look_up
 
 interface stack
   1 start

@@ -76491,6 +76491,11 @@ third_party = {
                     ":zstd-safe-7.2.4",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":zstd-safe-7.2.4",
+                ],
+            },
             "wasi-guest": {
                 "deps": [
                     ":zstd-safe-7.2.4",
@@ -76581,6 +76586,14 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":zstd-sys-2.0.16+zstd.1.5.7",
+                ],
+                "features": [
+                    "std",
+                ],
+            },
             "wasi-guest": {
                 "deps": [
                     ":zstd-sys-2.0.16+zstd.1.5.7",
@@ -76663,6 +76676,11 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "std",
+                ],
+            },
+            "wasi": {
                 "features": [
                     "std",
                 ],

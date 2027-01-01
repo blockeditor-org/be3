@@ -5,7 +5,7 @@ use beui_components_unstyled::{
     Anchored, Definition, Definitions, LayerPolicy, LookUp, Meaning, PopupHandle,
 };
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Placement, TextAlign};
+use beui_view::types::{Direction, Placement};
 
 use crate::empty_state::LoadingState;
 use crate::list::List;
@@ -22,7 +22,7 @@ const MAX_HEIGHT: Size = Size::Custom(360.0);
 pub(crate) fn LookUpPopup() -> DynamicSegment<ListItem> {
     let look_up = LookUp::of("LookUpPopup");
     view! {
-        <Show value={look_up.available()}>||
+        <Show value={move || look_up.available()}>||
             <unstyled::Popover label={look_up.text()} open={look_up.open()}>||
                 <List spacing=Space::None>
                     <Anchored
@@ -59,28 +59,28 @@ fn LookedUp(look_up: LookUp) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Errored fallback={failed}>||
-                <Loading fallback={waiting}>|| {
-                    let said = create_memo(move || definitions.get());
-                    view! {
-                        <Said look_up said />
-                    }
-                }</Loading>
+                <Loading fallback={waiting}>||
+                    <Said text={look_up.text()} definitions />
+                </Loading>
             </Errored>
         </List>
     }
 }
 
+/// What the dictionary says of `text`, where it loads until it does.
 #[component]
-fn Said(look_up: LookUp, said: Memo<Definitions>) -> NodeId {
+fn Said(text: ReadSignal<String>, definitions: AsyncMemo<Definitions>) -> NodeId {
+    let said = create_memo(move || definitions.with(|said| said.clone().unwrap_or_default()));
     let entries = create_memo(move || said.with(|said| said.entries.clone()));
     let credit = create_memo(move || said.with(|said| said.credit.clone()));
-    let text = look_up.text();
+    let lacking = create_memo(move || {
+        let text = text.get();
+        format!("“{text}” isn't in the English dictionary.")
+    });
     view! {
         <List spacing=Space::Lg>
             <Show value={move || entries.with(Vec::is_empty)}>
-                <Text>
-                    {move || format!("“{}” isn't in the English dictionary.", text.get())}
-                </Text>
+                <Text>{lacking}</Text>
             </Show>
             <ForEach value={entries}>|entry: Definition|
                 <Entry entry />
@@ -103,9 +103,9 @@ fn Entry(entry: Definition) -> NodeId {
             </List>
             <ForEach value={numbered}>|(index, meaning): (usize, Meaning)|
                 <List direction=Direction::Horizontal spacing=Space::Sm>
-                    <Show value={several}>
-                        <Text color=TextColor::Muted align=TextAlign::End>{format!("{}.", index + 1)}</Text>
-                    </Show>
+                    {several.then(|| view! {
+                        <Text color=TextColor::Muted>{format!("{}.", index + 1)}</Text>
+                    })}
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs2>
                             <Text>{meaning.text.clone()}</Text>

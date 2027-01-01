@@ -6,16 +6,6 @@ struct File
   1 words
   2 meanings
 
-struct Meaning
-  1 text
-  2 examples
-
-enum Part
-  1 Noun
-  2 Verb
-  3 Adjective
-  4 Adverb
-
 struct Piece
   1 first
   2 packed

@@ -93,12 +93,12 @@ fn pieces<K, T: be_wasm_schema::Encode>(
     pieces
 }
 
-/// What of `pieces` the one that would hold `key` has.
-fn unpack<K: PartialOrd<Q>, Q: ?Sized, T: for<'a> be_wasm_schema::Decode<'a>>(
+/// What the last of `pieces` has whose first key is `before` the one sought, or that one.
+fn unpack<K, T: for<'a> be_wasm_schema::Decode<'a>>(
     pieces: &[Piece<K>],
-    key: &Q,
+    before: impl Fn(&K) -> bool,
 ) -> Result<Vec<T>, String> {
-    let after = pieces.partition_point(|piece| piece.first <= *key);
+    let after = pieces.partition_point(|piece| before(&piece.first));
     let Some(piece) = after.checked_sub(1).map(|at| &pieces[at]) else {
         return Ok(Vec::new());
     };
@@ -169,14 +169,14 @@ impl Dictionary {
     }
 
     fn word(&self, text: &str) -> Result<Option<Word>, String> {
-        let words: Vec<(String, Word)> = unpack(&self.0.words, text)?;
+        let words: Vec<(String, Word)> = unpack(&self.0.words, |first| first.as_str() <= text)?;
         Ok(words
             .into_iter()
             .find_map(|(word, held)| (word == text).then_some(held)))
     }
 
     fn meaning(&self, number: u32) -> Result<Meaning, String> {
-        let meanings: Vec<(u32, Meaning)> = unpack(&self.0.meanings, &number)?;
+        let meanings: Vec<(u32, Meaning)> = unpack(&self.0.meanings, |first| *first <= number)?;
         let found = meanings.into_iter().find(|(held, _)| *held == number);
         Ok(found.ok_or_else(|| damaged("a meaning is missing"))?.1)
     }
