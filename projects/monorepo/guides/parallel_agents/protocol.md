@@ -8,7 +8,8 @@ Your prompt gives your name; the rest is here. Where this differs from AGENTS.md
 - `mkdir -p ~/.config/be3 && touch ~/.config/be3/builder`, before the first build on a machine no other agent
   uses. `./scripts/buck` and `./scripts/test` then build and test on it, with the build server as the cache
   (projects/monorepo/guides/build_server.md, A builder's own builds).
-- `./scripts/factory join NAME SESSION`, where SESSION is the id `get_session` gives with no id.
+- `./scripts/factory join NAME SESSION`, where SESSION is the id `get_session` gives with no id. For a subagent
+  the orchestrator does this; it runs every `./scripts/factory` command in the worktree it was given.
 
 You may push your tasks' branches and, through `./scripts/factory`, the branch `factory/state`. Push to no other.
 
@@ -17,11 +18,13 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
 1. `./scripts/factory next` prints your task and how to begin its branch. If there is none, end your turn; you
    are woken when there is one, by a message that names the command to run. After a compaction it prints the task you are on again.
 2. Do it. Commit as AGENTS.md says, and push after every commit, not only at the end.
-3. Have it reviewed by a new subagent, with the prompt `next` gave you and nothing added: it is to judge the
-   branch, not your account of it. Fix what fails, push, and have the same reviewer look at the new commits. If
-   you disagree with it, say so in the report once it passes, or leave the task and message the orchestrator.
-4. `./scripts/factory submit REPORT`, make the `send_message` call it prints, if any, then go on with step 1. The report is the text itself, not a file's name: it says which tests ran and how they came
-   out, anything left undone, and anything noticed for the backlog.
+3. Unless `next` said that it takes no review, have it reviewed by a new subagent, with the prompt `next` gave
+   you and nothing added: it is to judge the branch, not your account of it. Fix what fails, push, and have the
+   same reviewer look at the new commits. If you disagree with it, say so in the report once it passes, or leave
+   the task and message the orchestrator.
+4. `./scripts/factory submit REPORT`, make the call it prints, if any, then go on with step 1. The report is the
+   text itself: a file's name is refused, and one written in a file goes in as `"$(cat FILE)"`. It says which
+   tests ran and how they came out, anything left undone, and anything noticed for the backlog.
 
 A task that comes back is the next one `next` gives you, with why, also while you work on one that did not: a
 message tells you to run it. Commit and push what you have first. The other goes back to the queue as it is,
@@ -34,8 +37,8 @@ needs a new one. Nobody force-pushes, so push a rebased branch under a new name 
 so don't rebase for them alone: CI makes them again in the batch.
 
 If you cannot go on (the task makes no sense, or needs a decision), message the orchestrator, whose session
-`./scripts/factory status` shows, with `send_message` and `priority: "now"`, and end your turn. Send no other
-messages than these and what `./scripts/factory` prints.
+`./scripts/factory status` shows, with `send_message` and `priority: "now"` (a subagent: `SendMessage` to
+`main`), and end your turn. Send no other messages than these and what `./scripts/factory` prints.
 
 ## While working
 

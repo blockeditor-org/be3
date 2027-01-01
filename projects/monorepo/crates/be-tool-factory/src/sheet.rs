@@ -15,6 +15,7 @@ const HEAD: &str = "\
 #   after: 3, NAME    not handed out until these have landed
 #   builder: NAME     only this builder takes it, before those anyone may; on a task under way, hands it over
 #   hold: WHY         neither handed out nor landed
+#   review: no        handed in without a review
 #   branch: NAME      made from the title unless named
 #   ready: WHY        only on a new one: its branch lands as it is, and nobody works on it
 ";
@@ -31,6 +32,7 @@ struct Entry {
     builder: Option<String>,
     after: Vec<String>,
     hold: Option<String>,
+    no_review: bool,
     ready: Option<String>,
 }
 
@@ -44,6 +46,7 @@ impl Entry {
             builder: task.builder.clone(),
             after: task.after.iter().map(u64::to_string).collect(),
             hold: task.hold.clone(),
+            no_review: task.no_review,
             ready: None,
         }
     }
@@ -75,6 +78,7 @@ pub fn write(state: &State, revision: &str) -> String {
         field("after", &entry.after.join(", "));
         field("builder", entry.builder.as_deref().unwrap_or_default());
         field("hold", entry.hold.as_deref().unwrap_or_default());
+        field("review", if entry.no_review { "no" } else { "" });
         field("branch", entry.branch.as_deref().unwrap_or_default());
         sheet.push('\n');
         for line in entry.body.lines() {
@@ -161,6 +165,15 @@ fn read(sheet: &str) -> Result<Vec<Entry>> {
                 "builder" => entry.builder = some,
                 "hold" => entry.hold = some,
                 "branch" => entry.branch = some,
+                "review" if value.is_empty() || value == "no" => {
+                    entry.no_review = !value.is_empty()
+                }
+                "review" => {
+                    return Err(format!(
+                        "task {} says `review: {value}`; it is `review: no`, or left out",
+                        entry.key
+                    ));
+                }
                 "ready" => {
                     let why = some.ok_or_else(|| {
                         format!("task {} does not say why it is ready", entry.key)
@@ -245,6 +258,7 @@ pub fn apply(sheet: &str, base: Option<&State>, state: &mut State, now: u64) -> 
                 builder: entry.builder.clone(),
                 after: after(entry)?,
                 hold: entry.hold.clone(),
+                no_review: entry.no_review,
                 stage: Stage::Queued,
                 since: now,
                 review: None,
@@ -293,6 +307,10 @@ pub fn apply(sheet: &str, base: Option<&State>, state: &mut State, now: u64) -> 
             && let Some(branch) = &entry.branch
         {
             task.branch.clone_from(branch);
+            reread = true;
+        }
+        if entry.no_review != was.no_review {
+            task.no_review = entry.no_review;
             reread = true;
         }
         if entry.after != was.after {
