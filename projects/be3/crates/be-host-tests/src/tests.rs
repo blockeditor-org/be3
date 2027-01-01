@@ -987,6 +987,7 @@ fn carry_to(host: &mut HostTest, from: &str, to: (f32, f32)) {
 fn adds(host: &mut HostTest, into: &str, name: &str) {
     let menu = row_menu(host, into);
     host.click(&menu);
+    host.click("#file-tree.more");
     host.click("MenuItem \"Add\"");
     choose_type(host, "Text");
     host.wait("TextInput \"Name\" value=\"Text\" focused");
@@ -1156,8 +1157,10 @@ fn files_arranged(host: &mut HostTest, how: &str) {
 
 /// The row of the files' View menu, which this opens, that lists them as `how` says.
 fn files_view(host: &mut HostTest, how: &str) -> String {
-    // The sidebar lists them as rows alone.
-    host.wait("#dock.editors.pin.child.file-tree.new");
+    // The sidebar lists them as rows alone. A phone shows the page by itself.
+    if !host.shown("#dock.switch") {
+        host.wait("#dock.editors.pin.child.file-tree.new");
+    }
     host.run(&["settle"]);
     let FilesBar { id, within } = files_bar(host);
     host.click(&format!("{id}.menu"));
