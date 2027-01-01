@@ -19,6 +19,7 @@ fn a_part_longer_than_any_edit_is_not_read() {
         Submitted {
             first: 1,
             through: 1,
+            unanswered: None,
             entry: Entry::Operation(be_block_session::Payload::Part(part)),
         }
         .encode(),

@@ -18,8 +18,14 @@ pub struct Submitted {
     /// that the stash of what it replaced lacks.
     pub first: u64,
     pub through: u64,
+    /// This device numbered it in its own order, and had sent the server those edits before, which
+    /// never answered: the server's order may hold them too, in this run (`Commit::unanswered`).
+    pub unanswered: Option<be_block_commit::Run>,
     pub entry: Entry,
 }
+
+/// A number the order gave: that of its run (`Run::number`), and its own there.
+pub type Count = (u64, u64);
 
 /// The session state a journal's base and a reload carry (`JournalBase::state`), which every
 /// replica opening there adopts: the type's own (`LiveEdit::session_state`), and how far the
@@ -34,8 +40,9 @@ pub struct BaseState {
     /// The part the type's own goes by when it is too large to carry inline
     /// (`LARGEST_RELAYED_OPERATION`), put before the base it is in: a journal's base only.
     pub part: Option<be_lib_parts::PartRef>,
-    /// Origin, its highest `through`, and the sequence that holds it.
-    pub origins: Vec<(u64, u64, u64)>,
+    /// Origin, its highest `through`, and the number that holds it with its run: numbers start
+    /// again as the last replica lets go.
+    pub origins: Vec<(u64, u64, Count)>,
     /// What the positions `content` names are counted from. While it is empty, the commit the
     /// state comes with stands for the one named here: loaded afresh, its content has them all.
     pub positions: be_block_session::Positions,

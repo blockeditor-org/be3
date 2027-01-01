@@ -1,6 +1,7 @@
 //! The base of a merge no commit makes (`be_block_store::MergeBase::Replayed`): a commit both
 //! sides hold, with the entries of the session's order both count replayed on it by the block's
-//! type (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
+//! type, or the edits the order took that one side sealed by themselves merged into it
+//! (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
 
 use be_block_client::{ClientError, Peer, SharedJournal, Write};
 use be_block_commit::{CommitId, Unanswered};
@@ -8,7 +9,7 @@ use be_block_protocol::{Journal, JournalEntry};
 use be_block_store::{ObjectStore, SharedEntries};
 use be_sdk_type_api::ops::{Connection, OpError};
 use be_sdk_type_api::replicas::embed as replicas;
-use be_sdk_type_api::{Failure, Loaded, LoadedCommit, Ticket, Written};
+use be_sdk_type_api::{Failure, Loaded, LoadedCommit, SealedEdit, Ticket, Written};
 use be_sdk_type_guest::wire::{BaseState, Entry, Submitted};
 use uuid::Uuid;
 
@@ -17,15 +18,34 @@ use crate::modules::{Kind, Scope};
 #[cfg(test)]
 mod tests;
 
-/// A replay to ask a block's type module for (`replicas::replay`).
-pub struct Replay {
+/// The base of a merge a block's type module is asked for.
+pub struct Making {
     pub(crate) base: Base,
     content: Option<Loaded>,
-    shared: SharedJournal,
-    commits: Vec<LoadedCommit>,
+    of: Of,
 }
 
-/// What a replay makes the base of.
+/// What the commit both sides hold is made the base with.
+enum Of {
+    /// The order's entries (`replicas::replay`).
+    Entries {
+        shared: SharedJournal,
+        commits: Vec<LoadedCommit>,
+    },
+    /// Edits a seal trimmed from those (`replicas::with_edits`).
+    Edits(Vec<SealedEdit>),
+}
+
+/// Where the base of a merge comes from (`Base::found`).
+pub(crate) enum Found {
+    Held(CommitId),
+    /// The module makes it, reading no part out of the scope.
+    Made(Making, Scope),
+    /// This device cannot tell it, and nothing is merged.
+    Unknown,
+}
+
+/// What a base is made of.
 #[derive(Clone, Copy)]
 pub struct Base {
     pub(crate) block: Uuid,
@@ -35,62 +55,64 @@ pub struct Base {
 }
 
 impl Base {
-    /// What to replay on it for a merge of `ours`, and the parts the module may read for that;
-    /// none where this device lacks some of the entries both sides count, in the formats `tag`
-    /// names, or a commit they need.
-    pub(crate) async fn replay<S: ObjectStore>(
+    /// The base of a merge of `ours` and `theirs`, whose sides both hold `shared`, in the formats
+    /// `tag` names.
+    pub(crate) async fn found<S: ObjectStore>(
         self,
         peer: &Peer<S>,
         kind: &Kind,
         tag: be_lib_parts::Hash,
-        ours: CommitId,
+        (ours, theirs): (CommitId, CommitId),
         shared: &SharedEntries,
-    ) -> Result<Option<(Replay, Scope)>, ClientError> {
-        let counted = shared;
-        let Some(mut shared) = peer.shared_journal(self.block, tag, self.on, ours, counted)? else {
-            return Ok(None);
+    ) -> Result<Found, ClientError> {
+        let made = match peer.shared_journal(self.block, tag, self.on, ours, shared)? {
+            Some(journal) => {
+                let held = match self.on {
+                    Some(on) => peer.commits().unanswered(on)?,
+                    None => Vec::new(),
+                };
+                let mut journal = journal;
+                let numbered = journal.held;
+                journal
+                    .journal
+                    .entries
+                    .retain(|entry| replays(shared, numbered, &held, entry));
+                self.replaying(peer, kind, journal).await
+            }
+            None => self.with_edits(peer, kind, (ours, theirs), shared).await,
         };
-        let held = match self.on {
-            Some(on) => peer.commits().unanswered(on)?,
-            None => Vec::new(),
-        };
-        let numbered = shared.held;
-        shared
-            .journal
-            .entries
-            .retain(|entry| replays(counted, numbered, &held, entry));
-        match self.gathered(peer, kind, shared).await {
-            Err(ClientError::MissingObject(_)) => Ok(None),
-            gathered => gathered.map(Some),
+        match made {
+            Err(ClientError::MissingObject(_)) => Ok(Found::Unknown),
+            made => made,
         }
     }
 
-    /// The commit that is the base where the order's entries no longer say it, as a seal trimmed
-    /// them: the one of the side that holds edits unanswered with those of them the order had
-    /// numbered by what the other side counts, which the session state that seal left names. None
-    /// where that can't be told, or no commit holds just that.
-    pub(crate) async fn holding_unanswered<S: ObjectStore>(
+    /// The base where the order's entries no longer say it, as a seal trimmed them: of the edits
+    /// one side holds unanswered, those the order had numbered by what the other side counts, which
+    /// the session state that seal left names. Each is sealed by itself.
+    async fn with_edits<S: ObjectStore>(
         self,
         peer: &Peer<S>,
+        kind: &Kind,
         (ours, theirs): (CommitId, CommitId),
         shared: &SharedEntries,
-    ) -> Result<Option<CommitId>, ClientError> {
+    ) -> Result<Found, ClientError> {
         // Both sides hold more of the order than the commit does.
         if shared.after.unwrap_or_default() != shared.through {
-            return Ok(None);
+            return Ok(Found::Unknown);
         }
         let Some(on) = self.on else {
-            return Ok(None);
+            return Ok(Found::Unknown);
         };
         let Some(journal) = peer.server_journal(self.block).await? else {
-            return Ok(None);
+            return Ok(Found::Unknown);
         };
         // Another seal came since: the head it left is merged with instead.
         if peer.remote_head(self.block).await? != Some(theirs) {
             return Err(ClientError::Contended);
         }
         let Some(taken) = taken(shared, &journal) else {
-            return Ok(None);
+            return Ok(Found::Unknown);
         };
         let commits = peer.commits();
         let held = commits.unanswered(ours)?;
@@ -98,15 +120,56 @@ impl Base {
             true => ours,
             false => theirs,
         };
-        Ok(commits.holding_unanswered(less, on, &taken)?)
+        let Some(sealed) = commits.unanswered_past(less, on, &taken)? else {
+            return Ok(Found::Unknown);
+        };
+        let mut base = on;
+        let mut edits = Vec::new();
+        for edit in sealed {
+            let before = commits.get(edit)?.parents[0];
+            if edits.is_empty() && before == base {
+                base = edit;
+                continue;
+            }
+            edits.push(SealedEdit {
+                before: self.load(peer, kind, before).await?,
+                after: self.load(peer, kind, edit).await?,
+            });
+        }
+        if edits.is_empty() {
+            return Ok(Found::Held(base));
+        }
+        let content = self.load(peer, kind, base).await?;
+        let sides = edits.iter().flat_map(|edit| [&edit.before, &edit.after]);
+        let scope = Scope::of(sides.chain([&content]));
+        let base = Base {
+            on: Some(base),
+            ..self
+        };
+        let making = Making {
+            base,
+            content: Some(content),
+            of: Of::Edits(edits),
+        };
+        Ok(Found::Made(making, scope))
     }
 
-    async fn gathered<S: ObjectStore>(
+    async fn load<S: ObjectStore>(
+        self,
+        peer: &Peer<S>,
+        kind: &Kind,
+        commit: CommitId,
+    ) -> Result<Loaded, ClientError> {
+        let manifest = peer.load_head(self.block, commit).await?.manifest;
+        kind.load(peer, &manifest).await
+    }
+
+    async fn replaying<S: ObjectStore>(
         self,
         peer: &Peer<S>,
         kind: &Kind,
         shared: SharedJournal,
-    ) -> Result<(Replay, Scope), ClientError> {
+    ) -> Result<Found, ClientError> {
         let journal = &shared.journal;
         let mut named = Vec::new();
         let mut parts: Vec<_> = BaseState::decode(&journal.base.state)
@@ -132,15 +195,11 @@ impl Base {
         named.dedup();
         let mut commits = Vec::new();
         for commit in named {
-            let manifest = peer.load_head(self.block, commit).await?.manifest;
-            let content = kind.load(peer, &manifest).await?;
+            let content = self.load(peer, kind, commit).await?;
             commits.push(LoadedCommit { commit, content });
         }
         let content = match self.on {
-            Some(on) => {
-                let manifest = peer.load_head(self.block, on).await?.manifest;
-                Some(kind.load(peer, &manifest).await?)
-            }
+            Some(on) => Some(self.load(peer, kind, on).await?),
             None => None,
         };
         let loaded = commits.iter().map(|commit| &commit.content);
@@ -150,17 +209,16 @@ impl Base {
                 scope.allow(part);
             }
         }
-        let replay = Replay {
+        let making = Making {
             base: self,
             content,
-            shared,
-            commits,
+            of: Of::Entries { shared, commits },
         };
-        Ok((replay, scope))
+        Ok(Found::Made(making, scope))
     }
 
     /// Keeps what the module answered as a commit of this device's, the base to merge from; none
-    /// where the entries do not replay, or a part they need is gone.
+    /// where the entries do not replay or the edits conflict, or a part they need is gone.
     pub(crate) async fn keep<S: ObjectStore>(
         self,
         peer: &Peer<S>,
@@ -200,7 +258,18 @@ fn replays(
         unanswered.iter().any(|edits| {
             edits.origin == entry.origin
                 && Submitted::decode(&entry.payload).is_some_and(|sent| {
-                    matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+                    let edit = match sent.entry {
+                        Entry::Operation(_) => true,
+                        Entry::Reload { replaced, .. } => replaced.is_some(),
+                        Entry::Keep { .. } => false,
+                    };
+                    debug_assert!(
+                        sent.first > edits.through || sent.through <= edits.through,
+                        "{edits:?} ends amid an entry of {} through {}",
+                        sent.first,
+                        sent.through
+                    );
+                    edit && sent.through <= edits.through
                 })
         })
     };
@@ -220,7 +289,7 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
             return None;
         }
         let sealed = sealed
-            .filter(|(_, _, at)| shared.after < Some((run, *at)))
+            .filter(|(_, _, at)| shared.after < Some(*at))
             .map(|(_, through, _)| *through);
         let counted = journal.entries.iter().filter(|entry| {
             // Numbers go on where a run starts amid them.
@@ -236,15 +305,24 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
     taken.collect()
 }
 
-impl Replay {
-    pub(crate) fn ask(self, connection: &mut Connection) -> Ticket<Result<Written, Failure>> {
-        replicas::replay(
-            connection,
-            self.base.content_type,
-            self.content,
-            self.shared.journal,
-            self.shared.held,
-            self.commits,
-        )
+impl Making {
+    pub(crate) fn ask(
+        self,
+        connection: &mut Connection,
+    ) -> Ticket<Result<Written, Failure>> {
+        let content_type = self.base.content_type;
+        match self.of {
+            Of::Entries { shared, commits } => replicas::replay(
+                connection,
+                content_type,
+                self.content,
+                shared.journal,
+                shared.held,
+                commits,
+            ),
+            Of::Edits(edits) => {
+                replicas::with_edits(connection, content_type, self.content, edits)
+            }
+        }
     }
 }

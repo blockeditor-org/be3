@@ -6,9 +6,11 @@ use super::*;
 #[test]
 fn what_a_replacement_drops_outlives_a_crash_before_its_stash_is_in_the_order() {
     for (stashes, moves) in [(true, false), (true, true), (false, false), (false, true)] {
-        let mut sim = Sim::<CounterContent>::new(1, counter_module);
+        let mut sim = Sim::<CounterContent>::new(2, counter_module);
         sim.open(0);
         sim.attach(0, 1, true);
+        sim.open(1);
+        sim.attach(1, 1, true);
         sim.operate(0, 1, Counter::add(1));
         sim.settle();
         sim.stalled_submits = true;
@@ -18,8 +20,9 @@ fn what_a_replacement_drops_outlives_a_crash_before_its_stash_is_in_the_order() 
         sim.settle();
         let (_, call) = sim.held.remove(0);
         sim.stalled_submits = false;
-        sim.operate(0, 1, Counter::add(10));
+        sim.operate(1, 1, Counter::add(10));
         sim.settle();
+        sim.crash(1);
         let Call::Submit { submission, .. } = call else {
             panic!("the replacement is on its way");
         };
