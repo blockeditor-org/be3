@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 77,
+  "next_task": 83,
   "next_batch": 61,
   "inbox": 1048,
   "members": {
@@ -30,7 +30,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -43,6 +43,7 @@
   },
   "plans": {
     "android_activities": "The plan: projects/be3/plans/android_activities.md. One process, one runner, one GPU device. Nothing above beui asks whether it runs on Android.",
+    "app_commands": "The plan: projects/be3/plans/app_commands.md. The user wants a command to have the whole block stack, through a regular instance of it, and as little added protocol as can be: more freedom for apps, and less surface for the security work to come.",
     "beui_platform_services": "The plan: projects/be3/plans/beui_platform_services.md. What a beui program wants and platforms do differently belongs to beui's platforms; what the app decides stays in the app. Remove each step from the plan as it lands.",
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
@@ -325,7 +326,7 @@
       "branch": "b/55-plan-apps-provide-their-be",
       "builder": "one",
       "after": [],
-      "hold": "the orchestrator reads the added protocol, for what can go, before it lands",
+      "hold": null,
       "no_review": false,
       "stage": "returned",
       "since": 1798814217,
@@ -462,6 +463,121 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798812207,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 77,
+      "title": "A held post: a client over posts hears what it did not ask for",
+      "body": "Step 1 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "app_commands",
+      "branch": "b/77-a-held-post-a-client",
+      "builder": null,
+      "after": [
+        55
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 78,
+      "title": "Apps' commands, and the text block's",
+      "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan. The added surface is what the plan's table says and nothing more; if something else turns out to be needed, ask the orchestrator first. Report the times and the download the plan asks for.",
+      "plan": "app_commands",
+      "branch": "b/78-apps-commands-and-the-text",
+      "builder": "one",
+      "after": [
+        77
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 79,
+      "title": "`be`'s own verbs know no block type",
+      "body": "Step 3 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "app_commands",
+      "branch": "b/79-be-s-own-verbs-know",
+      "builder": null,
+      "after": [
+        55
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 80,
+      "title": "The database's commands: its fields",
+      "body": "Step 4 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "app_commands",
+      "branch": "b/80-the-database-s-commands-its",
+      "builder": "one",
+      "after": [
+        78
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 81,
+      "title": "The database's commands: its rows",
+      "body": "Step 5 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "app_commands",
+      "branch": "b/81-the-database-s-commands-its",
+      "builder": "one",
+      "after": [
+        79,
+        80
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 82,
+      "title": "The database's commands: pull requests, `be new`, and the dependencies go",
+      "body": "Step 6 as the plan has it, with its tests. Remove the step from the plan. The report says what the orchestrator must do as it lands (the tracker workflow until the next deploy, the repository's variables it reads).",
+      "plan": "app_commands",
+      "branch": "b/82-the-database-s-commands-pull",
+      "builder": "one",
+      "after": [
+        81
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798816313,
       "review": null,
       "commit": null,
       "report": "",
