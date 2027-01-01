@@ -8,8 +8,8 @@ use std::collections::{BTreeSet, HashMap};
 use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
-    DeviceClass, DisplaySettingsContent, FilesPage, OfflineSettings, OfflineSettingsContent,
-    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE,
+    DeviceClass, DisplaySettingsContent, FilesSection, OfflineSettings, OfflineSettingsContent,
+    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent,
     WORKSPACE_TYPE, organization_settings,
 };
 use be_block_content::{
@@ -348,13 +348,12 @@ impl RootSettings {
             && be_host_stack::ready(be_host_stack::Query::Block(block))
             && be_host_stack::node(block).is_none()
         {
-            let mut metadata = BlockMetadata::default();
-            metadata.insert(&NAME, &"Unfiled".to_owned());
+            let unfiled = FilesSection::Unfiled;
             be_host_stack::create(
                 block,
-                UNFILED_TYPE,
+                unfiled.block_type(),
                 BlockParent::Root,
-                metadata,
+                unfiled.metadata(),
                 None,
                 false,
             );
@@ -363,7 +362,8 @@ impl RootSettings {
         self.unfiled()
     }
 
-    /// Makes the account's pages of the files (`FilesPage`), once it is known which it has.
+    /// Makes the pages of the account's other sections of the files (`FilesSection`), once it is
+    /// known which it has.
     pub fn ensure_pages(&mut self) {
         let Some((settings, held)) = self.find().zip(self.settings()) else {
             return;
@@ -371,8 +371,13 @@ impl RootSettings {
         let Some((account, organization)) = be_host_stack::identity() else {
             return;
         };
-        for page in FilesPage::ALL {
-            let block = page.block(organization, account);
+        // A guest's files are what is shared with it alone.
+        let sections = match be_host_stack::guest() {
+            true => &[FilesSection::Shared][..],
+            false => &[FilesSection::Shared, FilesSection::Deleted],
+        };
+        for section in sections {
+            let block = section.block(organization, account);
             if held.lists_page(block)
                 || self.created_pages.contains(&block)
                 || !be_host_stack::ready(be_host_stack::Query::Block(block))
@@ -382,9 +387,9 @@ impl RootSettings {
             if be_host_stack::node(block).is_none() {
                 be_host_stack::create(
                     block,
-                    VIEW_TYPE,
+                    section.block_type(),
                     BlockParent::Block(settings),
-                    page.metadata(),
+                    section.metadata(),
                     None,
                     false,
                 );

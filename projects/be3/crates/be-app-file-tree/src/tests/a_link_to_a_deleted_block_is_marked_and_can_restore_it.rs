@@ -49,7 +49,7 @@ fn a_link_to_a_deleted_block_is_marked_and_can_restore_it() {
         "the link offers to bring the deleted block back"
     );
 
-    fixture.test.click("file-tree.orphans.chevron");
+    fixture.test.click("file-tree.deleted.chevron");
     fixture.settle();
     fixture.host.set_blocks(BlockQuery::Detached, vec![deleted]);
     fixture.settle();
