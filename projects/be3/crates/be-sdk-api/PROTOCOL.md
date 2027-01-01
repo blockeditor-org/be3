@@ -476,11 +476,6 @@ the picker offers and is answered exactly once, with the file the host read,
 the picker the user closed, or why the file could not be read. Requests are
 identified per instance and may be outstanding together.
 
-An instance the host resizes - one embedded where the user drags its corner,
-which the manifest's resize mode allows - is told the size it was given, in
-its own points. Only an editor whose block records its size answers by
-writing it; the rest ignore it and keep reporting the size they want.
-
 Files the user drags onto a view from outside the host reach the instance the
 way what another editor drags does, as a copy of a `be3/files` item: it names
 no files while they hover, and with the drop each file's name, its size and the

@@ -4136,9 +4136,8 @@ pub fn child_screen(
         placement: ViewPlacement::Parent(ParentView::Main),
         frame: framed(placement).then(|| FrameSpec {
             top_bar: placement.top_bar,
-            dialog: placement.dialog.clone(),
+            dialog: placement.dialog,
             anchor: placement.anchor.map(|anchor| anchor.translate(-origin)),
-            ..FrameSpec::default()
         }),
         metrics: metrics_over(size, raster),
         // The windows it opens the root floats, as be-host's desktop floats every dock window.
@@ -4175,7 +4174,6 @@ fn shown_within(within: EditorShown) -> EditorShown {
         presenting: within.presenting,
         on_phone: crate::phone(),
         hidden: within.hidden,
-        ..EditorShown::default()
     }
 }
 
