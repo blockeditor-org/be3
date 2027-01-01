@@ -908,6 +908,7 @@ impl ModuleRunner {
                 })
                 .collect(),
             keeps_focus: report.keeps_focus.into_iter().map(to_region).collect(),
+            kept_clear: report.kept_clear.into_iter().map(to_region).collect(),
             window: self.requests(id, keyboard, ratio),
             description: match region.describe {
                 Some(describe) => self.describe(id, region, describe, ratio),

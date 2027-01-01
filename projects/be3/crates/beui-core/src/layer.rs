@@ -11,7 +11,7 @@ use beui_types::{Pos2, Rect};
 use crate::node::ANCESTOR_LIMIT;
 
 use beui_types::layer::{StackKey, stack_key};
-use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer};
+use beui_types::{AboveEmbeds, InertBelow, KeptClear, LayerLevel, LayerReport, OpenLayer};
 
 #[derive(Default)]
 pub struct OpenLayers {
@@ -91,6 +91,8 @@ pub struct Layer {
     pub kind: LayerKind,
     /// The node that still shuts presses out of what is beneath it in an `Inert` one.
     pub(crate) shuts_out: Option<NodeId>,
+    /// What there is of its content to what is beneath it, where that isn't all of it.
+    pub(crate) pieces: Option<Vec<NodeId>>,
     pub level: LayerLevel,
     pub traps: bool,
     /// Hears a press outside itself as a report (`set_overlay_on_press_outside`) rather than
@@ -347,6 +349,7 @@ impl Document {
             content: self.root,
             kind: LayerKind::Pass,
             shuts_out: None,
+            pieces: None,
             level: LayerLevel::Normal,
             traps: false,
             reports_outside: false,
@@ -364,6 +367,7 @@ impl Document {
                 content: node.content,
                 kind: node.kind(),
                 shuts_out: node.shuts_out(),
+                pieces: node.pieces(),
                 level: *level,
                 traps: node.contains_focus && node.kind() != LayerKind::Inert,
                 reports_outside: !node.on_press_outside.is_empty(),
@@ -761,6 +765,10 @@ impl Document {
             let panel = layer.shuts_out.and_then(|node| self.node_rect(node));
             return panel.into_iter().filter(Rect::is_positive).collect();
         }
+        if let Some(pieces) = &layer.pieces {
+            let pieces = pieces.iter().filter_map(|piece| self.node_rect(*piece));
+            return pieces.filter(Rect::is_positive).collect();
+        }
         let Some(content) = layer.content.and_then(|content| self.node_rect(content)) else {
             return Vec::new();
         };
@@ -881,31 +889,42 @@ impl Document {
         found.into_iter().map(|(_, node, rect)| (node, rect))
     }
 
-    pub fn set_kept_clear(&mut self, node: NodeId, rects: Option<Vec<Rect>>) {
-        match rects {
-            Some(rects) => self.clear_of.insert(node, rects),
+    pub fn set_kept_clear(&mut self, node: NodeId, kept: Option<KeptClear>) {
+        match kept {
+            Some(kept) => self.clear_of.insert(node, kept),
             None => self.clear_of.remove(&node),
         };
     }
 
+    /// The nodes of `window` that `keep_clear` marks whole, in its points, but for what left it in
+    /// a layer of its own (`EscapedLayer::kept_clear`): what its host keeps clear of.
     pub fn kept_clear(&self, window: WindowId) -> Vec<Rect> {
-        let mut nodes: Vec<(Vec<usize>, &NodeId, &Vec<Rect>)> = self
+        self.kept_clear_in(window, |node, kept| {
+            *kept == KeptClear::Whole && self.escape_holding(node).is_none()
+        })
+    }
+
+    /// What `keep_clear` says of `window` of the nodes `of` picks.
+    pub(crate) fn kept_clear_in(&self, window: WindowId, of: impl Fn(NodeId, &KeptClear) -> bool) -> Vec<Rect> {
+        let mut nodes: Vec<(Vec<usize>, NodeId, &KeptClear)> = self
             .clear_of
             .iter()
             .filter(|(node, _)| self.arena.contains(**node) && self.window_of(**node) == window)
-            .map(|(node, rects)| (self.paint_order(*node), node, rects))
+            .filter(|(node, kept)| of(**node, kept))
+            .map(|(node, kept)| (self.paint_order(*node), *node, kept))
             .collect();
         nodes.sort_by(|(left, ..), (right, ..)| left.cmp(right));
         nodes
             .into_iter()
-            .map(|(_, node, rects)| (node, rects))
-            .filter_map(|(node, rects)| Some((self.node_rect(*node)?, rects)))
-            .flat_map(|(at, rects)| {
-                rects
-                    .iter()
-                    .map(move |rect| rect.translate(at.min.to_vec2()))
+            .filter_map(|(_, node, kept)| Some((self.node_rect(node)?, kept)))
+            .flat_map(|(at, kept)| match kept {
+                KeptClear::Whole => vec![at],
+                KeptClear::Parts(parts) => {
+                    let parts = parts.iter();
+                    parts.map(|part| part.translate(at.min.to_vec2())).collect()
+                }
             })
-            .filter(|rect| rect.is_positive())
+            .filter(Rect::is_positive)
             .collect()
     }
 

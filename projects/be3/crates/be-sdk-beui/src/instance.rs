@@ -394,6 +394,7 @@ impl<A: BeuiRoot> Parts<A> {
             marks_painted: document.mark_painted_rects(window),
             claims: document.press_claims(window),
             keeps_focus: document.press_keeps_focus(window),
+            kept_clear: document.kept_clear(window),
             fitted: document.fitted_window_size(window),
             loading: false,
             failed: false,

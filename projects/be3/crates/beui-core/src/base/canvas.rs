@@ -353,7 +353,8 @@ impl Document {
         let extent = self.outlined_extent(&rects, node)?;
         let window = self.window_of(canvas);
         let mut covers = self.floating_rects(window);
-        covers.extend(self.kept_clear(window));
+        // A panel it is itself in lies over none of it.
+        covers.extend(self.kept_clear_in(window, |node, _| !self.is_within(canvas, node)));
         let shown = clear_of(rects.get(&canvas)?, &covers);
         let caret = (Some(target) == self.input.focused)
             .then(|| self.ime_cursor_in(&rects, target))

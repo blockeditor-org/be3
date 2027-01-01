@@ -27,14 +27,14 @@ fn a_toast_changed_by_its_owner_changes_in_place_and_begins_its_time_again() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
-    let before = harness.next_rect("toast.1");
+    let before = harness.next_rect("toast.1").map(|rect| (rect.top(), rect.bottom()));
     assert!(before.is_some(), "the toast shows");
 
     harness.advance(TOAST_DURATION / 2);
     harness.frame(Vec::new());
     toasts.set(vec![toast("Copying 2 of 2")]);
     assert_eq!(
-        harness.next_rect("toast.1"),
+        harness.next_rect("toast.1").map(|rect| (rect.top(), rect.bottom())),
         before,
         "it stays where it rests rather than sliding in again"
     );

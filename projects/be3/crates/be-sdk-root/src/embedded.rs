@@ -401,6 +401,9 @@ struct State {
     /// Where each screen takes a press its own way, in its points, as its last layout's frame
     /// report said (`frame-report.claims`, `frame-report.keeps-focus`).
     press_areas: HashMap<ScreenId, PressAreas>,
+    /// What lies over each screen keeps clear of there, in its points, as its last layout's frame
+    /// report said (`frame-report.kept-clear`).
+    kept_clear: HashMap<ScreenId, Vec<Rect>>,
     /// The opaque color each screen's view is cleared to, as its last report said
     /// (`frame-report.backdrop`), and that of the last report of a view it does not anchor, which
     /// backs a screen not reported yet (`Embedded::backdrop`), as be-host backs it.
@@ -643,6 +646,7 @@ impl Embedded {
             contents: HashMap::default(),
             overlays: HashMap::default(),
             press_areas: HashMap::default(),
+            kept_clear: HashMap::default(),
             backdrops: HashMap::default(),
             last_backdrop: None,
             used: HashMap::default(),
@@ -1810,6 +1814,18 @@ impl Embedded {
             Some((screen_layer(self.instance, *screen), areas))
         });
         areas.collect()
+    }
+
+    /// What of its screens is kept clear of what lies over them, each by the layer showing it, in
+    /// its pixels.
+    pub(crate) fn kept_clear(&self) -> Vec<(LayerId, Vec<Rect>)> {
+        let state = self.state.borrow();
+        let kept = state.kept_clear.iter().filter_map(|(screen, rects)| {
+            let pixels = raster(shown_from(&state.run, &state.painted, *screen)?);
+            let rects = rects.iter().map(|rect| rect.scaled(pixels)).collect();
+            Some((screen_layer(self.instance, *screen), rects))
+        });
+        kept.collect()
     }
 
     /// The opaque color the view on `screen` is cleared to, which the root fills the view's laid
@@ -3446,6 +3462,7 @@ impl State {
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.overlays.retain(|screen, _| laid_out(screen));
                 self.press_areas.retain(|screen, _| laid_out(screen));
+                self.kept_clear.retain(|screen, _| laid_out(screen));
                 self.backdrops.retain(|screen, _| laid_out(screen));
                 self.bars.retain(laid_out);
                 self.described.retain(|screen, _| laid_out(screen));
@@ -3554,6 +3571,11 @@ impl State {
                         keeps_focus: report.keeps_focus.clone(),
                     };
                     self.press_areas.insert(report.screen, areas);
+                    keep(
+                        &mut self.kept_clear,
+                        report.screen,
+                        report.kept_clear.clone(),
+                    );
                     keep(&mut self.backdrops, report.screen, report.backdrop.clone());
                     if report.anchored.is_none()
                         && report.backdrop.is_some()

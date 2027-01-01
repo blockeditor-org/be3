@@ -185,7 +185,7 @@ pub(crate) fn paste_asked() -> bool {
     false
 }
 
-pub(crate) fn keep_clear(_node: NodeId, _rects: Prop<Vec<crate::types::Rect>>) {}
+pub(crate) fn keep_clear(_node: NodeId, _kept: Prop<crate::types::KeptClear>) {}
 
 pub(crate) fn above_embeds(_node: NodeId, _above: Prop<Option<crate::types::AboveEmbeds>>) {}
 

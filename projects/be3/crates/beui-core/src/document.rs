@@ -115,7 +115,7 @@ pub struct Document {
     hung: HashMap<NodeId, Vec<HungHandle>>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
     pub(crate) outside_watchers: HashSet<NodeId>,
-    pub(crate) clear_of: HashMap<NodeId, Vec<Rect>>,
+    pub(crate) clear_of: HashMap<NodeId, beui_types::KeptClear>,
     pub(crate) above_embeds: HashMap<NodeId, beui_types::AboveEmbeds>,
     /// The frames that are panes of an effect where the window's host draws it.
     pub(crate) effect_panes: HashSet<NodeId>,

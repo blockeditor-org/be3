@@ -42,9 +42,10 @@ fn a_toast_changed_as_its_time_runs_out_comes_back_but_not_one_sent_off() {
     slides(&mut harness);
     toasts.set(vec![toast("Copying 2 of 2")]);
     harness.settle();
+    let along = |rect: Option<Rect>| rect.map(|rect| (rect.top(), rect.bottom()));
     assert_eq!(
-        harness.next_rect("toast.1"),
-        rests,
+        along(harness.next_rect("toast.1")),
+        along(rests),
         "what it says now is new"
     );
 

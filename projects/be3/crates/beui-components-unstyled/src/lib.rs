@@ -217,8 +217,8 @@ pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;
 pub use time_list::{TimeList, TimeListHandle, TimeListOption, TimeListOptionHandle};
 pub use toast::{
-    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastEntry, ToastHandle, ToastLog, Toasts,
-    ToastsHandle,
+    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastEntry, ToastHandle, ToastLog, ToastPiece,
+    Toasts, ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom};
