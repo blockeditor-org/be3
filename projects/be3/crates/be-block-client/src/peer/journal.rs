@@ -467,7 +467,8 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.is_unsealed_here(block)
     }
 
-    /// Whether this device keeps edits of `block` the server may have numbered and no journal holds.
+    /// Whether this device keeps edits of `block` the server may have numbered and no journal
+    /// holds.
     pub fn keeps_submitted(&self, block: Uuid) -> bool {
         self.refs
             .open_edits(block)

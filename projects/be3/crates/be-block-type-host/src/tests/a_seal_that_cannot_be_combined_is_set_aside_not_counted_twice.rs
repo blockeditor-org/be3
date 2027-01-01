@@ -18,7 +18,7 @@ fn a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice() {
             if fleet.runs(device) {
                 fleet.settle();
             }
-            let seal_waits = fleet.devices[device].shown.lock().unwrap().seal_waits;
+            let seal_waits = fleet.devices[device].shown.lock().unwrap().waiting > 0;
             waited += usize::from(seal_waits);
             if fleet.runs(device) {
                 fleet.stop(device);

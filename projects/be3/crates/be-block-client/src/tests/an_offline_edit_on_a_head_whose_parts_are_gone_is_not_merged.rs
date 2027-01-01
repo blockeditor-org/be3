@@ -5,9 +5,9 @@ use be_type_text::{TextBlock, TextContent};
 
 /// The laptop holds the commit its offline edit was made on but not its content any more, and
 /// the phone's saves pruned it on the server: a base whose commit is held but whose parts load
-/// nowhere is no base either, so the merge has none rather than one it can never read.
+/// nowhere tells no more of what both sides hold, and nothing is merged.
 #[tokio::test]
-async fn an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base() {
+async fn an_offline_edit_on_a_head_whose_parts_are_gone_is_not_merged() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let refs = refs::RefsDb::memory();
@@ -39,7 +39,6 @@ async fn an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base() {
             .await
             .is_ok_and(|saved| matches!(saved, Saved::Kept(_)))
     );
-    let ours = offline.local_head(note).unwrap();
     let phone = harness.second(&owner).await;
     let first = phone
         .save(note, &TextBlock::of("zero\none"), Some(base))
@@ -67,12 +66,7 @@ async fn an_offline_edit_on_a_head_whose_parts_are_gone_merges_with_no_base() {
     harness.reconnect(&offline, owner.token()).await;
     assert_eq!(
         offline.reconcile(note, Some(theirs)).await.unwrap(),
-        Reconciled::Merge {
-            base: None,
-            shared: None,
-            ours,
-            theirs
-        },
+        Reconciled::Uncombined,
         "the merge took a base whose parts load nowhere"
     );
 
