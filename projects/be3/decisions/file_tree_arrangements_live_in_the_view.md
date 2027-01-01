@@ -22,7 +22,7 @@ choice was made for.
 - **The rows of the sidebar's tree are all one size**, whatever was picked for the containers in it.
 - **A sort is a view, never an edit.** The block's stored order stays as it was, and while a
   container is sorted nothing is dropped among its children (a row can still be dropped onto
-  it); choosing My order brings reordering back.
+  it); choosing Block order brings reordering back.
 - **Each sort has one direction**, the one a person wants first: names A to Z, kinds A to Z,
   newest first, largest first. No ascending/descending toggle.
 

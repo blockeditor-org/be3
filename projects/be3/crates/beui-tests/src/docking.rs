@@ -103,12 +103,7 @@ pub fn DockingFixture() -> NodeId {
                         >
                             <DockPane id="left">
                                 <ForEach value={open}>|tab: TabId|
-                                    <DockTab
-                                        id=tab
-                                        title={name(tab)}
-                                        may_rename=true
-                                        on_close={move || close(tab)}
-                                    >
+                                    <DockTab id=tab title={name(tab)} on_close={move || close(tab)}>
                                         <Panel tab />
                                     </DockTab>
                                 </ForEach>

@@ -69,7 +69,7 @@ async fn a_proxy_connection_takes_each_requests_places_for_the_client_it_forward
     pooled
         .write_all(
             format!(
-                "POST /api/be/http HTTP/1.1\r\nHost: test\r\nBe3-Session: none\r\nBe3-Post: 1\r\nX-Forwarded-For: {first}\r\nContent-Length: 0\r\n\r\n"
+                "POST /api/be/http HTTP/1.1\r\nHost: test\r\nBe3-Session: none\r\nX-Forwarded-For: {first}\r\nContent-Length: 0\r\n\r\n"
             )
             .as_bytes(),
         )

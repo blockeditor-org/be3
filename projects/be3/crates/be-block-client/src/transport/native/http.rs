@@ -10,8 +10,9 @@ use crate::ClientError;
 use crate::transport::{framed, frames, refused};
 
 const SESSION_HEADER: &str = "be3-session";
-/// Which post of its session one is, so that the server knows one that another overtook.
-const POST_HEADER: &str = "be3-post";
+/// Set on an answer when the server has more to send, or frames still to carry out; the client
+/// posts again at once.
+const MORE_HEADER: &str = "be3-more";
 const BATCH_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES;
 
 pub(super) async fn connect(
@@ -26,17 +27,48 @@ pub(super) async fn connect(
     let mut client = Client {
         target: Target::parse(url)?,
         gateway: crate::gateway_header(url),
+        stream: None,
         session: None,
-        posts: 0,
+        moved: Moved::new(),
     };
     let stream = client.target.open(None).await?;
-    let mut line = Line::closed();
-    line.stream = Some(line.moving(stream));
-    let (posts, outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
+    client.stream = Some(client.moving(stream));
+    let (posts, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
     let (incoming, frames) = mpsc::unbounded_channel();
     tokio::spawn(async move {
-        if let Err(error) = client.carry(line, outgoing, &incoming).await {
-            let _ = incoming.send(Frame::Failed(error));
+        let mut more = false;
+        loop {
+            let mut body = match more {
+                true => Vec::new(),
+                false => match outgoing.recv().await {
+                    Some(first) => framed(&first),
+                    None => return,
+                },
+            };
+            while body.len() < BATCH_BYTES {
+                let Ok(next) = outgoing.try_recv() else {
+                    break;
+                };
+                body.extend_from_slice(&framed(&next));
+            }
+            let moved = client.moved.clone();
+            let answered = while_moving(client.post(&body), &moved)
+                .await
+                .and_then(|answer| answer.map_err(|refused| refused.to_string()));
+            match answered {
+                Ok((answer, further)) => {
+                    more = further;
+                    for frame in answer {
+                        if incoming.send(Frame::Binary(frame)).is_err() {
+                            return;
+                        }
+                    }
+                }
+                Err(error) => {
+                    let _ = incoming.send(Frame::Failed(error));
+                    return;
+                }
+            }
         }
     });
     Ok((posts, frames))
@@ -49,181 +81,61 @@ pub(crate) async fn post_once(
     gateway: Option<(String, String)>,
     body: &[u8],
 ) -> Result<Vec<Vec<u8>>, ClientError> {
-    let client = Client {
+    let mut client = Client {
         target: Target::parse(url).map_err(ClientError::Disconnected)?,
         gateway,
+        stream: None,
         session: None,
-        posts: 0,
+        moved: Moved::new(),
     };
-    let mut line = Line::closed();
-    let answer = client
-        .post(&mut line, 0, body)
+    let moved = client.moved.clone();
+    let (frames, _) = while_moving(client.post(body), &moved)
         .await
         .map_err(ClientError::Disconnected)??;
-    Ok(answer.frames)
+    Ok(frames)
 }
+
+/// The frames a post was answered, and whether the server has more.
+type Answered = (Vec<Vec<u8>>, bool);
 
 struct Client {
     target: Target,
     gateway: Option<(String, String)>,
-    session: Option<String>,
-    /// The number of the session's latest post.
-    posts: u64,
-}
-
-/// A connection to the server, which carries one post after another.
-struct Line {
     stream: Option<Box<dyn Io>>,
-    moved: Moved,
-}
-
-/// What a post was answered.
-struct Answer {
     session: Option<String>,
-    frames: Vec<Vec<u8>>,
+    moved: Moved,
 }
 
 struct Response {
     status: u16,
     session: Option<String>,
+    more: bool,
     close: bool,
     body: Vec<u8>,
 }
 
-/// `first` and what waits behind it, as one post carries them.
-fn batch(first: &[u8], outgoing: &mut mpsc::UnboundedReceiver<Vec<u8>>) -> Vec<u8> {
-    let mut body = framed(first);
-    while body.len() < BATCH_BYTES
-        && let Ok(next) = outgoing.try_recv()
-    {
-        body.extend_from_slice(&framed(&next));
-    }
-    body
-}
-
-/// Hands on the frames of an answer, and says whether anyone still takes them.
-fn hand_on(answer: Answer, incoming: &mpsc::UnboundedSender<Frame>) -> bool {
-    let mut frames = answer.frames.into_iter();
-    frames.all(|frame| incoming.send(Frame::Binary(frame)).is_ok())
-}
-
 impl Client {
-    /// Carries the frames of `outgoing` to the server and hands what it says to `incoming`, until
-    /// either is closed. `line` carries them, a post at a time. While there are none an empty post is
-    /// out on a connection of its own, which the server holds until it has something to say: the
-    /// next frames go past it on `line`, and its answer is read before theirs.
-    async fn carry(
-        &mut self,
-        mut line: Line,
-        mut outgoing: mpsc::UnboundedReceiver<Vec<u8>>,
-        incoming: &mpsc::UnboundedSender<Frame>,
-    ) -> Result<(), String> {
-        let mut holding = Line::closed();
-        // Opened beside the posts, so none waits for it.
-        let mut opening = None;
-        loop {
-            let first = match outgoing.try_recv() {
-                Ok(first) => first,
-                Err(mpsc::error::TryRecvError::Disconnected) => return Ok(()),
-                Err(mpsc::error::TryRecvError::Empty) if self.session.is_none() => {
-                    match outgoing.recv().await {
-                        Some(first) => first,
-                        None => return Ok(()),
-                    }
-                }
-                Err(mpsc::error::TryRecvError::Empty) if holding.stream.is_none() => {
-                    let opened = opening.get_or_insert_with(|| {
-                        let target = self.target.clone();
-                        tokio::spawn(async move { target.open(None).await })
-                    });
-                    tokio::select! {
-                        biased;
-                        first = outgoing.recv() => match first {
-                            Some(first) => first,
-                            None => return Ok(()),
-                        },
-                        opened = opened => {
-                            opening = None;
-                            let stream = opened.map_err(|error| error.to_string())??;
-                            holding.stream = Some(holding.moving(stream));
-                            continue;
-                        }
-                    }
-                }
-                Err(mpsc::error::TryRecvError::Empty) => {
-                    self.posts += 2;
-                    let held = self.post(&mut holding, self.posts - 1, &[]);
-                    tokio::pin!(held);
-                    let first = tokio::select! {
-                        biased;
-                        answer = &mut held => {
-                            if !hand_on(answer?.map_err(|refused| refused.to_string())?, incoming) {
-                                return Ok(());
-                            }
-                            continue;
-                        }
-                        first = outgoing.recv() => match first {
-                            Some(first) => first,
-                            None => return Ok(()),
-                        },
-                    };
-                    let body = batch(&first, &mut outgoing);
-                    // What the held one is answered comes first, and waits for no long upload.
-                    let (taken, sent) = tokio::join!(
-                        async {
-                            let answer = held.await?.map_err(|refused| refused.to_string())?;
-                            Ok::<_, String>(hand_on(answer, incoming))
-                        },
-                        self.post(&mut line, self.posts, &body)
-                    );
-                    let sent = sent?.map_err(|refused| refused.to_string())?;
-                    if !(taken? && hand_on(sent, incoming)) {
-                        return Ok(());
-                    }
-                    continue;
-                }
-            };
-            let body = batch(&first, &mut outgoing);
-            self.posts += 1;
-            let answer = self
-                .post(&mut line, self.posts, &body)
-                .await?
-                .map_err(|refused| refused.to_string())?;
-            if answer.session.is_some() {
-                self.session.clone_from(&answer.session);
-            }
-            if !hand_on(answer, incoming) {
-                return Ok(());
-            }
-        }
+    fn moving(&self, inner: Box<dyn Io>) -> Box<dyn Io> {
+        Box::new(Moving {
+            inner,
+            moved: self.moved.clone(),
+        })
     }
 
-    /// Posts `body` on `line`, as the session's post `number`, and returns what it is answered, or
-    /// how a post outside any session was refused.
-    async fn post(
-        &self,
-        line: &mut Line,
-        number: u64,
-        body: &[u8],
-    ) -> Result<Result<Answer, ClientError>, String> {
-        let moved = line.moved.clone();
-        let response = while_moving(
-            async {
-                let reused = line.stream.is_some();
-                match self.exchange(line, number, body).await {
-                    Err(Stale) if reused => {
-                        line.stream = None;
-                        self.exchange(line, number, body).await
-                    }
-                    other => other,
-                }
-                .map_err(|Stale| "the server closed the connection".to_owned())?
-            },
-            &moved,
-        )
-        .await?;
+    /// Posts `body` and returns the frames answered, and whether the server has more, or how a
+    /// post outside any session was refused.
+    async fn post(&mut self, body: &[u8]) -> Result<Result<Answered, ClientError>, String> {
+        let reused = self.stream.is_some();
+        let response = match self.exchange(body).await {
+            Err(Stale) if reused => {
+                self.stream = None;
+                self.exchange(body).await
+            }
+            other => other,
+        }
+        .map_err(|Stale| "the server closed the connection".to_owned())??;
         if response.close {
-            line.stream = None;
+            self.stream = None;
         }
         if response.status != 200 {
             if self.session.is_none() {
@@ -236,26 +148,21 @@ impl Client {
                 String::from_utf8_lossy(&response.body)
             ));
         }
-        Ok(Ok(Answer {
-            session: response.session,
-            frames: frames(&response.body)?,
-        }))
+        if let Some(session) = response.session {
+            self.session = Some(session);
+        }
+        Ok(Ok((frames(&response.body)?, response.more)))
     }
 
-    async fn exchange(
-        &self,
-        line: &mut Line,
-        number: u64,
-        body: &[u8],
-    ) -> Result<Result<Response, String>, Stale> {
-        let stream = match line.stream.take() {
+    async fn exchange(&mut self, body: &[u8]) -> Result<Result<Response, String>, Stale> {
+        let stream = match self.stream.take() {
             Some(stream) => stream,
             None => match self.target.open(None).await {
-                Ok(stream) => line.moving(stream),
+                Ok(stream) => self.moving(stream),
                 Err(error) => return Ok(Err(error)),
             },
         };
-        let stream = line.stream.insert(stream);
+        let stream = self.stream.insert(stream);
         let mut head = format!(
             "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\n",
             self.target.path,
@@ -266,9 +173,7 @@ impl Client {
             head.push_str(&format!("{name}: {token}\r\n"));
         }
         if let Some(session) = &self.session {
-            head.push_str(&format!(
-                "{SESSION_HEADER}: {session}\r\n{POST_HEADER}: {number}\r\n"
-            ));
+            head.push_str(&format!("{SESSION_HEADER}: {session}\r\n"));
         }
         head.push_str("\r\n");
         if stream.write_all(head.as_bytes()).await.is_err()
@@ -281,22 +186,6 @@ impl Client {
     }
 }
 
-impl Line {
-    fn closed() -> Self {
-        Self {
-            stream: None,
-            moved: Moved::new(),
-        }
-    }
-
-    fn moving(&self, inner: Box<dyn Io>) -> Box<dyn Io> {
-        Box::new(Moving {
-            inner,
-            moved: self.moved.clone(),
-        })
-    }
-}
-
 async fn read_response(stream: &mut Box<dyn Io>) -> Result<Result<Response, String>, Stale> {
     let head = match read_head(stream).await? {
         Ok(head) => head,
@@ -304,10 +193,12 @@ async fn read_response(stream: &mut Box<dyn Io>) -> Result<Result<Response, Stri
     };
     let close = head.close;
     let session = head.header(SESSION_HEADER).map(str::to_owned);
+    let more = head.header(MORE_HEADER).is_some();
     let body = read_body(stream, head.framing, head.rest, usize::MAX).await;
     Ok(body.map_err(BodyError::message).map(|body| Response {
         status: head.status,
         session,
+        more,
         close,
         body,
     }))
@@ -328,6 +219,3 @@ pub(crate) async fn request(
     sent.extend_from_slice(headers);
     be_lib_net::http::request(method, url, &sent, body, limit, dial).await
 }
-
-#[cfg(test)]
-mod tests;

@@ -211,13 +211,12 @@ where
 }
 
 /// The button of `value` in the [`Choice`] it is placed in: a press or an arrow key onto it
-/// selects it. `on_double_click` hears the second press of a double click.
+/// selects it.
 #[component]
 pub fn ChoiceOption<T>(
     value: T,
     label: Prop<String>,
     glyph: Option<Glyph>,
-    on_double_click: Callback<()>,
     #[prop(children)] face: Render<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
 where
@@ -259,7 +258,6 @@ where
                     roving.focus(Some(pressed.clone()));
                 }
             }}
-            on_double_click
             on_key={move |press: KeyPress| roving.navigate(&from, &press, navigation)}
         >|item: CompositeEntryHandle| {
             face.call(ChoiceOptionHandle {

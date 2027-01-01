@@ -49,7 +49,8 @@ All of it, with what can't be done without each part:
 | the role `command { block }` beside `host` and `exporter` | `be3:stack`'s `HeadlessRole` | the root would not know to spawn the command's module |
 | a task that names a block to run the command of, beside the one to host | `be3:stack`, `be` to the root to the stack | `be` could ask its root only to host |
 
-An app sees only the first: the rest is between `be`, its root and the stack.
+An app sees only the first: the rest is between `be`, its root and the stack. Apart from these one header, `be3-post`,
+is added between be-block-client and the server ("Reaching the server"). It is no part of any protocol a guest speaks.
 
 `Grant::Process` hands an instance the standard streams of the process its host runs in, and the arguments `be` gave its
 host as it started it, so these cross no protocol. They are a field of their own in be-host-root's `RootStart`, beside
@@ -120,8 +121,20 @@ today. Where the credentials are `"authentication": "proxy"` nobody here holds a
 stack then signs in with `Credentials::Header`, which the proxy fills in on the posts, where it always sends a token
 now.
 
-A live stack hears things it did not ask for, the edits of others and where its own were ordered: the server holds an
-empty post until it has something to say (projects/be3/guides/blocks/server.md, "be-server").
+A live stack hears things it did not ask for: the edits of others, and where its own were ordered. The server hands
+those over only as it answers the next post, so a stack with nothing to send would wait for good. So an empty post is
+held: it is answered once there is something to say, once another post of the session comes, once the session ends, or
+after 20 seconds. The client keeps one out whenever it has nothing to send, and sends what comes meanwhile on a second
+connection, as its first is busy with the held post. The server lets go of the session's lock while it holds one
+(`http.rs`'s `answer`), since the next post, `revoke_invalid` and `close_all` wait for that lock and `sweep` passes over
+a session that has it. That is a real long poll, with no timer asking again and again. No call is added for it: an empty
+post is one the route takes already.
+
+What the server says stays in order though two answers may cross. Each post of a session has its number in `be3-post`.
+At most two are out, the held one and one with frames after it. The server takes frames for an answer only for a post
+with no later one before it: one that comes after a later one is answered at once, with nothing. So the answers hold the
+frames in the order of the numbers, the client reads them in that order, and it never waits for a held post whose
+successor the server has. Without the number the server could not tell a post that was overtaken from a new one.
 
 ### How long it takes
 
@@ -224,10 +237,11 @@ Estimates from reading, without tests. be-tool-cli's `src` goes from 6,030 to ab
 | be-command-text | 70 |
 | be-sdk: `commands!`, `Arguments` | 180 |
 | The grant, the task and the role (`be3:sandbox`, `be3:stack`, be-root, be-host-blocks, be-host-stack) | 200 |
+| be-server and be-block-client: the held post and the order | 140 |
 | be-sdk-manifest, the two manifests and BUCK | 120 |
 
-So about 2,050 go and 2,640 come: the repository grows by some 590 lines. Of the 2,640, the two apps' commands are 1,820
-and some 820 serve any app's.
+So about 2,050 go and 2,780 come: the repository grows by some 730 lines. Of the 2,780, the two apps' commands are 1,820
+and some 960 serve any app's.
 
 ## Steps
 
@@ -235,7 +249,19 @@ Each updates projects/be3/guides/tracker.md, apps/runtime.md ("Headless") and ad
 wrong, and `USAGE`. Each verb leaves `be` in the step its app gets it. The tests of be-tool-cli that call a `Tracker`
 method that leaves run the command line instead, against a real server, and keep what they check.
 
+### 1. A held post
+
+The server holds an empty post and the client keeps one out, as above (`http.rs` of both; guides/blocks/server.md and
+client.md). Nothing else changes: what `be` does today sends as it did.
+
+Tests: a client over posts hears another's edit with nothing to send; a held post gives way to one with frames; one held
+for 20 seconds of the test's clock is answered empty, and its session goes on; a session revoked while its post is held
+ends at once; frames come in their order where the held post's answer is read after the next one's, and where the held
+post reaches the server after the next one, which waits for nothing.
+
 ### 2. Commands, and the text block's
+
+Depends on: step 1.
 
 The manifest's `commands`, `Grant::Process`, the task and its role, the network over posts, `be_sdk::commands!` and
 `Arguments`, help from the manifests, and be-command-text with its `run_on`. `edit` becomes `be`'s for any type. `be ROW

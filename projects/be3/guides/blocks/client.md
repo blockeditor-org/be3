@@ -19,8 +19,7 @@ in `guest.rs`, projects/be3/guides/apps/runtime.md: its host answers them native
 crate's own native transport). A guest's `Reader` takes the socket's messages in a task of its own,
 since the connection drops a `next` it stops waiting for and a message the host answered it with
 would go with it; a guest speaks only websockets. Natively an `http(s)://` URL takes the server's HTTP
-posts (`transport/native/http.rs`), one connection carrying frames a post at a time and another
-the empty post the server holds while there are none, and both kinds go through `HTTPS_PROXY`;
+posts (`transport/native/http.rs`), and both go through `HTTPS_PROXY`;
 `be_block_client::authorize` adds a `Be3-Gateway-Authorization` header for an
 origin (natively and in a guest: a browser cannot add one to a websocket).
 `be_block_client::call_once` makes one call that needs no sign-in as a one-shot

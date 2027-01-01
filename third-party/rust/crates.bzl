@@ -56070,6 +56070,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "linux-arm64": {
@@ -56087,6 +56088,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "linux-x86_64": {
@@ -56124,6 +56126,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "macos-x86_64": {
@@ -56141,6 +56144,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "windows-arm64": {
@@ -56158,6 +56162,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
             "windows-x86_64": {
@@ -56175,6 +56180,7 @@ third_party = {
                     "parsing",
                     "printing",
                     "proc-macro",
+                    "visit-mut",
                 ],
             },
         },

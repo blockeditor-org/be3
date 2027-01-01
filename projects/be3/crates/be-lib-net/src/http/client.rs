@@ -107,7 +107,6 @@ pub async fn while_moving<T>(
 }
 
 /// Where a request goes: its scheme, host, port and path.
-#[derive(Clone)]
 pub struct Target {
     pub secure: bool,
     pub host: String,

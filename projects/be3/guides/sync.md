@@ -63,8 +63,8 @@ sides. Symbolic links are left alone and reported.
 ## Watching
 
 `--watch` runs a pass, then waits for a change on disk (`notify`, quiet for 200 ms) or the
-interval. It listens to nothing the server pushes, so changes made in be-host are seen only by
-listing again each interval.
+interval. `be` speaks HTTP posts, which carry no server pushes, so changes made in be-host are
+seen only by listing again each interval.
 
 ## Scale
 
