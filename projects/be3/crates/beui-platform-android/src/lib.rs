@@ -813,7 +813,7 @@ impl Runner {
         }
         self.let_go(window);
         if let Some(shown) = self.platform.shown_mut(window) {
-            shown.surface = Some(handed);
+            shown.take_surface(handed);
         }
         if window.is_main()
             && let Err(error) = self.app.resumed(&mut self.platform)
@@ -841,13 +841,16 @@ impl Runner {
                 // Android waits on while a window has nothing to show.
                 false => {
                     for window in self.app.windows() {
-                        let ready = window.state.appearance.readiness != Readiness::Nothing;
+                        let readiness = window.state.appearance.readiness;
                         if let Some(shown) = self.platform.shown_mut(window.id)
                             && shown.surface.is_some()
-                            && ready
+                            && readiness != Readiness::Nothing
                         {
                             shown.drawn();
                             shown.reveal();
+                            if readiness == Readiness::Ready {
+                                shown.say_ready();
+                            }
                         }
                     }
                 }
