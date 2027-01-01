@@ -78,8 +78,8 @@ its own, and the others are views of the files' editor in the account's settings
 `Settings::pages`. The host makes them without the network (`RootSettings::ensure_pages`; for a guest,
 Shared with me alone), lists them nowhere, and lets no app change, move, share or delete one
 (`be_host_stack::access`). An app that is given the id tells the section from it
-(`files_section`, be-sdk-beui). Unfiled's page takes what is made and dropped there, the others'
-nothing.
+(`files_section`, be-sdk-beui). Unfiled's page takes what is made and dropped there
+(`be_host_stack::may_fill`), the others' nothing.
 
 What the files do to a block is in one menu (`root/menu.rs`), the same from a row, a tile and a
 right click: Rename, Move and Share, then what is for it now, More with the rest, and Delete. Its
