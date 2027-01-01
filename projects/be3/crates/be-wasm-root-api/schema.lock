@@ -2,6 +2,11 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AppScreen
+  1 by
+  2 instance
+  3 screen
+
 struct AskedOfWindow
   1 window
   2 ime
@@ -626,6 +631,9 @@ struct WholeWindow
   2 background
   3 layers
   4 accessibility
+  5 painted
+  6 screens
+  7 pictures
 
 struct WindowSize
   1 width
