@@ -122,6 +122,7 @@ mod text_hooks;
 mod text_input;
 mod text_item;
 mod text_link;
+mod text_lines;
 mod text_moved;
 mod text_rule;
 mod threshold;
