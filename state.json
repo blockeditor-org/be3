@@ -167,25 +167,6 @@
       "returned": "It conflicts in projects/be3/crates/be-app-file-tree/src/root/bar.rs, projects/be3/crates/be-app-file-tree/src/root/ui.rs. Rebase it onto main. It was put on main after tasks 25 (`b/25-the-rest-of-step-3`), so it may conflict with one of those, which land first."
     },
     {
-      "id": 39,
-      "title": "Sheets on a canvas, step 1: one grid for both apps",
-      "body": "Step 1 of projects/be3/plans/sheets_in_the_canvas.md, without its **Styles** part (say in the plan that it is left): the table's grid moves out of be-app-database's spreadsheet.rs into a library crate that the database app uses now and the canvas uses in step 3. Move code, don't copy it.\n- Selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, undo; a click on a header selects the column, and sorting moves to its menu. Keyboard alone, touch, a screen reader; quick with thousands of rows.\n- Touch as elsewhere: a tap selects, a drag scrolls, handles widen the range; nothing that only a context menu offers, and none on touch. Nothing moves or resizes as something is selected.\n- The three points of the plan: widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone are shown as such.\n- Tables may be frozen soon: store nothing new beyond what is there (`DatabaseView::widths`). If something needs more, say so before you build it.\n- The grid looks as the rest of the look does (quiet fills, no lines but what tells cells apart, e-paper solid); the rest of the database's page is another task (39).\nHand in the move alone first if it is large; then the abilities. Measure scrolling and typing with 5,000 rows before and after, three runs each.",
-      "branch": "b/39-sheets-on-a-canvas-step",
-      "builder": "canvas",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798800322,
-      "review": {
-        "commit": "891e97e5dda3589eedff2e4de77b1142cfa4657e",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "891e97e5dda3589eedff2e4de77b1142cfa4657e",
-      "report": "Task 39, part 1 of 2: THE MOVE ALONE, as the task asked for first. The abilities (range, typing into a cell, clipboard, fill, widths, header menu, undo, touch, screen reader) and the plan's three points are NOT in this; I am starting on them now and need task 39 kept open, or a new task, for them. Styles stays in the plan as well.\n\nWhat moved: the table's grid, its order, groups and what it shows went from be-app-database to a new library crate, projects/be3/crates/be-sdk-database-view (grid, groups, sort, table). The database app shows its tables with it; its own ViewData keeps only what is the app's (views, open pages, calendar and scatter) and derefs to the library's TableView. Moved, not copied; nothing new is stored; no painting changed.\n\nAlso: a benchmark of a table of 5,000 rows (`sheet` in be-tool-bench, described in guides/performance.md), a commit of its own before the move so that both can be measured.\n\n5,000 rows, p50 of three alternating runs, before -> after the move:\n- open 191/185/191 -> 184/194/190 ms\n- scroll 1.73/1.71/1.79 -> 1.76/1.74/1.76 ms\n- arrow key 1.97/1.96/1.95 -> 1.95/1.98/1.97 ms\n- type a letter 1.45/1.47/1.49 -> 1.49/1.53/1.50 ms\n- type and Enter 3.63/3.73/3.64 -> 3.57/3.84/3.69 ms\nTyping a letter is 2-4 hundredths of a millisecond slower in every run; the others overlap.\n\nRan: be-sdk-database-view suite, 4 passed (after the review's fixes); be-app-database suite, 74 passed (before those fixes, which are small; its test harness and the benchmark were only compiled after them). Compiled: the app's wasm, be-tool-bench's tests (not run). Host tests not run.\n\nNoticed: a library crate whose tests use `app_tests()` must be listed in the `wasi-guest` plan (buck/platforms/plans.bzl); the buck2 guide does not say so. This one's tests are native instead.",
-      "returned": null
-    },
-    {
       "id": 40,
       "title": "The look: what is left of the pages",
       "body": "What projects/be3/plans/the_look.md leaves after task 35: a repository's page (version control), the database's page around its grid (views' tabs, filter and display, the board, lists, a row's page), chat's attached blocks (plain links now), the video's clips (outlined now), the calendar's week (ruled by lines now). The grid of a table itself belongs to task 'One grid for both apps': leave spreadsheet.rs alone.\nThe same rules as task 35: light, dark, e-paper, wide and phone, large text; no app sets a colour, radius or size of its own; what several do by hand becomes one styled component; nothing moves as something is chosen; no new settings or functions. The step goes from the plan, and the plan with it if nothing is left.",
@@ -231,26 +212,12 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 47,
-    "pull": 1096,
-    "branch": "factory/batch/47",
-    "base": "12b51e009625923b5e5d8fdf87f4e4f20c775a85",
-    "built": "fe16a163d640525c2d12d2c2091ae0a72f44dc14",
-    "tasks": [
-      39
-    ],
-    "approved": null,
-    "since": 1798801629,
-    "looked": 1798801629
-  },
+  "batch": null,
   "search": {
     "suspects": [
       39
     ],
-    "next": [
-      39
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -455,6 +422,13 @@
       "batch": 46,
       "commit": "12b51e009625923b5e5d8fdf87f4e4f20c775a85",
       "at": 1798801629
+    },
+    {
+      "id": 39,
+      "title": "Sheets on a canvas, step 1: one grid for both apps",
+      "batch": 47,
+      "commit": "fe16a163d640525c2d12d2c2091ae0a72f44dc14",
+      "at": 1798802000
     }
   ]
 }
