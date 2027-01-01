@@ -35,23 +35,31 @@ impl Wraps for DocumentTest {}
 
 impl DocumentTest {
     pub fn new(document: Document, size: Vec2) -> Self {
-        Self::start(document, size, false)
+        Self::start(document, size, |context, showing, window| {
+            Stepped::new(context, showing, window, None)
+        })
     }
 
     pub fn hosting_windows(document: Document, size: Vec2) -> Self {
-        Self::start(document, size, true)
+        Self::start(document, size, Stepped::hosting_windows)
     }
 
-    fn start(document: Document, size: Vec2, hosting: bool) -> Self {
+    /// On a platform that opens top-level windows on request, each of `size`, as a phone does.
+    pub fn with_top_levels(document: Document, size: Vec2) -> Self {
+        Self::start(document, size, Stepped::with_top_levels)
+    }
+
+    fn start(
+        document: Document,
+        size: Vec2,
+        on: impl FnOnce(Context, Showing, WindowSize) -> Stepped,
+    ) -> Self {
         beui::native::fail_unsettled_layout(true);
         beui::native::time_frames(false);
         let fonts = FontLibrary::bundled();
         let context = Context::new(SkrifaFonts::new(fonts.clone()));
         let window = WindowSize { size, scale: 1.0 };
-        let mut stepped = match hosting {
-            true => Stepped::hosting_windows(context, Showing(document), window),
-            false => Stepped::new(context, Showing(document), window, None),
-        };
+        let mut stepped = on(context, Showing(document), window);
         stepped.settle_after_gestures(false);
         stepped.run();
         Self { stepped, fonts }

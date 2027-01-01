@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -44,11 +43,11 @@ fn a_runner_whose_program_panics_lets_the_program_exit_and_reports_why() {
     runner
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
-    assert!(runner.frame(&mut Nowhere, SafeArea::default()).is_some());
+    assert!(runner.frame(&mut Nowhere).is_some());
     assert!(runner.failure().is_none());
 
     assert!(
-        runner.frame(&mut Nowhere, SafeArea::default()).is_none(),
+        runner.frame(&mut Nowhere).is_none(),
         "a frame whose program panicked draws nothing"
     );
     assert!(

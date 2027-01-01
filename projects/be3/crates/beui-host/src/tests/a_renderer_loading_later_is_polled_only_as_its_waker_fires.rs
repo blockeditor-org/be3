@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context as TaskContext, Poll};
 
 use super::*;
-use be_lib_window_system::app::{App, SafeArea, Waker};
+use be_lib_window_system::app::{App, Waker};
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
@@ -96,7 +96,7 @@ fn a_renderer_loading_later_is_polled_only_as_its_waker_fires() {
     assert_eq!(later.polls.get(), 1, "resuming polls the load once");
     for _ in 0..3 {
         assert!(
-            app.frame(&mut platform, SafeArea::default()).is_none(),
+            app.frame(&mut platform).is_none(),
             "no frame runs while the renderer loads"
         );
     }
@@ -118,7 +118,7 @@ fn a_renderer_loading_later_is_polled_only_as_its_waker_fires() {
         1,
         "the load's waker wakes the app"
     );
-    app.frame(&mut platform, SafeArea::default())
+    app.frame(&mut platform)
         .expect("the frame after the wake loads the renderer and runs");
     assert_eq!(later.polls.get(), 2, "the wake polls the load once more");
 }

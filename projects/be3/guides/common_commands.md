@@ -76,7 +76,7 @@ BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 ./scripts/buck run //projects/be3/crates/beui-demo:dev
 ./scripts/buck run //projects/be3/crates/be-tool-launcher:dev
 
-# build the APK without a device (be-tool-launcher has an :android too)
+# build the APK without a device (be-tool-launcher and beui-demo have an :android too)
 ./scripts/buck run //projects/be3/crates/be-host:android
 
 # `be` built here, with every app's manifest and type module beside it, which it reads blocks
@@ -112,7 +112,7 @@ An agent shows a visual change with a painting (projects/be3/guides/testing_a_gu
 | `./scripts/buck build //projects/be3/crates/be-host:web --out DIR` | the web bundle with every app (`:web-dist` with only be-root and the block stack's instance) |
 | `./scripts/buck run //projects/be3/crates/be-host:web` | the web bundle and `be-server`, on http://127.0.0.1:8080 |
 | `./scripts/buck run //projects/be3/crates/be-host:android -- --install` | the APK, signed with this machine's key, installed and started (`build :android-dist` is the build helper's unsigned template, which it signs with CI's key) |
-| `./scripts/buck run //projects/be3/crates/beui-demo:native` | beui's demo in a window; `:web` in a browser drawn with wgpu (http://127.0.0.1:8070), `:web-html` on the HTML core (http://127.0.0.1:8075) |
+| `./scripts/buck run //projects/be3/crates/beui-demo:native` | beui's demo in a window; `:web` in a browser drawn with wgpu (http://127.0.0.1:8070), `:web-html` on the HTML core (http://127.0.0.1:8075), `:android` its APK |
 | `./scripts/buck run //projects/be3/crates/beui-host-window:example-survey` | a crate example; every example is `example-<name>` |
 | `./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- run [NAME]` | every benchmark, built in release (projects/be3/guides/performance.md) |
 | `./scripts/buck run //projects/be3/crates/be-tool-paint-review-web:web -- DIR` | the page reviewing a pull request's paintings, serving the `HASH.json` lists and `HASH.webp` images in DIR beside it on http://127.0.0.1:8075/site/dev/index.html?changes=HASH |

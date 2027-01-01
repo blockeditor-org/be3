@@ -6,6 +6,7 @@ fn headless(pinned_clock: bool) -> Result<Choice, String> {
             window: WindowSize::parse(HEADLESS_WINDOW_SIZE).unwrap(),
             screen: None,
             displays: Vec::new(),
+            top_levels: false,
             epaper: false,
             pinned_clock,
         },

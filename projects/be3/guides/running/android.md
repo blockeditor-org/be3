@@ -8,7 +8,7 @@ Without KVM the emulator's system image never becomes usable, even booted withou
 acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
 Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
 `.github/workflows/ci.yml` starts the APK of each pull request but the factory's, and of main, in the emulator, fails if the app
-stops, shows nothing or does not come back after Back, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
+stops, shows nothing or does not come back after Back, opens two windows of beui's demo (Two windows, below), and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
 artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
 ## APK identities
@@ -21,6 +21,7 @@ storage. These variants install side by side:
 | `:android` (local) | `com.be3.host.dev` | be-host (Dev) |
 | `:android-dist` (CI and the build helper) | `com.be3.host.ci` | be-host (CI) |
 | `:android-release` (deploy) | `com.be3.host` | be-host |
+| beui-demo's `:android` | `com.be3.demo` | beui demo |
 | be-tool-launcher's `:android` (local) | `com.be3.launcher.dev` | be3 launcher (Dev) |
 | be-tool-launcher's `:android-release` (deploy) | `com.be3.launcher` | be3 launcher |
 
@@ -98,6 +99,18 @@ writes `logcat.txt`, `app.log` and `screen.png` to
 branch against main. The runner defaults to the dev package; for a CI or
 deployed APK also pass `--package com.be3.host.ci` or `--package com.be3.host`.
 `./scripts/android-emulator stop` shuts the emulator down.
+
+### Two windows
+
+    ./scripts/buck run //projects/be3/crates/beui-demo:android
+    ./scripts/android-emulator windows
+
+runs beui's demo in place of be-host and opens a top-level window from its Windows page
+(projects/be3/guides/beui/platforms.md, Android). It fails if the window is not a task of its own, if
+either is one plain colour once the other was over it, if Show makes another instead of bringing it back, if
+closing it leaves its card, or if the demo stops. Its pictures (`window.png`, `main.png`,
+`side-by-side.png`, `recents.png`) are for looking at: whether the system put the two side by side it does not
+check.
 
 The APK only carries arm64 code, and the emulator is x86_64, so be-host runs under
 Android's arm64 translation. A native crash's backtrace stops at the translation layer

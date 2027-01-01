@@ -17,7 +17,7 @@ use be_host_base::push_device::set_state;
 use be_lib_ui_types::PushDevice;
 use be_wasm_host_types::ReceivedPush;
 use be_wasm_root_api::{PushAnswer, PushAskKind};
-use beui_host_window::{AndroidApp, on_activity};
+use beui_host_window::{AndroidApp, on_activity, on_front_activity};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::{Env, EnvUnowned, jni_sig, jni_str};
@@ -201,20 +201,23 @@ fn refresh() {
     });
 }
 
-/// Asks the activity to turn pushes on (`MainActivity.pushEnable`), from any thread.
+/// Turns pushes on (`MainActivity.pushEnable`), from any thread, asking what it has to in the
+/// window the person is in.
 fn enable(vapid: Option<String>) {
-    let enabled = on_activity(|env, activity| {
-        let vapid = match &vapid {
-            Some(vapid) => JObject::from(env.new_string(vapid)?),
-            None => JObject::null(),
-        };
-        env.call_method(
-            activity,
-            jni_str!("pushEnable"),
-            jni_sig!("(Ljava/lang/String;)V"),
-            &[JValue::Object(&vapid)],
-        )?;
-        Ok(())
+    let enabled = on_activity(|_, activity| {
+        on_front_activity(|env, front| {
+            let vapid = match &vapid {
+                Some(vapid) => JObject::from(env.new_string(vapid)?),
+                None => JObject::null(),
+            };
+            env.call_method(
+                activity,
+                jni_str!("pushEnable"),
+                jni_sig!("(Lcom/be3/beui/BeuiActivity;Ljava/lang/String;)V"),
+                &[JValue::Object(front), JValue::Object(&vapid)],
+            )?;
+            Ok(())
+        })
     });
     if let Err(error) = enabled {
         eprintln!("be-host: pushes were not turned on: {error}");
