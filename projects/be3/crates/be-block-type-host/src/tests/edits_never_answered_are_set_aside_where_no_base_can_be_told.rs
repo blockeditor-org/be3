@@ -4,9 +4,9 @@ use be_sdk_type_guest::wire::{BaseState, Submitted};
 use super::fleet::{Step::*, *};
 
 /// A device kept an edit the server never answered, which the order took, and a seal trimmed it.
-/// Where the device had made another commit before, so none holds that edit alone, or the order
-/// heard from more origins since than a seal names, nothing tells what a merge would start from:
-/// what the device kept is set aside, and nothing counts twice.
+/// Where the device had made another commit before, the edit is merged by itself into what a merge
+/// starts from. Where the order heard from more origins since than a seal names, nothing tells what
+/// that is: what the device kept is set aside. Nothing counts twice.
 #[test]
 fn edits_never_answered_are_set_aside_where_no_base_can_be_told() {
     for beside_another in [true, false] {
@@ -50,7 +50,7 @@ fn edits_never_answered_are_set_aside_where_no_base_can_be_told() {
         if let Err(why) = edits.end(&mut fleet) {
             panic!("beside another {beside_another}:\n{why}");
         }
-        let kept = 1 + usize::from(beside_another);
+        let kept = usize::from(!beside_another);
         assert_eq!(fleet.set_aside(), kept, "beside another {beside_another}");
     }
 }

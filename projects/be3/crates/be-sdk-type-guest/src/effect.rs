@@ -25,6 +25,9 @@ pub(crate) enum Effect {
         numbered: Option<JournalStart>,
         /// The commit is marked as holding just what `journal`'s order does.
         counts: bool,
+        /// The commit adds just the local edits of this origin through this number, which the
+        /// server was sent and never answered (`Submitted::unanswered`).
+        unanswered: Option<be_block_commit::Unanswered>,
     },
     Stash {
         replica: ReplicaId,
@@ -37,6 +40,8 @@ pub(crate) enum Effect {
         /// How far through its order's `run` it is marked as holding.
         sealed_through: Option<u64>,
         run: Run,
+        /// As `Publish`'s.
+        unanswered: Option<be_block_commit::Unanswered>,
     },
     Load {
         replica: ReplicaId,
@@ -74,6 +79,8 @@ pub(crate) enum Effect {
         local: Option<CommitId>,
         /// The commit the replica is on, which `local` is or was stashed on.
         on: Option<CommitId>,
+        /// The commit of the last replacement `local` holds past `on`, and its number.
+        replaced: Option<(CommitId, u64)>,
         /// The last number `local` holds of the order.
         sealed: u64,
         run: Run,
