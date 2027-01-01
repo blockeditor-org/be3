@@ -170,10 +170,18 @@ fn compared(core: &mut Box<dyn Core>) -> be_wasm_stack_api::Compared {
 /// Steps `core` until `done`.
 #[track_caller]
 fn until(core: &mut Box<dyn Core>, done: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while !done() {
+    until_by(done, || {
         core.put_away(core.leaves());
         core.step(&mut |_, _| false);
+    });
+}
+
+/// Does `step` until `done`.
+#[track_caller]
+fn until_by(done: impl Fn() -> bool, mut step: impl FnMut()) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !done() {
+        step();
         assert!(std::time::Instant::now() < deadline, "it never got there");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

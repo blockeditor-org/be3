@@ -45,5 +45,16 @@ fn a_guests_settings_at_the_root_are_its_own() {
     be_host_stack::set_guest(false);
     state.new_profile();
     assert!(be_host_stack::guest(), "making a profile says so too");
+
+    // Of the files' sections a guest has the page of what is shared with it alone.
+    let (account, organization) = be_host_stack::identity().expect("the account is open");
+    let page = |section: be_block::FilesSection| section.block(organization, account);
+    let made = |block| be_host_stack::node(block).is_some();
+    let mut ensure = || {
+        state.ensure_session(be_block::DeviceClass::Desktop, "Desktop");
+    };
+    until_by(|| made(page(be_block::FilesSection::Shared)), &mut ensure);
+    ensure();
+    assert!(!made(page(be_block::FilesSection::Deleted)));
     let _ = std::fs::remove_dir_all(&directory);
 }
