@@ -44,6 +44,7 @@ The orchestrator:
 A builder:
   next                      the task to work on
   review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
+  branch NAME               the task it works on is now on the pushed branch NAME
   submit REPORT             hand in the task it works on
 
 WHY, NOTES and REPORT are the text itself, not a file's name, and do not begin with --.
@@ -115,6 +116,7 @@ impl Factory<'_> {
             ["review", id, "fail", notes @ ..] if !notes.is_empty() => {
                 self.review(number(id)?, false, &text(notes)?)
             }
+            ["branch", name] => self.branch(name),
             ["submit", report @ ..] if !report.is_empty() => self.submit(&text(report)?),
             _ => Err(format!("{:?} is no command\n\n{HELP}", arguments.join(" "))),
         }
@@ -501,6 +503,28 @@ impl Factory<'_> {
         Ok(format!(
             "Task {id} {verdict} review at {commit}.\n{}",
             update.said
+        ))
+    }
+
+    /// The review goes with the task: whether it still holds is a matter of the commit.
+    fn branch(&self, branch: &str) -> Result<String> {
+        let name = self.name()?;
+        let tip = self.git.needed_tip(branch)?;
+        let update = self.update(&format!("branch {branch} for {name}"), |state| {
+            let id = state.working(&name)?.id;
+            if let Some(other) = state
+                .tasks
+                .iter()
+                .find(|task| task.id != id && task.branch == branch)
+            {
+                return Err(format!("{branch} is task {}'s", other.id));
+            }
+            state.task_mut(id)?.branch = branch.to_owned();
+            Ok(id)
+        })?;
+        Ok(format!(
+            "Task {} is on {branch} now, at {tip}.\n{}",
+            update.answer, update.said
         ))
     }
 
