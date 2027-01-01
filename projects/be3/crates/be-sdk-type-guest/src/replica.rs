@@ -1395,7 +1395,10 @@ where
                     && !refused
                     && self.base == Some(head)
                 {
-                    self.boundaries.clear();
+                    // The server's order is on it now. What this device numbered past it is not.
+                    if !self.state.is_made_up() {
+                        self.boundaries.clear();
+                    }
                     if self.is_holder() {
                         self.head_beside = None;
                         self.rebase_journal();
