@@ -18,7 +18,12 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         ("new picker", "#dock.pin.child.file-tree.new"),
     ] {
         let open: &[&str] = &["tap", button];
-        host.twice(&format!("open the {sheet}"), open, Some(&[GRIP]), &[ABOVE, GONE])?;
+        host.twice(
+            &format!("open the {sheet}"),
+            open,
+            Some(&[GRIP]),
+            &[ABOVE, GONE],
+        )?;
         host.run(open)?;
         host.wait(GRIP)?;
         host.within(LONG, &["settle"])?;

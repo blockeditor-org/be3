@@ -655,7 +655,9 @@ impl Host {
             if line.contains("TreeItem ") {
                 among = line.contains(&row);
             }
-            let ids = line.split_whitespace().filter(|word| word.starts_with("#file-tree."));
+            let ids = line
+                .split_whitespace()
+                .filter(|word| word.starts_with("#file-tree."));
             for id in ids {
                 if matches!(id, "#file-tree.files" | "#file-tree.page") {
                     within = id;

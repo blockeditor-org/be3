@@ -3795,8 +3795,8 @@ use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::drag::{DragPoint, Driver};
 use crate::native::Document;
-use crate::painter::Shape;
 use crate::native::with_reactive_scope;
+use crate::painter::Shape;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
 use crate::styled::theme::Theme;
@@ -3810,9 +3810,9 @@ use be_lib_glass_look::{GlassLook, GlassSide, NAME, ONLY};
 use be_lib_window_system::app::SafeArea;
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
+use beui::unstyled::drag_board;
 use beui_core::painting::{Punches, painting};
 use styled::material::{Material, READABLE, held};
-use beui::unstyled::drag_board;
 
 fn nested() -> Document {
     build_node(move || {

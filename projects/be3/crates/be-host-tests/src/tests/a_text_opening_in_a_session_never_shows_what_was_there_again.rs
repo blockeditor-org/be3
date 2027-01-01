@@ -24,7 +24,11 @@ fn a_text_opening_in_a_session_never_shows_what_was_there_again() {
 
     host.run(&["settle"]);
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "click", "#file-tree.files > TreeItem \"Text\""]);
+    host.run(&[
+        "--no-settle",
+        "click",
+        "#file-tree.files > TreeItem \"Text\"",
+    ]);
     let mut empty = true;
     for frame in 0..20 {
         let (across, _, pixels) = host.shot();

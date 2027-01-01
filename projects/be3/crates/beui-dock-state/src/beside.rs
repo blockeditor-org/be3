@@ -26,7 +26,8 @@ impl DockState {
 
     /// Whether a pane stands beside the others with the first page of `tab`.
     pub(super) fn has_first_page(&self, tab: TabId) -> bool {
-        self.every_pane().any(|leaf| leaf.first_page_of == Some(tab))
+        self.every_pane()
+            .any(|leaf| leaf.first_page_of == Some(tab))
     }
 
     /// The first page of the tab `tab` lies in, and that tab.
