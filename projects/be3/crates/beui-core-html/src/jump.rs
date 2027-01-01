@@ -49,14 +49,12 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::time::Instant;
 
-    use beui_types::{JUMP_SETTLES, Jump, KeepsUp};
+    use beui_types::{JUMP_LEAST, JUMP_SETTLES, Jump, KeepsUp};
     use wasm_bindgen::{JsCast, JsValue};
 
     use crate::dom::{Listener, listen};
     use crate::replica::Copied;
 
-    /// How near the place someone asked to see is there.
-    const THERE: f32 = 0.5;
     /// How many pictures may be in one another where jumps come one on the other.
     const DEEPEST: u8 = 3;
     /// Of a box that lies over another and takes nothing of its room.
@@ -158,7 +156,7 @@ mod web {
         let started = match held {
             Some(held) if now.saturating_duration_since(held.began) < JUMP_SETTLES => Some(held),
             held => {
-                if (to - from).abs() < THERE {
+                if (to - from).abs() < JUMP_LEAST {
                     RUNNING.with(|running| running.borrow_mut().extend(held));
                     return;
                 }
@@ -446,12 +444,16 @@ mod web {
             Self(Self::scrolls(element).map(said).collect())
         }
 
-        /// Shows how each went from there.
+        /// Shows how each went from there, but for what follows what someone types, as a list does
+        /// whose field is typed in.
         pub(crate) fn show(self) {
+            if KEEPS_UP.with(Cell::get) == KeepsUp::Typing {
+                return;
+            }
             for (scroll, across, down) in self.0 {
-                if (offset(&scroll, false) - down).abs() >= THERE {
+                if (offset(&scroll, false) - down).abs() >= JUMP_LEAST {
                     show(&scroll, false, down);
-                } else if (offset(&scroll, true) - across).abs() >= THERE {
+                } else if (offset(&scroll, true) - across).abs() >= JUMP_LEAST {
                     show(&scroll, true, across);
                 }
             }

@@ -41,6 +41,7 @@ fn a_phone_opens_a_row_below_the_list_and_keeps_it_in_view() {
         "the row opens in the pane gathered below the list, {detail:?} in {gathered:?}"
     );
     in_view(&tracker, &line);
+    tracker.fixture.harness.settle();
     tracker
         .fixture
         .harness
@@ -70,6 +71,7 @@ fn a_phone_opens_a_row_below_the_list_and_keeps_it_in_view() {
         "on a phone on its side the row opens right of the list, {detail:?} in {gathered:?}"
     );
     in_view(&tracker, &line);
+    tracker.fixture.harness.settle();
     tracker
         .fixture
         .harness

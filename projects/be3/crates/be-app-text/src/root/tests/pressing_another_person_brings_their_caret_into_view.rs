@@ -19,6 +19,7 @@ fn pressing_another_person_brings_their_caret_into_view() {
     editor.click("editor.people.6");
     editor.run();
     assert!(shows(&editor, "Line 250"), "the text is scrolled to them");
+    editor.settle();
     editor.snapshot("pressing_another_person_brings_their_caret_into_view");
     let after = caret_after(&mut editor, Key::ArrowRight);
     assert_eq!(after, own + 1, "it kept the keyboard and its own caret");

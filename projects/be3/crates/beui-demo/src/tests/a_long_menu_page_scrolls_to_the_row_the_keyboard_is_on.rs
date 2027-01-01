@@ -19,6 +19,7 @@ fn a_long_menu_page_scrolls_to_the_row_the_keyboard_is_on() {
         !test.shown("demo.new.more.back") || test.rect_of("demo.new.more.back").top() < back.top(),
         "the rows above scrolled up out of the way"
     );
+    test.settle();
     test.snapshot("a_long_menu_page_scrolls_to_its_last_row");
     press_key(&mut test, Key::ArrowLeft);
     assert!(test.shown("demo.new.more"), "Left goes back to the menu");

@@ -123,7 +123,8 @@ fn eased(time: f32) -> f32 {
 pub enum KeepsUp {
     #[default]
     No,
-    /// Typed, which keeps the caret in sight: in the scrolls around what has the focus.
+    /// Typed: for what is revealed, and in the scrolls around what has the focus, which keep the
+    /// caret in sight. What another scroll is sent to (a match found) shows how it went.
     Typing,
     /// Held a key until it repeated, or moved a pointer that is down.
     Held,
@@ -142,6 +143,8 @@ impl KeepsUp {
     }
 }
 
+/// How far a scroll goes at least to show how: less is not seen as a way, and is there at once.
+pub const JUMP_LEAST: f32 = 2.0;
 /// How soon after a jump began, or after the scroll first showed, another is the same one still
 /// finding its place: one that goes by an estimate of rows not laid out yet, or puts a page back
 /// where it was as it opens.
