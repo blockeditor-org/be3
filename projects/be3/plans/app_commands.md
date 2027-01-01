@@ -14,7 +14,27 @@ The database's are still built into be-tool-cli, about 2,000 lines of it. At the
 
 ## How long a command takes
 
-MEASURED
+`be TEXT cat`, built for release on a cloud environment of 4 cores, against a server of the same build beside it and
+again with each answer held back 160 ms, as the deployed server's first byte takes from there; its organization held
+one block:
+
+| | beside | 160 ms away |
+| --- | --- | --- |
+| `be` signs in and finds the block | 0.03 s | 2.3 s |
+| The root and its block stack start | 0.7 s | 0.7 s |
+| The stack signs in | 0.1 s | 2.0 s |
+| It reads the graph | 0.03 s | 0.4 s |
+| The component starts | 0.2 s | 0.2 s |
+| It fetches the block's objects, with its type module's start | 0.2 s | 0.7 s |
+| All | 1.5 s | 6.4 s |
+
+The first command of a release takes 0.8 s more beside its mirror, compiling what it downloaded: 121 MB (39 MB with
+gzip, which `be` does not ask for), of which the app's two modules are 6 MB. From our CDN the download adds about 4 s
+there, at the 27 MB/s one file of it came at.
+
+So a cache of the graph and the objects, which could save 1.1 s of the 6.4 s, is not what makes one quick: signing in
+twice, each time a dozen answers waited for one after another, takes 4.3 s. A root that links no UI framework could
+save at most part of the 0.7 s, and some of the download.
 
 ## The database app
 

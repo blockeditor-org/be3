@@ -595,9 +595,7 @@ async fn block_verb<S: ObjectStore>(
         ("terminal-host", _) => Err(
             "terminal-host needs a live connection; run it as `be TARGET terminal-host`".to_owned(),
         ),
-        ("host", _) => {
-            Err("host needs a live connection; run it as `be TARGET host`".to_owned())
-        }
+        ("host", _) => Err("host needs a live connection; run it as `be TARGET host`".to_owned()),
         ("sync", _) => sync(tracker, Some(entry.id), invocation).await,
         ("move", _) => {
             let to = arguments

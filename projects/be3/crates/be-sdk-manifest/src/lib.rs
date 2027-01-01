@@ -10,8 +10,8 @@ mod document;
 pub mod staged;
 
 pub use document::{
-    CommandsDocument, EditorDocument, ExporterDocument, FilesDocument, InOrder, ManifestDocument, TemplateDocument,
-    manifest_from_json,
+    CommandsDocument, EditorDocument, ExporterDocument, FilesDocument, InOrder, ManifestDocument,
+    TemplateDocument, manifest_from_json,
 };
 use uuid::Uuid;
 
@@ -183,8 +183,8 @@ impl AppManifest {
         let commands = self.commands.as_ref()?;
         let block_type = (self.block_types.iter())
             .find(|block_type| block_type.content_type() == content_type)?;
-        let editor = (self.editors.iter())
-            .find(|editor| editor.edits == Edits::Type(content_type))?;
+        let editor =
+            (self.editors.iter()).find(|editor| editor.edits == Edits::Type(content_type))?;
         (commands.on.contains(&block_type.name)).then_some((commands, editor.id))
     }
 

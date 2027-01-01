@@ -172,7 +172,9 @@ fn cache_from_values(environment: impl Fn(&str) -> Option<String>) -> Result<Pat
                 .or_else(|| read("HOME").map(|home| home.join(".cache")))
                 .map(|cache| cache.join("be3").join("be"))
         })
-        .ok_or_else(|| "set BE3_CACHE to a directory be can keep the objects it reads in".to_owned())
+        .ok_or_else(|| {
+            "set BE3_CACHE to a directory be can keep the objects it reads in".to_owned()
+        })
 }
 
 fn secure_or_local(url: &str) -> bool {

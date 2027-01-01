@@ -30,11 +30,11 @@ use be_wasm_root_api::{
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, Detaching, Does, GatewayToken, HostedBlock, HostingStands,
-    InvitationRow, InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD,
-    OpenableBlock, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange,
-    SavingState, SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview,
-    SignInFailed, SyncState, Task, UnsentEdit,
+    CoreView, CoreWait, Detaching, Does, GatewayToken, HostedBlock, HostingStands, InvitationRow,
+    InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
+    OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
+    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SignInFailed,
+    SyncState, Task, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LINK, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -1387,11 +1387,7 @@ impl Root {
     }
 
     /// Has `stack` do `task`, a `Task` encoded, as its host has the root do (`host.task`).
-    async fn do_task(
-        &self,
-        stack: &be_sdk_root::stack::Stack,
-        task: &be_wasm_password::Password,
-    ) {
+    async fn do_task(&self, stack: &be_sdk_root::stack::Stack, task: &be_wasm_password::Password) {
         let task: Task =
             be_wasm_ops::decode(task.as_bytes()).expect("the root's task is a stack's to do");
         let (does, block) = (task.does, task.block);
@@ -3078,7 +3074,9 @@ async fn fail_without_server(stack: be_sdk_root::stack::Stack) {
                 be_wasm_ops::guest::spawn(async move {
                     be_sdk_root::frame_after(SERVER_WAIT).await;
                     if still.get() == Some(since) {
-                        say_task(TaskSaid::Failed("The server could not be reached".to_owned()));
+                        say_task(TaskSaid::Failed(
+                            "The server could not be reached".to_owned(),
+                        ));
                     }
                 });
             }

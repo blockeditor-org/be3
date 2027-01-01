@@ -26,9 +26,9 @@ use be_wasm_host_types::{PushEndpoint, PushService, ReceivedPush};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
-    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, Does, DrawnThumbnail,
-    EditorApp, EditorAsks, Given, GivenOf, HeadlessEditor, HeadlessEditors, HostedBlock,
-    IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
+    BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, Does,
+    DrawnThumbnail, EditorApp, EditorAsks, Given, GivenOf, HeadlessEditor, HeadlessEditors,
+    HostedBlock, IntrinsicSize, Keeps, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening,
     OpeningFailure, PictureGiven, PictureStands, PlacedAfter, PreviewedHead, PreviewedHeads,
     SavingState, SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail,
     ThumbnailRead, stack::exports as stack,

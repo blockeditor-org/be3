@@ -9,7 +9,9 @@ async fn a_command_whose_edit_the_server_refuses_fails() {
     let owner = Tracker::new(harness.owner().await, sources());
     let (block, mut settings) =
         shared_with_an_agent(&harness, &owner, CounterContent::CONTENT_TYPE).await;
-    let secret = be_block_keys::RecoveryPhrase::parse(&settings.phrase).unwrap().secret();
+    let secret = be_block_keys::RecoveryPhrase::parse(&settings.phrase)
+        .unwrap()
+        .secret();
     let account = crate::session::connect(&settings).await.unwrap().account();
     let relay = be_block_fault_relay::Relay::start(harness.address);
     settings.server = relay.url();
@@ -22,7 +24,12 @@ async fn a_command_whose_edit_the_server_refuses_fails() {
     relay.hold_answers(true);
     owner
         .peer()
-        .share(block, account, be_block_graph::Access::View, &secret.identity())
+        .share(
+            block,
+            account,
+            be_block_graph::Access::View,
+            &secret.identity(),
+        )
         .await
         .unwrap();
     let heard = relay.heard();

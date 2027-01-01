@@ -14,7 +14,9 @@ async fn a_command_that_waits_to_be_typed_to_stops_when_asked() {
 
     let mut adding = be.talk(&[&block, "add", "-"]);
     assert_eq!(adding.says().await, "0");
-    let stopped = std::process::Command::new("kill").arg(adding.id().to_string()).status();
+    let stopped = std::process::Command::new("kill")
+        .arg(adding.id().to_string())
+        .status();
     assert!(stopped.expect("kill runs").success());
     let ran = adding.stops().await;
     assert_eq!(ran.code, Some(1), "{ran:?}");

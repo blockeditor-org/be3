@@ -19,8 +19,16 @@ async fn a_command_whose_server_went_away_fails_and_its_edit_is_never_sent() {
     relay.offline(true);
     let ran = adding.ends("5").await;
     assert_eq!(ran.code, Some(1), "{ran:?}");
-    assert!(ran.complained.contains("the command of Counter did not finish"), "{ran:?}");
-    assert!(ran.complained.contains("read the block before trying again"), "{ran:?}");
+    assert!(
+        ran.complained
+            .contains("the command of Counter did not finish"),
+        "{ran:?}"
+    );
+    assert!(
+        ran.complained
+            .contains("read the block before trying again"),
+        "{ran:?}"
+    );
 
     relay.offline(false);
     assert_eq!(be.run(&[&block], "").await.printed(), "0\n");

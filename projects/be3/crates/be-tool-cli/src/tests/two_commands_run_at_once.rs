@@ -16,9 +16,15 @@ async fn two_commands_run_at_once() {
         be.talk(&[&block, "add", "-"]),
         be.talk(&[&block, "add", "-"]),
     );
-    assert_eq!((first.says().await, second.says().await), ("0".into(), "0".into()));
+    assert_eq!(
+        (first.says().await, second.says().await),
+        ("0".into(), "0".into())
+    );
     let (first, second) = tokio::join!(first.ends("2"), second.ends("3"));
-    assert_eq!((first.printed(), second.printed()), (String::new(), String::new()));
+    assert_eq!(
+        (first.printed(), second.printed()),
+        (String::new(), String::new())
+    );
     assert_eq!(be.run(&[&block], "").await.printed(), "5\n");
     harness.stop().await;
 }

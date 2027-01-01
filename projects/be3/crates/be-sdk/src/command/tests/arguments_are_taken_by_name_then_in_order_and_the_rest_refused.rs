@@ -2,7 +2,14 @@ use super::given;
 
 #[test]
 fn arguments_are_taken_by_name_then_in_order_and_the_rest_refused() {
-    let mut arguments = given(&["new", "--json", "milk", "--body", "--json is a flag", "more"]);
+    let mut arguments = given(&[
+        "new",
+        "--json",
+        "milk",
+        "--body",
+        "--json is a flag",
+        "more",
+    ]);
     assert!(arguments.flag("--json"));
     assert!(!arguments.flag("--json"));
     assert_eq!(

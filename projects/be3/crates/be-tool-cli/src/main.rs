@@ -45,9 +45,10 @@ async fn run() -> Result<Ran, String> {
     })?;
     if invocation.target.is_none() && invocation.verb == "help" && invocation.arguments.is_empty() {
         // Discovery says why it could not read the apps.
-        if let Err(why) = be_lib_build_id::current().map(|_| ()).and_then(|()| {
-            be_tool_cli::release::serve(&be_tool_cli::session::cache_from_env()?)
-        }) {
+        if let Err(why) = be_lib_build_id::current()
+            .map(|_| ())
+            .and_then(|()| be_tool_cli::release::serve(&be_tool_cli::session::cache_from_env()?))
+        {
             eprintln!("be: the commands of the apps could not be read: {why}");
         }
         return Ok(Ran::Said(cli::usage()));
@@ -159,7 +160,8 @@ async fn edit(
     }
     match tracker
         .rewrite_text(block, block_type, &base.text, &body)
-        .await? {
+        .await?
+    {
         true => Ok(format!("saved {label}")),
         false => Ok(format!(
             "saved {label}, with conflict markers where someone else changed the same lines"

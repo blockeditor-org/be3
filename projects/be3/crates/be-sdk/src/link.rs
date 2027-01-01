@@ -116,9 +116,12 @@ impl Link {
         self.watch(host);
         self.send_frames(host);
         for replaced in host.take_replaced_content() {
-            host.sending.follow(self.under(|| {
-                blocks::write_content(replaced.block, replaced.content_type, replaced.content)
-            }), |_| {});
+            host.sending.follow(
+                self.under(|| {
+                    blocks::write_content(replaced.block, replaced.content_type, replaced.content)
+                }),
+                |_| {},
+            );
         }
         for open in host.take_opens() {
             self.under(|| blocks::open_block(open).detach());

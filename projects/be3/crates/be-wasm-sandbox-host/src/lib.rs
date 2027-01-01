@@ -937,10 +937,7 @@ impl Server {
         }
         if matches!(
             grant,
-            api::Grant::Timers
-                | api::Grant::Files(_)
-                | api::Grant::Process
-                | api::Grant::Display
+            api::Grant::Timers | api::Grant::Files(_) | api::Grant::Process | api::Grant::Display
         ) {
             return Err(GRANTED_AS_IT_STARTS.to_owned());
         }

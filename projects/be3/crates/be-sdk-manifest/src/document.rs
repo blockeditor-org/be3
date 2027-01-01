@@ -10,8 +10,8 @@ use be_sdk_descriptors::{
 };
 
 use crate::{
-    AppManifest, BlockTypeManifest, CommandsManifest, EditorManifest, HostManifest, ManifestError, ShellRequest,
-    TemplateManifest,
+    AppManifest, BlockTypeManifest, CommandsManifest, EditorManifest, HostManifest, ManifestError,
+    ShellRequest, TemplateManifest,
 };
 
 #[cfg(test)]

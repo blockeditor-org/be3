@@ -36,7 +36,9 @@ pub async fn run_on(editor: Editor, block: Uuid, mut arguments: Arguments) -> Re
             // Its own writer among those the text keeps, as every editing of it is.
             let client = Uuid::new_v4().as_u64_pair().0;
             let edit = content.visible(|held| {
-                let now = TextBlock::body(held).ok_or("it holds no text to change")?.items();
+                let now = TextBlock::body(held)
+                    .ok_or("it holds no text to change")?
+                    .items();
                 Ok::<_, String>(match verb {
                     "write" => TextBlock::rewrite(held, client, given.as_bytes()),
                     _ => {
@@ -52,7 +54,11 @@ pub async fn run_on(editor: Editor, block: Uuid, mut arguments: Arguments) -> Re
                 content.operate(edit);
             }
         }
-        other => return Err(format!("a text block takes cat, write and append, not {other}")),
+        other => {
+            return Err(format!(
+                "a text block takes cat, write and append, not {other}"
+            ));
+        }
     }
     Ok(())
 }

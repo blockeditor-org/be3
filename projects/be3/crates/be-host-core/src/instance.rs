@@ -19,8 +19,7 @@ use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{
-    CoreCommand, CoreView, DeviceSettings, Keeps, NotOpened, Opening, OpeningFailure,
-    SecretCommand,
+    CoreCommand, CoreView, DeviceSettings, Keeps, NotOpened, Opening, OpeningFailure, SecretCommand,
 };
 use uuid::Uuid;
 

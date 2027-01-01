@@ -34,7 +34,10 @@ async fn the_help_of_an_app_is_printed_with_no_module_started() {
     }
     let downloaded = be.take_downloaded();
     for program in ["counter_commands.wasm", "be_root.wasm", "stack.wasm"] {
-        assert!(!downloaded.iter().any(|read| read == program), "{downloaded:?}");
+        assert!(
+            !downloaded.iter().any(|read| read == program),
+            "{downloaded:?}"
+        );
     }
     harness.stop().await;
 }

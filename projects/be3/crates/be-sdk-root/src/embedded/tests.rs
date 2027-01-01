@@ -5,12 +5,12 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
-mod a_task_that_starts_to_wait_between_frames_has_one_asked_for;
 mod a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_menu_held_for_its_picture_stays_with_the_view_that_scrolled;
 mod a_popovers_layer_says_its_drag_keeps_its_finger;
 mod a_sheet_that_grows_goes_up_with_its_picture;
+mod a_task_that_starts_to_wait_between_frames_has_one_asked_for;
 mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;

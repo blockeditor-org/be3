@@ -20,7 +20,10 @@ async fn a_command_of_an_app_be_does_not_link_runs_as_the_program_be_is() {
     assert_eq!(be.run(&[&block], "").await.printed(), "7\n");
 
     let said = be
-        .run(&[&block, "say", "--json", " a  b", "-", "--", "--in"], "typed")
+        .run(
+            &[&block, "say", "--json", " a  b", "-", "--", "--in"],
+            "typed",
+        )
         .await;
     assert_eq!(said.printed(), "--json\n a  b\ntyped\n--\n--in\n");
 
