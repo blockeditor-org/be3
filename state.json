@@ -87,7 +87,7 @@
       "title": "Step 3 of files_pages.md",
       "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.\n\nDecided by the orchestrator: removing the filter in the pane belongs to task 9, which is built on this branch and has done it; this task lands without it, and the plan says so under step 2. \"Update\" on a row that needs a newer app stays an open step of the plan, as no app can ask for the update yet.",
       "plan": null,
-      "branch": "b/8-step-3-of-files-pages-6",
+      "branch": "b/8-step-3-of-files-pages-7",
       "builder": "files",
       "after": [],
       "hold": null,
