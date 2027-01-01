@@ -3,7 +3,7 @@ use crate::state_shade::StateShade;
 use beui_view::types::icons::Glyph;
 
 use crate::list::List;
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::theme::use_tap_height;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
@@ -77,7 +77,7 @@ fn DisclosureHeader(
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <ListItem grow=1.0>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text size={size} color={title_color} align=TextAlign::Start>{title}</Text>
+                        <Text size={size} weight=Weight::Medium color={title_color} align=TextAlign::Start>{title}</Text>
                         <Show value={move || !detail.with(String::is_empty)}>
                             <ListItem grow=1.0>
                                 <Text
