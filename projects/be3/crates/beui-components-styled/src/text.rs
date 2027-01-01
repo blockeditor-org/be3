@@ -532,7 +532,8 @@ pub fn Mark(children: Children<SpanText>) -> primitives::Span {
 
 /// A run of a [`Text`] in a look of its own. With `on_press` it is a link: in the accent and
 /// underlined, as its colour alone would not tell it from the words around it, and filled while the
-/// keyboard is on it, whatever `color` and `background` it has. A press or Enter calls `on_press`; a drag over it selects the text it is in.
+/// keyboard is on it, whatever `color` and `background` it has. A press or Enter calls `on_press`; a
+/// drag over it selects the text it is in.
 #[component]
 pub fn Span(
     size: Option<Prop<TextSize>>,
