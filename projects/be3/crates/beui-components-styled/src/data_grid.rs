@@ -23,7 +23,7 @@ use crate::name_field::NameField;
 use crate::scroll::Scroll;
 use crate::search_list::highlight;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size};
-use crate::theme::{Theme, use_tap_room, use_theme};
+use crate::theme::{Theme, ThemeStore, use_tap_room, use_theme};
 use crate::tokens::{Padding, Size, Space, Stroke};
 
 /// How high a row of a [`DataGrid`] is, before a finger or large text needs more.
@@ -310,11 +310,7 @@ fn face(metrics: GridMetrics, menu_width: Memo<Size>) -> GridFace {
             } = handle;
             let theme = use_theme();
             let marks = create_memo(move || {
-                let mark = |reference: &GridReference| {
-                    let color = reference_color(reference.color).resolve(&theme);
-                    TextMark::new(reference.range.clone(), color.scale_alpha(MARKED))
-                };
-                references.with(|references| references.iter().map(mark).collect::<Vec<_>>())
+                references.with(|references| reference_marks(references, &theme))
             });
             view! {
                 <NameField
@@ -360,6 +356,27 @@ const MARKED: f32 = 0.3;
 /// The first of a chart comes last, as what is selected is outlined in a blue too.
 fn reference_color(at: usize) -> ColorRole {
     ColorRole::CHART[(at + 1) % ColorRole::CHART.len()]
+}
+
+/// What of a formula names cells, in the colours those are outlined in.
+fn reference_marks(references: &[GridReference], theme: &ThemeStore) -> Vec<TextMark> {
+    let marks = references.iter().map(|reference| {
+        let color = reference_color(reference.color).resolve(theme);
+        TextMark::new(reference.range.clone(), color.scale_alpha(MARKED))
+    });
+    marks.collect()
+}
+
+/// A formula where it is only read, as in a bar beside the grid.
+#[component]
+pub fn GridFormulaText(text: Prop<String>, references: Prop<Vec<GridReference>>) -> NodeId {
+    let theme = use_theme();
+    let references = references.memo();
+    let marks =
+        create_memo(move || references.with(|references| reference_marks(references, &theme)));
+    view! {
+        <Text marks overflow=Overflow::Ellipsis>{text}</Text>
+    }
 }
 
 const SUGGESTIONS_WIDTH: Size = Size::Custom(280.0);

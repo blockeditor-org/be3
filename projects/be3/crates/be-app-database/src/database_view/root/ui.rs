@@ -9,6 +9,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, narrow_chrome, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
+use be_sdk_database_view::bar::{FormulaButton, FormulaLine, own_formula, shown_formula};
 use be_sdk_database_view::grid::CellsMenu;
 use be_sdk_database_view::styles::CellStyles;
 use be_sdk_database_view::table::Line;
@@ -262,6 +263,14 @@ fn Content(data: Data, heading: Memo<Heading>) -> NodeId {
 fn CellEditor(data: Data) -> NodeId {
     let field = selected_field(data);
     let chosen = create_memo(move || field.get().is_some());
+    let formula = shown_formula(*data);
+    let own = own_formula(*data);
+    let whole = move || {
+        if let Some((formula, field)) = own.get_untracked() {
+            data.work_out_column(formula, field);
+        }
+    };
+    let worked_out = create_memo(move || formula.with(Option::is_some));
     let label = create_memo(move || {
         let (Some(selection), Some(field)) = (data.cells.picked.get(), field.get()) else {
             return String::new();
@@ -319,6 +328,7 @@ fn CellEditor(data: Data) -> NodeId {
                         <Text @test_id={"database-view.cell-editor.cell"}>{label}</Text>
                     </Frame>
                 </ListItem>
+                <FormulaButton data={*data} formula />
                 <ListItem length={move || width.get().px()}>
                     <Show
                         value={chosen}
@@ -331,21 +341,35 @@ fn CellEditor(data: Data) -> NodeId {
                             </Text>
                         }}
                     >
-                        <DatabaseValueEditor
-                            fields={move || field.get().into_iter().collect::<Vec<_>>()}
-                            values={values}
-                            unread={move || unread.get().into_iter().collect::<BTreeMap<_, _>>()}
-                            formats={formats}
-                            labels={labels}
-                            disabled={read_only}
-                            prefix="database-view.cell-editor"
-                            headings=false
-                            on_change={changed}
-                            on_pick={picked}
-                            on_submit={submitted}
-                        />
+                        <Show
+                            value={worked_out}
+                            fallback={move || view! {
+                                <DatabaseValueEditor
+                                    fields={move || field.get().into_iter().collect::<Vec<_>>()}
+                                    values={values}
+                                    unread={move || unread.get().into_iter().collect::<BTreeMap<_, _>>()}
+                                    formats={formats}
+                                    labels={labels}
+                                    disabled={read_only}
+                                    prefix="database-view.cell-editor"
+                                    headings=false
+                                    on_change={changed}
+                                    on_pick={picked}
+                                    on_submit={submitted}
+                                />
+                            }}
+                        >
+                            <FormulaLine data={*data} formula />
+                        </Show>
                     </Show>
                 </ListItem>
+                <Show value={move || own.with(Option::is_some)}>
+                    <Button
+                        label="Use for the whole column"
+                        @test_id={"database-view.cell-editor.whole-column"}
+                        on_click={whole}
+                    />
+                </Show>
                 <CellStyles data={*data} />
             </List>
         </Frame>
@@ -365,6 +389,7 @@ fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
         + data
             .columns
             .with(|fields| fields.iter().map(|field| data.width(field)).sum::<f32>());
-    let rows = data.rows.keys().with(Vec::len) + 2;
+    // The head, a blank line to type another row in, and the totals.
+    let rows = data.rows.keys().with(Vec::len) + 2 + usize::from(data.has_totals());
     Vec2::new(width, row.get().px() * rows as f32)
 }

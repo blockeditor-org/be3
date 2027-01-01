@@ -272,9 +272,28 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
     let pick_block =
         move |request: DatabaseBlockPickRequest| data.pick_value(Line::Row(row), request);
     let labels = data.labels;
-    let (choice_off, value_off) = (data.table_read_only, data.table_read_only);
+    let off = create_memo(move || data.table_read_only.get() || data.is_held(row, field));
+    let working = create_memo(move || data.working(row, field));
+    let formula = create_memo(move || {
+        let text = working
+            .get()
+            .and_then(|working| data.formula_text(&working.formula));
+        text.unwrap_or_default()
+    });
+    let error = create_memo(move || working.get()?.error);
+    let code = create_memo(move || error.with(|error| Some(error.as_ref()?.code().to_owned())));
+    let wrong = create_memo(move || {
+        error.with(|error| {
+            error
+                .as_ref()
+                .map_or_else(String::new, |error| error.message())
+        })
+    });
     view! {
-        <Field label={name}>
+        <Field label={name} description={formula} error={wrong}>
+            <Show
+                value={code}
+                fallback={move || view! {
             <Show
                 value={choice}
                 fallback={move || view! {
@@ -284,7 +303,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                         unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
                         formats={formats}
                         labels={labels}
-                        disabled={value_off}
+                        disabled={off}
                         prefix="database-view.detail"
                         headings=false
                         on_change={changed}
@@ -295,10 +314,14 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                 <ChoicePicker
                     field={known}
                     chosen={chosen}
-                    disabled={choice_off}
+                    disabled={off}
                     picker_id={format!("database-view.detail.field.{field}")}
                     on_pick={picked}
                 />
+            </Show>
+                }}
+            >|code: ReadSignal<String>|
+                <Text color=TextColor::Muted>{code}</Text>
             </Show>
         </Field>
     }
