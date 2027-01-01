@@ -158,7 +158,7 @@ export default async function (test) {
     await launch(`${server}/#share/none`);
     await ada.drive("wait", "That is not a share link.");
     await ada.drive("settle");
-    await ada.drive("wait", "not", "AlertDialog");
+    await ada.drive("wait", "not", 'Dialog "Contacts"');
     await ada.drive("key", "Escape");
 
     // A later launch is the person opening the link again.

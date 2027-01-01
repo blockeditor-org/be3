@@ -61,6 +61,7 @@ fn a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over() {
         // unsafe(env)
         unsafe {
             std::env::set_var("BEUI_PLATFORM", "headless");
+            std::env::set_var("BEUI_RENDERER", "none");
         }
         let directory = std::env::temp_dir().join(format!("beui-opened-{}", std::process::id()));
         std::fs::create_dir_all(&directory).expect("a directory");
