@@ -106,7 +106,10 @@ pub fn StepPage(
                         };
                         keep_clear(buttons, KeptClear::Control);
                         view! {
-                            <Frame padding={around} align={Align2::new(Align::Center, Align::Start)}>
+                            <Frame
+                                padding={around}
+                                align={Align2::new(Align::Center, Align::Start)}
+                            >
                                 <Frame width={Length::AtMost(WIDTH)}>{buttons}</Frame>
                             </Frame>
                         }
