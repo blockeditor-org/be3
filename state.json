@@ -216,7 +216,7 @@
       "after": [
         44
       ],
-      "hold": null,
+      "hold": "until the orchestrator has looked at its run in the emulator",
       "no_review": false,
       "stage": "submitted",
       "since": 1798841189,
