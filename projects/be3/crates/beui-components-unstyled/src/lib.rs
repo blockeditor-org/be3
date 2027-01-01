@@ -124,8 +124,10 @@ pub use context_menu::{
 };
 pub use data_grid::{
     DataGrid, DataGridHandle, DataGridItems, GridArea, GridCellHandle, GridColumn, GridEdit,
-    GridFace, GridFieldHandle, GridFormat, GridHeadHandle, GridKey, GridLook, GridMetrics,
-    GridPick, GridReach, GridRowHeadHandle, GridSelection, GridSort, GridSource, GridValue,
+    GridFace, GridFieldHandle, GridFormat, GridFormula, GridFormulas, GridHeadHandle, GridKey,
+    GridLook, GridMetrics, GridNamed, GridPick, GridReach, GridReference, GridRowHeadHandle,
+    GridSelection, GridSort, GridSource, GridSuggestion, GridSuggestionHandle,
+    GridSuggestionsHandle, GridTotal, GridTotalHandle, GridTotals, GridTyping, GridValue,
     GridWidthItems, cells_to_text, text_to_cells,
 };
 pub use date_time_picker::{

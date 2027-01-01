@@ -1,12 +1,5 @@
 use super::*;
 
-fn numbers() -> (BeuiTest<TableRoot>, Vec<Uuid>) {
-    let kinds = ["Each", "Seats", "Cost"].map(|name| (name, DatabaseFieldType::Number));
-    let (mut harness, fields) = table(&kinds);
-    fill(&mut harness, &fields, &[&["2", "3"], &["5", "7"]]);
-    (harness, fields)
-}
-
 #[test]
 fn a_formula_follows_the_cells_it_reads() {
     let (mut harness, fields) = numbers();

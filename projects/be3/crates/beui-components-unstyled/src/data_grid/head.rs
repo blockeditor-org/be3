@@ -12,7 +12,11 @@ use beui_view::types::{
     Align, Align2, Area as Within, CursorIcon, Direction, FingerClaim, PointerPress, Pos2,
 };
 
-use super::{GridArea, GridColumn, GridEdit, GridKey, GridSort, GridSource, GridValue, Sheet};
+use super::over::Typing;
+use super::selection::Editing;
+use super::{
+    GridArea, GridColumn, GridEdit, GridKey, GridNamed, GridSort, GridSource, GridValue, Sheet,
+};
 use crate::{Drag, DragEnd, MenuItem, MenuThen, Press};
 
 /// The part of a head's end that draws its column wider or narrower.
@@ -53,12 +57,24 @@ where
             </ForEach>
         </List>
     };
-    sheet.face.row.call(heads)
+    // The field is over the heads beside it, as far as what is typed in it goes.
+    let typed_over = create_memo(move || {
+        let editing = selection.editing.get();
+        editing.filter(|editing| editing.row.is_none())
+    });
+    view! {
+        <Layers>
+            {sheet.face.row.call(heads)}
+            <Show value={typed_over}>|editing: ReadSignal<Editing<R, C>>|
+                <Typing sheet editing={editing.get_untracked()} />
+            </Show>
+        </Layers>
+    }
 }
 
 /// A button that leaves the keyboard with the cells: by keys, the cells have what it does.
 #[component]
-fn HeadButton(label: Prop<String>, on_click: Callback<()>, children: NodeId) -> NodeId {
+pub(super) fn HeadButton(label: Prop<String>, on_click: Callback<()>, children: NodeId) -> NodeId {
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Button);
         node.set_label(label.get());
@@ -121,6 +137,9 @@ where
         }
     };
     let pick = move |press: PointerPress| {
+        if sheet.point(GridNamed::Column(id)) {
+            return;
+        }
         selection.select_column(id, press.modifiers.shift);
         sheet.touched.set(press.touch);
     };
@@ -144,7 +163,7 @@ where
         });
     let drag = Drag::new()
         .on_drag(move |press: PointerPress| {
-            if !press.touch {
+            if !press.touch && sheet.pointing.with_untracked(Option::is_none) {
                 reach(press);
             }
         })

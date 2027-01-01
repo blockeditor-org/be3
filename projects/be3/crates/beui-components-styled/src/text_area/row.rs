@@ -103,11 +103,17 @@ pub fn DocumentText(row: TextRowHandle) -> NodeId {
 /// The line of a field's text, for an unstyled `TextInput`'s `text`, while that is `disabled` in the
 /// colour of what can't be used. How strongly it is drawn then is its face's to say.
 #[component]
-pub fn FieldText(row: TextRowHandle, #[prop(default = false)] disabled: Prop<bool>) -> NodeId {
+pub fn FieldText(
+    row: TextRowHandle,
+    #[prop(default = false)] disabled: Prop<bool>,
+    /// What is marked of the text, under what is selected of it.
+    #[prop(default = Vec::new())]
+    marks: Prop<Vec<TextMark>>,
+) -> NodeId {
     let (color, _) = unavailable(disabled.memo(), || TextColor::Default);
     let ink = TextInk::new(create_memo(move || Some(color.get())));
     view! {
-        <RowText row ink item=None />
+        <RowText row ink item=None under={marks} />
     }
 }
 
@@ -116,6 +122,7 @@ fn RowText(
     row: TextRowHandle,
     ink: TextInk,
     item: Option<RenderFn<TextInlineHandle, NodeId>>,
+    #[prop(default = Vec::new())] under: Prop<Vec<TextMark>>,
 ) -> NodeId {
     let theme = use_theme();
     let marks = create_memo(move || {
@@ -128,11 +135,9 @@ fn RowText(
             };
             TextMark::new(selection.range, color)
         };
-        row.selections
-            .get()
-            .into_iter()
-            .map(mark)
-            .collect::<Vec<_>>()
+        let mut marks = under.get();
+        marks.extend(row.selections.get().into_iter().map(mark));
+        marks
     });
     let glyphs = create_memo(move || {
         let color = ink.scope(SynHlColorScope::Invisible);

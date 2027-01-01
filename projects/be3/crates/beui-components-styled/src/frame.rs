@@ -49,7 +49,7 @@ pub enum ColorRole {
     WarningSoft,
     Success,
     /// The colours a chart tells its series apart by, in the order series take them
-    /// (`BarChart`): never a status, which `Warning`, `Danger` and `Success` say.
+    /// (`BarChart`), and a formula the cells it names: never a status, which `Warning`, `Danger` and `Success` say.
     Chart1,
     Chart2,
     Chart3,

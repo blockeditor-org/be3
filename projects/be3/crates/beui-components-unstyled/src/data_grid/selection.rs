@@ -6,6 +6,8 @@ use std::ops::Range;
 use beui_view::reactive::*;
 use beui_view::types::Vec2;
 
+use super::{GridSource, GridTyping};
+
 /// What names a row or a column of a grid.
 pub trait GridKey: Copy + Eq + Hash + 'static {}
 
@@ -27,7 +29,7 @@ pub struct GridReach<R, C> {
 }
 
 /// Cells by their places: which of the grid's rows, and which of its columns.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GridArea {
     pub rows: Range<usize>,
     pub columns: Range<usize>,
@@ -59,10 +61,10 @@ impl GridArea {
     }
 }
 
-/// A cell typed in where it is.
+/// A cell typed in where it is, or with no row the formula of a column over its head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Editing<R, C> {
-    pub row: R,
+    pub row: Option<R>,
     pub column: C,
     /// What was typed on the cell, which takes the place of what it held. The arrows then go on to
     /// another cell rather than about the text.
@@ -81,6 +83,7 @@ pub struct GridSelection<R: 'static, C: 'static> {
     /// The cells selected, by their places.
     pub area: Memo<Option<GridArea>>,
     pub(super) editing: Signal<Option<Editing<R, C>>>,
+    pub(super) typing: Signal<Option<GridTyping<R, C>>>,
     /// What has the keyboard while the cells are gone over.
     pub(super) keyboard: NodeRef,
     /// Where the picked row is among `rows`, or was when it left them.
@@ -122,6 +125,7 @@ impl<R: GridKey, C: GridKey> GridSelection<R, C> {
             reach,
             area: create_memo(move || area(picked, reach, rows, filled, columns)),
             editing: create_signal(None),
+            typing: create_signal(None),
             keyboard: NodeRef::new(),
             was_at,
         }
@@ -130,6 +134,38 @@ impl<R: GridKey, C: GridKey> GridSelection<R, C> {
     /// Whether a cell is being typed in.
     pub fn is_typed_in(&self) -> bool {
         self.editing.with(Option::is_some)
+    }
+
+    /// What is in the field of the cell typed in.
+    pub fn typing(&self) -> ReadSignal<Option<GridTyping<R, C>>> {
+        self.typing.read_only()
+    }
+
+    /// Types in the picked cell where it is, over what it holds if something was `typed`.
+    pub fn type_in_cell(&self, source: GridSource<R, C>, typed: Option<String>) {
+        let picked = self.picked.get_untracked();
+        let Some((row, column)) = picked.and_then(|picked| Some((picked.row, picked.column?)))
+        else {
+            return;
+        };
+        if untrack(|| !source.read_only.get() && source.takes.call((row, column))) {
+            self.editing.set(Some(Editing {
+                row: Some(row),
+                column,
+                typed,
+            }));
+        }
+    }
+
+    /// Types the formula of the whole column, over its head.
+    pub fn type_formula(&self, source: GridSource<R, C>, column: C) {
+        if source.formulas.is_some() && !source.read_only.get_untracked() {
+            self.editing.set(Some(Editing {
+                row: None,
+                column,
+                typed: None,
+            }));
+        }
     }
 
     /// Gives the grid the keyboard.
