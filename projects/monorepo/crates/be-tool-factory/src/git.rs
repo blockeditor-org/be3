@@ -46,6 +46,11 @@ impl Git {
     }
 
     fn with_input(&self, arguments: &[&str], input: &str) -> Result<String> {
+        let output = self.output(arguments, input.as_bytes())?;
+        Ok(String::from_utf8_lossy(&output).trim_end().to_owned())
+    }
+
+    fn output(&self, arguments: &[&str], input: &[u8]) -> Result<Vec<u8>> {
         let failed =
             |error: &dyn std::fmt::Display| format!("git {}: {error}", arguments.join(" "));
         let mut child = Command::new("git")
@@ -59,15 +64,13 @@ impl Git {
             .map_err(|error| failed(&error))?;
         if let Some(mut stdin) = child.stdin.take() {
             // git may close its input before reading it all, and its exit code says if that matters.
-            let _ = stdin.write_all(input.as_bytes());
+            let _ = stdin.write_all(input);
         }
         let output = child.wait_with_output().map_err(|error| failed(&error))?;
         if !output.status.success() {
             return Err(failed(&String::from_utf8_lossy(&output.stderr).trim()));
         }
-        Ok(String::from_utf8_lossy(&output.stdout)
-            .trim_end()
-            .to_owned())
+        Ok(output.stdout)
     }
 
     pub fn succeeds(&self, arguments: &[&str]) -> bool {
@@ -94,7 +97,7 @@ impl Git {
         self.succeeds(&["merge-base", "--is-ancestor", ancestor, of])
     }
 
-    /// Whether two commits change the same on top of main, line for line, wherever in main's files.
+    /// Whether two commits change the same on top of main, as a rebase alone leaves it.
     /// The first may be one nobody has any more, which is then no answer but no.
     pub fn same_change(&self, old: &str, new: &str) -> Result<bool> {
         if !self.succeeds(&["cat-file", "-e", &format!("{old}^{{commit}}")])
@@ -106,17 +109,14 @@ impl Git {
         Ok(self.change(&main, old)? == self.change(&main, new)?)
     }
 
-    /// What a commit changes on top of main, without what differs with what else a file holds:
-    /// hunks' places and blobs' hashes.
-    fn change(&self, main: &str, commit: &str) -> Result<String> {
+    /// git's id of what a commit changes on top of main, whichever lines of a file it is at.
+    fn change(&self, main: &str, commit: &str) -> Result<Vec<u8>> {
         let base = self.run(&["merge-base", main, commit])?;
-        let diff = self.run(&["diff-tree", "--binary", "--no-renames", &base, commit])?;
-        let mut change = String::new();
-        for line in diff.lines().filter(|line| !line.starts_with("index ")) {
-            change.push_str(if line.starts_with("@@ ") { "@@" } else { line });
-            change.push('\n');
-        }
-        Ok(change)
+        let diff = self.output(
+            &["diff-tree", "--binary", "--no-renames", &base, commit],
+            b"",
+        )?;
+        self.output(&["patch-id", "--verbatim"], &diff)
     }
 
     /// The files that differ between two commits.

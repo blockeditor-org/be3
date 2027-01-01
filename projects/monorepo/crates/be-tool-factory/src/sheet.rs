@@ -266,6 +266,8 @@ pub fn apply(sheet: &str, base: Option<&State>, state: &mut State, now: u64) -> 
         if entry.title != was.title || entry.body != was.body {
             task.title.clone_from(&entry.title);
             task.body.clone_from(&entry.body);
+            // It was of what the task said before.
+            task.review = None;
             reread = true;
         }
         if entry.branch != was.branch

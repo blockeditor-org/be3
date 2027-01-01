@@ -24,11 +24,15 @@ fn a_flake_costs_no_second_review() {
     world.ok("ada", &["submit", "The failure was a flake"]);
     assert_eq!(world.state().ready(), [id]);
 
-    // With anything else in it, or sent back by the orchestrator, it is reviewed anew.
+    // With other line ends or anything else in it, or sent back by the orchestrator, it is reviewed anew.
     world.ok("orchestrator", &["run"]);
     world.fails();
     world.ok("orchestrator", &["run"]);
-    world.ok("ada", &["next"]);
+    let next = world.ok("ada", &["next"]);
+    assert!(next.contains("not if you only rebase it"), "{next}");
+    world.write("ada", A, "0\n1\n2\n3\n4\n5\n6\n7\n8\nnine\r\n");
+    world.commit("ada", &branch, "fix: another line end");
+    assert!(world.command("ada", &["submit", "x"]).is_err());
     world.write("ada", B, "b2\n");
     world.commit("ada", &branch, "fix: b too");
     let more = world.command("ada", &["submit", "x"]).unwrap_err();
