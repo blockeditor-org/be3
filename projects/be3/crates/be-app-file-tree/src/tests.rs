@@ -141,6 +141,11 @@ mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
 mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
 mod what_was_done_to_the_files_is_told_with_undo_beside_it;
 
+mod a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon;
+
+mod a_page_that_shows_nothing_says_why;
+mod an_empty_folder_offers_the_kinds_of_new_where_one_may_add;
+
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
     host: Host,
@@ -512,16 +517,15 @@ fn my_files(fixture: &mut Fixture, inside: Vec<be_sdk_beui::BlockInfo>) -> Uuid 
     MY_FILES
 }
 
+const HOLDS_BLOCKS: be_sdk_beui::ChildOperations = be_sdk_beui::ChildOperations {
+    add: true,
+    delete: true,
+    replace: true,
+    reorder: true,
+};
+
 fn containers_hold_blocks(fixture: &mut Fixture) {
-    containers(
-        fixture,
-        be_sdk_beui::ChildOperations {
-            add: true,
-            delete: true,
-            replace: true,
-            reorder: true,
-        },
-    );
+    containers(fixture, HOLDS_BLOCKS);
 }
 
 fn folders_zoom(fixture: &mut Fixture) {

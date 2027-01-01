@@ -20,6 +20,10 @@ use super::ui::{detail, name_color, name_weight, row_test_id};
 
 /// How many of a folder's children its picture shows.
 const INSIDE: usize = 4;
+/// How large a picture at the start of a row is, and how far its name is from it beyond the row's own
+/// spacing.
+const IN_ROW: Size = Size::Touch;
+const ROW_MARGIN: Padding = Padding::ZERO.right(Space::Sm);
 
 /// What the page lists as cards, below `above`.
 #[component]
@@ -183,16 +187,22 @@ fn Inside(editor: Editor, folder: Uuid, at: PictureAt) -> NodeId {
     match at {
         // Two and two.
         PictureAt::Row => view! {
-            <Frame
-                width=Size::Touch
-                height=Size::Touch
-                radius=Radius::Group
-                fill=ColorRole::Control
-                align={Align2::CENTER}
-            >
-                <Grid columns={vec![Track::Intrinsic; 2]} column_spacing=Space::Xs row_spacing=Space::Xs>
-                    <ForEach value={first}>|id: Uuid| { icon(id) }</ForEach>
-                </Grid>
+            <Frame padding={ROW_MARGIN}>
+                <Frame
+                    width={IN_ROW}
+                    height={IN_ROW}
+                    radius=Radius::Group
+                    fill=ColorRole::Control
+                    align={Align2::CENTER}
+                >
+                    <Grid
+                        columns={vec![Track::Intrinsic; 2]}
+                        column_spacing=Space::Xs
+                        row_spacing=Space::Xs
+                    >
+                        <ForEach value={first}>|id: Uuid| { icon(id) }</ForEach>
+                    </Grid>
+                </Frame>
             </Frame>
         },
         PictureAt::Card(_) => view! {
@@ -263,8 +273,10 @@ fn Pictured(editor: Editor, row: Memo<Option<Row>>, at: PictureAt) -> NodeId {
     };
     match at {
         PictureAt::Row => view! {
-            <Frame width=Size::Touch height=Size::Touch radius=Radius::Group clip=true>
-                {layers}
+            <Frame padding={ROW_MARGIN}>
+                <Frame width={IN_ROW} height={IN_ROW} radius=Radius::Group clip=true>
+                    {layers}
+                </Frame>
             </Frame>
         },
         PictureAt::Card(_) => layers,
