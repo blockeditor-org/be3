@@ -58,10 +58,14 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798818246,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798823629,
+      "review": {
+        "commit": "22158cda05d93653012a899d76d01e86b269cf86",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "22158cda05d93653012a899d76d01e86b269cf86",
       "report": "",
       "returned": null
     },
