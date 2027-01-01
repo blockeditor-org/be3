@@ -10,7 +10,7 @@ use super::fleet::{
 /// (`each_edit_counts_once_wherever_a_network_or_a_process_stops`).
 #[test]
 fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
-    let runs: [(&str, &[Step]); 22] = [
+    let runs: [(&str, &[Step]); 28] = [
         (
             "a replacement made offline, then a crash",
             &[Away(0, true), Replace(0), Crash(0)],
@@ -98,6 +98,30 @@ fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
         (
             "the same, with edits of others between",
             &[Add(1), Add(2), Add(0), Add(1), Carries(2, Next(2), Next(1)), Add(2), Add(1), Replace(1), Keep(2), Settle, Carries(2, Next(3), Next(2)), Settle, Away(2, true)],
+        ),
+        (
+            "an edit sealed offline by the last one in, drained before its replica loaded",
+            &[Stop(1), Stop(2), Add(0), Away(0, true), Stop(0)],
+        ),
+        (
+            "a seal made offline on a head heard and never read",
+            &[PublishElsewhere, Tell(0, Head), Settle, Add(0), Settle, Away(0, true), Carries(2, Next(3), Next(3)), Settle, Add(2), Away(0, false), Settle, Away(2, true), Finish(2)],
+        ),
+        (
+            "a replacement in a session that lacks the head it was made on",
+            &[Away(2, true), Add(2), Settle, Tell(2, Seal), Away(2, false), Replace(2), Settle],
+        ),
+        (
+            "the same, after an edit",
+            &[Away(1, true), Settle, Away(1, false), Add(1), Keep(1), Replace(1)],
+        ),
+        (
+            "a replacement made on a head the session lacks",
+            &[Away(2, true), PublishElsewhere, Add(0), Away(2, false), Replace(2)],
+        ),
+        (
+            "replacements while others wait to be opened again",
+            &[Away(1, true), Add(1), Settle, Away(1, false), Settle, Add(0), Settle, Carries(1, Next(2), Next(1)), PublishElsewhere, Stop(0), PublishElsewhere, Stop(2), Replace(1), Replace(1), Carries(1, Next(0), Next(2)), Settle],
         ),
     ];
     for (what, steps) in runs {
