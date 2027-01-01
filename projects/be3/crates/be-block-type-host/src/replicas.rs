@@ -6123,7 +6123,7 @@ impl<H: Host> Replicas<H> {
                         .base_of((peer, shared), replays, base, (ours, theirs), &entries)
                         .await;
                     match replayed {
-                        Ok(Some(base)) => Some(base),
+                        Ok(Some(base)) => base,
                         Err(ClientError::Contended) => {
                             remote = peer.remote_head(block).await?;
                             continue;
@@ -6219,8 +6219,8 @@ impl<H: Host> Replicas<H> {
         Some((kind, module, self.tag_of(content_type)?))
     }
 
-    /// The base of a merge of `sides`, which both hold `base` and `shared`; none where this device
-    /// cannot tell it.
+    /// The base of a merge of `sides`, which both hold `base` and `shared`, which may be nothing;
+    /// none where this device cannot tell it.
     async fn base_of(
         &mut self,
         ctx: Ctx<'_, H>,
@@ -6228,7 +6228,7 @@ impl<H: Host> Replicas<H> {
         base: Base,
         sides: (CommitId, CommitId),
         shared: &be_block_store::SharedEntries,
-    ) -> Result<Option<CommitId>, ClientError> {
+    ) -> Result<Option<Option<CommitId>>, ClientError> {
         let peer = ctx.0;
         let (making, scope) = match base.found(peer, &kind, tag, sides, shared).await? {
             Found::Made(making, scope) => (making, scope),
@@ -6240,7 +6240,7 @@ impl<H: Host> Replicas<H> {
         let (answer, scope) = self
             .ask_reading(ctx, module, scope, |connection| making.ask(connection))
             .await;
-        base.keep(peer, answer, scope).await
+        Ok(base.keep(peer, answer, scope).await?.map(Some))
     }
 
     /// The commits of `block` that waited were set aside
@@ -9799,7 +9799,7 @@ impl<H: Host> Replicas<H> {
                                     unanswered,
                                 }),
                                 Found::Held(base) => Ok(Resumed::As(Resume::Merge {
-                                    base: Some(base),
+                                    base,
                                     ours,
                                     theirs,
                                     unanswered,
@@ -10542,36 +10542,18 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         left = Some(under);
     }
     let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
-    // A replacement may have been made on a later head than the order goes on from, which what the
-    // order holds past it holds too: merged with that one, it is the base.
-    if let (Some((by, at)), Some(theirs)) = (replaced, remote)
+    if let (Some(theirs), Some(ours)) = (remote, local)
         && matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. })
-        && let Some(ours) = local
+        && let Some((base, entries)) =
+            replacement_base(peer, on, replaced, run, theirs, left).await?
     {
-        let commits = peer.commits();
-        let counted = commits.counted(theirs, run.order)?;
-        peer.fetch_history(by).await?;
-        if counted.is_none_or(|counted| counted < (run.number, at))
-            && let Some((base, entries)) = match commits.common_ancestor(by, theirs, left)? {
-                MergeBase::Base(base) => Some((base, None)),
-                MergeBase::Behind => Some((theirs, None)),
-                MergeBase::Replayed {
-                    on: Some(on),
-                    shared,
-                } => Some((on, Some(shared))),
-                _ => None,
-            }
-            && (entries.is_some()
-                || !matches!(on, Some(on) if commits.is_ancestor(base, on)? == Descent::Yes))
-        {
-            resume = Resume::Merge {
-                base: Some(base),
-                ours,
-                theirs,
-                unanswered: crate::resume::unanswered(commits, [local, remote])?,
-            };
-            shared = entries;
-        }
+        resume = Resume::Merge {
+            base: Some(base),
+            ours,
+            theirs,
+            unanswered: crate::resume::unanswered(peer.commits(), [local, remote])?,
+        };
+        shared = entries;
     }
     if named {
         return Ok((resume, None));
@@ -10593,8 +10575,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
                 *base = on;
                 return Ok((resume, Some(shared)));
             }
-            Some(MergeBase::Base(_)) => {}
-            Some(_) => *base = left.filter(|left| *left != on),
+            Some(_) => {}
             None => {
                 let theirs = *theirs;
                 return Ok((Resume::Uncombined { theirs }, None));
@@ -10602,6 +10583,44 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         }
     }
     Ok((resume, shared))
+}
+
+/// What a merge with `theirs` starts from where that counts less of the order than the last entry
+/// that `replaced` the content outright, with the entries to replay on it. The replacement may
+/// have been made on a later head than the order goes on from, `on`, and what the order holds past
+/// it holds that head too. None where that says no more than the order does.
+async fn replacement_base<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    on: Option<CommitId>,
+    replaced: Option<(CommitId, u64)>,
+    run: be_block_commit::Run,
+    theirs: CommitId,
+    left: Option<CommitId>,
+) -> Result<Option<(CommitId, Option<be_block_store::SharedEntries>)>, ClientError> {
+    use be_block_store::{Descent, MergeBase};
+    let Some((by, at)) = replaced else {
+        return Ok(None);
+    };
+    let commits = peer.commits();
+    let counted = commits.counted(theirs, run.order)?;
+    peer.fetch_history(by).await?;
+    if counted.is_some_and(|counted| counted >= (run.number, at)) {
+        return Ok(None);
+    }
+    let base = match commits.common_ancestor(by, theirs, left)? {
+        MergeBase::Base(base) => base,
+        MergeBase::Behind => theirs,
+        MergeBase::Replayed {
+            on: Some(on),
+            shared,
+        } => return Ok(Some((on, Some(shared)))),
+        _ => return Ok(None),
+    };
+    let older = match on {
+        Some(on) => commits.is_ancestor(base, on)? == Descent::Yes,
+        None => false,
+    };
+    Ok((!older).then_some((base, None)))
 }
 
 /// What the replica of `block` on `local`, which holds its order through `sealed` in its run

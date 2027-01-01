@@ -68,10 +68,10 @@ const ENDS: [(&str, &[Step]); 3] = [
     ),
 ];
 
-/// The holder's seal restarts the order, and an edit is numbered between the two: the commit
-/// the restart names, which its run starts on, lacks the edit, which every replica carries onto
-/// it. Two devices that hear no later seal seal the run apart, each with the edit, and it counts once in what comes of
-/// the two.
+/// The holder's seal restarts the order, and an edit is numbered between the two: the commit the
+/// restart names, which its run starts on, lacks the edit, which every replica carries onto it. Two
+/// devices that hear no later seal seal the run apart, each with the edit, and it counts once in
+/// what comes of the two.
 #[test]
 fn an_edit_numbered_between_a_seal_and_its_restart_counts_once() {
     let (mut short, mut failed) = (0, Vec::new());
