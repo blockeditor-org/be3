@@ -7,16 +7,35 @@ use be_sdk_beui::be_sdk::ContentGesture;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{GridArea, GridPick, GridReach};
 use be_sdk_beui::{ContentProjection, EditorExt as _};
-use be_sdk_ui_database::{ValueLabels, typed_cell};
+use be_sdk_ui_database::ValueLabels;
 use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
 use be_type_database::database_schema::DatabaseField;
+use be_type_database::style::{CellStyle, StylePart};
 use uuid::Uuid;
 
 use crate::clip::{CopiedCell, CopiedCells};
 use crate::table::{Line, TableView};
 
-/// Cells to set, by their places.
-type Cells = Vec<(Line, Uuid, Option<CellValue>)>;
+/// A cell to set.
+pub(super) struct SetCell {
+    line: Line,
+    field: Uuid,
+    /// What it holds.
+    value: Option<CellValue>,
+    /// How it looks, where that changes.
+    style: Option<CellStyle>,
+}
+
+impl SetCell {
+    pub(super) fn holding(line: Line, field: Uuid, value: Option<CellValue>) -> Self {
+        Self {
+            line,
+            field,
+            value,
+            style: None,
+        }
+    }
+}
 
 impl TableView {
     /// Whether a cell takes what is typed in it.
@@ -42,15 +61,34 @@ impl TableView {
             row.is_some_and(|row| row.value(field) == Some(&DatabaseValue::Boolean(true)))
         });
         let ticked = DatabaseValue::Boolean(!ticked).into();
-        self.set_cells(vec![(line, field, Some(ticked))]);
+        self.set_cells(vec![SetCell::holding(line, field, Some(ticked))]);
     }
 
     pub fn type_cell(&self, line: Line, field: Uuid, text: &str) {
+        let typed = CopiedCell::typed(text.to_owned());
         let cell = untrack(|| {
-            let field = self.with_field(field, DatabaseField::clone)?;
-            self.labels.with(|labels| typed_cell(text, &field, labels))
+            let held = self.with_field(field, DatabaseField::clone)?;
+            let style = self.style(line, &held);
+            self.labels
+                .with(|labels| typed.put_in(&held, &style, None, labels))
         });
-        self.set_cells(vec![(line, field, cell)]);
+        if let Some((value, style)) = cell {
+            self.set_cells(vec![SetCell {
+                line,
+                field,
+                value,
+                style,
+            }]);
+        }
+    }
+
+    /// How the cell of `field` in the line looks: on a blank one as a row made there would.
+    pub fn style(&self, line: Line, field: &DatabaseField) -> CellStyle {
+        let row = match line {
+            Line::Row(row) => self.row(row),
+            Line::New(_) => None,
+        };
+        row.map_or_else(|| field.style.clone(), |row| row.style(field))
     }
 
     /// The cells of `area`, for the clipboard.
@@ -81,7 +119,8 @@ impl TableView {
             let place = move |column| untrack(|| self.cells.cell_of(row, column));
             area.columns.clone().filter_map(place)
         });
-        self.set_cells(cells.map(|(line, field)| (line, field, None)).collect());
+        let cells = cells.map(|(line, field)| SetCell::holding(line, field, None));
+        self.set_cells(cells.collect());
     }
 
     /// Puts the cells where `area` starts, making the rows they need, and selects them. One cell, or
@@ -111,11 +150,18 @@ impl TableView {
                         .filter_map(move |(across, field)| {
                             let cell = row.get(across % wide)?;
                             let from = copied.fields.get(across % wide).copied();
-                            Some((line, field.id, cell.put_in(field, from, labels)?))
+                            let style = self.style(line, field);
+                            let (value, style) = cell.put_in(field, &style, from, labels)?;
+                            Some(SetCell {
+                                line,
+                                field: field.id,
+                                value,
+                                style,
+                            })
                         });
-                    cells.collect::<Cells>()
+                    cells.collect::<Vec<SetCell>>()
                 });
-                lines.flatten().collect::<Cells>()
+                lines.flatten().collect::<Vec<SetCell>>()
             })
         });
         self.set_cells(cells);
@@ -154,7 +200,7 @@ impl TableView {
                 false => (to.rows.clone(), from.columns.clone(), to.columns.clone()),
             };
             self.labels.with(|labels| {
-                let mut cells = Cells::new();
+                let mut cells = Vec::new();
                 for run in runs {
                     let at = |along: usize| match down {
                         true => (along, run),
@@ -167,21 +213,35 @@ impl TableView {
                             held(line, column, labels)
                         })
                         .collect();
+                    let styles: Vec<Option<CellStyle>> =
+                        held.iter().map(|cell| cell.style.clone()).collect();
                     let series = Series::of(held);
                     for place in wanted.clone().filter(|place| !along.contains(place)) {
                         let (line, column) = at(place);
                         let field = &fields[column];
                         // A run down is of one field. One across goes on from several, each by its place.
                         let steps = place as i64 - along.start as i64;
-                        let (_, source) =
-                            at(along.start + steps.rem_euclid(along.len() as i64) as usize);
+                        let of = steps.rem_euclid(along.len() as i64) as usize;
+                        let (_, source) = at(along.start + of);
                         let source = &fields[source];
                         let filled = match series.at(steps) {
                             Filled::Again(cell) => cell.clone(),
-                            Filled::On(value) => CopiedCell::holding(value.into(), source, labels),
+                            Filled::On(value) => {
+                                let style = styles[of].clone().unwrap_or_default();
+                                CopiedCell::holding(value.into(), style, source, labels)
+                            }
                         };
-                        if let Some(value) = filled.put_in(field, Some(source.id), labels) {
-                            cells.push((self.line_at(line), field.id, value));
+                        let line = self.line_at(line);
+                        let style = self.style(line, field);
+                        if let Some((value, style)) =
+                            filled.put_in(field, &style, Some(source.id), labels)
+                        {
+                            cells.push(SetCell {
+                                line,
+                                field: field.id,
+                                value,
+                                style,
+                            });
                         }
                     }
                 }
@@ -191,21 +251,80 @@ impl TableView {
         self.set_cells(cells);
     }
 
+    /// Has every cell selected look as `part` says, in a step to undo. Of columns selected whole the
+    /// fields say it, and so of the rows made later.
+    pub fn restyle(&self, part: &StylePart) {
+        let (Some(table), Some(area)) = (
+            self.database_id.get_untracked(),
+            self.cells.area.get_untracked(),
+        ) else {
+            return;
+        };
+        if self.table_read_only.get_untracked() {
+            return;
+        }
+        let fields = self
+            .columns
+            .with_untracked(|columns| columns[area.columns].to_vec());
+        let whole = untrack(|| self.cells.holds_whole_columns());
+        let (whole, cells): (Vec<DatabaseField>, Vec<DatabaseField>) = fields
+            .into_iter()
+            .filter(|field| !field.is_newer())
+            .partition(|field| whole && field.inverse.is_none());
+        let rows = self.lines.with_untracked(|lines| {
+            let lines = lines[area.rows].iter();
+            let rows = lines.filter_map(|line| match line {
+                Line::Row(row) => Some(*row),
+                Line::New(_) => None,
+            });
+            rows.collect::<Vec<ObjectId>>()
+        });
+        let cells = rows.iter().flat_map(|row| {
+            let cells = cells.iter();
+            let cells = cells.filter(|field| self.takes(Line::Row(*row), field.id));
+            cells.map(|field| (*row, field.id, [part.clone()]))
+        });
+        let mut edit = self.style_edit(cells);
+        let content = self.editor.content_signal::<DatabaseContent>(table);
+        for field in whole {
+            let whole = content.read(|content| Database::style_field(content, field.id, part));
+            edit.0.extend(whole.unwrap_or_default().0);
+        }
+        if !edit.0.is_empty() {
+            let step = content.begin_gesture();
+            content.operate_in(step, edit);
+            content.commit_gesture(step);
+        }
+    }
+
+    /// The edit that has these cells look as their parts say.
+    fn style_edit(
+        &self,
+        cells: impl IntoIterator<Item = (ObjectId, Uuid, impl IntoIterator<Item = StylePart>)>,
+    ) -> Edit {
+        let cells = cells.into_iter().filter_map(|(row, field, parts)| {
+            let held = self.rows.try_get(&row)?.get_untracked();
+            let edit = |field: &DatabaseField| held.set_style(row, field, parts);
+            untrack(|| self.with_field(field, edit))
+        });
+        cells.flat_map(|edit| edit.0).collect()
+    }
+
     /// Sets the cells, in a step to undo of its own in each table it changes.
-    fn set_cells(&self, cells: Cells) {
+    fn set_cells(&self, cells: Vec<SetCell>) {
         self.change_cells(cells, true);
     }
 
     /// Sets the cells. Those that take no change are left as they are, and the selection follows the
     /// lines it is on.
-    pub(super) fn change_cells(&self, cells: Cells, alone: bool) {
+    pub(super) fn change_cells(&self, cells: Vec<SetCell>, alone: bool) {
         let Some(table) = self.database_id.get_untracked() else {
             return;
         };
         let rows = self.rows.keys().with_untracked(Clone::clone);
         let selected = self.cells.picked.get_untracked();
         let reach = self.cells.reach.get_untracked();
-        let named = cells.iter().map(|(line, _, _)| *line);
+        let named = cells.iter().map(|cell| cell.line);
         let named = named.chain(selected.map(|selected| selected.row));
         let named = named.chain(reach.and_then(|reach| reach.row));
         let mut named: Vec<ObjectId> = named
@@ -229,11 +348,19 @@ impl TableView {
         let inverses = self.inverses.get_untracked();
         let inverse = |field: Uuid| inverses.iter().find(|inverse| inverse.id == field);
         let mut own = Vec::new();
+        let mut styles = Vec::new();
         let mut links: BTreeMap<Uuid, Vec<(usize, &Inverse, Option<CellValue>)>> = BTreeMap::new();
-        for (line, field, cell) in cells {
+        for set in cells {
+            let SetCell {
+                line,
+                field,
+                value: cell,
+                style,
+            } = set;
             let Some(place) = place(line).filter(|_| self.takes(line, field)) else {
                 continue;
             };
+            styles.extend(style.map(|style| (place, field, style)));
             match inverse(field) {
                 Some(inverse) => {
                     let linked =
@@ -262,6 +389,13 @@ impl TableView {
             operate(&content, step, edit);
         }
         let now = self.rows.keys().with_untracked(Clone::clone);
+        let styles = styles
+            .into_iter()
+            .filter_map(|(place, field, style)| Some((*now.get(place)?, field, style.parts())));
+        let edit = self.style_edit(styles);
+        if !edit.0.is_empty() {
+            operate(&content, step, edit);
+        }
         for (source, links) in links {
             let content = self.editor.content_signal::<DatabaseContent>(source);
             let step = match source == table {

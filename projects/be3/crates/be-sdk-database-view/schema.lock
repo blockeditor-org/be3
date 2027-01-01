@@ -5,6 +5,7 @@
 struct CopiedCell
   1 value
   2 text
+  3 style
 
 struct CopiedCells
   1 rows

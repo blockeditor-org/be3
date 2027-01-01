@@ -29,6 +29,7 @@ mod cells;
 
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
 use crate::sort::{BlockLabels, column_width};
+use cells::SetCell;
 
 /// A line of the table: a row, or one of the blank lines past the last, counted from 0, where
 /// typing makes a row.
@@ -744,7 +745,7 @@ impl TableView {
     /// Sets the cell, or clears it, as it changes: what comes right after another is undone with it,
     /// as the letters of a word are.
     pub fn set_cell(&self, line: Line, field: Uuid, value: Option<CellValue>) {
-        self.change_cells(vec![(line, field, value)], false);
+        self.change_cells(vec![SetCell::holding(line, field, value)], false);
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {

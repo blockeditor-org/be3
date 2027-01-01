@@ -256,7 +256,7 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
                 .with(|rows| rows[..selection.filled()].to_vec());
             let held = rows.into_iter().map(|row| source.value.call((row, column)));
             let mut held = held.collect::<Vec<GridValue>>();
-            held.sort_by_cached_key(|value| Reverse(value.text.chars().count()));
+            held.sort_by_cached_key(|value| Reverse(value.shown().chars().count()));
             let cells = held.into_iter().take(MEASURED);
             let cells = cells.map(|value| metrics.cell_width.call(value));
             cells.fold(

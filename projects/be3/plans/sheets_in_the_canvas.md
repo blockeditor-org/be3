@@ -19,22 +19,10 @@ can be, such as formula lines between them, so one app draws them all.
 ## Steps
 
 A table is one block already: projects/be3/decisions/a_table_is_one_block.md. The grid both apps share is beui's
-`DataGrid`, with a table put in it by `projects/be3/crates/be-sdk-database-view` (`grid::Grid`), which the database app shows its tables with. What steps 1 and 2 store is added to frozen types: a new kind of cell value locks
+`DataGrid`, with a table put in it by `projects/be3/crates/be-sdk-database-view` (`grid::Grid`), which the database app shows its tables with,
+and `styles::CellStyles` sets how its cells look (`be_type_database::style`). A new kind of cell value locks
 only its cell in an older build, a new field of `SchemaField` leaves the column to be used there, and one that is
 `#[schema(critical)]` locks the column.
-
-### 1. Styles
-
-Depends on: none.
-
-The grid draws and sets them, and they are stored from here on: bold, italic, alignment, colours by name
-(`ChoiceColor`, to suit light and dark) and number formats (percent, currency, decimals, grouping). A cell's are the row's, so they go along when it moves or is copied, and a field has its own
-for all its cells, which a cell's win over.
-
-- Each part of a style (its weight, its colour, its number format) is an entry of its own, so two people who style one cell at once
-  both have what they set.
-- A number format an older build does not know locks neither the cell nor the column: it draws the number plain.
-- The style of a column is not critical, for the same reason.
 
 ### 2. Formulas
 
@@ -77,12 +65,12 @@ What it does where it is shown:
 - A result is shown as the field's type and format say. Who may not read what a formula names sees that in the cell.
 - Formulas are neither searched nor written over by a click.
 
-A first form of the types and of how a formula and a style are drawn, from before these points, is commit 00ca2c1ad7
+A first form of the types and of how a formula is drawn, from before these points, is commit 00ca2c1ad7
 (`b/one-block-tables-8`).
 
 ### 3. The Sheets profile
 
-Depends on: steps 1 and 2.
+Depends on: step 2.
 
 It stands beside Vector and Raster (`CanvasProfile`). A table is a canvas entity that names a database or a view of one, and
 the canvas reads and edits that block itself (`RelatedContent`, `LiveContent`). To add: drawing a table by a drag,

@@ -173,7 +173,7 @@ fn said(value: &GridValue) -> &str {
         Some(true) => "Checked",
         Some(false) => "Not checked",
         None if value.text.is_empty() => "Blank",
-        None => &value.text,
+        None => value.shown(),
     }
 }
 

@@ -1,26 +1,35 @@
 //! A table's cells in a `DataGrid`: what each shows, and what an edit does to the table.
 
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::clipboard::ClipFormat as _;
 use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_EYE_OFF, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_database::color_of;
-use be_sdk_ui_database::{cell_text, misfit};
+use be_sdk_beui::beui::{NodeId, TextAlign};
+use be_sdk_database::{ChoiceColors, color_of, use_choice_colors};
+use be_sdk_ui_database::{cell_text, held_text, misfit};
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::SortDirection;
+use be_type_database::style::CellAlign;
 use uuid::Uuid;
 
 use crate::clip::CopiedCells;
 use crate::sort::{BlockLabels, column_name};
+use crate::styles::style_actions;
 use crate::table::{Line, TableView};
 
 const PARTS: &str = "database-view";
+/// How much of what is behind a highlighted cell is the colour it was given, for its text to be read.
+const HIGHLIGHT: f32 = 0.25;
 
 /// The table as a grid of cells, whose head stays in view as the scroll around it goes down.
 #[component]
 pub fn Grid(data: TableView) -> NodeId {
+    let cells = NodeRef::new();
+    action_scope(&cells);
+    for action in style_actions(data) {
+        action.register();
+    }
     let items = RenderFn::new(move |of: ReadSignal<Uuid>| {
         view! {
             <ColumnItems data={data} of={of} />
@@ -28,6 +37,7 @@ pub fn Grid(data: TableView) -> NodeId {
     });
     view! {
         <DataGrid
+            @node_ref={&cells}
             selection={data.cells}
             source={source(data)}
             label="Table"
@@ -46,6 +56,7 @@ pub fn CellsMenu(data: TableView) -> NodeId {
 }
 
 fn source(data: TableView) -> GridSource<Line, Uuid> {
+    let looks = (use_theme(), use_choice_colors());
     GridSource {
         column: Func::new(move |id: Uuid| column(data, id)),
         value: Func::new(move |(line, id): (Line, Uuid)| {
@@ -55,7 +66,7 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
             };
             let value = data.with_field(id, |field| {
                 data.labels
-                    .with(|labels| value(row.as_deref(), field, labels))
+                    .with(|labels| value(row.as_deref(), field, labels, looks))
             });
             value.unwrap_or_default()
         }),
@@ -106,10 +117,21 @@ fn column(data: TableView, id: Uuid) -> GridColumn {
     column.unwrap_or_default()
 }
 
-fn value(row: Option<&DatabaseRow>, field: &DatabaseField, labels: &BlockLabels) -> GridValue {
+fn value(
+    row: Option<&DatabaseRow>,
+    field: &DatabaseField,
+    labels: &BlockLabels,
+    (theme, colors): (ThemeStore, ChoiceColors),
+) -> GridValue {
     let held = row.and_then(|row| row.cell(field));
     let wrong = held.as_ref().and_then(|held| misfit(held, field));
     let misread = row.is_some_and(|row| row.misread(field.id).is_some());
+    let style = row.map_or_else(|| field.style.clone(), |row| row.style(field));
+    let shown = row.map_or_else(String::new, |row| cell_text(row, field, labels));
+    let text = held.as_ref().map_or_else(
+        || shown.clone(),
+        |held| held_text(held, field, &style, labels),
+    );
     let held = match &held {
         Some(CellValue::Value(held)) => Some(held),
         _ => None,
@@ -119,15 +141,31 @@ fn value(row: Option<&DatabaseRow>, field: &DatabaseField, labels: &BlockLabels)
         None if !misread => Some(false),
         _ => None,
     };
+    let number = wrong.is_none() && matches!(held, Some(DatabaseValue::Number(_)));
     GridValue {
-        text: row.map_or_else(String::new, |row| cell_text(row, field, labels)),
+        shown: (shown != text).then_some(shown),
+        text,
         ticked: ticked.filter(|_| field.field_type == DatabaseFieldType::Boolean),
         wrong: wrong.map(str::to_owned),
         swatch: match held {
             Some(DatabaseValue::Color(color)) => Some(color_of(*color).into()),
             _ => None,
         },
-        at_end: wrong.is_none() && matches!(held, Some(DatabaseValue::Number(_))),
+        look: GridLook {
+            bold: style.bold,
+            italic: style.italic,
+            align: match style.align {
+                CellAlign::Start => Some(TextAlign::Start),
+                CellAlign::Center => Some(TextAlign::Center),
+                CellAlign::End => Some(TextAlign::End),
+                CellAlign::Auto | CellAlign::Later(_) => number.then_some(TextAlign::End),
+            },
+            color: style.color.map(|color| colors.get(&color)),
+            fill: style.highlight.map(|color| {
+                let ground = theme.background.get();
+                ground.mix(colors.get(&color), HIGHLIGHT)
+            }),
+        },
     }
 }
 

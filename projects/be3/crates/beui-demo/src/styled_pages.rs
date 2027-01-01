@@ -4463,12 +4463,17 @@ fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
 /// What doesn't read as a cost is kept as it was typed, and marked.
 #[sample]
 fn budget_value(column: usize, text: String) -> GridValue {
-    let cost = column == 1;
-    let wrong = cost && !text.is_empty() && text.parse::<f64>().is_err();
+    let cost = text.parse::<f64>().ok().filter(|_| column == 1);
+    let wrong = column == 1 && !text.is_empty() && cost.is_none();
     GridValue {
+        shown: cost.map(|cost| format!("€{cost:.2}")),
         ticked: (column == 2).then(|| text == "yes"),
         wrong: wrong.then(|| "Not a number".to_owned()),
-        at_end: cost && !wrong,
+        look: GridLook {
+            bold: column == 0,
+            align: cost.map(|_| TextAlign::End),
+            ..GridLook::default()
+        },
         text,
         swatch: None,
     }
