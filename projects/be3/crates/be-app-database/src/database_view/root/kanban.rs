@@ -40,30 +40,30 @@ pub fn Kanban(data: Data, heading: Memo<Heading>) -> NodeId {
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
             <Whole data={data} heading={heading}>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=PADDING>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose the choice field whose options make the columns, under Display."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Scroll direction=Direction::Horizontal>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
                             <Frame padding=PADDING>
-                                <List direction=Direction::Horizontal spacing=COLUMN_SPACING>
-                                    <ForEach value={columns}>|key: GroupKey|
-                                        <Column data={data} key={key} heading={heading} />
-                                    </ForEach>
-                                </List>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose the choice field whose options make the columns, under Display."
+                                </Text>
                             </Frame>
-                        </Scroll>
-                    </ListItem>
-                </Show>
-            </List>
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Scroll direction=Direction::Horizontal>
+                                <Frame padding=PADDING>
+                                    <List direction=Direction::Horizontal spacing=COLUMN_SPACING>
+                                        <ForEach value={columns}>|key: GroupKey|
+                                            <Column data={data} key={key} heading={heading} />
+                                        </ForEach>
+                                    </List>
+                                </Frame>
+                            </Scroll>
+                        </ListItem>
+                    </Show>
+                </List>
             </Whole>
         </Frame>
     }
@@ -137,7 +137,12 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
 }
 
 #[component]
-fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey, heading: Memo<Heading>) -> NodeId {
+fn OpenColumn(
+    data: Data,
+    group: Memo<Option<Group>>,
+    key: GroupKey,
+    heading: Memo<Heading>,
+) -> NodeId {
     let label = create_memo(move || {
         group.with(|group| {
             group
@@ -258,30 +263,37 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey, heading: Me
                 @test_id={column_id}
             >
                 <List spacing=CARD_SPACING>
-<ListItem sticky=true>
-                    <Frame fill=ColorRole::Surface padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ChoiceMark option={option} size=MARK />
-                            <ListItem shrink=1.0>
-                                <Text overflow=Overflow::Ellipsis>{label}</Text>
-                            </ListItem>
-                            <Text style=TextStyle::CAPTION>{count}</Text>
-                            <ListItem grow=1.0>
-                                <Frame />
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_PLUS
-                                    label="Add card"
-                                    disabled={read_only}
-                                    @test_id={add_id}
-                                    on_click={add}
-                                />
-                            </Toolbar>
-                        </List>
-                    </Frame>
-</ListItem>
+                    <ListItem sticky=true>
+                        <Frame
+                            fill=ColorRole::Surface
+                            padding={Padding::vertical(Space::Xs).left(Space::Xs)}
+                        >
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <ChoiceMark option={option} size=MARK />
+                                <ListItem shrink=1.0>
+                                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                                </ListItem>
+                                <Text style=TextStyle::CAPTION>{count}</Text>
+                                <ListItem grow=1.0>
+                                    <Frame />
+                                </ListItem>
+                                <Toolbar>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_PLUS
+                                        label="Add card"
+                                        disabled={read_only}
+                                        @test_id={add_id}
+                                        on_click={add}
+                                    />
+                                </Toolbar>
+                            </List>
+                        </Frame>
+                    </ListItem>
                     <ListItem grow=1.0>
                         <Part heading={heading}>
                             <CollectionList

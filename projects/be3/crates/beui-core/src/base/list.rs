@@ -409,7 +409,10 @@ impl ListNode {
         direction: Direction,
     ) -> impl Iterator<Item = NodeId> + '_ {
         let along = self.direction == direction;
-        let before = self.items.iter().take_while(move |item| item.child != child);
+        let before = self
+            .items
+            .iter()
+            .take_while(move |item| item.child != child);
         let sticks = before.filter(move |item| along && item.size.sticky && !self.wrap);
         sticks.map(|item| item.child)
     }

@@ -43,22 +43,22 @@ pub fn Scatter(data: Data, heading: Memo<Heading>) -> NodeId {
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
             <Whole data={data} heading={heading}>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=Space::Lg>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose X and Y fields to use the scatter view."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0 min=PLOT_LEAST>
-                        <Plot data={data} axes={axes} />
-                    </ListItem>
-                </Show>
-            </List>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
+                            <Frame padding=Space::Lg>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose X and Y fields to use the scatter view."
+                                </Text>
+                            </Frame>
+                        }}
+                    >
+                        <ListItem grow=1.0 min=PLOT_LEAST>
+                            <Plot data={data} axes={axes} />
+                        </ListItem>
+                    </Show>
+                </List>
             </Whole>
         </Frame>
     }

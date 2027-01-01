@@ -122,16 +122,16 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             <DockSplit size={SplitSize::Second(ROW_WIDTH)}>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                                <List spacing=Space::None>
-                                    <Show value={move || heading.get() == Heading::Above}>
-                                        <HeadingAbove data={data} />
-                                    </Show>
-                                    <ListItem grow=1.0>
-                                        <Frame @node_ref={&content}>
-                                            <Content data={data} heading={heading} />
-                                        </Frame>
-                                    </ListItem>
-                                </List>
+                        <List spacing=Space::None>
+                            <Show value={move || heading.get() == Heading::Above}>
+                                <HeadingAbove data={data} />
+                            </Show>
+                            <ListItem grow=1.0>
+                                <Frame @node_ref={&content}>
+                                    <Content data={data} heading={heading} />
+                                </Frame>
+                            </ListItem>
+                        </List>
                     </DockTab>
                 </DockPane>
                 <Show value={beside}>

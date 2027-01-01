@@ -119,22 +119,27 @@ pub fn CalendarView(data: Data, heading: Memo<Heading>) -> NodeId {
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
             <Whole data={data} heading={heading}>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=GUTTER>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose a date field to use the calendar view."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Calendar data={data} heading={heading} layout={layout} anchor={anchor} />
-                    </ListItem>
-                </Show>
-            </List>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
+                            <Frame padding=GUTTER>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose a date field to use the calendar view."
+                                </Text>
+                            </Frame>
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Calendar
+                                data={data}
+                                heading={heading}
+                                layout={layout}
+                                anchor={anchor}
+                            />
+                        </ListItem>
+                    </Show>
+                </List>
             </Whole>
         </Frame>
     }
@@ -214,7 +219,7 @@ fn Calendar(
                                     },
                                     Layout::Week => view! {
                                         <Timeline
-heading={heading}
+                                            heading={heading}
                                             first_day={create_memo(move || week_start(anchor.get()))}
                                             days=7
                                             events={events}
@@ -224,7 +229,7 @@ heading={heading}
                                     },
                                     Layout::Day => view! {
                                         <Timeline
-heading={heading}
+                                            heading={heading}
                                             first_day={create_memo(move || anchor.get())}
                                             days=1
                                             events={events}

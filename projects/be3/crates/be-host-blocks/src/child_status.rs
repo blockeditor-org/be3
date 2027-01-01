@@ -273,7 +273,8 @@ impl Placed {
     /// The blocks shown as previews, and what the pictures shown of them were given of others.
     pub fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>) {
         let shown = self.shown.values().flatten();
-        let previews = shown.filter(|child| matches!(child.preview, ShownPreview::View | ShownPreview::Empty));
+        let previews =
+            shown.filter(|child| matches!(child.preview, ShownPreview::View | ShownPreview::Empty));
         let (mut blocks, mut pictures) = (Vec::new(), Vec::new());
         for child in previews {
             if let Some(Shown::Block(shown)) = &child.shows {

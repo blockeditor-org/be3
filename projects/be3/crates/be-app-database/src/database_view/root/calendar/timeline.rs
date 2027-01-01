@@ -4,14 +4,14 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::narrow_chrome;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
+use be_sdk_beui::narrow_chrome;
 
-use crate::database_view::root::header::{Heading, Part};
 use super::{
     DAY, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
     weekday_abbreviation,
 };
+use crate::database_view::root::header::{Heading, Part};
 use beui::{Direction, Overflow, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
@@ -49,21 +49,25 @@ pub(super) fn Timeline(
     });
     view! {
         <List spacing=Space::None>
-<ListItem sticky=true><Frame fill=ColorRole::Background><List spacing=Space::None>
-            <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame width={use_text_room(GUTTER)} />
-                <ForEach value={columns}>|day: i64|
-                    <ListItem grow=1.0>
-                        <DayHeader
-                            day={day}
-                            events={events}
-                            on_pick_event={forward(on_pick_event)}
-                        />
-                    </ListItem>
-                </ForEach>
-            </List>
-            <Separator />
-</List></Frame></ListItem>
+            <ListItem sticky=true>
+                <Frame fill=ColorRole::Background>
+                    <List spacing=Space::None>
+                        <List direction=Direction::Horizontal spacing=Space::None>
+                            <Frame width={use_text_room(GUTTER)} />
+                            <ForEach value={columns}>|day: i64|
+                                <ListItem grow=1.0>
+                                    <DayHeader
+                                        day={day}
+                                        events={events}
+                                        on_pick_event={forward(on_pick_event)}
+                                    />
+                                </ListItem>
+                            </ForEach>
+                        </List>
+                        <Separator />
+                    </List>
+                </Frame>
+            </ListItem>
             <ListItem grow=1.0>
                 <Part heading={heading}>
                     <Grid

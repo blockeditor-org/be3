@@ -262,12 +262,18 @@ impl OffsetNode {
             let element = doc.arena.get(parent).as_any();
             if let Some(scroll) = element.downcast_ref::<OffsetNode>() {
                 // What sticks in there sticks to its edge, not to this one's.
-                over = if scroll.direction == self.direction { 0.0 } else { over };
+                over = if scroll.direction == self.direction {
+                    0.0
+                } else {
+                    over
+                };
             }
             if let Some(list) = element.downcast_ref::<ListNode>() {
                 let stuck = list.sticking_before(child, self.direction);
                 let lengths = stuck.filter_map(|stuck| Some(out.get(&stuck)?.size()));
-                over = lengths.fold(over, |over, size| over.max(self.direction.main(size) / scale));
+                over = lengths.fold(over, |over, size| {
+                    over.max(self.direction.main(size) / scale)
+                });
             }
             child = parent;
         }
