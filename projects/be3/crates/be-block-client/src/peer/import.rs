@@ -72,6 +72,7 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Queued {
         let mut scopes = Scopes::new();
         let mut prepared = Vec::with_capacity(blocks.len());
+        let time = self.commit_time(None);
         let mut tops: HashMap<Uuid, Uuid> = HashMap::with_capacity(blocks.len());
         // By the top of each tree let go of, the block that failed and why.
         let mut lost: HashMap<Uuid, (Uuid, String)> = HashMap::new();
@@ -88,7 +89,10 @@ impl<S: ObjectStore> Peer<S> {
                 continue;
             }
             pause().await;
-            match self.prepare(block, *parent, &mut scopes, &pause).await {
+            match self
+                .prepare(block, *parent, time, &mut scopes, &pause)
+                .await
+            {
                 Ok(ready) => prepared.push(ready),
                 Err(error) => {
                     lost.insert(top, (block.id, error.to_string()));
@@ -302,10 +306,12 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// What is made together is committed at one `time`: one change to who reads the times.
     pub(super) async fn prepare(
         &self,
         block: &SavedBlock,
         parent: BlockParent,
+        time: i64,
         scopes: &mut Scopes,
         pause: &impl AsyncFn(),
     ) -> Result<Prepared, ClientError> {
@@ -347,7 +353,7 @@ impl<S: ObjectStore> Peer<S> {
                 history,
             });
         };
-        let (publish, objects) = self.commit_of(block, content, key, None)?;
+        let (publish, objects) = self.commit_of(block, content, key, None, time)?;
         made.hold();
         Ok(Prepared {
             id: block.id,
@@ -368,6 +374,7 @@ impl<S: ObjectStore> Peer<S> {
         content: &[u8],
         key: Uuid,
         over: Option<CommitId>,
+        time: i64,
     ) -> Result<(Pending, Vec<Hash>), ClientError> {
         let vault = self.commits.vault();
         let manifest = vault.write(key, block.block_type, content)?;
@@ -375,12 +382,7 @@ impl<S: ObjectStore> Peer<S> {
         references.extend(block.metadata.references());
         let references = deduplicated(references);
         let encoded = block.metadata.encode();
-        let before = match over {
-            Some(over) => self.commits.try_get(over)?,
-            None => None,
-        };
         let parents: Vec<CommitId> = over.into_iter().collect();
-        let time = self.commit_time(before.as_ref());
         let commit = Commit::new(manifest.clone(), self.account, time)
             .with_parents(parents.clone())
             .with_kind(CommitKind::Autosave)
