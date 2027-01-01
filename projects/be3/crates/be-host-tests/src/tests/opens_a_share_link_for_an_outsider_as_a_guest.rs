@@ -24,7 +24,7 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     host.key("Enter");
     host.wait("TreeItem \"Showcase\"");
     host.run(&["click", "TreeItem \"Showcase\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.click("#file-tree.share");
     host.wait("ComboBox \"Who can open it\"");
     host.click("ComboBox \"Who can open it\"");
     host.click("ListBoxOption \"Anyone with an account here\"");

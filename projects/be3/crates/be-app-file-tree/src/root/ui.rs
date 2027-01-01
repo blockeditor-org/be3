@@ -17,8 +17,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, NewBlock, OpenRequest,
-    PagePlace, PickPurpose, Press, block_icon_color, phone_layout,
+    AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, MovedBlock, NewBlock,
+    OpenRequest, PagePlace, PickPurpose, Press, block_icon_color, phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -37,6 +37,7 @@ use super::rows::{
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;
 use be_sdk_beui::block_menu::Exporter;
+use be_sdk_beui::moving::{CANNOT_TELL, Done, Gaining, called, moved_to, use_gaining};
 use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
@@ -246,7 +247,11 @@ fn FilesPage(
             _ => None,
         };
         let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
-        let carry = Carry::new(carried);
+        let carry = Carry::new(carried.clone()).noted(move || {
+            view! {
+                <CarriedNote tools carried={carried.clone()} />
+            }
+        });
         let items = vec![blocks.to_item()];
         Some(match opens {
             Some(open) => {
@@ -363,7 +368,8 @@ fn FilesPage(
                 @node_ref={&content_node}
                 fill_insets=true
                 border={move || {
-                    let takes = tree.root().is_some_and(|page| collection.get().lands_in(&page));
+                    let into = tree.root().map(RowDrop::Into);
+                    let takes = into.is_some() && collection.get().over() == into;
                     takes.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
                 }}
             >
@@ -979,6 +985,7 @@ pub(crate) struct Carried(Vec<CarriedRow>);
 struct CarriedRow {
     id: Uuid,
     block_type: Uuid,
+    label: String,
     source: BlockParent,
     is_reference: bool,
     key: RowKey,
@@ -990,6 +997,7 @@ impl CarriedRow {
         Some(Self {
             id: row.id?,
             block_type: row.block_type,
+            label: row.label,
             source: row.source,
             is_reference: row.is_reference,
             key: row.key,
@@ -998,10 +1006,11 @@ impl CarriedRow {
     }
 
     /// A block no row here lists, and that is in no other here.
-    fn outside(id: Uuid, block_type: Uuid) -> Self {
+    fn outside(id: Uuid, block_type: Uuid, label: String) -> Self {
         Self {
             id,
             block_type,
+            label,
             source: BlockParent::Detached,
             is_reference: false,
             key: RowKey::Block(vec![id]),
@@ -1122,7 +1131,7 @@ fn arrived(tools: RowTools, blocks: &[ClipBlock]) -> Carried {
             source,
             is_reference: block.listed_in.is_some_and(|listed| listed.linked),
             key: listed.unwrap_or_else(|| RowKey::Block(vec![block.id])),
-            ..CarriedRow::outside(block.id, block.block_type)
+            ..CarriedRow::outside(block.id, block.block_type, block.title.clone())
         }
     };
     Carried(blocks.iter().map(row).collect())
@@ -1167,13 +1176,15 @@ fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, land
             let copies = Rc::new(RefCell::new((blocks.len(), vec![None; blocks.len()])));
             for (at, block) in blocks.iter().enumerate() {
                 let (copies, landing) = (Rc::clone(&copies), landing.clone());
+                let title = block.title.clone();
                 let asked = editor.copy_blocks(block.id, BlockParent::Block(landing.folder));
                 let _ = editor.then(asked, move |copied| {
                     let mut copies = copies.borrow_mut();
                     match copied {
                         Ok(copy) => {
-                            copies.1[at] =
-                                copy.map(|(copy, copy_type)| CarriedRow::outside(copy, copy_type));
+                            copies.1[at] = copy.map(|(copy, copy_type)| {
+                                CarriedRow::outside(copy, copy_type, title)
+                            });
                         }
                         Err(failure) => {
                             editor.report_failure(format!(
@@ -1372,7 +1383,7 @@ impl Landing {
 
 /// Puts the rows carried where they were dropped (`places`), one after the other: `put` puts one
 /// into the folder it is not in yet. Where the rows no longer show the place it was among, it is only
-/// put into the folder.
+/// put into the folder. What moved to another folder is told.
 fn land(
     tools: RowTools,
     Carried(carried): Carried,
@@ -1400,7 +1411,15 @@ fn land(
     let among = among.filter(shows);
     let mut after = among.and_then(|after| place_after(&listed, &moved, after));
     let mut changes = Vec::new();
-    for row in carried {
+    let leaves = |row: &&CarriedRow| row.source != BlockParent::Block(folder);
+    let left: Vec<&String> = carried
+        .iter()
+        .filter(leaves)
+        .map(|row| &row.label)
+        .collect();
+    let named = called(left.iter().copied());
+    let moves = action == DropAction::Move && !left.is_empty();
+    for row in &carried {
         let there = match action {
             DropAction::Copy => false,
             DropAction::Reference => listed.contains(&row.id),
@@ -1408,7 +1427,7 @@ fn land(
             DropAction::Move => row.source == BlockParent::Block(folder),
         };
         if !there {
-            changes.push(put(&row, folder));
+            changes.push(put(row, folder));
             listed.push(row.id);
         }
         if among.is_some() {
@@ -1421,7 +1440,75 @@ fn land(
             after = Some(row.id);
         }
     }
-    history.changed(changes);
+    match tree.find(&parent).filter(|_| moves) {
+        Some(into) => history.did(Done {
+            changes,
+            said: moved_to(&named, &into.label),
+        }),
+        None => history.changed(changes),
+    }
+}
+
+/// What a release would do with the rows carried over the files: how many there are, and where they
+/// move to another folder, which, and how many people that shares them with.
+#[component]
+fn CarriedNote(tools: RowTools, carried: Carried) -> NodeId {
+    let RowTools {
+        editor,
+        tree,
+        collection,
+        ..
+    } = tools;
+    let Carried(carried) = carried;
+    let count = carried.len();
+    let carried = store(carried);
+    // By the folder alone: the places among its children are all the same to it.
+    let place = create_memo(move || {
+        let into = tree.find(&parent_of(tree, &collection.get().over()?)?)?;
+        let folder = into.id?;
+        let leaves = |row: &CarriedRow| row.source != BlockParent::Block(folder);
+        let moves = carried.with(|carried| carried.iter().any(leaves));
+        moves.then_some((folder, into.label))
+    });
+    let asked = create_memo(move || {
+        let (folder, _) = place.get()?;
+        let moved = |row: &CarriedRow| MovedBlock {
+            block_id: row.id,
+            from: row.source,
+            linked: row.is_reference,
+        };
+        Some((
+            carried.with(|carried| carried.iter().map(moved).collect()),
+            folder,
+        ))
+    });
+    let gaining = use_gaining(editor, asked);
+    let unknown = create_memo(move || gaining.get() == Gaining::Unknown);
+    let goes = create_memo(move || {
+        let (_, name) = place.get()?;
+        Some(gaining.get().move_to(&name))
+    });
+    let goes_to = create_memo(move || goes.get().unwrap_or_default());
+    let said = move || count > 1 || goes.with(Option::is_some);
+    view! {
+        <List spacing=Space::None>
+            <Show value={said}>
+                <Bubble @test_id={"file-tree.carried"}>
+                    <List spacing=Space::None align=Align::Start>
+                        {(count > 1).then(|| view! {
+                            <Text style=TextStyle::CAPTION>{format!("{count} blocks")}</Text>
+                        })}
+                        <Show value={move || goes.with(Option::is_some)}>
+                            <Text @test_id={"file-tree.goes"}>{goes_to}</Text>
+                        </Show>
+                        <Show value={unknown}>
+                            <Text style=TextStyle::CAPTION>{CANNOT_TELL}</Text>
+                        </Show>
+                    </List>
+                </Bubble>
+            </Show>
+        </List>
+    }
 }
 
 fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {

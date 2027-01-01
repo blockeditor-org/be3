@@ -357,6 +357,8 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         notice: create_memo(move || dock.notice(tab)),
         close: Callback::new(move |()| dock.close_tab(tab)),
         close_label: "Close tab",
+        naming: create_memo(|| false),
+        on_named: Callback::default(),
     });
     let handle = NodeRef::new();
     let handles = dock.handles;

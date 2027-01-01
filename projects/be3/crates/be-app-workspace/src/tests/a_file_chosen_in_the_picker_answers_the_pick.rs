@@ -16,6 +16,7 @@ fn a_file_chosen_in_the_picker_answers_the_pick() {
         name: name.to_owned(),
         parent: Some(BlockParent::Block(parent)),
         folders: vec!["Team space".to_owned(), "Work".to_owned()],
+        can_edit: true,
     };
     let neither = Search {
         except: vec![places.minutes, places.work, places.space],

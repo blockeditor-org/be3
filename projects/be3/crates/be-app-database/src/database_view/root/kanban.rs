@@ -247,7 +247,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                 width={Size::Custom(COLUMN_WIDTH)}
                 fill=ColorRole::Surface
                 border={move || {
-                    let visited = collection.get().visited();
+                    let visited = collection.get().over().is_some();
                     visited.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
                 }}
                 radius=Radius::Card

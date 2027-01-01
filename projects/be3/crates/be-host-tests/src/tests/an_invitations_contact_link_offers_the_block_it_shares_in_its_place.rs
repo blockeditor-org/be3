@@ -14,7 +14,7 @@ fn an_invitations_contact_link_offers_the_block_it_shares_in_its_place() {
     dev_device.wait("TreeItem \"Showcase\"");
     for (name, closes) in [("Ada", false), ("Bo", true)] {
         dev_device.run(&["click", "TreeItem \"Showcase\"", "right"]);
-        dev_device.click("#file-tree.section.share");
+        dev_device.click("#file-tree.share");
         dev_device.click("#share.invite");
         dev_device.wait("#share.invite.help");
         let link = link_shown(&mut dev_device, "#contact/");

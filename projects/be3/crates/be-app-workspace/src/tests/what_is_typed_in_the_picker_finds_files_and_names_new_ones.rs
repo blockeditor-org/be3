@@ -16,6 +16,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
             name: "Budget".to_owned(),
             parent: Some(BlockParent::Block(places.work)),
             folders: vec!["Team space".to_owned(), "Work".to_owned()],
+            can_edit: true,
         }],
         listing: true,
         ..SearchResults::default()

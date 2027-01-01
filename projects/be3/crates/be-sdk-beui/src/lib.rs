@@ -26,6 +26,7 @@ mod layered_settings;
 mod live;
 mod loading;
 mod module;
+pub mod moving;
 mod people;
 mod picking;
 mod popover;

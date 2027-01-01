@@ -217,6 +217,15 @@ impl BlockCatalog {
         self.types.iter()
     }
 
+    /// The types that are only containers, which any block can be put in.
+    pub fn containers(&self) -> Vec<Uuid> {
+        let holds = |entry: &BlockTypeEntry| entry.press == Press::Zoom && entry.children.add;
+        let containers = self.types.iter().filter(|(_, entry)| holds(entry));
+        let mut containers: Vec<_> = containers.map(|(kind, _)| *kind).collect();
+        containers.sort_unstable();
+        containers
+    }
+
     pub fn templates(&self) -> &[TemplateEntry] {
         &self.templates
     }

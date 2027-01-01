@@ -61,6 +61,7 @@ struct Row {
     held: bool,
     /// Its parent's content names it, as last heard (`Graph::is_put_by`).
     listed: bool,
+    can_edit: bool,
 }
 
 impl Row {
@@ -74,6 +75,7 @@ impl Row {
             entry: summary.entry == Some(summary.id),
             held: summary.held || summary.unplaced.is_some(),
             listed: summary.held,
+            can_edit: summary.access.can_edit(),
         }
     }
 
@@ -484,6 +486,7 @@ impl Names {
                 .parent
                 .map(|parent| crate::app_graph::location_of(parent, self.unfiled)),
             folders: self.folders(row),
+            can_edit: row.can_edit,
         }
     }
 

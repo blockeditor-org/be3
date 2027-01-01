@@ -2,7 +2,7 @@ use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
-use be_sdk_beui::{Editor, EditorExt, LiveExt};
+use be_sdk_beui::{Editor, EditorExt};
 use uuid::Uuid;
 
 use super::history::History;
@@ -13,7 +13,10 @@ pub(crate) struct Renaming {
     editor: Editor,
     tree: FileTree,
     editing: Signal<Option<RowKey>>,
+    /// The block just made, whose row is not shown yet.
     pending: Signal<Option<Uuid>>,
+    /// The one whose first name is typed.
+    first: StoredCell<Option<Uuid>>,
     history: History,
 }
 
@@ -29,6 +32,7 @@ impl Renaming {
             tree,
             editing: create_signal(None),
             pending: create_signal(None),
+            first: StoredCell::new(None),
             history,
         };
         let (pending, outline) = (renaming.pending, tree.outline());
@@ -100,6 +104,7 @@ impl Renaming {
 
     pub(crate) fn start(&self, key: RowKey) {
         if untrack(|| self.tree.find(&key)).is_some_and(|row| row.can_edit) {
+            self.first.set(self.pending.get_untracked());
             self.pending.set(None);
             self.editing.set(Some(key));
         }
@@ -118,11 +123,11 @@ impl Renaming {
         if let RowKey::Block(path) = key
             && let Some(id) = path.last()
         {
-            let was = self.editor.info(*id).get().and_then(|info| info.name());
-            if let Some(change) = rename_block(self.editor, *id, name)
-                && was.as_deref() != Some(name)
-            {
-                self.history.changed(vec![change]);
+            match rename_block(self.editor, *id, name) {
+                // It was called nothing to go back to, and says its name itself.
+                Some(done) if self.first.get() == Some(*id) => self.history.changed(done.changes),
+                Some(done) => self.history.did(done),
+                None => {}
             }
         }
         self.finish(key);

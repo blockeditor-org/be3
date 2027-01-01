@@ -533,6 +533,19 @@ pub mod types {
             place: BlockParent,
             recent: Vec<BlockId>,
         },
+        /// The place to move these to, a block that others can be put in: whoever asked moves
+        /// them.
+        Move(Vec<MovedBlock>),
+    }
+
+    /// A block to be moved: where it is now, and whether it is only linked there, so that the link
+    /// is what moves.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct MovedBlock {
+        pub block_id: BlockId,
+        pub from: BlockParent,
+        pub linked: bool,
     }
 
     /// Which blocks a pick offers: of these types (any when empty), never the
@@ -1459,6 +1472,8 @@ pub mod types {
         pub closable: bool,
         /// Whether the user may ask to add a document beside it (`dock-tab-event.add`).
         pub adds: bool,
+        /// Whether the user may edit its title in the tab (`dock-tab-event.rename`).
+        pub may_rename: bool,
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open. True promises that the
         /// owner closes it on `dock-tab-event.close`, so a page left over another is out of sight.
@@ -2000,6 +2015,15 @@ pub mod types {
         Add(DockTabPath),
         Open(DockTabPath),
         GoTo(DockGoTo),
+        Rename(DockRenamed),
+    }
+
+    /// The user typed `name` in the tab.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockRenamed {
+        pub tab: DockTabPath,
+        pub name: String,
     }
 
     /// `place` counts in the `path` of `tab`. The path may have changed since: its owner ignores a
@@ -3883,6 +3907,8 @@ pub mod blocks {
         pub parent: Option<BlockParent>,
         /// The names of the blocks it lies in, the outermost first.
         pub folders: Vec<String>,
+        /// Whether this account may change it.
+        pub can_edit: bool,
     }
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
@@ -4347,11 +4373,18 @@ pub mod host_services {
         /// one cannot, none, the person told why. Answered once they are. The host remembers
         /// them while an editor with that view block is open.
         async fn step_changes(changes: Vec<uuid::Uuid>, undone: bool) -> Stepped;
+        /// Whether any of `changes`, each asked for as those `step-changes` takes, was made: a
+        /// refused one was not, the person told why. Answered once none is under way.
+        async fn changes_made(changes: Vec<uuid::Uuid>) -> bool;
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(
             source: BlockId,
             parent: BlockParent,
         ) -> Result<Option<ImportedBlock>, Failure>;
+        /// How many people who may not view one of `blocks` may once they are moved into `place`.
+        /// Fails where that can't be told: offline, unless no access is set between where they
+        /// are and `place`, and for a guest, who is told of nobody.
+        async fn count_gaining(blocks: Vec<BlockId>, place: BlockId) -> Result<u32, Failure>;
         /// Everyone who has access to the block or could be given it.
         async fn list_access(block: BlockId) -> Result<AccessListing, Failure>;
         /// Grants `account` `access` to the block. Fails, with the message to show where the person
@@ -5534,8 +5567,8 @@ pub use types::{
     ViewportMetrics,
 };
 pub use types::{
-    BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
-    PickPurpose, PickedBlock,
+    BlockFilter, BlockParent, BlockPick, ExportRequest, MovedBlock, OpenExport, OpenPicker,
+    OpenRename, PickPurpose, PickedBlock,
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
@@ -5546,8 +5579,8 @@ pub use types::{
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
     DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
     DockNodePlace, DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
-    DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
+    DockPlacedWindow, DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
+    DockTab, DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
     DockWindowOpening, DockWindowPlace,
 };
 pub use types::{

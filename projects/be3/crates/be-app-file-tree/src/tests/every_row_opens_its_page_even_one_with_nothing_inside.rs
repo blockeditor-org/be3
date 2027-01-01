@@ -30,8 +30,10 @@ fn every_row_opens_its_page_even_one_with_nothing_inside() {
         .into_iter()
         .flat_map(|(block, places)| places.map(|place| (block, place)))
     {
-        fixture.open_menu(block);
-        fixture.click_item(label);
+        match place {
+            PagePlace::Tab => fixture.choose(block, label),
+            _ => fixture.choose_more(block, label),
+        }
         let opens = fixture.test.take_opens();
         let opens: Vec<_> = opens
             .iter()

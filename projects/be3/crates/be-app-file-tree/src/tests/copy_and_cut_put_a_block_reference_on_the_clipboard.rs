@@ -15,7 +15,7 @@ fn copy_and_cut_put_a_block_reference_on_the_clipboard() {
     my_files(&mut fixture, vec![listed]);
     fixture.settle();
 
-    fixture.choose(notes, "Copy");
+    fixture.choose_more(notes, "Copy");
     let copied = fixture.test.take_copied(formats::BLOCKS);
     let [copied] = &copied[..] else {
         panic!("Copy puts the block on the clipboard once, not {copied:?}");
@@ -37,7 +37,7 @@ fn copy_and_cut_put_a_block_reference_on_the_clipboard() {
         "a copy records no cut"
     );
 
-    fixture.choose(notes, "Cut");
+    fixture.choose_more(notes, "Cut");
     assert_eq!(fixture.test.take_copied(formats::BLOCKS).len(), 1);
     let cuts = fixture
         .test

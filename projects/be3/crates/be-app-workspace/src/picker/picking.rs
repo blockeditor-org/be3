@@ -106,6 +106,7 @@ impl Picker {
         match &held.filter.purpose {
             PickPurpose::Put => Some(held.parent),
             PickPurpose::New(place) => Some(*place),
+            PickPurpose::Move(_) => None,
             // It is told the document shown, not where that lies.
             PickPurpose::GoTo { place, .. } => {
                 let folder = self.folder_from(place.block())?;
@@ -124,6 +125,7 @@ impl Picker {
                 matches!(place, BlockParent::Block(_)) || self.my_files().is_some()
             }),
             PickPurpose::Put | PickPurpose::New(_) => held.page.panel != Panel::Link,
+            PickPurpose::Move(_) => false,
         }
     }
 
@@ -150,7 +152,7 @@ impl Picker {
     pub(crate) fn above(&self, held: &Pick) -> Vec<Uuid> {
         let mut above = Vec::new();
         let mut at = match held.filter.purpose {
-            PickPurpose::GoTo { .. } => None,
+            PickPurpose::GoTo { .. } | PickPurpose::Move(_) => None,
             PickPurpose::Put | PickPurpose::New(_) => self.place(held).and_then(BlockParent::block),
         };
         while let Some(id) = at.filter(|id| !above.contains(id)) {
@@ -191,6 +193,10 @@ impl Picker {
 
     /// Whether what `held` opens with is known: where it makes, and what it lists.
     pub(crate) fn listed(&self, held: &Pick) -> bool {
+        if let PickPurpose::Move(moved) = &held.filter.purpose {
+            let places = self.editor.search(self.search_places(moved));
+            return places.get().is_some();
+        }
         let place = self.place(held);
         let named = place.is_some_and(|place| place.block().is_none_or(|it| self.known(it)));
         let search = self.search(held);
@@ -280,14 +286,21 @@ impl Picker {
                 held.place = untrack(|| self.place(&held)).or(Some(BlockParent::Unfiled));
             }
         }
-        let adds = match action {
-            PickAction::Import | PickAction::CopyTemplate(_) | PickAction::Make(_) => true,
-            PickAction::Choose(_) => matches!(held.filter.purpose, PickPurpose::New(_)),
-            _ => false,
+        let into = match (&action, &held.filter.purpose) {
+            (PickAction::Choose(place), PickPurpose::Move(_)) => Some(place.id),
+            (PickAction::Choose(_), PickPurpose::New(_))
+            | (PickAction::Import | PickAction::CopyTemplate(_) | PickAction::Make(_), _) => {
+                match (held.place, held.created_parent()) {
+                    (Some(BlockParent::Block(into)), _) | (_, BlockParent::Block(into)) => {
+                        Some(into)
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
         };
-        if let Some(error) = self.refusal(&held).filter(|_| adds) {
-            held.error = Some(error);
-            return self.resolve(PickOutcome::Open(Box::new(held)));
+        if into.is_some_and(|into| self.refuses(&held, into)) {
+            return;
         }
         // A kind made of a file asks for the file at once, as an import does, and takes no other.
         let row = match &action {
@@ -372,18 +385,24 @@ impl Picker {
         }
     }
 
-    /// Why nothing can be added where the pick puts it: it was deleted or may no longer be changed,
-    /// or offline this device does not hold it, whose content a block goes into it by.
-    fn refusal(&self, held: &Pick) -> Option<PickError> {
-        let container = match (held.place, held.created_parent()) {
-            (Some(BlockParent::Block(container)), _) | (_, BlockParent::Block(container)) => {
-                container
-            }
-            _ => return None,
+    /// Whether nothing can be added to `container`, which the page then says.
+    pub(crate) fn refuses(&self, held: &Pick, container: Uuid) -> bool {
+        let Some(error) = untrack(|| self.refusal(held, container)) else {
+            return false;
         };
+        let mut held = held.clone();
+        held.error = Some(error);
+        self.resolve(PickOutcome::Open(Box::new(held)));
+        true
+    }
+
+    /// Why nothing can be added to `container`: it was deleted or may no longer be changed, or
+    /// offline this device does not hold it, whose content a block goes into it by.
+    fn refusal(&self, held: &Pick, container: Uuid) -> Option<PickError> {
         let Some(info) = self.info(container) else {
+            let told = held.place.is_some() || matches!(held.filter.purpose, PickPurpose::Move(_));
             let gone = self.watched(BlockQuery::Block(container));
-            let gone = held.place.is_some() && gone.is_ok_and(|it| it.is_empty());
+            let gone = told && gone.is_ok_and(|it| it.is_empty());
             return gone.then(|| {
                 let says = "It was deleted, or you can no longer open it.";
                 PickError::refused("Can't add here", says)

@@ -32,6 +32,7 @@ fn a_file_named_just_as_typed_comes_before_a_kind_so_called() {
                     name: name.to_owned(),
                     parent: Some(BlockParent::Root),
                     folders: Vec::new(),
+                    can_edit: true,
                 }],
                 searched: true,
                 ..SearchResults::default()

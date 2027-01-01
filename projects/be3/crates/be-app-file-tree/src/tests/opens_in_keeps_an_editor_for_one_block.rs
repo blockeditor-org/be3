@@ -41,6 +41,7 @@ fn opens_in_keeps_an_editor_for_one_block() {
     fixture.settle();
 
     fixture.open_menu(block);
+    fixture.click_item("More");
     fixture.click_item("Opens in");
     assert!(fixture.offers("Your default editor"));
     fixture

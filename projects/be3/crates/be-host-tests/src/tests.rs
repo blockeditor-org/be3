@@ -173,6 +173,7 @@ mod a_tab_carried_as_its_app_or_the_workspace_stops_is_back_in_its_bar;
 mod a_tab_carried_onto_a_further_display_floats_there;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it;
 mod a_tab_dragged_over_the_panes_lays_out_only_tool_bars_until_it_is_dropped;
+mod a_tab_is_named_in_its_place;
 mod a_tab_keeps_its_view_through_a_resize;
 mod a_tab_of_two_documents_is_back_after_a_restart;
 mod a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it;
@@ -930,11 +931,7 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
     }
-    let menu = row_menu(host, "First");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied.split_whitespace().last().expect("a link is copied");
+    let url = link_of(host, "First");
     host.click("TreeItem \"Notes\"");
     host.click("#text.surface");
     host.type_text(&format!(" {url}"));
@@ -953,6 +950,17 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {
     row_part(host, title, "more")
+}
+
+/// The link its menu's Copy puts on the clipboard for the row titled `title`.
+fn link_of(host: &mut HostTest, title: &str) -> String {
+    let menu = row_menu(host, title);
+    host.click(&menu);
+    host.click("#file-tree.more");
+    host.click("#file-tree.copy");
+    let copied = host.run(&["clipboard"]);
+    let link = copied.split_whitespace().last();
+    link.expect("a link is copied").to_owned()
 }
 
 /// Holds the row `from` of the files carried out of them, at `to`.

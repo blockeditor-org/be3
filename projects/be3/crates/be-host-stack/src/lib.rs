@@ -2588,6 +2588,12 @@ pub fn is_local() -> bool {
     with_stack(|stack| stack.local).unwrap_or(false)
 }
 
+/// Whether it is known here that moving `blocks` into `place` gives nobody access to them.
+pub fn gains_nobody(blocks: &[Uuid], place: Uuid) -> bool {
+    let nobody = |graph: &Graph| blocks.iter().all(|block| graph.gains_nobody(*block, place));
+    is_local() || with_graph(nobody).unwrap_or(false)
+}
+
 pub fn identity() -> Option<(Uuid, Uuid)> {
     stack()
         .lock()

@@ -194,7 +194,7 @@ impl Picker {
         match held.page.panel {
             Panel::New | Panel::Kinds => format!("New {}", self.placed(held)),
             Panel::Link => format!("Link {}", self.placed(held)),
-            Panel::Search => String::new(),
+            Panel::Search | Panel::Places => String::new(),
         }
     }
 
@@ -245,6 +245,7 @@ impl Picker {
         let mut sections = match held.page.panel {
             Panel::New => vec![Section::new(Kind::New, "", listing.tiles())],
             Panel::Kinds => listing.kinds(typed.as_deref()),
+            Panel::Places => Vec::new(),
             Panel::Search | Panel::Link => match (&typed, found) {
                 (Some(typed), Some(found)) => listing.found(typed, found),
                 (Some(_), None) => Vec::new(),

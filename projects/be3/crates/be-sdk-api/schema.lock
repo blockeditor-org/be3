@@ -884,6 +884,10 @@ struct DockPlacedWindow
   1 tab
   2 place
 
+struct DockRenamed
+  1 tab
+  2 name
+
 enum DockRequest
   1 Show
   2 retired Restore
@@ -942,6 +946,7 @@ struct DockTab
   18 adds
   19 path
   20 retired badge
+  21 may_rename
 
 enum DockTabEvent
   1 Close
@@ -949,6 +954,7 @@ enum DockTabEvent
   3 Add
   4 GoTo
   5 Open
+  6 Rename
 
 enum DockTabHold
   1 Loose
@@ -1245,9 +1251,16 @@ struct HostProgram
 struct HostServicesAcceptOwnershipArgs
   1 block
 
+struct HostServicesChangesMadeArgs
+  1 changes
+
 struct HostServicesCopyBlocksArgs
   1 source
   2 parent
+
+struct HostServicesCountGainingArgs
+  1 blocks
+  2 place
 
 struct HostServicesCreateBlockAgentArgs
   1 block
@@ -1567,12 +1580,18 @@ struct MenuSubmenu
   3 glyph
   4 entries
 
+struct MovedBlock
+  1 block_id
+  2 from
+  3 linked
+
 struct NamedBlock
   1 block_id
   2 block_type
   3 name
   4 folders
   5 parent
+  6 can_edit
 
 struct NetworkFetchBodyArgs
 
@@ -1899,6 +1918,7 @@ enum PickPurpose
   1 Put
   2 New
   3 GoTo
+  4 Move
 
 struct PickPurpose#GoTo
   1 place
@@ -2986,6 +3006,8 @@ interface host_services
   31 read_data
   32 step_changes
   33 keep_storage
+  34 changes_made
+  35 count_gaining
 
 interface input
   1 retired input_devices_watch.new

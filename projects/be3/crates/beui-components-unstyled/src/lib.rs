@@ -37,6 +37,7 @@ pub mod menu;
 pub mod menu_popup;
 pub mod modal;
 pub mod mouse_actions;
+pub mod name_field;
 pub mod number_input;
 pub mod on_paste;
 pub mod pan_zoom;
@@ -97,9 +98,10 @@ pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, Choice
 pub use collection::{
     Collection, CollectionApi, CollectionEntriesHandle, CollectionEntry, CollectionEntryArea,
     CollectionEntryHandle, CollectionEntryMenuButton, CollectionEntryRename, CollectionGrid,
-    CollectionItem, CollectionList, CollectionOpen, CollectionReveal, CollectionRevealHandle,
-    CollectionSelection, CollectionSelectionHandle, CollectionSelectionMenuButton, CollectionTree,
-    CollectionTreeToggle, CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops, RowPlaces,
+    CollectionItem, CollectionList, CollectionOpen, CollectionRenameHandle, CollectionReveal,
+    CollectionRevealHandle, CollectionSelection, CollectionSelectionHandle,
+    CollectionSelectionMenuButton, CollectionTree, CollectionTreeToggle,
+    CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops, RowPlaces,
 };
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{
@@ -155,6 +157,7 @@ pub use menu::{
 pub use menu_popup::{Menu, MenuPopup};
 pub use modal::Modal;
 pub use mouse_actions::MouseActions;
+pub use name_field::{NameEnd, NameField};
 pub use number_input::{
     NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
     NumberInputScrubberHandle,

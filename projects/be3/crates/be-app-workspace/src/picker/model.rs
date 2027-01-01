@@ -27,6 +27,8 @@ pub(crate) enum Panel {
     Search,
     /// Finds a block to link where New adds.
     Link,
+    /// Finds a place to move blocks to.
+    Places,
 }
 
 /// A page of the picker, which back returns to as it was left.
@@ -160,6 +162,7 @@ impl Pick {
             PickPurpose::New(place) => (Panel::New, Some(*place)),
             // It is where `place` lies, which is looked up as it is asked for.
             PickPurpose::GoTo { .. } => (Panel::Search, None),
+            PickPurpose::Move(_) => (Panel::Places, None),
         };
         Self {
             filter: request.filter,

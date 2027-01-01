@@ -198,6 +198,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         glyph: String::new(),
         closable: true,
         adds: false,
+        may_rename: false,
         back_closes: true,
         path: Vec::new(),
         unread: 0,

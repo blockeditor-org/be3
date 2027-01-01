@@ -180,6 +180,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     // Each preview's `opened` with its reply, by op, as the comment above says.
     #[allow(clippy::type_complexity)]
     preview_asks: Vec<(OpId, Reply<Result<Uuid, be_sdk_api::Failure>>)>,
+    gaining: Result<u32, be_sdk_api::Failure>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
     answers: Vec<EditorAnswer>,
@@ -520,6 +521,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             requests: Vec::new(),
             revision_previews: BTreeMap::new(),
             preview_asks: Vec::new(),
+            gaining: Ok(0),
             closed_previews: Vec::new(),
             answers: Vec::new(),
             fetches: crate::fetches::Fetches::default(),
@@ -1638,6 +1640,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         let (op, outcome) = reply.answer(&file);
                         self.editor_wire.answer(op, outcome);
                     }
+                    // The test's store refuses no change.
+                    HostCall::ChangesMade { reply, .. } => {
+                        let (op, outcome) = reply.answer(&true);
+                        self.editor_wire.answer(op, outcome);
+                    }
+                    HostCall::CountGaining { reply, .. } => {
+                        let (op, outcome) = reply.answer(&self.gaining);
+                        self.editor_wire.answer(op, outcome);
+                    }
                     call => {
                         let op = call.op();
                         self.requests.push((Some(op), call));
@@ -1738,6 +1749,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .into_iter()
             .map(|text| String::from_utf8_lossy(&text.data).into_owned())
             .collect()
+    }
+
+    /// How many people gain access by any move asked of from now on, or why that can't be told.
+    pub fn set_gaining(&mut self, people: Result<u32, be_sdk_api::Failure>) {
+        self.gaining = people;
     }
 
     pub fn placed_picker(&self) -> Option<ChildPlacement> {

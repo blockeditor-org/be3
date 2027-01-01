@@ -40,6 +40,7 @@ fn new_links_what_is_elsewhere() {
             name: "Budget".to_owned(),
             parent: Some(BlockParent::Block(places.trips)),
             folders: Vec::new(),
+            can_edit: true,
         }],
         searched: true,
         ..SearchResults::default()

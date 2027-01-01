@@ -563,11 +563,20 @@ pub enum CarryFace {
     /// `Replica`, so no scroll around the source clips it) while the source keeps its place.
     #[default]
     Source,
+    /// That, and beneath it what the function builds, as what a release would do (`Carry::noted`).
+    Noted(Rc<dyn Fn() -> NodeId>),
     /// What the function builds, floating under the pointer in a layer above the window.
     Preview(Rc<dyn Fn() -> NodeId>),
     /// Nothing from the source: a site draws the item (a `Reorder` draws its own carried
     /// row, which collapses as it leaves).
     Site,
+}
+
+impl CarryFace {
+    /// Whether the source's own face is drawn for the item.
+    pub fn is_source(&self) -> bool {
+        matches!(self, Self::Source | Self::Noted(_))
+    }
 }
 
 impl Carry {
@@ -693,6 +702,14 @@ impl Carry {
         }
     }
 
+    /// Draws what `note` builds beneath the item as it is carried, over the window as the item is.
+    pub fn noted(self, note: impl Fn() -> NodeId + 'static) -> Self {
+        Self {
+            face: CarryFace::Noted(Rc::new(note)),
+            ..self
+        }
+    }
+
     /// What is drawn for the item.
     pub fn face(&self) -> &CarryFace {
         &self.face
@@ -722,7 +739,7 @@ impl Carry {
     /// the rect that is drawn; a preview or a site draws it as it was lifted (a `Reorder`
     /// collapses the source), so `item` stays as given.
     pub fn lifted_from(self, node: NodeId, item: Rect) -> Self {
-        let source = matches!(self.face, CarryFace::Source).then_some(node);
+        let source = self.face.is_source().then_some(node);
         Self {
             item: Some(item),
             source,

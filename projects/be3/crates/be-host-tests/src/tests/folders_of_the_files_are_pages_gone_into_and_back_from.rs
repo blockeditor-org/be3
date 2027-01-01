@@ -8,11 +8,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         let mut host = HostTest::start(Options::default());
         goes_into(&mut host, "My files");
         makes_a_folder(&mut host, "Outer");
-        let menu = row_menu(&mut host, "Outer");
-        host.click(&menu);
-        host.click("MenuItem \"Copy\"");
-        let copied = host.run(&["clipboard"]);
-        let link = copied.split_whitespace().last().expect("a link").to_owned();
+        let link = link_of(&mut host, "Outer");
         start_adding_to_my_files(&mut host, "Text");
         host.key("Enter");
         host.click("#text.surface");

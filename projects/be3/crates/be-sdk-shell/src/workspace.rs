@@ -19,6 +19,7 @@ use be_sdk_beui::beui::dock::{
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::block_menu::rename_block;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildId, ChildState, Editor, EditorExt, FailedChild,
     Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
@@ -363,6 +364,25 @@ impl Workspace {
         })
     }
 
+    /// The block that the title of `tab` is the name of, if this account may edit it.
+    fn names(&self, tab: TabId) -> Option<Uuid> {
+        let item = self
+            .tab(tab)
+            .filter(|_| self.program_title(tab).is_none())?;
+        if item.page_editor(&self.types()).is_some() {
+            return None;
+        }
+        self.info(item.id)?.can_edit().then_some(item.id)
+    }
+
+    /// Names the block of `tab`, as typed in the tab.
+    fn rename(&self, tab: TabId, name: &str) {
+        let named = untrack(|| self.names(tab));
+        if let Some(done) = named.and_then(|block| rename_block(self.editor(), block, name)) {
+            done.tell_alone(self.editor());
+        }
+    }
+
     /// What is unread in a tab's block (`BlockInfo::unread`), which its tab shows as a badge.
     pub fn tab_unread(&self, tab: TabId) -> Memo<u32> {
         let workspace = *self;
@@ -505,7 +525,7 @@ impl Workspace {
             ShellRequest::Dialog(block, dialog) => match dialog {
                 // An editor never swaps the block of a share dialog the person has open.
                 ShellDialog::Share if self.share.with_untracked(Option::is_some) => {}
-                ShellDialog::Share => self.open_dialog(OpenDialog::Share(block)),
+                ShellDialog::Share => self.share(block),
                 ShellDialog::Export(request) => {
                     self.open_dialog(OpenDialog::Export(block, request));
                 }
@@ -778,8 +798,9 @@ impl Workspace {
         self.dialog.set(Some(dialog));
     }
 
-    pub(crate) fn open_rename(&self, block: Uuid, anchor: PickAnchor) {
-        self.editor.rename_block(block, anchor);
+    /// Opens the dialog of who `block` is shared with.
+    pub fn share(&self, block: Uuid) {
+        self.open_dialog(OpenDialog::Share(block));
     }
 
     pub(crate) fn close_dialog(&self) {
@@ -1702,10 +1723,6 @@ impl Workspace {
         self.info(id).is_none_or(|info| info.can_edit())
     }
 
-    pub(crate) fn can_manage(&self, id: Uuid) -> bool {
-        self.info(id).is_none_or(|info| info.access.can_manage())
-    }
-
     pub(crate) fn ceiling(&self, id: Uuid) -> AccessLevel {
         let Some(info) = self.info(id) else {
             return AccessLevel::Manage;
@@ -1838,7 +1855,9 @@ impl Workspace {
                     None => workspace.show_block(open),
                 }
                 if name {
-                    workspace.open_rename(picked.block_id, PickAnchor::Centre);
+                    workspace
+                        .editor()
+                        .rename_block(picked.block_id, PickAnchor::Centre);
                 }
             },
         );
@@ -1901,28 +1920,9 @@ impl Workspace {
                 }
                 workspace.open(TabItem::new(picked.block_id, block_type), container);
                 if picked.wants_a_name() {
-                    workspace.open_rename(picked.block_id, PickAnchor::Centre);
-                }
-            },
-        );
-    }
-
-    pub(crate) fn open_picker(&self, parent: Uuid, anchor: PickAnchor) {
-        let workspace = *self;
-        self.editor.pick_block(
-            BlockFilter {
-                excluded: vec![parent],
-                ..BlockFilter::default()
-            },
-            anchor,
-            move |picked: PickedBlock| {
-                if workspace.state.is_alive() {
-                    workspace.editor().place_block(
-                        picked.block_id,
-                        picked.block_type,
-                        BlockParent::Block(parent),
-                        picked.linked,
-                    );
+                    workspace
+                        .editor()
+                        .rename_block(picked.block_id, PickAnchor::Centre);
                 }
             },
         );
@@ -1973,6 +1973,8 @@ pub fn BlockTab(
             path={create_memo(move || workspace.path_of(tab))}
             on_path={move |place| workspace.go_to_place(tab, place)}
             on_close={move || workspace.close(tab)}
+            may_rename={create_memo(move || workspace.names(tab).is_some())}
+            on_rename={move |name: String| workspace.rename(tab, &name)}
             on_add={move || workspace.go_to(Some(tab))}
         >
             <BlockPanel

@@ -59,6 +59,7 @@ fn new_adds_nothing_where_one_may_no_longer_add() {
             name: "Budget".to_owned(),
             parent: Some(BlockParent::Unfiled),
             folders: Vec::new(),
+            can_edit: true,
         }],
         searched: true,
         ..Default::default()

@@ -5,8 +5,8 @@ use be_lib_stable_hash::{HashSet, State};
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
     DockGoTo, DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate, DockWindowPlace,
-    Rect, collection, string,
+    DockPlacedWindow, DockRenamed, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate,
+    DockWindowPlace, Rect, collection, string,
 };
 
 mod children;
@@ -409,6 +409,7 @@ impl DockTabEvent {
         match self {
             Self::Close(tab) | Self::Add(tab) | Self::Open(tab) => tab,
             Self::GoTo(to) => &to.tab,
+            Self::Rename(renamed) => &renamed.tab,
         }
     }
 
@@ -419,6 +420,10 @@ impl DockTabEvent {
             Self::Add(_) => Self::Add(tab),
             Self::Open(_) => Self::Open(tab),
             Self::GoTo(to) => Self::GoTo(DockGoTo { tab, ..*to }),
+            Self::Rename(renamed) => Self::Rename(DockRenamed {
+                tab,
+                name: renamed.name.clone(),
+            }),
         }
     }
 }

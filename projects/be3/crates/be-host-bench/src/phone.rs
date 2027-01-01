@@ -213,7 +213,8 @@ fn link(host: &mut Host, name: &str) -> Result<String, String> {
         .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
         .ok_or("the row has no menu")?;
     host.run(&["tap", more])?;
-    host.run(&["tap", "MenuItem \"Copy\""])?;
+    host.run(&["tap", "#file-tree.more"])?;
+    host.run(&["tap", "#file-tree.copy"])?;
     let copied = host.run(&["clipboard"])?;
     let link = copied
         .split_whitespace()

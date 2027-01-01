@@ -16,8 +16,11 @@ fn a_sheet_taking_anothers_place_dims_the_page_once() {
     host.gone("Theme now applies on");
     let menu = row_menu(&mut host, "My files");
     host.settles_at_once("the row's menu opening", |host| tap(host, &menu));
+    host.settles_at_once("the rest of its rows showing", |host| {
+        tap(host, "#file-tree.more");
+    });
     host.settles_at_once("the block picker opening", |host| {
-        tap(host, "#file-tree.section.add");
+        tap(host, "#file-tree.add");
     });
     host.close();
 }

@@ -8,11 +8,7 @@ fn a_document_whose_link_is_followed_stays_until_the_one_it_opens_is_drawn() {
     add_to_my_files(&mut host, "Canvas");
     host.click("Button \"Close tab\"");
     host.gone("Tab \"Canvas\"");
-    let menu = row_menu(&mut host, "Canvas");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied.split_whitespace().last().expect("a URL").to_owned();
+    let url = link_of(&mut host, "Canvas");
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("A line of the text.");

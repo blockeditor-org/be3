@@ -259,11 +259,14 @@ what the editor's `open` says, showing what its `shown` filter does, and, while
 searching, keeping what `matches` with the blocks above it. Children come from
 whatever the editor lists them with: the files pane's live watch per open
 folder, or the picker's snapshot of the graph. A block on its own path shows
-but never unfolds. A block row's menu takes Move to, Delete (or Remove link)
+but never unfolds. A block's menu takes Move, Delete (or Remove link)
 and Export as (its own file, a block file, and its editor's exporters) from
-`be_sdk_beui::block_menu`, for a `MenuBlock` the row
+`be_sdk_beui::block_menu`, for a `MenuBlock` its place
 describes, and renames through `rename_block`, which says why a name is
-refused; the files pane uses them.
+refused; the files pane, a phone's details and a tab use them. What can never
+apply to the block is left out, what can't be done now is disabled and says why
+(`MenuBlock::stays`, `kept`). `ask_to_move` asks for the place with a pick
+(Picking a block, `Move`).
 
 The editor changes it: create, set parent, name, define metadata.
 Each is a `GraphCommand` the host applies to its mirror at once, checks
@@ -283,6 +286,10 @@ Each answers the id its change goes by, as `editor.set_name` does. An
 editor with an undo of its own keeps them and hands them to
 `editor.step_changes(changes, undone)`, which takes them back or makes them again,
 all or none, and answers how that went (projects/be3/guides/blocks/host.md, "Undo").
+What a move, a deletion or a name did is a `be_sdk_beui::moving::Done`: `tell` says it in a toast with
+Undo once one of its changes was made (`editor.changes_made`), and nothing of refused ones, and
+`tell_alone` is for an editor that keeps no history. `use_gaining` asks how many
+people gain access by a move (`editor.count_gaining`), for what asks for it or carries it to say.
 
 ## Opening blocks and pages
 
@@ -340,6 +347,9 @@ answer and what the pick is for (`PickPurpose`), which decides the panel it open
 - `GoTo`: Search, which answers any block the account may see to go to it, and offers to make one in the
   place given or the folder that lies in (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's
   switcher).
+- `Move(blocks)`: every place one may add to as a tree, where the blocks are now marked, a row that makes
+  a folder in the one chosen, and a button that names it, or how many people gain access there
+  (`be-app-workspace/src/picker/places.rs`). It answers the place, and whoever asked moves them.
 
 New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
 kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their

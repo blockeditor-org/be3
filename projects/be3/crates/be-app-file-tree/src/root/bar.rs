@@ -7,6 +7,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
+use be_sdk_beui::block_menu::delete_blocks;
 use be_sdk_beui::{
     AccountRole, BlockParent, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block,
 };
@@ -14,7 +15,7 @@ use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::menu::{RowTools, open_settings};
+use super::menu::{RowTools, menu_block, open_settings};
 use super::rows::{Row, RowKey};
 use super::ui::new_workspace;
 
@@ -83,12 +84,10 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
         arrangements,
         ..
     } = tools;
-    let Some((id, kind, source)) = row.with(|row| {
-        row.as_ref()
-            .and_then(|row| Some((row.id?, row.block_type, row.source)))
-    }) else {
+    let Some(block) = row.with(|row| row.as_ref().and_then(menu_block)) else {
         return Vec::new();
     };
+    let id = block.id;
     let (settled, deletable) = row.with(|row| {
         let row = row.as_ref();
         let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
@@ -106,7 +105,7 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
     .enabled(settled || editor.settings_block(id).is_some())
     .detached();
     let delete = Action::new("file-tree.container.delete", "Delete", move || {
-        history.changed(vec![editor.delete_block(id, kind, source)]);
+        history.did(delete_blocks(editor, std::slice::from_ref(&block)));
     })
     .glyph(ICON_TRASH)
     .danger()
