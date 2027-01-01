@@ -34,7 +34,7 @@ fn a_text_that_lies_in_a_canvas_in_it_has_a_picture() {
     host.click("#file-tree.files > TreeItem \"My files\"");
     // What says that it wasn't moved lies over the bar's menu.
     host.click("Button \"Dismiss\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click(AS_TILES);
     host.run(&["settle"]);
     host.run(&["settle"]);
     host.snapshot("a_text_that_lies_in_a_canvas_in_it_has_a_picture");

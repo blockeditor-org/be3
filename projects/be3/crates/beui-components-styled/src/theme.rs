@@ -819,6 +819,13 @@ pub fn define_themed_colors(definitions: ThemedDefinitions) {
     }
 }
 
+/// How much of an icon of a colour of its own is the colour of text.
+const ICON_INK: f32 = 0.2;
+
+fn icon_ink(color: Color32, text: Color) -> Color {
+    Color::from(color).mix(text, ICON_INK)
+}
+
 impl ThemeTokensStore {
     /// What `color`, which something has of its own, is drawn as: the colour of text on e-paper,
     /// which would only dither it.
@@ -826,6 +833,16 @@ impl ThemeTokensStore {
         match self.lined.get() {
             true => self.text.get(),
             false => color.into(),
+        }
+    }
+
+    /// What an icon that stands for a kind of `color` is drawn in: as much of the colour of text in
+    /// it as has the icon stand out 3:1 on every surface of the light theme too, which the colours
+    /// of kinds are not made for.
+    pub fn icon_color(&self, color: Color32) -> Color {
+        match self.lined.get() {
+            true => self.text.get(),
+            false => icon_ink(color, self.text.get()),
         }
     }
 

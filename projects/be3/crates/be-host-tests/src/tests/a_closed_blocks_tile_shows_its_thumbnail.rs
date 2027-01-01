@@ -10,11 +10,11 @@ fn canvases(host: &mut HostTest) -> usize {
         .count()
 }
 
-/// A block shown as a tile in Large icons, its editor closed, is drawn once by its editor's
+/// A block shown as a tile, its editor closed, is drawn once by its editor's
 /// preview view and kept as its thumbnail (projects/be3/guides/blocks/host.md), which the tile shows
 /// as a picture in place of its icon, after a restart too.
 #[test]
-fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
+fn a_closed_blocks_tile_shows_its_thumbnail() {
     let mut host = HostTest::start(Options {
         // A thumbnail is a texture.
         gpu: true,
@@ -42,10 +42,10 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
 
     // My files, zoomed into, shows its blocks as tiles.
     host.click("TreeItem \"My files\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click(AS_TILES);
     host.run(&["settle"]);
     host.run(&["settle"]);
-    host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail");
+    host.snapshot("a_closed_blocks_tile_shows_its_thumbnail");
     // Its picture was kept, and the editor that drew it closed: none stays open for the tile.
     assert_eq!(
         canvases(&mut host),
@@ -59,7 +59,7 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.wait("ListBoxOption \"Canvas\"");
     host.run(&["settle"]);
     host.run(&["settle"]);
-    host.snapshot("a_closed_blocks_tile_in_large_icons_shows_its_thumbnail_after_a_restart");
+    host.snapshot("a_closed_blocks_tile_shows_its_thumbnail_after_a_restart");
     assert_eq!(
         canvases(&mut host),
         0,
@@ -77,8 +77,8 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
         }
         host.click("Tab \"My files\"");
         if shown_anew {
-            for view in ["compact-tree", "large-icons"] {
-                files_arranged(&mut host, &format!("display.{view}"));
+            for view in [AS_ROWS, AS_TILES] {
+                host.click(view);
                 host.run(&["settle"]);
             }
         }
@@ -100,9 +100,8 @@ fn a_closed_blocks_tile_in_large_icons_shows_its_thumbnail() {
     host.double_click("ListBoxOption \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
     host.click("Tab \"My files\"");
-    files_arranged(&mut host, "display.compact-tree");
-    let icons = files_view(&mut host, "display.large-icons");
-    host.run(&["--no-settle", "click", &icons]);
+    host.click(AS_ROWS);
+    host.run(&["--no-settle", "click", AS_TILES]);
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
     host.run(&["settle"]);
     host.run(&["settle"]);

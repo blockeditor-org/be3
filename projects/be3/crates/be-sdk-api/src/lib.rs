@@ -1487,11 +1487,6 @@ pub mod types {
         /// a program's window: Back then returns from it and leaves it open. True promises that the
         /// owner closes it on `dock-tab-event.close`, so a page left over another is out of sight.
         pub back_closes: bool,
-        /// The places above what the tab shows, from the outermost, such as
-        /// the folders it is in: shown before its title where there is room,
-        /// for the user to pick one (`dock-tab-event.go-to`). Empty for the
-        /// pages it lies over (`dock-tab-hold.over`).
-        pub path: Vec<DockPathPlace>,
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
@@ -1517,14 +1512,6 @@ pub mod types {
         /// declaration; a declaring instance leaves it empty. The root runs one
         /// with `shell-message.run-action`.
         pub view: ViewState,
-    }
-
-    /// A place above what a tab shows, which its bar names.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockPathPlace {
-        pub title: String,
-        pub glyph: String,
     }
 
     /// A dialog of the dock, which the root presents as it presents its own,
@@ -2015,15 +2002,14 @@ pub mod types {
     }
 
     /// What the user does with a tab, which its owner carries out: closes one
-    /// that is open, asks for a document to add beside one, opens again one of
-    /// `dock-declaration.closed`, or goes from one to a place above it.
+    /// that is open, asks for a document to add beside one, or opens again one of
+    /// `dock-declaration.closed`.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabEvent {
         Close(DockTabPath),
         Add(DockTabPath),
         Open(DockTabPath),
-        GoTo(DockGoTo),
         Rename(DockRenamed),
     }
 
@@ -2033,15 +2019,6 @@ pub mod types {
     pub struct DockRenamed {
         pub tab: DockTabPath,
         pub name: String,
-    }
-
-    /// `place` counts in the `path` of `tab`. The path may have changed since: its owner ignores a
-    /// place that is gone.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockGoTo {
-        pub tab: DockTabPath,
-        pub place: u32,
     }
 
     /// `event` is in the child's paths; the host tells the tab's owner.
@@ -5602,10 +5579,10 @@ pub use types::{
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockCarriedBar, DockChild,
     DockChildEdit, DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact,
     DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection,
-    DockDragStage, DockEdge, DockEdit, DockFree, DockGoTo, DockGoingBack, DockGroupTitle, DockHold,
+    DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold,
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
     DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
-    DockNodePlace, DockOpen, DockOpener, DockParent, DockPathPlace, DockPicture, DockPlacedBar,
+    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar,
     DockPlacedWindow, DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
     DockTab, DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
     DockWindowOpening, DockWindowPlace,

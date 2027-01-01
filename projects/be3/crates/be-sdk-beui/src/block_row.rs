@@ -33,7 +33,7 @@ pub fn label_glyph(label: &BlockLabel) -> Option<Glyph> {
 pub fn block_icon_color(theme: &ThemeStore, color: Option<[u8; 3]>) -> TextColor {
     match color {
         None => TextColor::Muted,
-        Some([r, g, b]) => TextColor::Custom(theme.own_color(Color32::from_rgb(r, g, b))),
+        Some([r, g, b]) => TextColor::Custom(theme.icon_color(Color32::from_rgb(r, g, b))),
     }
 }
 
