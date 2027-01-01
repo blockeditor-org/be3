@@ -693,13 +693,16 @@ impl Runner {
             .filter(|window| window.window.requests.every_sample)
             .map(|window| window.id)
             .collect();
+        // With no window beside the main one, its tree is all there is: what a layer shows the
+        // program's windows in, as Space does, is in it.
+        let alone = self.windows.len() == 1;
         for window in &self.publishing_accessibility {
             let Some(shown) = output.window(*window) else {
                 continue;
             };
             let title = shown.window.appearance.title.as_deref().unwrap_or_default();
             services(&mut self.layers, platform).publish_accessibility(*window, &mut || {
-                match window.is_main() {
+                match alone {
                     true => output.accessibility_tree(title, screen),
                     false => output.window_accessibility_tree(*window, title, shown.size),
                 }

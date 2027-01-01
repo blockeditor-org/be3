@@ -13,12 +13,12 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
     let _root = RootScope::new();
     let window = WindowId::next();
     let presses = create_signal((0, 0));
+    let asked = create_signal(true);
     let document = build_node(move || {
         let top_level = top_level_placement();
         view! {
             <List spacing=0.0>
                 <Button
-                    @test_id="main"
                     on_click={move || presses.update(|presses| presses.0 += 1)}
                 >|_: ButtonHandle|
                     <Frame width={100.0} height={100.0} />
@@ -30,12 +30,11 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
                 >|_: WindowHandle|
                     <List spacing=0.0>
                         <Button
-                            @test_id="blocked"
                             on_click={move || presses.update(|presses| presses.1 += 1)}
                         >|_: ButtonHandle|
                             <Frame width={100.0} height={100.0} />
                         </Button>
-                        <Window size={vec2(40.0, 40.0)} blocks=true at={pos2(200.0, 120.0)}>
+                        <Window size={vec2(40.0, 40.0)} blocks=true open={asked} at={pos2(200.0, 120.0)}>
                             |_: WindowHandle|
                             <Frame width={40.0} height={40.0} />
                         </Window>
@@ -52,9 +51,26 @@ fn a_modal_in_one_top_level_window_leaves_the_other_usable() {
             scale: 1.0,
         },
     );
-    stepped.click("blocked");
+    for _ in 0..3 {
+        stepped.frame(Vec::new());
+    }
+    let click = |stepped: &mut Stepped, window| {
+        for pressed in [true, false] {
+            let press = Input::PointerButton {
+                pos: pos2(50.0, 50.0),
+                button: PointerButton::Primary,
+                pressed,
+            };
+            stepped.frame_in(window, vec![Input::PointerMoved(pos2(50.0, 50.0)), press]);
+        }
+    };
+    click(&mut stepped, window);
     assert_eq!(presses.get_untracked(), (0, 0), "the dialog blocks its window");
-    stepped.simulate(|system, app| system.focus(app, WindowId::MAIN));
-    stepped.click("main");
+    click(&mut stepped, WindowId::MAIN);
     assert_eq!(presses.get_untracked(), (1, 0), "and no other");
+
+    asked.set(false);
+    stepped.frame(Vec::new());
+    click(&mut stepped, window);
+    assert_eq!(presses.get_untracked(), (1, 1), "until it is answered");
 }

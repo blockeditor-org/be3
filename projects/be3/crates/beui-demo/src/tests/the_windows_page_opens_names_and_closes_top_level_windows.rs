@@ -24,21 +24,31 @@ fn the_windows_page_opens_names_and_closes_top_level_windows() {
     assert_eq!(title.as_deref(), Some("Notes 1"));
     test.snapshot_window("a_window_the_windows_page_opened", notes);
 
-    test.simulate(|system, app| system.focus(app, WindowId::MAIN));
-    test.click("demo.windows.open");
+    let close = test.rect_of("demo.windows.close").center();
+    for pressed in [true, false] {
+        let press = Input::PointerButton {
+            pos: close,
+            button: beui::PointerButton::Primary,
+            pressed,
+        };
+        test.frame_in(notes, vec![Input::PointerMoved(close), press]);
+    }
+    assert_eq!(windows(&mut test), [], "a window closes itself");
+
+    for _ in 0..2 {
+        test.simulate(|system, app| system.focus(app, WindowId::MAIN));
+        test.click("demo.windows.open");
+        settle(&mut test);
+    }
     let opened = windows(&mut test);
-    assert_eq!(opened.len(), 2, "each press opens another");
-    let pictures = opened[1].0;
+    let titles: Vec<_> = opened.iter().map(|(_, title)| title.as_deref()).collect();
+    assert_eq!(titles, [Some("Pictures 2"), Some("Files 3")]);
     test.snapshot("the_windows_page_with_two_windows_open");
 
-    test.click("demo.windows.close");
-    let left = windows(&mut test);
-    assert_eq!(left.len(), 1, "a window closes itself");
-
     test.simulate(|system, app| {
-        for window in [notes, pictures] {
-            system.close(app, window);
+        for (window, _) in &opened {
+            system.close(app, *window);
         }
     });
-    assert_eq!(windows(&mut test), [], "the person closes the last");
+    assert_eq!(windows(&mut test), [], "the person closes the others");
 }
