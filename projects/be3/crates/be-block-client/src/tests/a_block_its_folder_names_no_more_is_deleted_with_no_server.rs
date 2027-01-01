@@ -55,7 +55,13 @@ async fn a_block_its_folder_names_no_more_is_deleted_with_no_server() {
     let (refs, store) = (refs::RefsDb::memory(), MemoryStore::new());
     let local = || {
         let config = PeerConfig::new("", identity("local@example.com"), Credentials::Header);
-        Peer::local(config.refs(refs.clone()), account, organization, store.clone()).unwrap()
+        Peer::local(
+            config.refs(refs.clone()),
+            account,
+            organization,
+            store.clone(),
+        )
+        .unwrap()
     };
     let alone = local();
     let plans = folder(&alone, "Plans", BlockParent::Root).await;

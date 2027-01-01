@@ -1,12 +1,12 @@
 use std::cell::RefCell;
 
-use be_sdk_beui::sections::files_section;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{DockJoin, TabId, dock_menu};
 use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
     AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, LiveExt, Unreadable,
 };
