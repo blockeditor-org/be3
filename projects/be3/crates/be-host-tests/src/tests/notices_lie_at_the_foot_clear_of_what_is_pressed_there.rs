@@ -63,7 +63,10 @@ fn notices_lie_at_the_foot_clear_of_what_is_pressed_there() {
     rename(&mut host, "Soup", "Stew");
     let first = lies_clear_of(&mut host, FIRST, (width, height), &BARS);
     let second = lies_clear_of(&mut host, SECOND, (width, height), &BARS);
-    assert!(first.1 + first.3 <= second.1, "{second:?} is beneath {first:?}");
+    assert!(
+        first.1 + first.3 <= second.1,
+        "{second:?} is beneath {first:?}"
+    );
     host.snapshot("two_notices_over_a_canvas_with_its_bars");
 
     host.become_a_phone("390x844");

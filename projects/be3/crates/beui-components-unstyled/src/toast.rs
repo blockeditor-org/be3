@@ -12,8 +12,8 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Image;
-use beui_view::types::{KeptClear, LayerLevel};
 use beui_view::types::Placement;
+use beui_view::types::{KeptClear, LayerLevel};
 
 use crate::floating::Edge;
 use crate::gestures;
