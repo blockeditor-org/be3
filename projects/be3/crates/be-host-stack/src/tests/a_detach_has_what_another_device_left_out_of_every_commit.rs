@@ -25,7 +25,8 @@ fn a_detach_has_what_another_device_left_out_of_every_commit() {
     assert!(leaves.files >= 1, "{leaves:?}");
 
     let (to, going) = (local(), Going::default());
-    let detached = crate::detach::detach(to.clone(), "Counter".to_owned(), false, going.clone());
+    let detached =
+        crate::detach::detach(to.clone(), "Counter".to_owned(), Vec::new(), going.clone());
     let detached = runtime().block_on(detached).expect("it detaches");
     assert!(matches!(detached, Outcome::Done));
     assert!(!going.cancel(), "nothing is left to cancel");

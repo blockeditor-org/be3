@@ -1,7 +1,8 @@
 use super::*;
 
 /// What keeps the files from being added is told, with a way on or back: another account that has
-/// some, which one of this device may be, too little room, edits refused before, no connection, a comparison that failed. Nothing left to add is one line.
+/// some, which one of this device may be, too little room, edits refused before, no connection, a
+/// comparison that failed. Nothing left to add is one line.
 #[test]
 fn what_stops_an_attach_is_told() {
     let done = |rows: Vec<AttachedRow>, lacks| {

@@ -133,7 +133,9 @@ impl StackState {
         let (Some(attaching), Some(from)) = (&mut self.attaching, self.book.by_key(key)) else {
             return;
         };
-        let (Some(Ok(compared)), None) = (&attaching.compared, &attaching.asked) else {
+        let (Some(Ok(compared)), None, Moving::Due) =
+            (&attaching.compared, &attaching.asked, &self.moving)
+        else {
             return;
         };
         attaching.error = None;

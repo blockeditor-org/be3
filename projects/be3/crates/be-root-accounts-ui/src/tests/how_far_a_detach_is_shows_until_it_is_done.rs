@@ -1,8 +1,8 @@
 use super::*;
 
 /// How many of the files are here shows while they are had, and what keeps them from it: no
-/// connection, a failure, or files that can’t be had, each by its name: where the server lost them, it goes
-/// on without.
+/// connection, a failure, or files that can’t be had, each by its name: where the server lost them,
+/// it goes on without.
 #[test]
 fn how_far_a_detach_is_shows_until_it_is_done() {
     let fetched = Fetched {

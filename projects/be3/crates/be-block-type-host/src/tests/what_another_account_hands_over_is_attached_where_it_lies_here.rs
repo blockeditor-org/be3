@@ -5,19 +5,25 @@ use crate::attach::Arrives;
 
 /// The files of a local account are another account's, as the device went on from that one. Handed
 /// over, which goes on where it was stopped, they are only the one's who attaches: where each lies
-/// here, with what was changed here.
+/// here, with what was changed here, and in the trash what lay there. What they take counts as the
+/// second one's space.
 #[test]
 fn what_another_account_hands_over_is_attached_where_it_lies_here() {
     let mut device = Attaching::new();
-    let [work, plan, filed, loose] = device.elsewhere(async |online| {
+    let long: String = (0..20_000).map(|number| number.to_string()).collect();
+    let [work, plan, filed, loose, trashed] = device.elsewhere(async |online| {
         make_own(online).await;
         let work = workspace(online, "Work").await;
         let plan = text(online, "plan", BlockParent::Block(work)).await;
+        write(online, plan, &long).await;
         list(online, work, &[plan]).await;
+        let trashed = text(online, "trashed", BlockParent::Root).await;
+        let moved = online.set_parent(trashed, BlockParent::Detached).await;
+        moved.expect("it is deleted");
         let filed = text(online, "filed", BlockParent::Block(my_files(online))).await;
         list(online, my_files(online), &[filed]).await;
         let loose = text(online, "loose", BlockParent::Block(unfiled(online))).await;
-        [work, plan, filed, loose]
+        [work, plan, filed, loose, trashed]
     });
     let detached = device.run(async |accounts| {
         let detached = accounts.detach().await.expect("the server answers");
@@ -27,19 +33,20 @@ fn what_another_account_hands_over_is_attached_where_it_lies_here() {
     detached.expect("the network carries it");
 
     let first = device.switch("Second");
-    let blocks = [work, plan, filed, loose];
+    let blocks = [work, plan, filed, loose, trashed];
+    let half = long.len() as u64 / 4;
     let told = device.run(async |accounts| {
         let second = Arc::clone(&accounts.online);
         let another = |name| row(name, Arrives::Another { of: None }, 1);
         let survey = accounts.survey().await;
-        let told = ["Work", "filed", "loose", "plan"].map(another);
+        let told = ["Work", "filed", "loose", "plan", "trashed"].map(another);
         assert_eq!(rows(&survey), told);
 
         let cards = [&card(&first, "First"), &card(&second, "Second")];
         let offered = first.hand_over(&second, cards, &blocks).await;
         let mut offered = offered.expect("they are offered");
         offered.sort();
-        let mut tops = [work, filed, loose];
+        let mut tops = [work, filed, loose, trashed];
         tops.sort();
         assert_eq!(offered, tops, "what lies in one goes with it");
         // It stops once it took one, and again once that was moved.
@@ -47,11 +54,17 @@ fn what_another_account_hands_over_is_attached_where_it_lies_here() {
         second.accept_ownership(filed).await.expect("it is taken");
         let moved = second.set_parent(filed, BlockParent::Root).await;
         moved.expect("it moves");
+        let held = async |peer: &Peer<MemoryStore>| {
+            let storage = peer.storage().await.expect("the server answers");
+            storage.held
+        };
+        assert!(held(&first).await > half && held(&second).await < half);
         for _ in 0..2 {
             let taken = second.take_over(first.account(), &offered).await;
             taken.expect("they are taken");
             accounts.unlist(&first, &offered).await;
         }
+        assert!(held(&first).await < half && held(&second).await > half);
 
         let survey = accounts.survey().await;
         let told = rows(&survey);
@@ -80,6 +93,7 @@ fn what_another_account_hands_over_is_attached_where_it_lies_here() {
     assert_eq!(
         device.elsewhere(files),
         [
+            "Deleted/trashed: trashed",
             "My files",
             "My files/filed: filed",
             "Unfiled",

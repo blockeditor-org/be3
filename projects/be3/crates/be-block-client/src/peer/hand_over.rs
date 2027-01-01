@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use be_block_graph::{Access, BlockParent};
-use be_block_keys::{ContactCard, Level};
+use be_block_keys::{ContactCard, Level, Placement};
 use be_block_store::ObjectStore;
 use uuid::Uuid;
 
@@ -75,8 +75,8 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Takes each of `blocks`, which `from` offered this account, moves it to the top of its own
-    /// files and takes away what `from` may still do with it. One that was stopped goes on where
-    /// it was, and what is offered no more stays with `from`.
+    /// files, or back to the trash where it lay there, and takes away what `from` may still do with
+    /// it. One that was stopped goes on where it was, and what is offered no more stays with `from`.
     pub async fn take_over(&self, from: Uuid, blocks: &[Uuid]) -> Result<(), ClientError> {
         let (me, them) = (self.account.into_bytes(), from.into_bytes());
         // Each came with its keys, which say which log is its own.
@@ -94,9 +94,19 @@ impl<S: ObjectStore> Peer<S> {
             if checked.owner != Some(me) {
                 continue;
             }
+            let taken = checked.levels.get(&me).and_then(|levels| levels.last());
+            let taken = taken.map_or(0, |(at, _)| *at);
+            let (before, since): (Vec<_>, Vec<_>) =
+                (checked.placements.iter()).partition(|(at, _)| *at < taken);
+            // One at the top is moved there too, as what it takes counts against `from` until then.
             // Sent, never kept for later: until it lies elsewhere, `from` reads it where it lies.
-            if checked.placement() != Some(be_block_keys::Placement::Top) {
+            if since.is_empty() {
                 self.send_parent(*block, BlockParent::Root).await?;
+            }
+            let trash = Some(Placement::Detached);
+            let lies = |placed: &[&(usize, Option<Placement>)]| placed.last().and_then(|it| it.1);
+            if lies(&before) == trash && lies(&since) != trash {
+                self.send_parent(*block, BlockParent::Detached).await?;
             }
             let level = checked.levels.get(&them).and_then(|levels| levels.last());
             if level.is_some_and(|(_, level)| *level != Level::None) {

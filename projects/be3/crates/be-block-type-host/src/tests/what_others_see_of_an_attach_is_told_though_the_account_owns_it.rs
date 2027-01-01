@@ -6,8 +6,7 @@ use crate::attach::Shared;
 
 /// A workspace of the account's own that it shares, one made for the files of My files among them,
 /// is read by others: what changes in it, moves into or out of it and is new in it is told as seen by
-/// them. What only
-/// the account reads is not.
+/// them. What only the account reads is not.
 #[test]
 fn what_others_see_of_an_attach_is_told_though_the_account_owns_it() {
     let mut device = Attaching::new();

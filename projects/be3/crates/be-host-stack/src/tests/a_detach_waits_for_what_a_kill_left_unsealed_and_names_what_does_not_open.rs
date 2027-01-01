@@ -30,7 +30,7 @@ fn a_detach_waits_for_what_a_kill_left_unsealed_and_names_what_does_not_open() {
     let Outcome::Lacking(rows) = detach(&local()) else {
         panic!("the edit would be lost");
     };
-    let whys: Vec<_> = rows.iter().map(|row| row.why).collect();
+    let whys: Vec<_> = rows.iter().map(|(_, row)| row.why).collect();
     assert_eq!(whys, [NotCarried::Unsaved]);
     kill();
 
@@ -48,7 +48,12 @@ fn a_detach_waits_for_what_a_kill_left_unsealed_and_names_what_does_not_open() {
 }
 
 fn detach(to: &Local) -> Outcome {
-    let detached = crate::detach::detach(to.clone(), "Counter".to_owned(), false, Going::default());
+    let detached = crate::detach::detach(
+        to.clone(),
+        "Counter".to_owned(),
+        Vec::new(),
+        Going::default(),
+    );
     runtime().block_on(detached).expect("it is answered")
 }
 

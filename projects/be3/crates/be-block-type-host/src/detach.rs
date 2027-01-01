@@ -10,7 +10,7 @@ use be_block_client::peer::carry::{Goes, Made};
 use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
 use be_block_graph::{BlockParent, UNFILED_TYPE};
-use be_block_protocol::BlockSummary;
+use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
 use uuid::Uuid;
 
@@ -30,8 +30,9 @@ pub struct Found {
     pub kept_private: u64,
     /// The account's own at the top whose logs do not say so.
     lacking: Vec<Lacking>,
-    /// Those that are gone on without, as the server lost what they read as.
-    lost: HashSet<Uuid>,
+    /// Those that are gone on without, as the server lost what they read as, and whether each lay
+    /// in the trash.
+    lost: HashMap<Uuid, bool>,
 }
 
 impl Found {
@@ -130,18 +131,19 @@ pub async fn find<S: ObjectStore>(from: &Peer<S>) -> Result<Found, ClientError> 
         others,
         kept_private,
         lacking,
-        lost: HashSet::new(),
+        lost: HashMap::new(),
     })
 }
 
 /// Fetches all the server has of the files of `from` and this device lacks, every version with
 /// them, until the server has nothing of them that is not here, telling `had` how far it is: the
 /// files, or those that can't be had. What was fetched stays on the device, so done again after a
-/// stop it goes on from there. `without_lost` goes on without what the server lost: a file it has
-/// no more, or an older version of one.
+/// stop it goes on from there. Of the files `without`, which the
+/// person was told of, it goes on without what the server lost: one it has no more, or an older
+/// version of one.
 pub async fn gather<S: ObjectStore>(
     from: &Peer<S>,
-    without_lost: bool,
+    without: &[Uuid],
     settles: &mut impl Settles,
     had: &(dyn Fn(Had) + Sync),
 ) -> Result<Result<Found, Vec<Lacking>>, ClientError> {
@@ -209,18 +211,30 @@ pub async fn gather<S: ObjectStore>(
             continue;
         }
         let mut found = found;
-        if without_lost {
+        if !without.is_empty() {
+            let trash = from.listing(Listing::Deleted).await?.blocks;
+            let trash: HashSet<Uuid> = trash.iter().map(|summary| summary.id).collect();
+            // Each comes after the one it lies in.
+            let mut trashed = HashSet::new();
             for summary in &found.files {
+                let parent = summary.parent.and_then(|parent| parent.block());
+                if trash.contains(&summary.id) || parent.is_some_and(|it| trashed.contains(&it)) {
+                    trashed.insert(summary.id);
+                }
                 let here = here.get_mut(&summary.id);
+                let here = here.filter(|_| without.contains(&summary.id));
                 if let Some(here) = here.filter(|here| here.why == Some(Why::Lost)) {
                     here.why = None;
                     if !from.holds_newest(summary).await? {
-                        found.lost.insert(summary.id);
+                        let trashed = trashed.contains(&summary.id);
+                        found.lost.insert(summary.id, trashed);
                     }
                 }
             }
             let lost = &found.lost;
-            found.files.retain(|summary| !lost.contains(&summary.id));
+            found
+                .files
+                .retain(|summary| !lost.contains_key(&summary.id));
         }
         return whole(from, found, &here);
     }
@@ -247,7 +261,7 @@ fn whole<S: ObjectStore>(
     let all: HashSet<Uuid> = found.files.iter().map(|summary| summary.id).collect();
     let others = from.held_summaries();
     let others = (others.iter())
-        .filter(|summary| !all.contains(&summary.id) && !found.lost.contains(&summary.id));
+        .filter(|summary| !all.contains(&summary.id) && !found.lost.contains_key(&summary.id));
     for summary in found.files.iter().chain(others) {
         let block = summary.id;
         let here = here.get(&block);
@@ -322,12 +336,12 @@ pub async fn detach<S: ObjectStore>(
             match at {
                 Some(at) => made.push(own_files(from, summary, theirs[at]).await?),
                 None => {
-                    let lies = match summary.parent {
-                        // What lay in one that is lost.
-                        Some(BlockParent::Block(parent)) if found.lost.contains(&parent) => {
-                            BlockParent::Block(own[1])
-                        }
-                        lies => lies.unwrap_or(BlockParent::Detached),
+                    let lies = summary.parent.unwrap_or(BlockParent::Detached);
+                    let lost = lies.block().and_then(|over| found.lost.get(&over));
+                    let lies = match lost {
+                        Some(true) => BlockParent::Detached,
+                        Some(false) => BlockParent::Block(own[1]),
+                        None => lies,
                     };
                     let own = own.iter().position(|own| lies == BlockParent::Block(*own));
                     let lies = own.map_or(lies, |at| BlockParent::Block(theirs[at]));
