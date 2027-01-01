@@ -10,7 +10,7 @@ fn the_catalog_is_locked_to_its_pane_until_unlocked_from_its_grip() {
     test.drag(Target::text("Tab \"Components\""), into_pages.clone());
     test.settle();
     assert!(
-        text_x(&test, "Components") < pages.left(),
+        text_center(&test, "Components").x < pages.left(),
         "the catalog's tab stays in its locked area"
     );
 

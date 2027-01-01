@@ -74,19 +74,19 @@ fn nested(restored: Option<DockingSnapshot<u64>>) -> DocumentTest {
 fn a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again() {
     let mut test = nested(None);
     assert!(
-        text_x(&test, "Beta") < SIZE.x / 2.0,
+        text_center(&test, "Beta").x < SIZE.x / 2.0,
         "the inner tabs join the outer dock where the host tab was"
     );
     test.click_with(GROUP_GRIP, PointerButton::Secondary);
     test.frame(Vec::new());
     test.click(Target::text("MenuItemCheckBox \"Locked\""));
     test.frame(Vec::new());
-    let bar = pos2(text_x(&test, "Other") + 60.0, BAR_Y);
+    let bar = pos2(text_center(&test, "Other").x + 60.0, BAR_Y);
     test.drag(Target::text("Beta"), Target::point(bar));
     test.frame(Vec::new());
     test.settle();
     assert!(
-        text_x(&test, "Beta") > SIZE.x / 2.0,
+        text_center(&test, "Beta").x > SIZE.x / 2.0,
         "the unlocked inner tab moves into the outer dock's other pane"
     );
 
@@ -107,18 +107,18 @@ fn a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again() {
 
     let mut reopened = nested(Some(saved));
     assert!(
-        text_x(&reopened, "Beta") > SIZE.x / 2.0,
+        text_center(&reopened, "Beta").x > SIZE.x / 2.0,
         "the moved tab comes back in the other pane once the inner dock declares it again"
     );
     assert!(
-        text_x(&reopened, "Alpha") < SIZE.x / 2.0,
+        text_center(&reopened, "Alpha").x < SIZE.x / 2.0,
         "the tab left in the group comes back in the group"
     );
-    let beta = Target::point(pos2(text_x(&reopened, "Beta"), BAR_Y));
+    let beta = Target::point(pos2(text_center(&reopened, "Beta").x, BAR_Y));
     reopened.click(beta.clone());
     reopened.frame(Vec::new());
     assert!(
-        text_x(&reopened, "Beta body") > SIZE.x / 2.0,
+        text_center(&reopened, "Beta body").x > SIZE.x / 2.0,
         "the inner dock places the moved tab's body in the other pane"
     );
     reopened.snapshot("a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again");

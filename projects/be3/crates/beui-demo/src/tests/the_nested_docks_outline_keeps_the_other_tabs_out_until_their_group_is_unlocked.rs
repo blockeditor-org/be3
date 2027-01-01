@@ -18,7 +18,7 @@ fn the_nested_docks_outline_keeps_the_other_tabs_out_until_their_group_is_unlock
     test.drag(Target::text("Preview"), into_outline.clone());
     test.settle();
     assert!(
-        text_x(&test, "Preview") > beside,
+        text_center(&test, "Preview").x > beside,
         "the Outline's locked area does not take the group's other tabs"
     );
     test.down(Target::text("Preview"), PointerButton::Primary);
@@ -40,7 +40,7 @@ fn the_nested_docks_outline_keeps_the_other_tabs_out_until_their_group_is_unlock
     test.drag(Target::text("Preview"), into_outline);
     test.settle();
     assert!(
-        text_x(&test, "Preview") < beside,
+        text_center(&test, "Preview").x < beside,
         "once the group is unlocked, its tab may join the Outline"
     );
 }

@@ -9,7 +9,7 @@ const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 fn a_phones_bar_changes_all_the_way_as_its_page_slides() {
     let mut test = demo(PHONE);
     open(&mut test, Page::Docking);
-    let sample = |test: &DocumentTest| text_x(test, "Switching tabs");
+    let sample = |test: &DocumentTest| text_center(test, "Switching tabs").x;
     let rest = sample(&test);
     test.frame(vec![Input::Back(BackGesture::Started {
         edge: BackEdge::Left,

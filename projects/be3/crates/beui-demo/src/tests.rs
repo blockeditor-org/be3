@@ -141,6 +141,7 @@ mod a_tree_row_dropped_on_the_middle_of_a_folder_moves_inside_it;
 mod a_wide_tab_dragged_along_its_strip_passes_a_narrow_one;
 mod a_window_of_its_own_that_blocks_dims_its_owner_in_the_owners_window;
 mod a_window_of_one_tab_of_two_documents_shows_both_as_it_is_carried;
+mod a_word_looked_up_is_explained_at_it_and_on_a_phone_in_a_sheet;
 mod an_alert_takes_the_focus_each_time_it_opens;
 mod an_item_of_a_list_carried_shows_where_it_lands;
 mod an_item_of_a_list_with_nothing_in_it_yet_is_drawn_as_one;
@@ -581,14 +582,13 @@ fn paint_every_page(size: Vec2, suffix: &str) {
     }
 }
 
-fn text_x(test: &DocumentTest, text: &str) -> f32 {
+fn text_center(test: &DocumentTest, text: &str) -> Pos2 {
     let document = test.document();
     let root = document.root().expect("the test built a root");
     find_text(document, root, text, Match::Exact)
         .and_then(|node| document.node_rect(node))
         .unwrap_or_else(|| panic!("{text} is shown"))
         .center()
-        .x
 }
 
 fn menu_shows(test: &DocumentTest, text: &str) -> bool {
