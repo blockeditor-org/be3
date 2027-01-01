@@ -86,6 +86,12 @@ impl<S: ObjectStore> Peer<S> {
                 lacking.push(entry.commit);
             }
         }
+        for some in self.held_for_good(block).await?.chunks(TOLD) {
+            self.fetch(some).await?;
+            for object in some {
+                got(self.commits.vault().store().len(*object)?.unwrap_or(0) as u64);
+            }
+        }
         if !lacking.is_empty() {
             // The server lets go of a version as a newer one takes its place.
             let listed = self.read_history(block, None).await?.entries;
@@ -93,13 +99,23 @@ impl<S: ObjectStore> Peer<S> {
                 return Err(ClientError::MissingObject(entry.commit.hash()));
             }
         }
-        for some in self.held_for_good(block).await?.chunks(TOLD) {
-            self.fetch(some).await?;
-            for object in some {
-                got(self.commits.vault().store().len(*object)?.unwrap_or(0) as u64);
+        Ok(())
+    }
+
+    /// Whether this device holds what the block `summary` tells of reads as now, and what it holds
+    /// for good, though older versions of it may be gone.
+    pub async fn holds_newest(&self, summary: &BlockSummary) -> Result<bool, ClientError> {
+        if let Some(head) = summary.head
+            && !self.held_whole(head)?
+        {
+            return Ok(false);
+        }
+        for object in self.held_for_good(summary.id).await? {
+            if !self.commits.vault().store().has(object)? {
+                return Ok(false);
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// What `block` holds for good, in the order of the hashes.

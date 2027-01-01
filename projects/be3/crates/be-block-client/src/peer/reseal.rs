@@ -188,7 +188,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// `pending`, its content, commit, metadata and journal state sealed again under `key`, on
     /// its parents as `moved` sealed them again, stamped `time`.
-    async fn reseal_pending(
+    pub(super) async fn reseal_pending(
         &self,
         key: Uuid,
         pending: &Pending,

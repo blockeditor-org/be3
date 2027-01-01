@@ -55,7 +55,8 @@ async fn a_carried_block_goes_on_one_of_whoever_its_signed_log_names() {
 
     bob.transfer(note, owner.account()).await.unwrap();
     owner.accept_ownership(note).await.unwrap();
-    let carried = device.carry(&local, &[], &[(brought, root)]).await;
+    let goes = [peer::carry::Goes::Brings(brought, root)];
+    let carried = device.carry(&local, &goes).await;
     assert!(
         matches!(carried, Err(ClientError::Contended)),
         "{carried:?}"

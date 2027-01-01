@@ -1969,6 +1969,7 @@ dependencies = [
  "be-block-protocol",
  "be-block-repository",
  "be-block-search-index",
+ "be-block-session",
  "be-block-store",
  "be-block-type-host",
  "be-block-vcs",

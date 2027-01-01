@@ -111,6 +111,8 @@ pub struct StackState {
     /// The local account being attached to the one open, or to the one the person chooses.
     attaching: Option<attach::Attaching>,
     finishing: attach::Finishing,
+    /// Files being moved from another account of this device to the one open.
+    moving: attach::Moving,
     /// The account open, while it is being detached from its server.
     detaching: Option<detach::Detaching>,
     /// Why the link the person pasted before there was an account opens nothing.
@@ -330,6 +332,7 @@ impl StackState {
             },
             attaching: None,
             finishing: attach::Finishing::default(),
+            moving: attach::Moving::default(),
             detaching: None,
             link_error: None,
             links_opened: 0,
@@ -1465,6 +1468,7 @@ impl StackState {
         }
         self.resume_detaching(&account);
         self.finishing = attach::Finishing::default();
+        self.moving = attach::Moving::default();
         let server_url = account.server.url();
         // What the host held for the account signed in before goes.
         self.events.push(StackEvent::AccountSwitched);
@@ -1570,6 +1574,7 @@ impl StackState {
                 !to && attached.local != account.id
             });
         });
+        self.keep_taking(|kept| kept.retain(|taking| !taking.is_to(account)));
         if account.server != ServerLocation::Local {
             let mut left = self.book.accounts().iter();
             self.events.push(StackEvent::SignedOut {

@@ -3,8 +3,8 @@
 //! anything else of it, and the local account goes once all of it is there.
 
 use be_host_base::{host, notices};
-use be_host_stack::accounts::{Attached, ServerLocation};
-use be_host_stack::attach::{self, Compared, Left, Local};
+use be_host_stack::accounts::{AccountStore, Attached, ServerLocation, Taking};
+use be_host_stack::attach::{self, Beside, Compared, Left, Local};
 use be_wasm_stack_api::{AttachedTo, Comparing};
 use uuid::Uuid;
 
@@ -36,6 +36,22 @@ pub enum Finishing {
     Sending,
     /// Not before it connects again.
     Failed,
+}
+
+/// Having the files of another account of this device moved to the one open
+/// (`StackState::move_from_account`).
+#[derive(Default)]
+pub enum Moving {
+    /// What is offered already (`AccountStore::taking`) is due to be taken.
+    #[default]
+    Due,
+    Asked {
+        _answer: host::Mailbox,
+        /// The other account.
+        from: Uuid,
+    },
+    /// Why not, in words: not before it connects again, or the person asks.
+    Failed(String),
 }
 
 impl StackState {
@@ -78,7 +94,9 @@ impl StackState {
 
     /// Attaches nothing, and opens the local account again.
     pub fn cancel_attach(&mut self) {
-        if let Some(attaching) = self.attaching.as_ref().filter(|it| !it.adding) {
+        if let Some(attaching) = self.attaching.as_ref().filter(|it| !it.adding)
+            && !matches!(self.moving, Moving::Asked { .. })
+        {
             let account = attaching.account.clone();
             self.book.cancel_sign_in(&self.store);
             self.switch_account(account);
@@ -100,10 +118,109 @@ impl StackState {
         {
             attaching.compared = None;
             attaching.error = None;
+            if let Moving::Failed(_) = self.moving {
+                self.moving = Moving::Due;
+            }
             if self.organization.is_none() {
                 self.retry_organizations();
             }
         }
+    }
+
+    /// Has the files that stop the attach moved here from the account of `key`, another of this
+    /// device: that one offers those it has, and this one takes them.
+    pub(crate) fn move_from_account(&mut self, key: &str) {
+        let (Some(attaching), Some(from)) = (&mut self.attaching, self.book.by_key(key)) else {
+            return;
+        };
+        let (Some(Ok(compared)), None, Moving::Due) =
+            (&attaching.compared, &attaching.asked, &self.moving)
+        else {
+            return;
+        };
+        attaching.error = None;
+        let Some(beside) = beside(&self.store, &from) else {
+            attaching.error = Some(format!("Open “{}” on this device first.", from.name));
+            return;
+        };
+        let offered = attach::offer(beside, compared);
+        let (of, name) = (from.id, from.name);
+        let answer = crate::request(offered, move |stack, offered| {
+            stack.offered(of, &name, offered);
+        });
+        self.moving = Moving::Asked {
+            _answer: answer,
+            from: of,
+        };
+    }
+
+    fn offered(&mut self, from: Uuid, name: &str, offered: Result<Vec<Uuid>, String>) {
+        self.moving = Moving::Due;
+        let error = match offered {
+            Ok(blocks) if blocks.is_empty() => format!("“{name}” has none of these files."),
+            Ok(blocks) => {
+                let to = (self.account.server.key().to_owned(), self.account.id);
+                self.keep_taking(|kept| kept.push(Taking { to, from, blocks }));
+                return;
+            }
+            Err(why) => why,
+        };
+        if let Some(attaching) = &mut self.attaching {
+            attaching.error = Some(error);
+        }
+    }
+
+    pub(crate) fn keep_taking(&mut self, change: impl FnOnce(&mut Vec<Taking>)) {
+        let mut taking = self.store.taking();
+        change(&mut taking);
+        if let Err(error) = self.store.set_taking(&taking) {
+            self.book.error = Some(error.to_string());
+        }
+    }
+
+    /// Takes what another account offered the one open, in this run or one before.
+    fn serve_moving(&mut self) {
+        let connected = be_host_stack::status().connected;
+        if !connected && matches!(self.moving, Moving::Failed(_)) {
+            self.moving = Moving::Due;
+        }
+        if !connected || !matches!(self.moving, Moving::Due) {
+            return;
+        }
+        let Some(taking) = self.taking() else {
+            return;
+        };
+        let from = taking.from;
+        let signed_in = self
+            .beside_here(from)
+            .and_then(|it| beside(&self.store, it));
+        let taken = attach::take(from, signed_in, taking.blocks.clone());
+        let answer = crate::request(taken, move |stack, taken| match taken {
+            Ok(()) => {
+                stack.keep_taking(|kept| kept.retain(|kept| *kept != taking));
+                stack.moving = Moving::Due;
+                if let Some(attaching) = &mut stack.attaching {
+                    attaching.compared = None;
+                }
+            }
+            Err(why) => stack.moving = Moving::Failed(why),
+        });
+        self.moving = Moving::Asked {
+            _answer: answer,
+            from,
+        };
+    }
+
+    /// What was offered to the account open and not taken yet.
+    fn taking(&self) -> Option<Taking> {
+        let mut taking = self.store.taking().into_iter();
+        taking.find(|taking| taking.is_to(&self.account))
+    }
+
+    /// The account `id` of the server of the one open, if this device has it.
+    fn beside_here(&self, id: Uuid) -> Option<&Account> {
+        let here = |account: &&Account| account.id == id && account.server == self.account.server;
+        self.book.accounts().iter().find(here)
     }
 
     /// Adds the files of the account being attached, as they were shown.
@@ -111,7 +228,9 @@ impl StackState {
         let Some(attaching) = &mut self.attaching else {
             return;
         };
-        if let (Some(Ok(compared)), None) = (&attaching.compared, &attaching.asked) {
+        if let (Some(Ok(compared)), None, Moving::Due) =
+            (&attaching.compared, &attaching.asked, &self.moving)
+        {
             let added = attach::add(attaching.local.clone(), compared);
             attaching.error = None;
             attaching.adding = true;
@@ -164,6 +283,12 @@ impl StackState {
     /// once the server is reached, or, attached, the local one let go of once all is sent. `changed`
     /// is whether the stack told of a change since the last step.
     pub(crate) fn serve_attaching(&mut self, changed: bool) {
+        self.serve_moving();
+        if self.attaching.is_some()
+            && (!matches!(self.moving, Moving::Due) || self.taking().is_some())
+        {
+            return;
+        }
         let status = be_host_stack::status();
         if let Some(attaching) = &mut self.attaching {
             if attaching.asked.is_none() && attaching.unsent != status.unsent {
@@ -294,6 +419,11 @@ impl StackState {
                     Comparing::Failed(error.why.clone())
                 })
             }
+            _ if let Moving::Asked { from, .. } = self.moving => {
+                let from = self.beside_here(from);
+                Comparing::Moving(from.map(|from| from.name.clone()).unwrap_or_default())
+            }
+            _ if let Moving::Failed(why) = &self.moving => Comparing::Failed(why.clone()),
             Some(Ok(compared)) => Comparing::Done(compared.shown.clone()),
             Some(Err(why)) => Comparing::Failed(why.clone()),
             None => match be_host_stack::failed() {
@@ -335,4 +465,15 @@ impl Attaching {
         let Self { account, local, .. } = self;
         *self = Self::new((account.clone(), local.clone()));
     }
+}
+
+/// `account` as it is signed in on this device: none while its keys are not here.
+fn beside(store: &AccountStore, account: &Account) -> Option<Beside> {
+    Some(Beside {
+        account: account.id,
+        identity: store.identity(account).ok()??,
+        token: account.token.clone(),
+        name: account.name.clone(),
+        email: account.email.clone(),
+    })
 }

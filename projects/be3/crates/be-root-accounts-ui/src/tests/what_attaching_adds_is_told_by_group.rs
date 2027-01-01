@@ -35,6 +35,11 @@ fn what_attaching_adds_is_told_by_group() {
         row("Drawing", Arrives::Stays(NotCarried::Newer), 1, 0),
         row("Rent", Arrives::Stays(NotCarried::Forged), 1, 0),
         row("Diary", Arrives::Stays(NotCarried::SetAside), 1, 0),
+        AttachedRow {
+            there: Some(There::In(Some("Work".to_owned()))),
+            ..row("Agenda", Arrives::Moved, 1, 0)
+        },
+        row("Guest list", Arrives::Back, 1, 5_000),
         row("Old list", Arrives::Deleted, 1, 3_000),
     ];
     let apart = vec![ApartRow {
@@ -51,6 +56,6 @@ fn what_attaching_adds_is_told_by_group() {
         ("dark", Theme::DARK),
         ("e_paper", Theme::EPAPER),
     ];
-    let page = attach_page(from_laptop(Comparing::Done(compared)), 0);
+    let page = attach_page(from_laptop(Comparing::Done(compared)), 0, Vec::new());
     paintings_in("what_attaching_adds_is_told_by_group", &looks, page);
 }

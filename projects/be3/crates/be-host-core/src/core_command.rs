@@ -36,6 +36,7 @@ impl StackState {
             CoreCommand::ChooseOrganization(key) => self.open_account_by_key(&key, true),
             CoreCommand::AttachAccount => self.attach_account(),
             CoreCommand::AddAttached => self.add_attached(),
+            CoreCommand::MoveFromAccount(key) => self.move_from_account(&key),
             CoreCommand::CompareAgain => self.compare_again(),
             CoreCommand::CancelAttach => self.cancel_attach(),
             CoreCommand::DetachAccount => self.detach_account(),
