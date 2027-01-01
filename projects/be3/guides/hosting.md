@@ -315,6 +315,22 @@ personal organization and a new comparison finds nothing left (`finish`): then w
 of it goes (`Refs::forget`). Until then it is listed with a sentence naming the other account, whether
 its files are still on their way or some of them stay.
 
+### Detaching
+
+An account on a server goes on without it, on this device alone (be-host-core's `detach.rs`, be-host-stack's
+`detach.rs`; what is fetched and given: projects/be3/guides/blocks/client.md, "Detaching an account from its
+server"). "Detach from account" in its host menu starts its stack again in its personal organization
+with nothing of it open, and be-root shows that page alone (`CoreWait::Detach`, `CoreView::detaching`):
+first what detaching means, how much there is, the room left (`host.free-storage`: what the disk has free, or in
+a browser what is left of the origin's quota) and what stays with the account. "Detach" makes the local account's id and
+identity and keeps them on the device (`AccountStore::detaching`), which a restart goes on from; the files are
+then fetched, over as many connections as it takes, and given to it. Cancel opens the account as it was until
+they are being given (`Going::cancel`).
+
+The local account joins the list of accounts (`Book::keep_local`) only when it has everything, which is when the account
+counts as detached. The account on the server is forgotten on the device after that, as by logging out, and a stop
+between the two is finished at the next start (`finish_detached`).
+
 ## Deploying
 
 A push to main deploys nothing by itself. The Deploy workflow runs `./scripts/deploy` on main's head

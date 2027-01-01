@@ -1,4 +1,4 @@
-# Attaching an online account to an offline one, and detaching it
+# Attaching an online account again to one that was detached from it
 
 Depends on: none.
 
@@ -63,24 +63,6 @@ together again. A different server has none of them, and takes them as new.
 
 What doesn't come: settings, display and input profiles, and open tabs, for which the online account has its own.
 
-## Detaching
-
-"Detach" is not "Log out". Log out forgets the account on this device. Detach keeps the files here and stops them from
-following the account.
-
-The warning says:
-
-- These files stay on this device, and also in the online account and on its other devices. From now on they are two
-  copies: a change in one doesn't reach the other until the account is attached again.
-- Losing this device, or clearing the site's data in a browser, loses the copy here. It has no recovery words.
-- What stays behind, by name: what others shared with you, companies' workspaces, contacts, links and sharing. Chats
-  come along to read only.
-- How much has to be downloaded first, and whether there is room.
-
-Then everything not yet here is downloaded, with progress, and Cancel. Only once all of it is here and checked does the
-account become an offline one. If a file can't be had, it is named and nothing is detached. Offline, it says that it
-needs a connection.
-
 ## How
 
 - **One operation both ways** (`Peer::carry`, a whole account in one write): carry an account's blocks from one
@@ -118,22 +100,10 @@ needs a connection.
   new epoch before it is sent.
 - An organization of its own for every account would let two accounts hold the same id. Rejected for now: sharing, contacts
   and links between people all rest on the shared one, and the same file under two accounts would go on as two.
-- **Is it here?** Each block's newest version is held whole, nothing waits, and the server says that nothing of the
-  account's changed since the walk began. Otherwise the walk goes on from the change.
 
 ## Steps
 
-### 4. Download everything, and detach
-
-A chat comes along to read only: what is written in a log on both sides has no order to be merged in, so attached again
-it would stay behind.
-
-What an online account's block holds for good, only the server says (`Hold::Lasting`): it has to be asked, so that a
-repository's versions come along (`Peer::brings` knows them of a local account).
-
 ### 5. Attach again
-
-Depends on: step 4.
 
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
 back), files made on either side, files shared with the account, and those handed over from another account. Files moved on one
