@@ -22,55 +22,12 @@ A table is one block already: projects/be3/decisions/a_table_is_one_block.md. Th
 `DataGrid`, with a table put in it by `projects/be3/crates/be-sdk-database-view` (`grid::Grid`), which the database app shows its tables with,
 and `styles::CellStyles` sets how its cells look (`be_type_database::style`). A new kind of cell value locks
 only its cell in an older build, a new field of `SchemaField` leaves the column to be used there, and one that is
-`#[schema(critical)]` locks the column.
-
-### 2. Formulas
-
-Depends on: none.
-
-The engine is there, be-sdk-formula, and how a formula is stored, `be_type_database::formula`
-(projects/be3/guides/formulas.md). No table holds one yet, and nothing of it is frozen: it is once a table holds one, the grammar with it.
-
-**Left to store it.** A cell's is a further kind of `DatabaseValue`, a field's a critical field of `SchemaField`, each set whole.
-
-- A copy's formulas name the copy (`Formula::relinked`, from `child_edit`). Deleting a table leaves the formulas that name it, so a
-  `BlockRef` in one is no reason to drop it. A paste from another organization leaves the reference as text.
-- Whoever deletes a row or a field sets the table's own formulas to `Book::without`, in the same step, which moves the corner of
-  a range inwards.
-- Whoever shows a table puts it and each table its formulas name in a `Book`, those that are gone or may not be read too, with the
-  fields in the table's own order and the inverse columns after them. Before a typed formula is read, every table it could name has to be there.
-
-**Settled:**
-
-- *A cell named in a field's formula* is that one cell in every row, by its id, with or without a `$`. What follows the row is a column.
-- *`This`* is only ever of the formula's own table. A column of another is all its rows.
-- *`=A10` before there is a tenth row*: `Book::read` says how many rows the table needs (`Typed::needs`). Whoever keeps the formula makes them in
-  the same step, as `Database::set_cell` does for a cell past the end, and reads it again. In a table they may not edit, or over 1,000 rows
-  on, it stays a word and an error.
-- *Blank rows at the end stay* when a cell is cleared if a formula of the table itself names one, or if another table refers to this one
-  at all: its formulas may, and are not at hand. A few blank rows are less than a broken formula. `Database::set_cell` is told which.
-- *A cell with several links* is a text of their names.
-- *An error of what this build can't read*, a word, a function or the syntax, is not caught by `IFERROR`, unlike in the design, nor when it is
-  another cell's: a later build that reads it would come to something else.
-- *A loop* is one whichever branch is taken, unlike in the design, so that it does not come and go with the values.
-
-What it does where it is shown:
-
-- A1's row numbers are the table's own order, so that A1 names one cell in every view. A sorted view shows numbers out of
-  order.
-- A word that named nothing must not look like a reference (`SpanKind::Unknown`).
-- A cell of its own in a field with a formula wins, and is marked.
-- *Totals* below a column are kept by the view, a map like `widths`: the name of a function, worked out by the same engine over the rows shown.
-- Sorting, grouping and filtering take a formula's result.
-- A result is shown as the field's type and format say. Who may not read what a formula names sees that in the cell.
-- Formulas are neither searched nor written over by a click.
-
-A first form of the types and of how a formula is drawn, from before these points, is commit 00ca2c1ad7
-(`b/one-block-tables-8`).
+`#[schema(critical)]` locks the column. Formulas and totals are in it too (projects/be3/guides/formulas.md), and the crate's `bar` has what a bar
+beside the table shows of a cell's formula.
 
 ### 3. The Sheets profile
 
-Depends on: step 2.
+Depends on: none.
 
 It stands beside Vector and Raster (`CanvasProfile`). A table is a canvas entity that names a database or a view of one, and
 the canvas reads and edits that block itself (`RelatedContent`, `LiveContent`). To add: drawing a table by a drag,
