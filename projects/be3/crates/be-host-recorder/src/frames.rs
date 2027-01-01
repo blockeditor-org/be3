@@ -104,7 +104,7 @@ pub(crate) fn written(
         &mut into,
         due.map_or(0, |off| ((off << 1) ^ (off >> 63)) as u64 + 1),
     );
-    into.push(WINDOW * u8::from(resized) | LAYERS * u8::from(!same));
+    into.push((WINDOW * u8::from(resized)) | (LAYERS * u8::from(!same)));
     if resized {
         floats(&mut into, &frame.size);
         floats(&mut into, &[frame.pixels_per_point]);
