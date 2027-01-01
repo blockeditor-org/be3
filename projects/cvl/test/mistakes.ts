@@ -53,7 +53,7 @@ comm := (a: Nat, b: Nat) Equal(add(a, b), add(b, a)) :: match(a
   ['context that is needed further down', 'log := context(Text)\nf := () needs((), Text) :: g()\ng := () Text :: log.*', /promises not to need `log`[^]*it uses g/],
   ['context that is provided', 'log := context(Text)\nf := () needs((), Text) :: with(log, "a") { g() }\ng := () Text :: log.*', null],
   ['two definitions with one name', 'f := 1\nf := 2', /defined twice/],
-  ['a circle of types', 'f := g\ng := f\nh := (x: Integer) Integer :: f', /isn't defined|own type/],
+  ['a circle of types', 'f := g\ng := f\nh := (x: Integer) Integer :: f', /only stands for itself/],
   ['a bracket that doesn\'t line up', 'f := (\n  1\n  )', /line up/],
   ['an operator at the start of a line', 'f := 1\n  + 2', /expected a value/],
   ['a field that is missing', 'P := struct(x: Integer, y: Integer)\np := P(x: 1)', /`y` is missing/],
@@ -73,4 +73,21 @@ cases.forEach(([what, code, want], i) => {
   const ok = want ? want.test(got) : !got
   if (!ok) { bad++; console.log(`WRONG: ${what}\n  wanted ${want}\n  got ${got || 'no mistakes'}\n`) }
 })
-console.log(`${cases.length - bad} of ${cases.length} as expected`); process.exitCode = bad ? 1 : 0
+
+// A mistake is reported once, where it is, and not by what only depends on it. Each has its files and the places and words of every report.
+const groups: [string, Record<string, string>, string[]][] = [
+  ['a missing file', { a: 'm := #import("./gone")\n(x) := m\n(y) := #import("./gone")\nz := (m.x, x, y)' }, ['a.cvl:1:6: there is no file for "gone"']],
+  ['a file that can\'t be read', { a: '(x) := #import("./b")\nm := #import("./b")\nz := (x, m.x)', b: 'x := ) 1' }, ['b.cvl:1:6: this ")" doesn\'t close anything']],
+  ['a name that a file doesn\'t have', { a: '(x) := #import("./b")\n(y, one) := m\nm := #import("./b")\nz := (x, y, one, one)', b: 'one := 1' }, ['a.cvl:1:2: "b" has no `x`', 'a.cvl:2:2: "b" has no `y`']],
+  ['a name passed on by a file that doesn\'t have it', { a: '(x) := #import("./b")\nz := x', b: '(x) := #import("./c")', c: 'one := 1' }, ['b.cvl:1:2: "c" has no `x`']],
+  ['another name for what isn\'t there', { a: 'x := gone\ny := x\nz := (x, y)' }, ['a.cvl:1:6: `gone` isn\'t defined here']],
+  ['names that stand for each other', { a: 'x := y\ny := x\nz := (x, y)\nw := x' }, ['a.cvl:1:6: `x` only stands for itself', 'a.cvl:2:6: `y` only stands for itself']],
+  ['files that take a name from each other', { a: '(x) := #import("./b")\nz := x', b: '(x) := #import("./a")' }, ['a.cvl:1:2: `x` only stands for itself', 'b.cvl:1:2: `x` only stands for itself']],
+  ['a wrong type in another file', { a: '(f) := #import("./b")\nz := (f(1), f("x"))\nw := z', b: '(Integer) := #import("std")\nf := (a: Integr) Integer :: a' }, ['b.cvl:2:10: `Integr` isn\'t defined here']],
+]
+for (const [what, files, want] of groups) {
+  const at = fs.mkdtempSync(path.join(dir, 'g')); for (const [f, code] of Object.entries(files)) fs.writeFileSync(path.join(at, f + '.cvl'), code + '\n')
+  const c = new Compiler(new Store(':memory:', ''), at, lib), got = c.problems('a').map(x => c.describe(x).split('\n')[0].replace(/^.*\/(?=\w+\.cvl:)/, ''))
+  if (got.join('\n') !== want.join('\n')) { bad++; console.log(`WRONG: ${what}\n  wanted ${want.join('\n         ')}\n  got ${got.join('\n      ')}\n`) }
+}
+console.log(`${cases.length + groups.length - bad} of ${cases.length + groups.length} as expected`); process.exitCode = bad ? 1 : 0

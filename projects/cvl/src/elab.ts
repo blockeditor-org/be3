@@ -11,6 +11,8 @@ class Unclear extends Error {}
 export type Facts = {
   canon(mod: string, name: string): any                // '#prim', 'mod#name', { module } or null
   suggest(name: string): string | null
+  exists(mod: string, name: string): boolean           // whether a file has this name. If it stands for nothing, that is reported where it is
+  broken(mod: string): boolean                         // whether a file is missing or can't be read
   shape(g: string): { kind: string; params: number; cases: string[]; statics: string[] } | null
   data(g: string): any
   sig(g: string): { ty: Term; sort: number }
@@ -232,6 +234,7 @@ export class Elab {
         const l = e.v[0] === '#' ? -1 : this.local(c, e.v)
         if (l >= 0) return { tm: { t: 'Var', i: c.L - 1 - l }, ty: c.tys[l] }
         const r = this.f.canon(this.mod, e.v)
+        if (r === null && this.f.exists(this.mod, e.v)) throw new Poison(e.v)
         if (r === null) { const s = this.f.suggest(e.v); this.fail(`\`${e.v}\` isn't defined here`, e, ['a name has to be a definition in this file, a parameter, or imported', ...(s ? [`"${s}" has one: (${e.v}) := #import("${s}")`] : [])]) }
         if (typeof r !== 'string') this.fail(`\`${e.v}\` is a file. Use ${e.v}.something`, e)
         return this.ref(r, e)
@@ -326,7 +329,7 @@ export class Elab {
     return args || blocks.length ? this.call(c, x, this.given(args, blocks), want, e) : x
   }
   get(c: Ctx, e: Node): Tm {
-    if (e.a.k === 'name') { const r = this.canonOf(c, e.a); if (r && typeof r === 'object') { const g = this.f.canon(r.module, e.v); if (typeof g !== 'string') this.fail(`"${r.module}" has no \`${e.v}\``, e); return this.ref(g, e) } }
+    if (e.a.k === 'name') { const r = this.canonOf(c, e.a); if (r && typeof r === 'object') { const g = this.f.canon(r.module, e.v); if (typeof g !== 'string' && (this.f.broken(r.module) || this.f.exists(r.module, e.v))) throw new Poison(e.v); if (typeof g !== 'string') this.fail(`"${r.module}" has no \`${e.v}\``, e); return this.ref(g, e) } }
     const a = this.infer(c, e.a), T = whnf(a.ty)
     let R = T; if (R.v === 'Pi') R = whnf(resultTy(R, R.ps.map((_: any, i: number) => vVar(c.L + i))))
     if (R.v === 'Sort') {
