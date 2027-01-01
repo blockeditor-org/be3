@@ -13,6 +13,6 @@ fn a_session_tag_is_the_same_in_every_build() {
         .collect();
     assert_eq!(
         tag,
-        "53e66bbb6c92209d8ab7af263a2a948b364731f37adf5250ed7ab137ba4dbd2e"
+        "4639e915e8a670948427f4451f161a21761304ada24972d6f8f54641de7c280a"
     );
 }

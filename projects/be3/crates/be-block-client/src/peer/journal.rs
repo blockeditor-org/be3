@@ -103,6 +103,30 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.rebase_journal(block, tag, run, base)?)
     }
 
+    /// Has this device's journal of `block` start from `base` as the server's does in the later
+    /// run `run`, sealed as the server told it: a merge this device heard and holds. Not where it
+    /// lacks an entry the base holds, and so opened again offline would lose it.
+    pub fn follow_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        run: be_block_commit::Run,
+        base: JournalBase,
+    ) -> Result<(), ClientError> {
+        let Some(journal) = self.refs.journal(block) else {
+            return Ok(());
+        };
+        let through =
+            (journal.entries.last()).map_or(journal.base.sequence, |entry| entry.sequence);
+        let later = journal.run.order == run.order && journal.run.number < run.number;
+        // With no entry yet it is of no build's (`Refs::begin_journal`).
+        let read = journal.tag == tag || journal.entries.is_empty();
+        if read && later && through >= base.sequence {
+            self.refs.rebase_journal(block, tag, run, base)?;
+        }
+        Ok(())
+    }
+
     async fn sealed_base(
         &self,
         block: Uuid,
@@ -349,7 +373,7 @@ impl<S: ObjectStore> Peer<S> {
                 commit == head || self.commits.is_ancestor(commit, head)? == Descent::Yes,
             )
         };
-        let mut held = Vec::new();
+        let mut held: Vec<(Option<CommitId>, Journal, u64)> = Vec::new();
         for journal in self.refs.numbered(block) {
             if journal.tag != tag || journal.run.order != shared.order {
                 continue;
@@ -357,13 +381,25 @@ impl<S: ObjectStore> Peer<S> {
             let commit = journal.base.commit.map(|commit| self.refs.replaced(commit));
             let beside = match commit {
                 Some(commit) => {
-                    commit != ours && self.commits.is_ancestor(commit, ours)? == Descent::No
+                    commit != ours
+                        && self.commits.is_ancestor(commit, ours)? == Descent::No
+                        && !self.commits.counts(ours, commit)?
                 }
                 None => false,
             };
-            if !beside {
-                held.push((commit, journal));
+            if beside {
+                continue;
             }
+            // A merge starts a run on itself, where the one before stood, and what that numbered
+            // past what the merge holds is kept as the new run's.
+            let counted = match commit {
+                Some(commit) => self.commits.counted(commit, shared.order)?,
+                None => None,
+            };
+            let began = counted
+                .filter(|counted| counted.1 == journal.base.sequence)
+                .map_or(journal.run.number, |counted| counted.0);
+            held.push((commit, journal, began));
         }
         let (run, mut through) = match shared.unanswered.is_empty() {
             true => shared.through,
@@ -372,18 +408,13 @@ impl<S: ObjectStore> Peer<S> {
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
-            let Some((commit, journal)) = held.iter().find(|(commit, journal)| {
-                // A merge starts a run on itself, and what the run before numbered past what
-                // it holds is kept as that run's.
-                let on_merge = commit.is_some() && *commit == on;
-                let began = (shared.after)
-                    .filter(|after| on_merge && after.1 == journal.base.sequence)
-                    .map_or(journal.run.number, |after| after.0);
-                holds_through(journal, began, run, through)
-            }) else {
+            let holds = held
+                .iter()
+                .find(|(_, journal, began)| holds_through(journal, *began, run, through));
+            let Some((commit, journal, began)) = holds else {
                 return Ok(None);
             };
-            let from = (journal.run.number, journal.base.sequence);
+            let from = (*began, journal.base.sequence);
             let earlier = journal
                 .entries
                 .iter()
@@ -394,7 +425,9 @@ impl<S: ObjectStore> Peer<S> {
             let reaches = shared.after.is_some_and(|after| from <= after)
                 || match (*commit, on) {
                     (None, _) => true,
-                    (Some(commit), Some(on)) => below(commit, on)?,
+                    (Some(commit), Some(on)) => {
+                        below(commit, on)? || self.commits.merged_over(ours, commit, on)?
+                    }
                     (Some(_), None) => false,
                 };
             if reaches {
@@ -432,6 +465,13 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn is_unsealed_here(&self, block: Uuid) -> bool {
         self.refs.is_unsealed_here(block)
+    }
+
+    /// Whether this device keeps edits of `block` the server may have numbered and no journal holds.
+    pub fn keeps_submitted(&self, block: Uuid) -> bool {
+        self.refs
+            .open_edits(block)
+            .is_some_and(|kept| !kept.edits.is_empty() && kept.submitted_through > 0)
     }
 
     /// Has this device's journal of `block`, which it has none of, start on `head`.

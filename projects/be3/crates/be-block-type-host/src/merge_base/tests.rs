@@ -25,6 +25,7 @@ fn entry(sequence: u64, origin: u64, through: u64) -> JournalEntry {
     let sent = Submitted {
         first: through,
         through,
+        unanswered: None,
         entry: Entry::Operation(Payload::Inline(Vec::new())),
     };
     JournalEntry {

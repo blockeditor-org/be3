@@ -560,7 +560,6 @@ impl Versions {
                 if description.is_empty() {
                     return Err("Say what this change does before saving it.".into());
                 }
-                answered(context, block).await?;
                 self.finish(
                     context,
                     block,
@@ -1348,7 +1347,7 @@ impl Versions {
 
     /// What is shown on `branch` once `checkout` moves there: its working change as it was left
     /// here, or, where that holds nothing and newer versions came, a new one on the newest. What
-    /// was edited is sealed on the branch shown until now, which is answered first.
+    /// was edited is sealed on the branch shown until now.
     async fn go_to(
         &mut self,
         context: &mut Context<'_>,
@@ -1356,7 +1355,6 @@ impl Versions {
         mut state: Checkout,
         branch: &str,
     ) -> Result<(Snapshot, CommitId), String> {
-        answered(context, checkout).await?;
         let repository = attached(&state)?;
         let from = self
             .snapshot(context, checkout, &mut state, repository)
@@ -2600,12 +2598,6 @@ async fn change<R: Root + Model + Default>(
         }
     }
     Err("Someone else kept changing it at the same time. Try again.".into())
-}
-
-/// Refused where an edit made in `checkout` was never answered: what is sealed would lack it.
-async fn answered(context: &mut Context<'_>, checkout: Uuid) -> Result<(), String> {
-    let ctx = (context.peer, context.shared);
-    context.replicas.answered(ctx, checkout).await
 }
 
 fn is_checkout(context: &Context<'_>, block: Uuid) -> bool {

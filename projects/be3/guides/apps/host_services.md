@@ -174,9 +174,8 @@ Notes on particular calls:
   parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
   own where it has a name or holds what no version beside it does. What was typed since, or numbered
   by another device, goes as the restore lands, and whichever replica holds the lease then keeps that as
-  a stash of its own (`Entry::Keep`). An edit the server was sent and had not
-  answered as the connection dropped may be in its order, unknown to this device, so a restore
-  is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
+  a stash of its own (`Entry::Keep`). A restore is made
+  on this device whether or not the server answers, over edits it never answered too.
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:
   an append names what it tells them (`Along::announcement`: chat's sends tell

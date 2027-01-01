@@ -163,6 +163,7 @@ pub(super) fn number_as(
         payload: Submitted {
             first: through,
             through,
+            unanswered: None,
             entry,
         }
         .encode(),

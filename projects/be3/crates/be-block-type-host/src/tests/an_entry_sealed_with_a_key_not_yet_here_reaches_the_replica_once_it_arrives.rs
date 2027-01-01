@@ -37,6 +37,7 @@ fn an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives()
             let payload = Submitted {
                 first: sequence - through,
                 through: sequence - through,
+                unanswered: None,
                 entry: Entry::Operation(be_block_session::Payload::Inline(operation)),
             }
             .encode();

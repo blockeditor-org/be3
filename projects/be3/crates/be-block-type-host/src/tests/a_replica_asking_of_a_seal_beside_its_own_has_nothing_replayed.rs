@@ -37,7 +37,13 @@ fn a_replica_asking_of_a_seal_beside_its_own_has_nothing_replayed() {
             unanswered: Vec::new(),
         };
         let relates = |named| {
-            crate::replicas::relates(&peer, block, (Some(ours), Some(ours)), Some(theirs), named)
+            let order = crate::replicas::Order {
+                local: Some(ours),
+                on: Some(ours),
+                replaced: None,
+                run: peer.first_run(),
+            };
+            crate::replicas::relates(&peer, block, order, Some(theirs), named, false)
         };
         let (merges, shared) = relates(false).await.expect("they compare");
         assert_eq!(merges, merge);

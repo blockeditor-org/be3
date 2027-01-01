@@ -6,10 +6,8 @@ use super::*;
 
 /// An open text is sealed, and the connection drops and comes back, so its replica goes on in a
 /// session the host made up while it joins its session again (the join's answer held here). Its
-/// content is replaced meanwhile: a replacement stashes and reloads through the server and the
-/// order, which reach the block only once the join is through, so the host keeps it for the join
-/// rather than give the replica it now, and counts it as an edit the replica has not taken. Once
-/// the replica has joined, it is given the replacement, and holds it.
+/// content replaced meanwhile is so at once, in the order this device numbers, and the replica
+/// holds it once it has joined.
 #[test]
 fn a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining() {
     with_test_types(|peer, shared, mut replicas| async move {
@@ -63,7 +61,7 @@ fn a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining() {
             .content((&peer, &shared), block)
             .await
             .expect("the text is open");
-        assert_eq!(text(held), "wool ", "the made-up session is not given it");
+        assert_eq!(text(held), "socks ", "the made-up session is given it");
 
         replicas.hold_rejoins(false);
         while replicas.joining() {

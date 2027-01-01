@@ -26,6 +26,7 @@ enum Resume
   5 Merge
   6 Sealed
   7 Uncombined
+  8 Moved
 
 struct Resume#FastForward
   1 to
