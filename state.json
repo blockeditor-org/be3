@@ -18,7 +18,7 @@
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
-      "waiting": true
+      "waiting": false
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -117,16 +117,16 @@
       "builder": "glass",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798775238,
+      "stage": "returned",
+      "since": 1798776309,
       "review": {
         "commit": "f826ad9d0abdb64c0006485bd25386d8cd7f6498",
         "passed": true,
         "notes": "Reviewed b/look-3d at f826ad9d0a, by reading only. The rebase onto d993a82746 left the reviewed commits as they were but for context. The one thing that had to be fixed is: ActionTiles uses TextSize::Detail, and no old TextSize, Radius, Weight or ColorRole name is left in the Rust that results from merging with main. Both suggestions are taken: a file's name over its shared line is medium, and the comment is wrapped. The last commit changes paintings alone; I did not look at them as pictures.\n\nNothing further to suggest. If main moves before this lands, look for the old names again: git merges new uses of them without a conflict."
       },
-      "commit": "f826ad9d0abdb64c0006485bd25386d8cd7f6498",
+      "commit": null,
       "report": "Steps 1 and 2 of the look and the four small things, on b/look-3d at f826ad9d0a, rebased onto main at d993a82746; review passed at that commit.\n\nAfter this rebase: be-root-accounts-ui 11, beui-demo 212, be-app-workspace 146 and beui-host 1751 tests pass; be-host:web and the test harnesses of be-host, be-host-tests, be-app-file-tree and be-app-database build. On the rebase before it: beui-tests 87, be-host 99, be-host-tests on_e_paper 18 and on_a_phone 65 pass. The other apps' tests last ran before the rebases. beui-tests in a browser last ran before the restyling.\n\nPaintings of beui-demo, be-app-workspace and be-root-accounts-ui are accepted; the rest are left to CI (nearly all change, what_lies_on_a_panel_* are new). Worth a look on e-paper: rows pointed at now have the wide outline, before a hairline.\n\nIf main moves before this lands: search for TextSize::(Xs|Sm|Base|Lg|Xl), Radius::(Sm|Md|Lg) and .bold(), which merge without a conflict and don't compile.\n\nFor the backlog: a disabled TextInput looks enabled on e-paper (as on main); a disabled date field is muted and half drawn, fainter than a Select; controls on a hovered or pressed fill blend in on panels; Fullscreen opened from a panel still counts as on it. Cards keep their line. Kind icons in tinted squares on cards, tiles and empty places are in the plan's step The pages. The detail under a disabled row on glass does not fade on purpose: it says why the row can't be done.",
-      "returned": null
+      "returned": "It fails CI's verification, rebased onto main and by itself: https://github.com/blockeditor-org/be3/actions/runs/53085908248/job/164386101391\nIf its change cannot have caused that, it is a flake: follow Flaky tests in projects/monorepo/guides/parallel_agents/protocol.md.\n\n[2027-01-01T04:04:12.879+00:00] Connected to new buck2 daemon.\n[2027-01-01T04:04:12.883+00:00] Build ID: 04c0fd15-6fa0-430f-836c-9a84769a5a52\n[2027-01-01T04:04:14.647+00:00] RE Session: GRPC-SESSION-ID\n[2027-01-01T04:04:21.680+00:00] Waiting on root//third-party/rust:zeroize-1.9.0 (root//projects/monorepo/buck/platforms:default#6650d49d764015b5) -- deps 2 [re_download], and 8 other actions\n[2027-01-01T04:04:28.681+00:00] Waiting on root//projects/monorepo/crates/be-tool-verify:bin (root//projects/monorepo/buck/platforms:linux_x86_64_release#f019dfad73647e4b) -- materializing `verify`, and 337 other actions\n[2027-01-01T04:04:30.353+00:00] Cache hits: 100%\n[2027-01-01T04:04:30.353+00:00] Commands: 1838 (cached: 1838, remote: 0, local: 0)\n[2027-01-01T04:04:30.353+00:00] Network: up 966KiB  down 14MiB  session GRPC-SESSION-ID\nBXL SUCCEEDED\ncould not run /home/runner/work/be3/be3/target/tools/buck2-2026-12-01/buck2: Argument list too long (os error 7)\n##[error]Process completed with exit code 1.\n##[group]Run if [ -f \"$RUNNER_TEMP/previews/comment.md\" ]; then\n\u001b[36;1mif [ -f \"$RUNNER_TEMP/previews/comment.md\" ]; then\u001b[0m\n\u001b[36;1m  echo 'previews=true' >> \"$GITHUB_OUTPUT\"\u001b[0m\n\u001b[36;1mfi\u001b[0m\n\u001b[36;1mif [ -n \"$(ls -A \"$RUNNER_TEMP/bootstrap\" 2> /dev/null)\" ]; then\u001b[0m\n\u001b[36;1m  echo 'bootstrap=true' >> \"$GITHUB_OUTPUT\"\u001b[0m\n\u001b[36;1mfi\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  BE3_AUTHORIZATION: ***\n  BE3_BUILD_SERVER: nl.be3.pfg.pw\n  BE3_NL_TOKEN: ***\n##[endgroup]\n##[group]Run rm -f .buckconfig.local .gateway-authorization .nl-token .agent-credentials .deps-storage-key projects/be3/buck/android/ci-keystore.base64\n\u001b[36;1mrm -f .buckconfig.local .gateway-authorization .nl-token .agent-credentials .deps-storage-key projects/be3/buck/android/ci-keystore.base64\u001b[0m\n\u001b[36;1mgit add --all\u001b[0m\n\u001b[36;1mif git diff --cached --quiet; then\u001b[0m\n\u001b[36;1m  echo 'Verification changed nothing.'\u001b[0m\n\u001b[36;1m  echo 'dirty=false' >> \"$GITHUB_OUTPUT\"\u001b[0m\n\u001b[36;1m  exit 0\u001b[0m\n\u001b[36;1mfi\u001b[0m\n\u001b[36;1mgit diff --cached --stat\u001b[0m\n\u001b[36;1mmkdir -p \"$RUNNER_TEMP/autofix\"\u001b[0m\n\u001b[36;1mgit diff --cached --binary > \"$RUNNER_TEMP/autofix/autofix.patch\"\u001b[0m\n\u001b[36;1mecho 'dirty=true' >> \"$GITHUB_OUTPUT\"\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  BE3_AUTHORIZATION: ***\n  BE3_BUILD_SERVER: nl.be3.pfg.pw\n  BE3_NL_TOKEN: ***\n##[endgroup]\nVerification changed nothing.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/76a3e821-60a4-4940-8f03-33356a0a638f' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/be3/be3\nRemoving SSH command configuration\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\nRemoving HTTP extra header\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\nRemoving includeIf entries pointing to credentials config files\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nEvaluate and set job outputs\nCleaning up orphan processes\n"
     },
     {
       "id": 12,
@@ -267,19 +267,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 23,
-    "pull": 1072,
-    "branch": "factory/batch/23",
-    "base": "d993a82746660948258f0861d7131a8a72618427",
-    "built": "44be8f4c360564a147d76958f089faf4a7476675",
-    "tasks": [
-      11
-    ],
-    "approved": null,
-    "since": 1798775263,
-    "looked": 1798775263
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
