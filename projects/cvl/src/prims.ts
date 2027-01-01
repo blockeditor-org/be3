@@ -36,6 +36,10 @@ def('#equal', '(T: #Type = _, a: T, b: T) #Bool', ([, a, b]) => {
 
 def('#concat', TT + '#Text', ([a, b]) => rope([a, b]), { lazy: [0, 1] })
 def('#join', '(parts: #List(#Text), between: #Text) #Text', ([a, b]) => rope(a.xs.flatMap((x: Value, i: number) => i ? [b, whnf(x)] : [whnf(x)])), { lazy: [1] })
+def('#character', '(code: #Integer) #Text', ([n]) => { if (n.n < 0n || n.n > 0x10ffffn) throw new RunProblem(`${n.n} isn't the number of a character`); return vStr(String.fromCodePoint(Number(n.n))) })
+def('#code', '(text: #Text) #Integer', ([a]) => { if (!a.s) throw new RunProblem('empty text has no first character'); return vInt(a.s.codePointAt(0)) })
+def('#utf8', '(text: #Text) #Text', ([a]) => vStr(Buffer.from(a.s).toString('latin1')))
+def('#base64', '(bytes: #Text) #Text', ([a]) => vStr(Buffer.from(a.s, 'latin1').toString('base64')))
 def('#characters', '(text: #Text) #List(#Text)', ([a]) => vList([...a.s].map(vStr)))
 def('#length', '(text: #Text) #Integer', ([a]) => vInt([...a.s].length))
 def('#replace', '(text: #Text, old: #Text, new: #Text) #Text', ([a, b, c]) => vStr(a.s.split(b.s).join(c.s)))
@@ -75,16 +79,17 @@ def('#failAt', '(A: #Type = _, at: A, message: #Text) #Never', ([, a, m]) => { t
 export const printed: string[] = []
 def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, { eff: true })
 // Text that a compiler makes, unfinished. It names what to compile (Compiler.compile); the pieces are facts of their own.
-def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, primitives: #List(#Text), first: Chunk, last: Last) #Text', ([Op, , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 14], eff: true })
+def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, Sections: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, primitives: #List(#Text), first: Chunk, last: Last, sections: Sections) #Text', ([Op, , , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 7, 15], eff: true })
 // What a target can ask about the nodes and the references it is given.
 def('#shapeOf', '(A: #Type = _, Shape: #Type = _, value: A) Shape', ([, , v]) => world.shape(v), { loose: [0, 1, 2], eff: true })
+def('#referenceTo', '(A: #Type = _, Reference: #Type = _, function: A) Reference', ([, , f]) => world.referenceTo(f), { loose: [0, 1, 2], eff: true })
 def('#uses', '(A: #Type = _, reference: A, name: #Text) #Bool', ([, r, n]) => vBool(world.uses(r, n.s)), { eff: true })
 def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, settled(v)))), { loose: [0, 1], eff: true })
 
 /** Names that work on built-in types: x.map(f), a + b. */
 export const methods: Record<string, Record<string, string>> = {
   '#Integer': { add: '#add', subtract: '#subtract', multiply: '#multiply', divide: '#divide', remainder: '#remainder', negate: '#negate', less: '#less', equal: '#equal', text: '#digits', wrap: '#wrap' },
-  '#Text': { add: '#concat', equal: '#equal', length: '#length', characters: '#characters', replace: '#replace', split: '#split', repeat: '#repeat', capitalize: '#capitalize', lower: '#lower', words: '#words', quoted: '#quoted' },
+  '#Text': { add: '#concat', equal: '#equal', length: '#length', characters: '#characters', replace: '#replace', split: '#split', repeat: '#repeat', capitalize: '#capitalize', lower: '#lower', words: '#words', quoted: '#quoted', code: '#code', utf8: '#utf8', base64: '#base64' },
   '#List': { add: '#listConcat', equal: '#equal', length: '#listLength', get: '#listGet', map: '#listMap', numbered: '#listNumbered', fold: '#listFold', each: '#listEach', join: '#join' },
   '#Mut': { read: '#read', assign: '#assign' },
 }

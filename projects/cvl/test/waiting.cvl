@@ -1,0 +1,123 @@
+// A program that pauses in every kind of place. It prints the same however often it is stopped, and while compiling, where a
+// pause is nothing (test/programs.ts).
+
+(Bool, Integer, List, Mut, Option, Text, context, enum, exit, for, if, loop, match, mut, print, range, struct, until, with) := #import("std")
+(File, Folder) := #import("std/target")
+javascript := #import("std/javascript")
+wasm := #import("std/wasm")
+(pause, together) := #import("std/wasm")
+
+main := () {
+  say("direct", later(1) + later(2) * later(3))
+  choices()
+  loops()
+  leaving()
+  say("context", with(level, later(5)) { deep(3) })
+  lists()
+  say("generic", firstOf((later(4), later(5)), 0))
+  values()
+  atOnce()
+  atOnce()
+  print("the end")
+}
+
+say := (name: Text, value: Integer) {
+  print("\(name) \(value)")
+}
+
+later := (n: Integer) Integer :: {
+  pause()
+  n
+}
+
+Shape := enum(circle: (radius: Integer) Shape, square: (side: Integer, name: Text) Shape, .none)
+
+choices := () {
+  for(range(0, 4), (i) {
+    size := if(later(i) % 2 == 0) {
+      pause()
+      i * 10
+    } else { i }
+    say("size", size)
+    shape := if(i == 0) { Shape.circle(later(3)) } else { if(i == 1) { Shape.square(4, "four") } else { .none } }
+    say("area", match(shape
+      (.circle(r)) 3 * later(r) * r
+      (.square(a, name)) {
+        pause()
+        print(name)
+        a * later(a)
+      }
+      (.none) 0
+    ))
+  })
+}
+
+loops := () {
+  n := mut(0)
+  until({ later(n.*) >= 3 }) {
+    pause()
+    n += later(1)
+    say("loop", n.*)
+  }
+}
+
+find := (list: List(Integer), test: (Integer) Bool) Option(Integer) :: exit((return) {
+  for(list, (x) {
+    if(test(later(x))) {
+      return(.some(later(x)))
+    }
+  })
+  .none
+})
+
+leaving := () {
+  say("found", find(range(0, 9), (x) x * x > 20).or(-1))
+  say("not found", find(range(0, 3), (x) x * x > 20).or(-1))
+  say("left", exit((leave) {
+    n := mut(0)
+    loop {
+      n += 1
+      pause()
+      if(n.* == 5) { leave(later(n.* * 2)) }
+    }
+  }))
+}
+
+level := context(Integer)
+
+deep := (n: Integer) Integer :: if(n == 0) { later(level.*) } else { level.* + with(level, level.* * later(2)) { deep(n - 1) } }
+
+lists := () {
+  print(range(0, 5).map((x) later(x) * x).map((x) "\(x)").join(" "))
+  say("sum", range(0, 5).fold(0, (sum, x) sum + later(x)))
+}
+
+firstOf := (A: #Type = _, list: List(A), i: Integer) A :: {
+  pause()
+  list.get(i)
+}
+
+Pair := struct(a: Integer, b: Text)
+
+values := () {
+  pair := mut(Pair(later(1), "b"))
+  pair.a = later(7)
+  pair.b = if(later(1) == 1) { "changed" } else { "not" }
+  (a, b) := (pair.a.*, pair.b.*)
+  print("\(a) \(b) \(later(3)) \(Pair(later(8), "c").a)")
+}
+
+Player := struct(score: Mut(Integer), name: Text)
+
+atOnce := () {
+  players := range(0, 4).map((i) wasm.as(i) { Player(mut(i), "player \(i)") })
+  together(range(0, 4)) { (i) {
+    you := players.get(i)
+    for(range(0, i), (k) { you.score += later(k) })
+    you.score = later(you.score.* * 10)
+    if(i == 2) { pause() }
+  } }
+  print(players.map((p) "\(p.name): \(p.score.*)").join(", "))
+}
+
+build := (_: List(Text)) Folder :: Folder((File("waiting.js", javascript.compile(main)), File("waiting.wasm", wasm.compile(main))))

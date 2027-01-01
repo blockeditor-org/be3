@@ -4,6 +4,7 @@
 
 (File, Folder) := #import("std/target")
 javascript := #import("std/javascript")
+wasm := #import("std/wasm")
 
 main := () {
   numbers()
@@ -267,4 +268,4 @@ shapes := () {
 }
 
 // The same program for each target.
-build := (_: List(Text)) Folder :: Folder((File("programs.js", javascript.compile(main))))
+build := (_: List(Text)) Folder :: Folder((File("programs.js", javascript.compile(main)), File("programs.wasm", wasm.compile(main))))

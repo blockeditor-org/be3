@@ -1,6 +1,6 @@
 // What a compiler is given and what it returns.
 
-(Bool, Integer, List, Never, Text, Type, enum, struct, type) := #import("std")
+(Bool, Integer, List, Never, Text, Type, enum, if, struct, type) := #import("std")
 
 Reference := struct(name: Text, title: Text, key: Text, parameters: List(Text))
 
@@ -18,7 +18,7 @@ Shape := enum(
   mut: (Shape) Shape
   tuple: (count: Integer) Shape
   struct: (name: Text) Shape
-  cases: (name: Text, simple: Bool) Shape
+  cases: (name: Text, cases: List(Text), simple: Bool) Shape
   other: (name: Text) Shape
 )
 
@@ -68,12 +68,32 @@ Function := (Op: Type) Type :: struct(
   body: Node(Op)
 )
 
-Part := enum(text: (Text) Part, reference: (Reference) Part)
+Part := enum(
+  text: (Text) Part
+  reference: (Reference) Part
+  // These are only for binary files, where each character of a text is one byte (`utf8`).
+  number: (number: Number, add: Integer) Part
+  section: (Integer) Part
+  .padding
+  .end
+)
+
+// A number that the linker fills in, always as five bytes of LEB128. A slot is where a definition is: each has one with the same
+// number in every section. `length` is the number of bytes from there to the next `.end`, or else to the end of the slot or section.
+Number := enum(
+  .length
+  .count
+  size: (section: Integer) Number
+  index: (Reference) Number
+  address: (reference: Reference, section: Integer) Number
+)
 
 // A piece of output. References are filled in by the linker.
 Chunk := type(
   struct(parts: List(Part))
   text: (text: Text) Chunk :: Chunk((.text(text)))
+  number: (number: Number, add: Integer = 0) Chunk :: Chunk((.number(number, add)))
+  section: (section: Integer, chunk: Chunk) Chunk :: Chunk((List(Part) :: (.section(section))) + chunk.parts)
   joined: (chunks: List(Chunk)) Chunk :: Chunk(chunks.fold((), (all, chunk) all + chunk.parts))
   between: (chunks: List(Chunk), separator: Chunk) Chunk :: {
     parts := chunks.numbered((chunk, i) if(i == 0) { chunk.parts } else { separator.parts + chunk.parts })
@@ -93,6 +113,15 @@ Layout := enum(.patched, .clean)
 // Does a definition need a context, or use an instruction with this name, itself or through what it calls?
 uses := (reference: Reference, name: Text) Bool :: #uses(reference, name)
 
+// A reference to a function at the top of a file.
+reference := (A: Type = _, function: A) Reference :: #referenceTo(function)
+
+// A binary file is a row of sections. `before` and `after` are around the slots of the definitions, and `empty` is what is in a
+// slot that isn't used. If the slots are `padded`, each has room to grow, filled with `byte` where `Part.padding` is or else at its
+// end. If not, they have no space between them and the section has room, where `after` has its padding. There is no `after` in a
+// clean layout, where nothing has room.
+Section := struct(before: Chunk, after: Chunk = "", empty: Chunk = "", byte: Integer = 0, padded: Bool = .false)
+
 // The text a compiler returns: a definition and everything it uses. `unit` makes the piece of one definition. Pieces in any
 // order can move; the others stay in a row. `primitives` has the names of the operations of the language that the compiler can do
 // itself. Others come from std/lists, or are a mistake.
@@ -107,7 +136,19 @@ compiled := (
   primitives: List(Text) = ()
   first: Chunk = ""
   last: (Reference) Chunk = (_) ""
-) Text :: #compile(Op, start, unit, padding, order, layout, primitives, first, last)
+) Text :: #compile(Op, start, unit, padding, order, layout, primitives, first, last, (()))
+
+// The same for a binary file. It can be a file, or go into text through its `base64`. Other definitions than `start` are in it too
+// if a section mentions them.
+compiledBinary := (
+  Op: Type = _
+  Start: Type = _
+  start: Start
+  unit: (Function(Op)) Chunk
+  sections: List(Section)
+  layout: Layout = .patched
+  primitives: List(Text) = ()
+) Text :: #compile(Op, start, unit, "", Order.any, layout, primitives, Chunk :: "", (_: Reference) Chunk :: "", sections)
 
 // A path may name folders: "web/index.html".
 File := struct(path: Text, text: Text)
@@ -120,5 +161,3 @@ Folder := type(
 )
 
 error := (Op: Type = _, node: Node(Op), message: Text) Never :: #failAt(node, message)
-
-(if) := #import("std")

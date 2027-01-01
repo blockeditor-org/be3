@@ -6,6 +6,7 @@ import { bind, Elab, emptyCtx, Poison, Problem, type Ctx, type Facts } from './e
 import { prims, steps, typeNames } from './prims.ts'
 import { jit, often } from './jit.ts'
 import { draw, flaws, lay, type Layout, type Piece } from './link.ts'
+import { drawBinary, flawsBinary, layBinary, type Section } from './binary.ts'
 import { chunk, items, keyOf, reference, reflect, shape, type Item } from './reflect.ts'
 import { hash, Loop, Store } from './store.ts'
 import { parse, rebase, SyntaxProblem, type Node, type Span } from './syntax.ts'
@@ -78,6 +79,7 @@ export class Compiler {
       force: l => l.k.startsWith('image ') ? vStr(this.text([{ t: l.k }])) : ev(this.answer(l.k).v, env0),
       compile: (op, parts) => this.compile(op, parts),
       shape: v => shape(this, v.ty ?? null),
+      referenceTo: f => { f = settle(f); if (f.v !== 'Lam' || !f.top) throw new RunProblem('only a function at the top of a file can be referred to'); return reference(this.facts, f.g) },
       uses: (ref, name) => { const [g] = keyOf(settle(ref.as[2]).s); return g !== '=' && this.needed(g, ref.op ?? '').some(k => name === 'context' ? isKey(k) : k.startsWith('word ') && k.endsWith('.' + name)) },
     })
   }
@@ -329,7 +331,7 @@ export class Compiler {
   }
   why(g: string, key: string): string[] { let way: string[] | null = null; this.follow(g, (k, path) => { if (through(k)[1] === key) way ??= path }); return way ?? [] }
   /** What a definition needs when the target knows the instructions of this type, and so nothing about what they mean. */
-  needed(g: string, op: string): string[] { return [...new Set(Object.keys(this.store.get('needs', g).need).map(through).filter(([by]) => !by.split('+').includes(op)).map(([, k]) => k))] }
+  needed(g: string, op: string): string[] { return [...new Set(Object.keys(this.store.get('needs', g).need).map(through).filter(([by]) => !op || !by.split('+').includes(op)).map(([, k]) => k))] }
   checkDef(g: string): Report[] {
     const to = this.canon(...split(g))
     if (to !== null && to !== g && !short(g).includes('.')) return []             // only another name for something
@@ -394,11 +396,12 @@ export class Compiler {
     })
   }
   /** What #compile gives: text that is known by what goes into it. */
-  compile(op: string, [main, unit, padding, order, layout, primitives, first, last]: Value[]): Value {
+  compile(op: string, [main, unit, padding, order, layout, primitives, first, last, sections]: Value[]): Value {
     if (main.v !== 'Lam' || !main.top) throw new RunProblem('a compiler has to start from a function that is defined at the top of a file')
     return { v: 'Later', text: true, k: 'image ' + this.store.put({
       op: this.store.put({ op, knows: primitives.xs.map((x: Value) => settle(x).s) }), unit: unit.top ? unit.g : this.store.put(freeze(unit)), main: main.g, padding: padding.s, fixed: order.c === 'fixed', clean: layout.c === 'clean',
       first: chunk(first), last: chunk(apply(last, [{ ...reference(this.facts, main.g), op }])),
+      ...(settle(sections).xs.length ? { sections: settle(sections).xs.map((s: Value) => { const [before, after, empty, byte, padded] = settle(s).as; return { before: chunk(before), after: chunk(after), empty: chunk(empty), byte: Number(settle(byte).n), padded: settle(padded).c === 'true' } }) } : {}),
     }) }
   }
   /** Compiles one definition. The key is the compiler's unit function|its instructions|definition. */
@@ -411,14 +414,14 @@ export class Compiler {
   }
   /** Everything a compiled text is made of, one piece for each definition. */
   private pieces(d: any): Piece[] {
-    const refs = (c: Item[]) => c.flatMap(x => typeof x !== 'string' && 'r' in x ? [x.r] : []), seen = new Set<string>(), lost = new Map<string, Reads>(), todo = [d.main, ...refs(d.first), ...refs(d.last)], out: Piece[] = [], errs: Report[] = []
+    const refs = (c: Item[]) => c.flatMap(x => typeof x !== 'string' && 'r' in x && x.r !== undefined ? [x.r] : []), roots = [...new Set([d.main, ...refs(d.first), ...refs(d.last), ...(d.sections ?? []).flatMap((s: Section) => refs([...s.before, ...s.after]))])], seen = new Set<string>(), lost = new Map<string, Reads>(), todo = [...roots], out: Piece[] = [], errs: Report[] = []
     for (const g of todo) {
       if (seen.has(g)) continue; seen.add(g)
       const u = this.store.get('unit', [d.unit, d.op, g].join('|'))
       if (!u.err) { out.push({ key: g, chunk: u.chunk }); todo.push(...refs(u.chunk)); if (u.reads) lost.set(g, u.reads) } else if (u.err.poison) throw new Poison(g); else errs.push(...u.errs ?? [u.err])
     }
     // Nothing is around the first function to provide what it needs.
-    const met = new Set<string>(), from: { g: string; given: string[]; path: string[] }[] = errs.length ? [] : [{ g: d.main, given: [], path: [] }]
+    const met = new Set<string>(), from: { g: string; given: string[]; path: string[] }[] = errs.length ? [] : roots.map(g => ({ g, given: [], path: [] }))
     for (const { g, given, path } of from) {
       const all = (by: string[]) => [...new Set([...given, ...by])].sort(), id = g + '|' + given; if (met.has(id)) continue; met.add(id)
       for (const [key, by] of lost.get(g)?.context ?? []) if (!all(by).includes(key)) errs.push({ g: d.main, id: 0, message: `a program starts with this, so nothing provides \`${short(key)}\``, notes: [...path, `it reads ${short(key)}.*`] })
@@ -434,24 +437,36 @@ export class Compiler {
   image(h: string): any {
     const d = this.store.term(h)
     return this.graph(d.main, {}, () => {
-      const pieces = this.pieces(d), text = (t: string) => this.text([{ t }]), clean = d.clean || this.clean
-      if (clean) return lay(null, pieces, '', d.fixed, text)
+      const f = this.linker(d, this.pieces(d)), clean = d.clean || this.clean; if (clean) return f.lay(null, true)
       const line = 'layout ' + hash([d.unit, d.op, d.main].join('|')), old = this.store.old('image ' + h)
-      if (this.adopted) { const a = this.store.quiet(() => { this.adopted!.use(); try { return this.adopted!.store.get('image', h) } finally { this.use() } }); if (!a.err) { this.flaws.push(...flaws(a, pieces, text).map(f => `image ${h}: ${f}`)); return a } }
-      const l = lay(old && !old.err ? old : this.store.meta(line), pieces, d.padding, d.fixed, text); this.store.set(line, l); return l
+      if (this.adopted) { const a = this.store.quiet(() => { this.adopted!.use(); try { return this.adopted!.store.get('image', h) } finally { this.use() } }); if (!a.err) { this.flaws.push(...f.flaws(a).map(f => `image ${h}: ${f}`)); return a } }
+      const l = f.lay(old && !old.err ? old : this.store.meta(line), false); this.store.set(line, l); return l
     })
+  }
+  /** How a compiled text is laid out: as text, or as a binary file if it has sections. */
+  private linker(d: any, pieces: Piece[]): { lay: (old: any, clean: boolean) => any; draw: (l: any) => string; flaws: (l: any) => string[] } {
+    const text = (t: string) => this.text([{ t }]), S: Section[] = d.sections
+    return S ? { lay: (old, clean) => layBinary(old, pieces, S, clean, text), draw: l => drawBinary(l, pieces, S, text).toString('latin1'), flaws: l => flawsBinary(l, pieces, S, text) }
+      : { lay: (old, clean) => lay(old, pieces, clean ? '' : d.padding, d.fixed, text), draw: l => draw(l, pieces, text), flaws: l => flaws(l, pieces, text) }
   }
   private drawn = new Map<string, string>()
   /** Works out every call in some text. What is left is plain text and compiled texts, each with a hash of how it is laid out. */
   parts(xs: Item[]): (string | { image: string; hash: string })[] {
     return xs.flatMap((x: any) => typeof x === 'string' ? [x] : x.t.startsWith('call ') ? this.parts(items(this.answer(x.t).v)) : [{ image: x.t.slice(6), hash: (this.answer(x.t), this.store.hash('image', x.t.slice(6))) }])
   }
+  /** The bytes of a file. A binary one has a character for each byte while it is text, and can only be a file as it is. */
+  bytes(xs: Item[]): Buffer {
+    const ps = this.parts(xs).filter(p => p !== ''), binary = (p: any) => typeof p !== 'string' && !!this.store.quiet(() => this.store.term(p.image)).sections
+    if (ps.length === 1 && binary(ps[0])) return Buffer.from(this.text(xs), 'latin1')
+    if (ps.some(binary)) throw new RunProblem('a binary file can only be put into text by its `base64`')
+    return Buffer.from(this.text(xs))
+  }
   text(xs: Item[]): string {
     return this.parts(xs).map(p => {
       if (typeof p === 'string') return p
       const k = p.image + p.hash; let s = this.drawn.get(k)
       // The layout has a hash of every piece, so reading it counts as reading them.
-      if (s === undefined) this.drawn.set(k, s = this.store.quiet(() => { const l: Layout = this.store.get('image', p.image); return draw(l, this.pieces(this.store.term(p.image)), t => this.text([{ t }])) }))
+      if (s === undefined) this.drawn.set(k, s = this.store.quiet(() => { const d = this.store.term(p.image); return this.linker(d, this.pieces(d)).draw(this.store.get('image', p.image)) }))
       return s
     }).join('')
   }

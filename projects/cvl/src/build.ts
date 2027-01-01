@@ -8,7 +8,7 @@ import { apply, patch, type Write } from './link.ts'
 import { hash } from './store.ts'
 
 /** `id` is the same only if the text is, and is known without putting the text together. */
-export type Output = { path: string; id: string; text: () => string }
+export type Output = { path: string; id: string; bytes: () => Buffer }
 /** Every file `build` returns. They go in `out`, beside the file being built. */
 export function outputs(c: Compiler, mod: string, args: string[]): { outs: Output[]; errs: Report[] } {
   if (!c.store.get('look', mod + '#build')) throw new RunProblem('there is no `build`')
@@ -20,7 +20,7 @@ export function outputs(c: Compiler, mod: string, args: string[]): { outs: Outpu
     for (let p = f.path; p !== '.'; p = path.posix.dirname(p)) if (paths.has(p)) throw new RunProblem(p === f.path ? `two files are called ${p}` : `${p} is both a file and a folder`)
     if ([...paths].some(p => p.startsWith(f.path + '/'))) throw new RunProblem(`${f.path} is both a file and a folder`)
     paths.add(f.path)
-    try { outs.push({ path: path.posix.join('out', f.path), id: hash(JSON.stringify(c.parts(f.text))), text: () => { c.use(); return c.text(f.text) } }) }
+    try { outs.push({ path: path.posix.join('out', f.path), id: hash(JSON.stringify(c.parts(f.text))), bytes: () => { c.use(); return c.bytes(f.text) } }) }
     catch (e) {
       if (e instanceof Poison) throw new RunProblem(`${f.path} depends on something with a mistake`)
       if (!(e instanceof RunProblem) || !e.errs) throw e
@@ -51,7 +51,7 @@ export function write(c: Compiler, outs: Output[], crash = 0): Written[] {
   const plans = outs.map((o): Plan => {
     const file = path.resolve(c.root, o.path), was: Done | null = c.store.meta('file ' + o.path)
     if (was?.id === o.id && ours(file, was)) return { file, path: o.path, id: o.id, size: was.size, writes: [] }
-    const now = Buffer.from(o.text()), st = fs.statSync(file, { throwIfNoEntry: false })
+    const now = o.bytes(), st = fs.statSync(file, { throwIfNoEntry: false })
     return { file, path: o.path, id: o.id, size: now.length, writes: patch(st?.isFile() ? fs.readFileSync(file) : null, now) }
   })
   // A file that only got shorter has nothing to write and still has to be cut.

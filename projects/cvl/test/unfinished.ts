@@ -140,5 +140,5 @@ told := (node: Node(Op)) Text :: match(node
 unit := (f: Function(Op)) Chunk :: Chunk.text("<\\(match(f.returns, (.other(name)) name, (_) "")):\\(told(f.body))>")
 build := (arguments: List(Text)) Folder :: Folder((File("x", compiled(Op: Op, main, unit: unit, padding: "", order: .fixed)), File("y", compiled(Op: Op, make, unit: unit, padding: "", order: .fixed))))
 `)
-{ const { c, mod } = open(file), e = c.problems(mod), o = e.length ? null : outputs(c, mod, []); ok('a target is given values with parts', o?.outs.map(x => x.text()).join('') === '<:thing=make[box-color](Box.(a,.list(Color.red(),Color.mixed(3))),Color.red());{thing}><Thing:{color};{}>', [e, o?.errs, o?.outs.map(x => x.text())]); c.store.close() }
+{ const { c, mod } = open(file), e = c.problems(mod), o = e.length ? null : outputs(c, mod, []); ok('a target is given values with parts', o?.outs.map(x => x.bytes().toString()).join('') === '<:thing=make[box-color](Box.(a,.list(Color.red(),Color.mixed(3))),Color.red());{thing}><Thing:{color};{}>', [e, o?.errs, o?.outs.map(x => x.bytes().toString())]); c.store.close() }
 console.log(`${n - bad} of ${n} as expected`); process.exitCode = bad ? 1 : 0

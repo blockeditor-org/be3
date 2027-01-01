@@ -28,6 +28,9 @@ print := #print
 show := #show
 fail := #fail
 
+// The text with one character, by its number in Unicode.
+character := #character
+
 Option := (A: Type) Type :: type(
   enum(
     .none

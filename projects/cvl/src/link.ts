@@ -11,9 +11,10 @@ type Slot = { key: string | null; off: number; cap: number; len: number; hash: s
 export type Layout = { slots: Slot[]; names: Record<string, number>; next: number; size: number; padding: string; fixed: boolean }
 export type Write = { off: number; bytes: Buffer }
 
+const fail = (): never => { throw new RunProblem('only a binary file has sections, padding of its own and numbers that depend on the layout') }
 /** A piece as it is written. Names have a fixed width when pieces are padded, so that a new one fits where the old was. */
 const spell = (p: Piece, l: { names: Record<string, number>; padding: string; fixed: boolean }, text: (t: string) => string) =>
-  Buffer.from(p.chunk.map(x => typeof x === 'string' ? x : 't' in x ? text(x.t) : l.fixed ? String(l.names[x.r]) : 'f_' + String(l.names[x.r]).padStart(l.padding ? 6 : 1, '0')).join(''))
+  Buffer.from(p.chunk.map(x => typeof x === 'string' ? x : 't' in x ? text(x.t) : !('r' in x) || x.r === undefined ? fail() : l.fixed ? String(l.names[x.r]) : 'f_' + String(l.names[x.r]).padStart(l.padding ? 6 : 1, '0')).join(''))
 
 /** With no padding the pieces are simply put in a row, in order, and nothing depends on the old layout. */
 export function lay(old: Layout | null, pieces: Piece[], padding: string, fixed: boolean, text: (t: string) => string): Layout {
@@ -32,7 +33,7 @@ export function lay(old: Layout | null, pieces: Piece[], padding: string, fixed:
     // A piece that has outgrown its slot gets a new name, so everything that mentions it is written again.
     const moved = new Set<string>()
     for (const p of pieces) { const s = at.get(p.key); if (s && bytes(p).length > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++; moved.add(p.key) } }
-    if (moved.size) for (const p of pieces) if (p.chunk.some(x => typeof x !== 'string' && 'r' in x && moved.has(x.r))) spelled.delete(p.key)
+    if (moved.size) for (const p of pieces) if (p.chunk.some(x => typeof x !== 'string' && 'r' in x && moved.has(x.r!))) spelled.delete(p.key)
     let end = old.size
     for (const p of pieces) {
       const z = size(p); let s = at.get(p.key)

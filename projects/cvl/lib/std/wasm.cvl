@@ -1,0 +1,992 @@
+// Compiles ordinary programs to WebAssembly.
+//
+// An `Integer` is an i64, and the program stops if one gets too large for that. `Bool` is 0 or 1, and a case of an enum whose
+// cases all have no parts is its number. Everything else is the address of something in memory that never changes, except for
+// the cells of `mut`. Memory only grows, until the host forgets what was made since some moment (`mark`, `forget`).
+//
+// A function that may `pause` can be stopped and continued. All it needs to go on is then in memory (Waiting, below).
+
+(Bool, Integer, List, Mut, Never, Option, Text, Type, character, context, emit, enum, if, match, mut, range, struct, type, until, with) := #import("std")
+(Case, Chunk, Function, Layout, Local, Node, Part, Reference, Section, Shape, Test, compiledBinary, error, reference, shape, uses) := #import("std/target")
+
+Op := enum(
+  // The operands, and then these bytes.
+  code: (Text) Op
+  constant: (Integer) Op
+  // Calls a function of the host.
+  host: (Text) Op
+  .pause
+  .together
+  .as
+  // Runs the program, or goes on with it, and gives what it stopped with, or 0 if it has ended.
+  .program
+)
+
+// ---------------------------------------------------------------- what a program can use
+
+// Stops until the host goes on with the program.
+pause := () () :: emit(Op.pause) { }
+
+// Runs a block for each number, all at once: when some of them pause, the program does, and when it goes on they all do. In each,
+// only the cells that were made in it, or inside `as` with its number, may change. Others see those as they were at the start.
+together := (who: List(Integer), each: (Integer) ()) () :: emit(Op.together, (who, each)) { who.each(each) }
+
+// Runs something as a number: the cells it makes belong to that, and it sees what that may see.
+as := (T: Type = _, who: Integer, body: () T) T :: emit(Op.as, (who, body)) { body() }
+
+// ---------------------------------------------------------------- what is below that
+
+// A 32-bit number, or an address.
+I32 := type(
+  add: (a: I32, b: I32) I32 :: emit(Op.code("\u{6a}"), (a, b))
+  subtract: (a: I32, b: I32) I32 :: emit(Op.code("\u{6b}"), (a, b))
+  multiply: (a: I32, b: I32) I32 :: emit(Op.code("\u{6c}"), (a, b))
+  and: (a: I32, b: I32) I32 :: emit(Op.code("\u{71}"), (a, b))
+  less: (a: I32, b: I32) Bool :: emit(Op.code("\u{49}"), (a, b))
+  equal: (a: I32, b: I32) Bool :: emit(Op.code("\u{46}"), (a, b))
+  // What is at an address.
+  load: (at: I32) I32 :: emit(Op.code("\u{28}\u{2}\u{0}"), (at))
+  byte: (at: I32) I32 :: emit(Op.code("\u{2d}\u{0}\u{0}"), (at))
+  store: (at: I32, value: I32) () :: emit(Op.code("\u{36}\u{2}\u{0}"), (at, value))
+  storeByte: (at: I32, value: I32) () :: emit(Op.code("\u{3a}\u{0}\u{0}"), (at, value))
+  wide: (at: I32) I64 :: emit(Op.code("\u{29}\u{3}\u{0}"), (at))
+  storeWide: (at: I32, value: I64) () :: emit(Op.code("\u{37}\u{3}\u{0}"), (at, value))
+  integer: (n: I32) Integer :: emit(Op.code("\u{ad}"), (n))
+)
+
+i32 := (n: Integer) I32 :: emit(Op.constant(n))
+
+// A 64-bit number that goes round when it gets too large.
+I64 := type(
+  add: (a: I64, b: I64) I64 :: emit(Op.code("\u{7c}"), (a, b))
+  subtract: (a: I64, b: I64) I64 :: emit(Op.code("\u{7d}"), (a, b))
+  multiply: (a: I64, b: I64) I64 :: emit(Op.code("\u{7e}"), (a, b))
+  divide: (a: I64, b: I64) I64 :: emit(Op.code("\u{7f}"), (a, b))
+  and: (a: I64, b: I64) I64 :: emit(Op.code("\u{83}"), (a, b))
+  xor: (a: I64, b: I64) I64 :: emit(Op.code("\u{85}"), (a, b))
+  high: (a: I64) I32 :: emit(Op.code("\u{42}\u{20}\u{88}\u{a7}"), (a))
+  integer: (a: I64) Integer :: emit(Op.code(""), (a))
+)
+
+wide := (n: Integer) I64 :: emit(Op.code(""), (n))
+
+narrow := (n: Integer) I32 :: emit(Op.code("\u{a7}"), (n))
+
+// The address of a value that is in memory.
+address := (A: Type = _, value: A) I32 :: emit(Op.code(""), (value))
+
+// The value at an address.
+at := (A: Type, address: I32) A :: emit(Op.code(""), (address))
+
+top := () I32 :: emit(Op.code("\u{23}\u{1}"))
+
+setTop := (to: I32) () :: emit(Op.code("\u{24}\u{1}"), (to))
+
+// 0, or one more than the number that what runs now belongs to.
+owner := () I32 :: emit(Op.code("\u{23}\u{2}"))
+
+setOwner := (to: I32) () :: emit(Op.code("\u{24}\u{2}"), (to))
+
+// Changes whenever a `together` starts or ends.
+epoch := () I32 :: emit(Op.code("\u{23}\u{3}"))
+
+setEpoch := (to: I32) () :: emit(Op.code("\u{24}\u{3}"), (to))
+
+// Is something made now that will be forgotten?
+drawing := () I32 :: emit(Op.code("\u{23}\u{4}"))
+
+setDrawing := (to: I32) () :: emit(Op.code("\u{24}\u{4}"), (to))
+
+pages := () I32 :: emit(Op.code("\u{3f}\u{0}"))
+
+grow := (by: I32) I32 :: emit(Op.code("\u{40}\u{0}"), (by))
+
+pagesFor := (bytes: I32) I32 :: emit(Op.code("\u{41}\u{10}\u{76}"), (bytes))
+
+copy := (to: I32, from: I32, length: I32) () :: emit(Op.code("\u{fc}\u{a}\u{0}\u{0}"), (to, from, length))
+
+stop := (why: Text) Never :: emit(Op.host("fail"), (why))
+
+// The module's `main`. It is given 0 to start, and what it gave last time to go on. It gives 0 when the program has ended.
+program := (from: I32) I32 :: emit(Op.program, (from))
+
+// Everything that `make` makes is forgotten when it is done.
+forgetting := (make: () ()) {
+  was := top()
+  setDrawing(i32(1))
+  make()
+  setDrawing(i32(0))
+  setTop(was)
+}
+
+alloc := (size: I32) I32 :: {
+  start := top()
+  end := start + (size + i32(7)).and(i32(0 - 8))
+  have := pages()
+  need := pagesFor(end) + i32(1)
+  if(have < need) {
+    if(grow(need - have + i32(16)) == i32(0 - 1)) {
+      stop("there is no memory left")
+    }
+  }
+  setTop(end)
+  start
+}
+
+addIntegers := (a: Integer, b: Integer) Integer :: {
+  r := wide(a) + wide(b)
+  if((r.xor(wide(a))).and(r.xor(wide(b))).integer() < 0) {
+    large()
+  }
+  r.integer()
+}
+
+subtractIntegers := (a: Integer, b: Integer) Integer :: {
+  r := wide(a) - wide(b)
+  if((wide(a).xor(wide(b))).and(wide(a).xor(r)).integer() < 0) {
+    large()
+  }
+  r.integer()
+}
+
+multiplyIntegers := (a: Integer, b: Integer) Integer :: {
+  r := wide(a) * wide(b)
+  if((wide(a) + wide(1073741824)).high() == i32(0) && (wide(b) + wide(1073741824)).high() == i32(0) || a == 0) { r.integer() } else {
+    if(a == -1) { subtractIntegers(0, b) } else {
+      if((r / wide(a)).integer() != b) {
+        large()
+      }
+      r.integer()
+    }
+  }
+}
+
+large := () Never :: stop("a number is too large")
+
+divisor := (n: Integer) Integer :: {
+  if(n == 0) {
+    stop("this divides by 0")
+  }
+  n
+}
+
+item := (list: I32, index: Integer) I32 :: {
+  if(index < 0 || index >= list.load().integer()) {
+    stop("there is no such item in this list")
+  }
+  list + i32(8) + narrow(index) * i32(8)
+}
+
+newText := (length: I32) I32 :: {
+  text := alloc(length + i32(4))
+  text.store(length)
+  text
+}
+
+joinTexts := (a: I32, b: I32) I32 :: {
+  first := a.load()
+  text := newText(first + b.load())
+  copy(text + i32(4), a + i32(4), first)
+  copy(text + i32(4) + first, b + i32(4), b.load())
+  text
+}
+
+sameTexts := (a: I32, b: I32) Bool :: if(a == b) { Bool.true } else {
+  if(a.load() == b.load()) {
+    end := a + i32(4) + a.load()
+    i := mut(a + i32(4))
+    j := mut(b + i32(4))
+    until({ i.* == end || i.*.byte() != j.*.byte() }) {
+      i += i32(1)
+      j += i32(1)
+    }
+    i.* == end
+  } else {
+    Bool.false
+  }
+}
+
+// How many characters, which is how many bytes don't go on with one.
+textLength := (a: I32) Integer :: {
+  n := mut(0)
+  i := mut(a + i32(4))
+  end := i.* + a.load()
+  until({ i.* == end }) {
+    if(i.*.byte().and(i32(192)) != i32(128)) {
+      n += 1
+    }
+    i += i32(1)
+  }
+  n.*
+}
+
+digitsOf := (n: Integer) Text :: {
+  if(n < 0 && -n < 0) {
+    large()
+  }
+  rest := mut(if(n < 0) { -n } else { n })
+  length := mut(if(n < 0) { i32(2) } else { i32(1) })
+  until({ rest.* < 10 }) {
+    rest = rest.* / 10
+    length += i32(1)
+  }
+  text := newText(length.*)
+  i := mut(text + i32(3) + length.*)
+  rest = if(n < 0) { -n } else { n }
+  i.*.storeByte(narrow(48 + rest.* % 10))
+  until({ rest.* < 10 }) {
+    rest = rest.* / 10
+    i -= i32(1)
+    i.*.storeByte(narrow(48 + rest.* % 10))
+  }
+  if(n < 0) {
+    (i.* - i32(1)).storeByte(i32(45))
+  }
+  at(Text, text)
+}
+
+// Changes the case of some letters.
+cased := (text: I32, first: Bool, from: Integer, by: Integer) Text :: {
+  new := newText(text.load())
+  copy(new, text, text.load() + i32(4))
+  i := mut(new + i32(4))
+  end := if(first && new.load().integer() > 0) { new + i32(5) } else { new + i32(4) + new.load() }
+  until({ i.* == end }) {
+    code := i.*.byte().integer()
+    if(code >= 128) {
+      stop("only plain letters can change their case here")
+    }
+    if(code >= from && code < from + 26) {
+      i.*.storeByte(narrow(code + by))
+    }
+    i += i32(1)
+  }
+  at(Text, new)
+}
+
+// A cell has its value, whose it is, in which epoch it was last changed by who it belongs to, and the value from before that.
+newCell := () I32 :: {
+  cell := alloc(i32(24))
+  (cell + i32(8)).store(owner())
+  (cell + i32(12)).store(i32(0))
+  cell
+}
+
+// Where the value of a cell is for who looks at it now.
+look := (cell: I32) I32 :: if(owner() != i32(0) && (cell + i32(8)).load() != owner() && (cell + i32(12)).load() == epoch()) { cell + i32(16) } else { cell }
+
+// Gets a cell ready to change.
+change := (cell: I32) {
+  if(owner() != i32(0)) {
+    if((cell + i32(8)).load() != owner()) {
+      stop("while several choose at once, this changes something that isn't only theirs")
+    }
+    if((cell + i32(12)).load() != epoch()) {
+      (cell + i32(12)).store(epoch())
+      (cell + i32(16)).storeWide(cell.wide())
+    }
+  }
+}
+
+setNarrow := (cell: I32, value: I32) {
+  change(cell)
+  cell.store(value)
+}
+
+setWide := (cell: I32, value: I64) {
+  change(cell)
+  cell.storeWide(value)
+}
+
+// What was provided for a key, going out from here: each has the key, the one around it, and the value.
+find := (from: I32, key: I32) I32 :: {
+  i := mut(from)
+  until({ i.*.load() == key }) { i = (i.* + i32(8)).load() }
+  i.* + i32(16)
+}
+
+openTogether := () {
+  if(owner() != i32(0)) {
+    stop("several already choose at once here")
+  }
+  setEpoch(epoch() + i32(1))
+}
+
+closeTogether := () { setEpoch(epoch() + i32(1)) }
+
+// ---------------------------------------------------------------- bytes
+
+low := (n: Integer) Integer :: {
+  r := n % 128
+  if(r < 0) { r + 128 } else { r }
+}
+
+// A number in LEB128.
+leb := (n: Integer) Text :: if(n < 128) { character(n) } else { character(low(n) + 128) + leb(n / 128) }
+
+signed := (n: Integer) Text :: {
+  bits := low(n)
+  rest := (n - bits) / 128
+  if(rest == 0 && bits < 64 || rest == -1 && bits >= 64) { character(bits) } else { character(bits + 128) + signed(rest) }
+}
+
+// Four bytes, the lowest first.
+word := (n: Integer) Text :: "\(character(n % 256))\(character(n / 256 % 256))\(character(n / 65536 % 256))\(character(n / 16777216 % 256))"
+
+named := (name: Text) Text :: "\(leb(name.length()))\(name)"
+
+constant := (n: Integer) Chunk :: "\u{41}\(signed(n))"
+
+plus := (n: Integer) Chunk :: if(n == 0) { "" } else { "\(constant(n))\u{6a}" }
+
+getLocal := (index: Integer) Chunk :: "\u{20}\(leb(index))"
+
+setLocal := (index: Integer) Chunk :: "\u{21}\(leb(index))"
+
+teeLocal := (index: Integer) Chunk :: "\u{22}\(leb(index))"
+
+getGlobal := (index: Integer) Text :: "\u{23}\(leb(index))"
+
+setGlobal := (index: Integer) Text :: "\u{24}\(leb(index))"
+
+isZero: Chunk = "\u{45}"
+
+unreachable: Chunk = "\u{0}"
+
+end: Chunk = "\u{b}"
+
+ends := (n: Integer) Chunk :: Chunk.text("\u{b}".repeat(n))
+
+// ---------------------------------------------------------------- what values are
+
+// How a value is on the stack: not at all, or as one of two kinds of number.
+Kind := enum(.none, .narrow, .wide)
+
+kindOf := (shape: Shape) Kind :: match(shape
+  (.unit | .never) .none
+  (.integer | .other("I64")) .wide
+  (_) .narrow
+)
+
+typeByte := (kind: Kind) Text :: match(kind, (.none) "\u{40}", (.narrow) "\u{7f}", (.wide) "\u{7e}")
+
+zero := (kind: Kind) Chunk :: match(kind, (.none) "", (.narrow) "\u{41}\u{0}", (.wide) "\u{42}\u{0}")
+
+load := (kind: Kind, offset: Integer) Chunk :: match(kind, (.none) "\u{1a}", (.narrow) "\u{28}\u{2}\(leb(offset))", (.wide) "\u{29}\u{3}\(leb(offset))")
+
+store := (kind: Kind, offset: Integer) Chunk :: match(kind, (.none) "", (.narrow) "\u{36}\u{2}\(leb(offset))", (.wide) "\u{37}\u{3}\(leb(offset))")
+
+drop := (kind: Kind) Chunk :: if(kind == .none) { "" } else { "\u{1a}" }
+
+// Where a text is in a list, or -1.
+position := (all: List(Text), one: Text) Integer :: all.numbered((each, i) if(each == one) { i } else { -1 }).fold(-1, (a, b) if(b < 0) { a } else { b })
+
+caseNumber := (shape: Shape, name: Text) Integer :: match(shape
+  (.cases("Bool", _, _)) if(name == "true") { 1 } else { 0 }
+  (.cases(_, cases, _)) position(cases, name)
+  (_) 0
+)
+
+// Is a value of this type an address, or the number of a case that holds nothing?
+hasCases := (shape: Shape) Bool :: match(shape
+  (.cases(_, _, .false)) .true
+  (_) .false
+)
+
+// ---------------------------------------------------------------- one function
+
+// Where the value of something in the source is: the number of its local, which has the value itself if it is a cell that is only used here.
+Slot := struct(id: Integer, index: Integer, kind: Kind, cell: Bool)
+
+// Where `leave` goes. `to` is the local that gets the value, or it stays on the stack if that is less than 0.
+Label := struct(id: Integer, depth: Integer, to: Integer)
+
+// What is known so far of the function that is being compiled. `kinds` are those of its locals after the parameters, and `frame`
+// what they all turned out to be, if it had to be compiled once to find out.
+Work := struct(
+  self: Function(Op)
+  waits: Bool
+  parameters: Integer
+  frame: List(Kind)
+  kinds: Mut(List(Kind)) = mut(())
+  slots: Mut(List(Slot)) = mut(())
+  data: Mut(Text) = mut("")
+  states: Mut(Integer) = mut(1)
+  asked: Mut(Bool) = mut(Bool.false)
+)
+
+work := context(Work)
+
+labels := context(List(Label))
+
+depth := context(Integer)
+
+// The local that has the context.
+around := context(Integer)
+
+// What the whole module has: the functions of the host, in order, and the program.
+Module := struct(hosts: List(Text), program: Reference)
+
+module := context(Module)
+
+newLocal := (kind: Kind) Integer :: {
+  work.*.kinds = work.*.kinds.* + (if(kind == .none) { Kind.narrow } else { kind })
+  work.*.parameters + work.*.kinds.*.length() - 1
+}
+
+newSlot := (local: Local, kind: Kind, cell: Bool = .false) Integer :: {
+  index := newLocal(kind)
+  work.*.slots = work.*.slots.* + (Slot(local.id, index, kind, cell))
+  index
+}
+
+slotOf := (id: Integer) Slot :: work.*.slots.*.fold(Slot(id, 0, .none, .false), (found, each) if(each.id == id) { each } else { found })
+
+// Puts some bytes in the data of this definition, and gives where they are.
+store8 := (bytes: Text) Integer :: {
+  start := work.*.data.*.length()
+  work.*.data += bytes
+  work.*.data += "\u{0}".repeat((8 - work.*.data.*.length() % 8) % 8)
+  start
+}
+
+dataStart := 1024
+
+imported := () Integer :: module.*.hosts.length()
+
+call := (to: Reference) Chunk :: "\u{10}\(Chunk.number(.index(to), imported()))"
+
+// A function of this file.
+run := (A: Type = _, function: A) Chunk :: call(reference(function))
+
+waitsFor := (to: Reference) Bool :: uses(to, "pause") || uses(to, "together")
+
+// Nodes with others in them.
+children := (node: Node(Op)) List(Node(Op)) :: match(node
+  (.call(_, all)) all
+  (.emit(_, all)) all
+  (.steps(all)) all
+  (.let(_, value)) (value)
+  (.block(_, body)) (body)
+  (.exit(_, body)) (body)
+  (.leave(_, value)) (value)
+  (.data(_, _, all)) all
+  (.field(value, _, _, _)) (value)
+  (.match(value, cases)) (List(Node(Op)) :: (value)) + cases.map((case) case.body)
+  (.primitive(_, all)) all
+  (.loop(body)) (body)
+  (.provide(_, value, _, body)) (value, body)
+  (.within(_, body)) (body)
+  (_) ()
+)
+
+any := (A: Type = _, list: List(A), test: (A) Bool) Bool :: list.fold(Bool.false, (found, each) found || test(each))
+
+// May this stop in the middle?
+waits := (node: Node(Op)) Bool :: work.*.waits && mayWait(node)
+
+mayWait := (node: Node(Op)) Bool :: match(node
+  (.emit(.pause | .together, _)) .true
+  (.call(to, all)) waitsFor(to) || any(all, mayWait)
+  (_) any(children(node), mayWait)
+)
+
+isLocal := (node: Node(Op)) Bool :: match(node, (.local(_)) Bool.true, (_) Bool.false)
+
+// Is this the same at any later time?
+stays := (node: Node(Op)) Bool :: match(node, (.local(_) | .integer(_) | .text(_) | .unit) Bool.true, (_) Bool.false)
+
+// Is a cell used for more than reading it and changing it?
+escapes := (id: Integer, node: Node(Op)) Bool :: match(node
+  (.local(local)) local.id == id
+  (.primitive("read" | "assign", all)) any(if(isLocal(all.get(0))) { all.numbered((each, i) if(i == 0) { Node(Op) :: .unit } else { each }) } else { all }, (each) escapes(id, each))
+  (.emit(.together, all)) mentions(id, node)
+  (_) any(children(node), (each) escapes(id, each))
+)
+
+mentions := (id: Integer, node: Node(Op)) Bool :: match(node
+  (.local(local)) local.id == id
+  (_) any(children(node), (each) mentions(id, each))
+)
+
+// The code that leaves the value of a node on the stack.
+code := (node: Node(Op)) Chunk :: {
+  kind := kindOf(shape(node))
+  match(node
+    (.local(local)) {
+      slot := slotOf(local.id)
+      if(slot.kind == .none) { "" } else { getLocal(slot.index) }
+    }
+    (.integer(n)) {
+      if(n > 9223372036854775807 || n < 0 - 9223372036854775808) {
+        error(node, "this number is too large")
+      }
+      "\u{42}\(signed(n))"
+    }
+    (.text(text)) literal(text)
+    (.unit) ""
+    (.use(to)) if(shape(node) == .function) { error(node, "a function can't be kept in a variable here") } else { call(to) }
+    (.call(to, all)) "\(contextFor(to))\(Chunk.joined(all.map(code)))\(call(to))\(after(shape(node)))"
+    (.emit(op, all)) "\(instruction(node, op, all, all.map((each) match(each, (.block(_, _)) "", (_) code(each)))))\(after(shape(node)))"
+    (.steps(all)) Chunk.joined(all.numbered((each, i) if(i == all.length() - 1) { code(each) } else { "\(code(each))\(drop(kindOf(shape(each))))" }))
+    (.let(local, value)) define(local, value)
+    (.exit(label, body)) "\u{2}\(typeByte(kind))\(with(labels, labels.* + (Label(label.id, depth.*, -1))) { with(depth, depth.* + 1) { code(body) } })\(end)\(after(shape(node)))"
+    (.leave(label, value)) leave(node, label, value)
+    (.data(_, name, parts)) assemble(node, name, parts.map((part) kindOf(shape(part))), parts.map(code))
+    (.field(value, index, _, _)) "\(code(value))\(load(kind, 8 * if(hasCases(shape(value))) { index + 1 } else { index }))"
+    (.match(value, cases)) choose(node, value, cases)
+    (.primitive("listMake", all)) make(all)
+    (.primitive(name, all)) primitive(node, name, all, all.map(code))
+    (.loop(body)) "\u{3}\u{40}\(with(depth, depth.* + 1) { code(body) })\(drop(kindOf(shape(body))))\u{c}\u{0}\(end)\(unreachable)"
+    (.context(key)) "\(getLocal(around.*))\(keyNumber(key))\(run(find))\(load(kind, 0))"
+    (.provide(key, value, local, body)) {
+      (before, here) := provide(key, local, kindOf(shape(value)), code(value))
+      "\(before)\(with(around, here) { code(body) })"
+    }
+    (.within(local, body)) with(around, contextOf(local)) { code(body) }
+    (.block(_, _)) error(node, "a function can't be kept in a variable here")
+  )
+}
+
+after := (shape: Shape) Chunk :: if(shape == .never) { unreachable } else { "" }
+
+contextOf := (local: Local) Integer :: if(local.id == 0) { firstContext() } else { slotOf(local.id).index }
+
+firstContext := () Integer :: if(work.*.waits) { 1 } else { 0 }
+
+contextFor := (to: Reference) Chunk :: if(uses(to, "context")) { getLocal(around.*) } else { "" }
+
+keyNumber := (key: Reference) Chunk :: "\u{41}\(Chunk.number(.index(key), 1))"
+
+literal := (text: Text) Chunk :: {
+  bytes := text.utf8()
+  "\u{41}\(Chunk.number(.address(work.*.self.self, 8), dataStart + store8(word(bytes.length()) + bytes)))"
+}
+
+instruction := (node: Node(Op), op: Op, all: List(Node(Op)), values: List(Chunk)) Chunk :: match(op
+  (.code(bytes)) "\(Chunk.joined(values))\(bytes)"
+  (.constant(n)) constant(n)
+  (.host(name)) {
+    index := position(module.*.hosts, name)
+    if(index < 0) {
+      error(node, "the host has no \(name)")
+    }
+    "\(Chunk.joined(values))\u{10}\(leb(index))"
+  }
+  (.program) {
+    to := module.*.program
+    if(waitsFor(to)) { "\(Chunk.joined(values))\(call(to))\u{23}\u{0}\u{41}\u{0}\u{24}\u{0}" } else { "\(Chunk.joined(values))\u{1a}\(call(to))\u{41}\u{0}" }
+  }
+  (.as) match(all.get(1)
+    (.block(_, body)) {
+      was := newLocal(.narrow)
+      "\(getGlobal(2))\(setLocal(was))\(values.get(0))\u{a7}\(plus(1))\(setGlobal(2))\(code(body))\(getLocal(was))\(setGlobal(2))"
+    }
+    (_) error(node, "this has to be written out here")
+  )
+  (_) error(node, "this can't wait")
+)
+
+// Steps that give a local its value.
+define := (local: Local, value: Node(Op)) Chunk :: match(value
+  (.primitive("mut", all)) if(escapes(local.id, work.*.self.body)) { plain(local, value) } else {
+    inner := all.get(0)
+    kind := kindOf(shape(inner))
+    before := code(inner)
+    "\(before)\(if(kind == .none) { "" } else { setLocal(newSlot(local, kind, .true)) })"
+  }
+  (_) plain(local, value)
+)
+
+plain := (local: Local, value: Node(Op)) Chunk :: {
+  kind := kindOf(shape(value))
+  before := code(value)
+  if(kind == .none) { before } else { "\(before)\(setLocal(newSlot(local, kind)))" }
+}
+
+leave := (node: Node(Op), label: Local, value: Node(Op)) Chunk :: {
+  found := labels.*.fold(Label(0, -1, -1), (found, each) if(each.id == label.id) { each } else { found })
+  if(found.depth < 0) {
+    error(node, "what runs at once can't be left from inside")
+  }
+  "\(code(value))\(if(found.to >= 0 && kindOf(shape(value)) != .none) { setLocal(found.to) } else { "" })\u{c}\(leb(depth.* - found.depth - 1))\(unreachable)"
+}
+
+// A value with parts.
+assemble := (node: Node(Op), name: Text, kinds: List(Kind), parts: List(Chunk)) Chunk :: {
+  of := shape(node)
+  if(parts.length() == 0 && name != "list") { match(of, (.cases(_, _, _)) constant(caseNumber(of, name)), (_) constant(0)) } else {
+    first := if(name == "list") { constant(parts.length()) } else { if(hasCases(of)) { constant(caseNumber(of, name)) } else { "" } }
+    start := if(first == "") { 0 } else { 1 }
+    place := newLocal(.narrow)
+    all := Chunk.joined(parts.numbered((part, i) if(kinds.get(i) == .none) { part } else { "\(getLocal(place))\(part)\(store(kinds.get(i), 8 * (i + start)))" }))
+    "\(constant(8 * (parts.length() + start)))\(run(alloc))\(setLocal(place))\(if(first == "") { "" } else { "\(getLocal(place))\(first)\(store(.narrow, 0))" })\(all)\(getLocal(place))"
+  }
+}
+
+// What a case of a `match` is tested with. Gives steps to get ready, and the test of each case.
+tests := (value: Node(Op), subject: Integer, cases: List(Case(Op))) (Chunk, (Case(Op)) Chunk) :: {
+  of := shape(value)
+  tagged := hasCases(of) && any(cases, (case) any(case.tests, (test) match(test, (.case(_, _)) Bool.true, (_) Bool.false)))
+  tag := if(tagged) { newLocal(.narrow) } else { subject }
+  ready: Chunk = if(tagged) { "\(getLocal(subject))\(constant(dataStart))\u{49}\u{4}\u{7f}\(getLocal(subject))\u{5}\(getLocal(subject))\(load(.narrow, 0))\(end)\(setLocal(tag))" } else { "" }
+  one := (test: Test) Chunk :: match(test
+    (.any) constant(1)
+    (.integer(n)) "\(getLocal(subject))\u{42}\(signed(n))\u{51}"
+    (.text(text)) "\(getLocal(subject))\(literal(text))\(run(sameTexts))"
+    (.case(name, _)) "\(getLocal(tag))\(constant(caseNumber(of, name)))\u{46}"
+  )
+  (ready, (case) Chunk.joined(case.tests.numbered((test, i) if(i == 0) { one(test) } else { "\(one(test))\u{72}" })))
+}
+
+choose := (node: Node(Op), value: Node(Op), cases: List(Case(Op))) Chunk :: {
+  kind := kindOf(shape(node))
+  last := cases.length() - 1
+  two := cases.length() == 2 && match(shape(value), (.cases("Bool", _, _)) Bool.true, (_) Bool.false)
+  if(two) {
+    yes := match(cases.get(0).tests.get(0), (.case("false", _)) 1, (_) 0)
+    no := 1 - yes
+    "\(code(value))\u{4}\(typeByte(kind))\(with(depth, depth.* + 1) { code(cases.get(yes).body) })\u{5}\(with(depth, depth.* + 1) { code(cases.get(no).body) })\(end)\(after(shape(node)))"
+  } else {
+    known := kindOf(shape(value))
+    subject := newLocal(known)
+    (ready, test) := tests(value, subject, cases)
+    each := cases.numbered((case, i) if(i == last) { with(depth, depth.* + i) { code(case.body) } } else {
+      "\(test(case))\u{4}\(typeByte(kind))\(with(depth, depth.* + i + 1) { code(case.body) })\u{5}"
+    })
+    "\(code(value))\(if(known == .none) { "" } else { setLocal(subject) })\(ready)\(Chunk.joined(each))\(ends(last))\(after(shape(node)))"
+  }
+}
+
+provide := (key: Reference, local: Local, kind: Kind, value: Chunk) (Chunk, Integer) :: {
+  kept := newLocal(kind)
+  here := newSlot(local, .narrow)
+  steps: Chunk = "\(value)\(if(kind == .none) { "" } else { setLocal(kept) })\(constant(24))\(run(alloc))\(setLocal(here))\(getLocal(here))\(keyNumber(key))\(store(.narrow, 0))\(getLocal(here))\(getLocal(around.*))\(store(.narrow, 8))\(if(kind == .none) { "" } else { "\(getLocal(here))\(getLocal(kept))\(store(kind, 16))" })"
+  (steps, here)
+}
+
+primitive := (node: Node(Op), name: Text, all: List(Node(Op)), values: List(Chunk)) Chunk :: {
+  kind := kindOf(shape(node))
+  then := (bytes: Chunk) Chunk :: "\(Chunk.joined(values))\(bytes)"
+  match(name
+    ("add") then(run(addIntegers))
+    ("subtract") then(run(subtractIntegers))
+    ("multiply") then(run(multiplyIntegers))
+    ("divide") then("\(run(divisor))\u{7f}")
+    ("remainder") then("\(run(divisor))\u{81}")
+    ("negate") "\u{42}\u{0}\(then(run(subtractIntegers)))"
+    ("less") then("\u{53}")
+    ("equal") then(match(shape(all.get(0)), (.integer) "\u{51}", (.text) run(sameTexts), (.unit) constant(1), (_) "\u{46}"))
+    ("digits") then(run(digitsOf))
+    ("concat") Chunk.joined(values.numbered((value, i) if(i == 0) { value } else { "\(value)\(run(joinTexts))" }))
+    ("length") then(run(textLength))
+    ("capitalize") "\(Chunk.joined(values))\(constant(1))\u{42}\(signed(97))\u{42}\(signed(0 - 32))\(run(cased))"
+    ("lower") "\(Chunk.joined(values))\(constant(0))\u{42}\(signed(65))\u{42}\(signed(32))\(run(cased))"
+    ("listLength") then("\u{28}\u{2}\u{0}\u{ad}")
+    ("listGet") then("\(run(item))\(load(kind, 0))")
+    ("mut") {
+      inner := kindOf(shape(all.get(0)))
+      cell := newLocal(.narrow)
+      "\(run(newCell))\(setLocal(cell))\(if(inner == .none) { values.get(0) } else { "\(getLocal(cell))\(values.get(0))\(store(inner, 0))" })\(getLocal(cell))"
+    }
+    ("read") own(all.get(0), (slot) getLocal(slot.index)) { then("\(run(look))\(load(kind, 0))") }
+    ("assign") own(all.get(0), (slot) "\(values.get(1))\(setLocal(slot.index))") {
+      then(match(kindOf(shape(all.get(1))), (.none) "\u{1a}", (.narrow) run(setNarrow), (.wide) run(setWide)))
+    }
+    ("fail") "\(then(run(stop)))\(unreachable)"
+    ("print") then("\u{10}\(leb(1))")
+    (_) error(node, "WebAssembly can't do \(name) yet")
+  )
+}
+
+// What to do with a cell that is only a local, or else with one in memory.
+own := (place: Node(Op), local: (Slot) Chunk, memory: () Chunk) Chunk :: match(place
+  (.local(it)) {
+    slot := slotOf(it.id)
+    if(slot.cell) { local(slot) } else { if(slot.kind == .none) { "" } else { memory() } }
+  }
+  (_) memory()
+)
+
+make := (all: List(Node(Op))) Chunk :: match(all.get(1)
+  (.block(parameters, body)) {
+    length := newLocal(.wide)
+    list := newLocal(.narrow)
+    kind := kindOf(shape(body))
+    i := newSlot(parameters.get(0), .wide)
+    "\(code(all.get(0)))\(setLocal(length))\(startList(length, list, i))\u{2}\u{40}\u{3}\u{40}\(getLocal(i))\(getLocal(length))\u{59}\u{d}\u{1}\(if(kind == .none) { "" } else { slotAddress(list, i) })\(with(depth, depth.* + 2) { code(body) })\(store(kind, 8))\(next(i))\u{c}\u{0}\(end)\(end)\(getLocal(list))"
+  }
+  (_) error(all.get(1), "this has to be written out here")
+)
+
+startList := (length: Integer, list: Integer, i: Integer) Chunk :: "\(getLocal(length))\u{42}\u{0}\u{53}\u{4}\u{40}\u{42}\u{0}\(setLocal(length))\(end)\(getLocal(length))\u{a7}\(constant(8))\u{6c}\(plus(8))\(run(alloc))\(teeLocal(list))\(getLocal(length))\u{a7}\(store(.narrow, 0))\u{42}\u{0}\(setLocal(i))"
+
+slotAddress := (list: Integer, i: Integer) Chunk :: "\(getLocal(list))\(getLocal(i))\u{a7}\(constant(8))\u{6c}\u{6a}"
+
+next := (i: Integer) Chunk :: "\(getLocal(i))\u{42}\u{1}\u{7c}\(setLocal(i))"
+
+// ---------------------------------------------------------------- waiting
+//
+// A function that may pause gets one more parameter: 0, or the frame that it left when it did. It gives its caller the frame in
+// the global `waiting`, or 0 there if it has ended. A frame has every local. One of them, `state`, says where it stopped. Going on starts the function
+// again: every step before that place is passed over, since it is only done if the state is 0.
+//
+//   if frame: get every local from it
+//   block
+//     the body: at the place it stopped the state becomes 0
+//     return
+//   end
+//   put every local in the frame, and say that this waits
+
+frameLocal := 0
+
+state := () Integer :: work.*.parameters
+
+child := () Integer :: work.*.parameters + 1
+
+newState := () Integer :: {
+  work.*.states += 1
+  work.*.states.* - 1
+}
+
+// Steps that are only done if the function isn't on its way back to where it stopped.
+going := (steps: Chunk) Chunk :: if(steps == "") { "" } else { "\(getLocal(state()))\(isZero)\u{4}\u{40}\(steps)\(end)" }
+
+// Runs something that may pause, which has the states from `from` up to the next one that is made, unless the function is on its way to another.
+reached := (from: Integer) Chunk :: "\(getLocal(state()))\(isZero)\(between(from))\u{72}"
+
+between := (from: Integer) Chunk :: "\(getLocal(state()))\(constant(from))\u{6b}\(constant(work.*.states.* - from))\u{49}"
+
+// Stops here. Going on comes back to the place with this state.
+suspend := (at: Integer) Chunk :: "\(constant(at))\(setLocal(state()))\u{c}\(leb(depth.* - 1))"
+
+// Does what a node says and puts its value in a local, if there is one (0 if not).
+flow := (node: Node(Op), to: Integer) Chunk :: if(!waits(node)) {
+  kind := kindOf(shape(node))
+  steps := with(depth, depth.* + 1) { code(node) }
+  going("\(steps)\(if(kind == .none) { "" } else { if(to == 0) { "\u{1a}" } else { setLocal(to) } })")
+} else {
+  match(node
+    (.steps(all)) Chunk.joined(all.numbered((each, i) flow(each, if(i == all.length() - 1) { to } else { 0 })))
+    (.let(local, value)) {
+      kind := kindOf(shape(value))
+      kept := if(kind == .none) { 0 } else { newLocal(kind) }
+      steps := flow(value, kept)
+      if(kept != 0) {
+        work.*.slots = work.*.slots.* + (Slot(local.id, kept, kind, .false))
+      }
+      steps
+    }
+    (.exit(label, body)) "\u{2}\u{40}\(with(labels, labels.* + (Label(label.id, depth.*, to))) { with(depth, depth.* + 1) { flow(body, to) } })\(end)"
+    (.leave(label, value)) {
+      kept := newLocal(kindOf(shape(value)))
+      found := labels.*.fold(Label(0, -1, -1), (found, each) if(each.id == label.id) { each } else { found })
+      if(found.depth < 0) {
+        error(node, "what runs at once can't be left from inside")
+      }
+      from := work.*.states.*
+      steps := with(depth, depth.* + 1) { flow(value, kept) }
+      "\(reached(from))\u{4}\u{40}\(steps)\(if(found.to > 0 && kindOf(shape(value)) != .none) { "\(getLocal(kept))\(setLocal(found.to))" } else { "" })\u{c}\(leb(depth.* - found.depth))\(end)"
+    }
+    (.loop(body)) {
+      from := work.*.states.*
+      steps := with(depth, depth.* + 2) { flow(body, 0) }
+      "\(reached(from))\u{4}\u{40}\u{3}\u{40}\(steps)\u{c}\u{0}\(end)\(unreachable)\(end)"
+    }
+    (.match(value, cases)) chooseWaiting(value, cases, to)
+    (.provide(key, value, local, body)) {
+      kept := newLocal(kindOf(shape(value)))
+      before := flow(value, kept)
+      (ready, here) := provide(key, local, kindOf(shape(value)), if(kindOf(shape(value)) == .none) { "" } else { getLocal(kept) })
+      "\(before)\(going(ready))\(with(around, here) { flow(body, to) })"
+    }
+    (.within(local, body)) with(around, contextOf(local)) { flow(body, to) }
+    (.emit(.pause, _)) {
+      at := newState()
+      "\(getLocal(state()))\(isZero)\u{4}\u{40}\(with(depth, depth.* + 1) { suspend(at) })\(end)\(getLocal(state()))\(constant(at))\u{46}\u{4}\u{40}\(constant(0))\(setLocal(state()))\(end)"
+    }
+    (.emit(.together, all)) atOnce(node, all.get(0), all.get(1))
+    (.primitive("listMake", all)) makeWaiting(all, to)
+    (_) {
+      // The operands first, each in a local, then the rest.
+      all := children(node)
+      kept := all.map((each) if(stays(each) || kindOf(shape(each)) == .none) { 0 } else { newLocal(kindOf(shape(each))) })
+      before := Chunk.joined(all.numbered((each, i) if(stays(each)) { "" } else { flow(each, kept.get(i)) }))
+      values := kept.numbered((local, i) if(stays(all.get(i))) { code(all.get(i)) } else { if(local == 0) { "" } else { getLocal(local) } })
+      kind := kindOf(shape(node))
+      finish: Chunk = if(kind == .none) { "" } else { if(to == 0) { "\u{1a}" } else { setLocal(to) } }
+      last: Chunk = match(node
+        (.call(callee, _)) if(waitsFor(callee)) { callWaiting(callee, values, finish) } else { going("\(contextFor(callee))\(Chunk.joined(values))\(call(callee))\(finish)") }
+        (.emit(op, _)) going("\(instruction(node, op, all, values))\(finish)")
+        (.data(_, name, parts)) going("\(assemble(node, name, parts.map((part) kindOf(shape(part))), values))\(finish)")
+        (.field(value, index, _, _)) going("\(Chunk.joined(values))\(load(kind, 8 * if(hasCases(shape(value))) { index + 1 } else { index }))\(finish)")
+        (.primitive(name, _)) going("\(primitive(node, name, all, values))\(finish)")
+        (_) error(node, "nothing can wait here yet")
+      )
+      "\(before)\(last)"
+    }
+  )
+}
+
+callWaiting := (to: Reference, values: List(Chunk), finish: Chunk) Chunk :: {
+  from := newState()
+  "\(reached(from))\u{4}\u{40}\(getLocal(state()))\(isZero)\u{4}\u{40}\(constant(0))\(setLocal(child()))\(end)\(constant(0))\(setLocal(state()))\(getLocal(child()))\(contextFor(to))\(Chunk.joined(values))\(call(to))\(finish)\u{23}\u{0}\u{4}\u{40}\u{23}\u{0}\(setLocal(child()))\u{41}\u{0}\u{24}\u{0}\(with(depth, depth.* + 2) { suspend(from) })\(end)\(end)"
+}
+
+chooseWaiting := (value: Node(Op), cases: List(Case(Op)), to: Integer) Chunk :: {
+  kind := kindOf(shape(value))
+  subject := newLocal(kind)
+  before := flow(value, subject)
+  last := cases.length() - 1
+  (ready, test) := tests(value, subject, cases)
+  start := work.*.states.*
+  // Which case: the one it stopped in, or else the first that fits.
+  each := cases.numbered((case, i) {
+    from := work.*.states.*
+    body := with(depth, depth.* + (i + if(i == last) { 1 } else { 2 })) { flow(case.body, to) }
+    if(i == last) { body } else { "\(getLocal(state()))\u{4}\u{7f}\(between(from))\u{5}\(test(case))\(end)\u{4}\u{40}\(body)\u{5}" }
+  })
+  tested: Chunk = "\(going(ready))\(Chunk.joined(each))\(ends(last))"
+  "\(before)\(if(work.*.states.* == start) { going(tested) } else { "\(reached(start))\u{4}\u{40}\(tested)\(end)" })"
+}
+
+makeWaiting := (all: List(Node(Op)), to: Integer) Chunk :: match(all.get(1)
+  (.block(parameters, body)) {
+    length := newLocal(.wide)
+    list := newLocal(.narrow)
+    kind := kindOf(shape(body))
+    kept := newLocal(kind)
+    i := newSlot(parameters.get(0), .wide)
+    before := flow(all.get(0), length)
+    from := work.*.states.*
+    steps := with(depth, depth.* + 3) { flow(body, kept) }
+    "\(before)\(going(startList(length, list, i)))\(reached(from))\u{4}\u{40}\u{2}\u{40}\u{3}\u{40}\(going("\(getLocal(i))\(getLocal(length))\u{59}\u{d}\u{2}"))\(steps)\(if(kind == .none) { "" } else { "\(slotAddress(list, i))\(getLocal(kept))\(store(kind, 8))" })\(next(i))\u{c}\u{0}\(end)\(end)\(end)\(if(to == 0) { "" } else { going("\(getLocal(list))\(setLocal(to))") })"
+  }
+  (_) error(all.get(1), "this has to be written out here")
+)
+
+// Each block gets a copy of this function's frame, in a state that goes straight to the block and returns after it. So it sees
+// every local as it was here.
+atOnce := (node: Node(Op), who: Node(Op), each: Node(Op)) Chunk :: match(each
+  (.block(parameters, body)) {
+    work.*.asked = .true
+    list := newLocal(.narrow)
+    before := flow(who, list)
+    frames := newLocal(.narrow)
+    n := newLocal(.narrow)
+    k := newLocal(.narrow)
+    left := newLocal(.narrow)
+    number := newSlot(parameters.get(0), .wide)
+    from := newState()
+    start := newState()
+    steps := with(labels, ()) { with(depth, depth.* + 2) { flow(body, 0) } }
+    at := (local: Integer) Chunk :: "\(getLocal(local))\(getLocal(k))\(constant(8))\u{6c}\u{6a}"
+    loop := (inner: Chunk) Chunk :: "\(constant(0))\(setLocal(k))\u{2}\u{40}\u{3}\u{40}\(getLocal(k))\(getLocal(n))\u{4f}\u{d}\u{1}\(inner)\(getLocal(k))\(plus(1))\(setLocal(k))\u{c}\u{0}\(end)\(end)"
+    self := work.*.self
+    none := Chunk.joined(self.parameters.map((local) zero(kindOf(shape(local)))))
+    fork := loop("\(at(list))\(load(.wide, 8))\(setLocal(number))\(at(frames))\(constant(frameSize()))\(run(alloc))\(teeLocal(child()))\(store(.narrow, 0))\(save(child()))")
+    "\(before)\(reached(from))\u{4}\u{40}\(going("\(run(openTogether))\(getLocal(list))\(load(.narrow, 0))\(teeLocal(n))\(constant(8))\u{6c}\(run(alloc))\(setLocal(frames))\(constant(start))\(setLocal(state()))\(fork)\(constant(from))\(setLocal(state()))"))\(getLocal(state()))\(constant(from))\u{47}\u{4}\u{40}\(getLocal(state()))\(constant(start))\u{46}\u{4}\u{40}\(constant(0))\(setLocal(state()))\(end)\(steps)\(zero(kindOf(self.returns)))\u{f}\(end)\(constant(0))\(teeLocal(state()))\(setLocal(left))\(loop("\(at(frames))\(load(.narrow, 0))\u{4}\u{40}\(at(list))\(load(.wide, 8))\u{a7}\(plus(1))\u{24}\u{2}\(at(frames))\(load(.narrow, 0))\(if(self.context) { constant(0) } else { "" })\(none)\(call(self.self))\(drop(kindOf(self.returns)))\(constant(0))\u{24}\u{2}\u{23}\u{0}\u{4}\u{40}\(constant(1))\(setLocal(left))\(constant(0))\u{24}\u{0}\u{5}\(at(frames))\(constant(0))\(store(.narrow, 0))\(end)\(end)"))\(getLocal(left))\u{4}\u{40}\(with(depth, depth.* + 2) { suspend(from) })\(end)\(run(closeTogether))\(end)"
+  }
+  (_) error(node, "this has to be written out here")
+)
+
+// Every local but the frame, with its kind.
+saved := () List(Kind) :: {
+  self := work.*.self
+  context: List(Kind) = if(self.context) { (Kind.narrow) } else { () }
+  context + self.parameters.map((local) kindOf(shape(local))).fold((), (all, kind) if(kind == .none) { all } else { all + (kind) }) + work.*.frame
+}
+
+frameSize := () Integer :: 8 * saved().length()
+
+save := (to: Integer) Chunk :: Chunk.joined(saved().numbered((kind, i) Chunk :: "\(getLocal(to))\(getLocal(i + 1))\(store(kind, 8 * i))"))
+
+restore := () Chunk :: Chunk.joined(saved().numbered((kind, i) Chunk :: "\(getLocal(frameLocal))\(load(kind, 8 * i))\(setLocal(i + 1))"))
+
+// ---------------------------------------------------------------- the module
+
+Built := struct(body: Chunk, kinds: List(Kind), data: Text, asked: Bool)
+
+build := (self: Function(Op), waits: Bool, parameters: List(Kind), frame: List(Kind)) Built :: {
+  before := if(waits) { 1 } else { 0 } + if(self.context) { 1 } else { 0 }
+  // The parameters that aren't there on the stack don't count.
+  slots := self.parameters.fold(List(Slot) :: (), (all, local) all + (Slot(local.id, before + all.fold(0, (n, slot) if(slot.kind == .none) { n } else { n + 1 }), kindOf(shape(local)), .false)))
+  it := Work(self, waits, parameters.length(), frame, slots: mut(slots), data: mut(if(self.isFunction || kindOf(self.returns) == .none) { "" } else { "\u{0}".repeat(16) }))
+  kind := kindOf(self.returns)
+  body: Chunk = with(work, it) { with(labels, ()) { with(around, if(waits) { 1 } else { 0 }) { with(depth, 0) {
+    if(waits) {
+      // The state, and the frame of what this waits for.
+      _ := newLocal(.narrow)
+      _ := newLocal(.narrow)
+      result := newLocal(kind)
+      steps := with(depth, depth.* + 1) { flow(self.body, if(kind == .none) { 0 } else { result }) }
+      "\(getLocal(frameLocal))\u{4}\u{40}\(restore())\(end)\u{2}\u{40}\(steps)\(if(kind == .none) { "" } else { getLocal(result) })\u{f}\(end)\(getLocal(frameLocal))\(isZero)\u{4}\u{40}\(constant(frameSize()))\(run(alloc))\(setLocal(frameLocal))\(end)\(save(frameLocal))\(getLocal(frameLocal))\u{24}\u{0}\(zero(kind))"
+    } else {
+      if(self.isFunction) { code(self.body) } else { kept(self, kind) }
+    }
+  } } } }
+  Built(body, it.kinds.*, it.data.*, it.asked.*)
+}
+
+// A value at the top of a file is worked out when it is first used. One that is made while drawing isn't kept.
+kept := (self: Function(Op), kind: Kind) Chunk :: if(kind == .none) { code(self.body) } else {
+  place := (offset: Integer) Chunk :: "\u{41}\(Chunk.number(.address(self.self, 8), dataStart + offset))"
+  value := newLocal(kind)
+  "\(place(0))\(load(.narrow, 0))\u{4}\(typeByte(kind))\(place(8))\(load(kind, 0))\u{5}\u{23}\u{2}\(constant(0))\u{24}\u{2}\(setLocal(newLocal(.narrow)))\(with(depth, depth.* + 1) { code(self.body) })\(setLocal(value))\(getLocal(work.*.parameters + 1))\u{24}\u{2}\u{23}\u{4}\(isZero)\u{4}\u{40}\(place(0))\(constant(1))\(store(.narrow, 0))\(place(8))\(getLocal(value))\(store(kind, 0))\(end)\(getLocal(value))\(end)"
+}
+
+unit := (self: Function(Op)) Chunk :: {
+  waits := waitsFor(self.self)
+  one: List(Kind) = (Kind.narrow)
+  none: List(Kind) = ()
+  parameters := if(waits) { one } else { none } + if(self.context) { one } else { none } + self.parameters.map((local) kindOf(shape(local))).fold(none, (all, kind) if(kind == .none) { all } else { all + (kind) })
+  first := build(self, waits, parameters, none)
+  built := if(waits) { build(self, waits, parameters, first.kinds) } else { first }
+  result := kindOf(self.returns)
+  types := (kinds: List(Kind)) Text :: "\(leb(kinds.length()))\(kinds.map(typeByte).join(""))"
+  signature: Chunk = "\u{60}\(types(parameters))\(if(result == .none) { "\u{0}" } else { "\u{1}\(typeByte(result))" })"
+  locals: Chunk = "\(leb(built.kinds.length()))\(built.kinds.map((kind) "\u{1}\(typeByte(kind))").join(""))"
+  "\(Chunk.section(1, signature))\(Chunk.section(3, Chunk.number(.index(self.self), imported())))\(Chunk.section(7, "\(Chunk.number(.length))\(locals)\(built.body)\(Chunk((.padding)))\(end)"))\(Chunk.section(8, Chunk.text(built.data)))"
+}
+
+// A function that the host provides. Its parameters and its result, if it has one, are numbers of 32 bits; a text is its address.
+Host := struct(name: Text, parameters: Integer, result: Bool)
+
+Export := struct(name: Text, function: Reference)
+
+// What every host provides: saying why a program stopped, which doesn't return, and printing a line.
+basics: List(Host) = (Host("fail", 1, .false), Host("print", 1, .false))
+
+compile := (A: Type = _, main: A, hosts: List(Host) = (), exports: List(Export) = (), layout: Layout = .patched) Text :: {
+  all := basics + hosts
+  exported := (List(Export) :: (Export("main", reference(program)))) + exports
+  whole := Module(all.map((host) host.name), reference(main))
+  compiledBinary(
+    Op: Op
+    main
+    unit: (self) with(module, whole) { unit(self) }
+    sections: with(module, whole) { sections(all, exported) }
+    layout: layout
+    primitives: ("add", "subtract", "multiply", "divide", "remainder", "negate", "less", "equal", "digits", "concat", "length", "capitalize", "lower", "listLength", "listGet", "listMake", "mut", "read", "assign", "loop", "fail", "print")
+  )
+}
+
+sections := (hosts: List(Host), exports: List(Export)) List(Section) :: {
+  n := hosts.length()
+  length := Chunk.number(.length)
+  // An empty section of no meaning, which takes the room that is left.
+  rest: Chunk = "\(Chunk((.end)))\u{0}\(length)\u{0}\(Chunk((.padding)))"
+  signature := (host: Host) Text :: "\u{60}\(leb(host.parameters))\("\u{7f}".repeat(host.parameters))\(if(host.result) { "\u{1}\u{7f}" } else { "\u{0}" })"
+  global := (value: Chunk) Chunk :: "\u{7f}\u{1}\u{41}\(value)\(end)"
+  (
+    Section("\u{0}asm\u{1}\u{0}\u{0}\u{0}")
+    Section("\u{1}\(length)\(Chunk.number(.count, n))\(hosts.map(signature).join(""))", rest, empty: "\u{60}\u{0}\u{0}")
+    Section("\u{2}\(length)\(leb(n))\(hosts.numbered((host, i) "\(named("host"))\(named(host.name))\u{0}\(leb(i))").join(""))")
+    Section("\u{3}\(length)\(Chunk.number(.count))", rest, empty: "\u{0}")
+    Section("\u{5}\(length)\u{1}\u{0}\u{10}")
+    Section("\u{6}\(length)\u{5}\(global("\u{0}"))\(global(Chunk.number(.size(8), dataStart)))\(global("\u{0}"))\(global("\u{0}"))\(global("\u{0}"))")
+    Section("\u{7}\(length)\(leb(exports.length() + 6))\(named("memory"))\u{2}\u{0}\(range(0, 5).map((i) "\(named("global\(i)"))\u{3}\(leb(i))").join(""))\(Chunk.joined(exports.map((export) "\(named(export.name))\u{0}\(Chunk.number(.index(export.function), n))")))", rest)
+    Section("\u{a}\(length)\(Chunk.number(.count))", rest, empty: "\(length)\u{0}\u{0}\(Chunk((.padding)))\(end)", byte: 1, padded: .true)
+    Section("\u{b}\(length)\u{1}\u{0}\u{41}\(leb(dataStart))\(end)\(length)", "\(Chunk((.end)))\(rest)", padded: .true)
+  )
+}

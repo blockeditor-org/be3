@@ -31,8 +31,10 @@ function lex(s: string, start = 0, line = 1, lineStart = 0, inside = false): { t
         if (s[p] === '\\') {
           const e = s[p + 1]
           if (e === '(') { parts.push(cur); cur = ''; const r = lex(s, p + 2, line, lineStart, true); parts.push(r.toks); p = r.end; line = r.line; lineStart = r.lineStart; indent = lineIndent(); continue }
+          const code = e === 'u' ? /^\{([0-9a-f]{1,6})\}/i.exec(s.slice(p + 2, p + 10)) : null
+          if (code && parseInt(code[1], 16) < 0x110000) { cur += String.fromCodePoint(parseInt(code[1], 16)); p += 2 + code[0].length; continue }
           const to = ({ n: '\n', t: '\t', '"': '"', '\\': '\\' } as Record<string, string>)[e]
-          if (to === undefined) fail(`"\\${e}" isn't an escape. Use \\n, \\t, \\", \\\\ or \\( )`)
+          if (to === undefined) fail(`"\\${e}" isn't an escape. Use \\n, \\t, \\", \\\\, \\u{2660} or \\( )`)
           cur += to; p += 2; continue
         }
         cur += s[p++]
