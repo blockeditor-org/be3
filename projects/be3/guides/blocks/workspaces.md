@@ -34,7 +34,7 @@ Home, the files' first page (`HomePage`, `projects/be3/crates/be-app-file-tree`)
 wide or medium and a page of its own where it is narrow: a button that opens the search (Ctrl+K's picker,
 `PickPurpose::GoTo`), Recent, Pinned (the pins of every workspace, once each) and Places: a row per
 visible workspace (My files first, never another account's), New workspace, Unfiled, Shared with me
-(`BlockQuery::Shared`) and Recently deleted, which are listed when empty too. The sidebar has them as
+(`BlockQuery::Shared`) and Recently Deleted, which are listed when empty too. The sidebar has them as
 a tree, whose rows that hold others have a plus; "Show only this in sidebar" in a folder's menu makes that
 folder its root, for that window. A narrow Home has them as rows with their counts, and Recent as
 cards. To a guest (`Editor::role`) Places is Shared with me alone, holding everything the guest
@@ -44,8 +44,6 @@ System, the account's own `SYSTEM_TYPES` roots, is a page the host menu opens. T
 opens that menu, and has a dot while something waits to be sent or the device is offline
 (`StandingWatch`).
 
-Shared with me and Recently deleted are pages as a folder is, so each is a derived block of the account's
-(`be_block::FilesPage`), as Unfiled is, with no content and in no list. Pressing one opens its page.
 A row whose block has
 something unread (`BlockInfo::unread`, a chat's new messages) carries its count
 as a badge at its end, as a messaging app's conversation list does.
@@ -131,7 +129,7 @@ UUIDv7, the host's imports included), each row saying which app made the block
 app creates, imports or copies and strips from what an app sends) and where it
 is used, from its backrefs other than views (an open tab) and system blocks,
 or "Not used anywhere". Its
-menu offers "Move unused to Recently deleted"; nothing is deleted
+menu offers "Move unused to Recently Deleted"; nothing is deleted
 automatically. Deleting from Unfiled detaches the block with `DELETED_FROM`
 naming Unfiled, and Restore puts it back; a restored block whose place is gone
 goes to Unfiled.

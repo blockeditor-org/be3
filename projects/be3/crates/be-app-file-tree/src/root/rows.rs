@@ -1571,7 +1571,7 @@ pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
     let block = editor.info(row.id?).get()?;
     let parent = match block.parent {
         Some(BlockParent::Root) => "Root".to_owned(),
-        Some(BlockParent::Detached) => "Recently deleted".to_owned(),
+        Some(BlockParent::Detached) => "Recently Deleted".to_owned(),
         Some(BlockParent::Unfiled) => "Unfiled".to_owned(),
         Some(BlockParent::Block(id)) => {
             let named = editor.info(id).get().map_or_else(
@@ -1579,7 +1579,7 @@ pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
                 |parent| format!("{} ({id})", parent.label(types.as_ref()).name),
             );
             match block.deleted {
-                true => format!("{named}, in Recently deleted"),
+                true => format!("{named}, in Recently Deleted"),
                 false => named,
             }
         }
