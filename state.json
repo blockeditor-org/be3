@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -49,27 +49,6 @@
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
-    {
-      "id": 84,
-      "title": "Three thorough tests fail on main, so the next deploy would",
-      "body": "They fail every time, on main 5ab888716e too, and the deploy runs them; the next one starts by itself after 21:23 UTC, so this is urgent.\n- `//projects/be3/crates/be-host:push-web-host-test` and `:own-memory-web-host-test`: `drive wait Label value=\"ada@localhost\"` times out after the press on `Button \"Ada (ada@localhost)\"` (web-test/a_push_shows….mjs:76, two_pages_write….mjs:93): the page or the menu says it otherwise now.\n- `//projects/be3/crates/beui-tests:web-test`, `docking.drive`: after the click on `#dock.tab.2` Alpha is still the shown tab. It failed at b4a14926f7 already. Find out whether the script or the dock is wrong on the HTML core; if the dock is, cure the dock.\nLook for the commit that broke each, and say it. Then run every other thorough test of be-host and beui-tests once, and name what else fails. Nothing heavy on this machine: build on the build server, one command at a time.",
-      "plan": null,
-      "branch": "b/84-thorough-2",
-      "builder": "helper",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798827005,
-      "review": {
-        "commit": "77f0ee8b7f8ae38e4ce8e88a82a67afad40a9d89",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "77f0ee8b7f8ae38e4ce8e88a82a67afad40a9d89",
-      "report": "",
-      "returned": null
-    },
     {
       "id": 76,
       "title": "The factory: `submit` runs the fixes of the crates a task changed",
@@ -89,27 +68,6 @@
       },
       "commit": "905ce1d7bc0f80c12300196e95112f2436652da4",
       "report": "`submit` now builds, in one buck2 command (projects/monorepo/buck/dev/changed.bxl), the `:fix` of each crate the branch changed, and compiles the tests of those and of the crates that depend on them and name something whose declaration changed. It refuses with what failed. It runs in whichever worktree of the clone has the branch's tip checked out with nothing uncommitted, so it works from a checkout of main's tip too, and refuses when there is none.\n\nMeasured (4-core builder, build server as cache):\n- This branch: 10 s.\n- beui-core, a method 3 crates name: 87 s. A method with a common name: 339 s.\n- be-sdk-api, a method with a common name (51 crates): 397 s the first time, 312 s the second.\n- Building the tests of every direct dependent of be-sdk-api whole took 902 s, so they go through rustc's check pass instead. Link errors are therefore still left to CI, and so is a change to what a macro expands to.\nThese are from before the review's fixes, which also count an item that moved as changed.\n\nSeen with the real build, not only the tests' fake one: a renamed beui-core method that beui-inspector still called, and an `unsafe` without its tag, were both refused with their reasons in 20 s.\n\n`check` waits for the jobs `ci` and `push autofixes` alone.\n\nTests: //projects/monorepo/crates/be-tool-factory:test passes, with three new ones. CI's workflow changed in a comment only.\n\nTo know:\n- main's protocol.md no longer had a sentence asking for `:fix`, so none was taken out. It now says what `submit` builds and to give it a 10-minute timeout.\n- A branch begun before this lands has no changed.bxl. Its builder should run `submit` with the branch's own ./scripts/factory (the old one, without the check); main's would refuse it until it is rebased.\n- buck2.md said a failing `:fix` prints only BUILD FAILED; it prints the reason, and the guide says so now.",
-      "returned": null
-    },
-    {
-      "id": 8,
-      "title": "Step 3 of files_pages.md",
-      "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.\n\nDecided by the orchestrator: removing the filter in the pane belongs to task 9, which is built on this branch and has done it; this task lands without it, and the plan says so under step 2. \"Update\" on a row that needs a newer app stays an open step of the plan, as no app can ask for the update yet.",
-      "plan": null,
-      "branch": "b/8-step-3-of-files-pages-8",
-      "builder": "files",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798826748,
-      "review": {
-        "commit": "7d19fc66cdc7738ca22ef5f686bc6e973adff534",
-        "passed": true,
-        "notes": "Read at 7d19fc66cd (b/8-step-3-of-files-pages-8): the one commit since 95f0757aaf, whose whole diff against main (0d5828ff83, still main's tip) was read for the last review and passed. It restores a_folders_page_tells_the_folders_above_it_and_opens_each, lost in the move onto main, which by reading the code presses what page.rs still draws and expects what open_folder asks; and it rewraps PROTOCOL.md's paragraph on pages with every word as it was. No builds or tests were run.\n\nSuggestion, not blocking: search_on_a_phones_page_asks_where_to_go_and_opens_it repeats most of the_search_asks_where_to_go_and_opens_what_is_picked; the picker's part could be one helper."
-      },
-      "commit": "7d19fc66cdc7738ca22ef5f686bc6e973adff534",
-      "report": "What main lacked of step 3 of files_pages.md, on b/8-step-3-of-files-pages-8, based on main at 0d5828ff83. The rest had landed with task 9 in batch 64, which is why -7 conflicted everywhere.\n\n- Search in the files offers what was shown last from the first press. On a folder's page on a phone the list was first asked for by the press, so that one had none. With a test.\n- The test that a folder's page opens each of the folders above it is back: it was lost in a move.\n- PROTOCOL.md and two decisions say what the dock (no path of the places above a page) and the order's menu (\"My order\") are now.\n\nTests run on this branch, all passing: be-app-file-tree 127 before the lost test came back, then its a_folders_page tests (3) with it; be-host-tests on_a_phone_the_files_and_settings, the_on_screen_keyboard_takes_its_room and a_sheet_rises_and_leaves, which press Search. Not run: the rest of be-host-tests.\nReviewed by a new subagent: pass.\n\nLeft undone, as decided: Update on a row that needs a newer app stays the plan's open step 3.\n\nBacklog notes (none blocking):\n- Of a row's marks that are buttons, only Restore is pressed in a test; Review, Move and the page's own Try again and More are not.\n- Small cards cut off why a block can't be read, have no marks and differ in height.\n- A path shown for a folder ends in \"/\".\n- The two tests of Search could share how they answer the picker.",
       "returned": null
     },
     {
@@ -934,20 +892,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 68,
-    "pull": 1118,
-    "branch": "factory/batch/68",
-    "base": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
-    "built": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
-    "tasks": [
-      84,
-      8
-    ],
-    "approved": null,
-    "since": 1798830945,
-    "looked": 1798830945
-  },
+  "batch": null,
   "search": {
     "batch": {
       "8": "7d19fc66cdc7738ca22ef5f686bc6e973adff534",
@@ -963,10 +908,7 @@
       69,
       86
     ],
-    "next": [
-      84,
-      8
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -1346,6 +1288,20 @@
       "batch": 66,
       "commit": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
       "at": 1798829664
+    },
+    {
+      "id": 84,
+      "title": "Three thorough tests fail on main, so the next deploy would",
+      "batch": 68,
+      "commit": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
+      "at": 1798831643
+    },
+    {
+      "id": 8,
+      "title": "Step 3 of files_pages.md",
+      "batch": 68,
+      "commit": "479b1d3d6b6cbf7c821b044f5736ca7c002ad397",
+      "at": 1798831643
     }
   ]
 }
