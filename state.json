@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 51,
+  "next_task": 53,
   "next_batch": 51,
   "inbox": 1048,
   "members": {
@@ -300,6 +300,44 @@
       "since": 1798802255,
       "review": null,
       "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 51,
+      "title": "A surface is configured while another thread submits (crash on coming back to the app)",
+      "body": "wgpu 31's way (gfx-rs/wgpu #10675) in wgpu-core 30, and a renderer's panic as a surface comes or goes ends the program rather than leaving a black window. Reviewed by the orchestrator at 5f3f414a61.",
+      "branch": "b/configure-race",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "submitted",
+      "since": 1798805760,
+      "review": {
+        "commit": "5f3f414a61eca9c86b607b04b6c8d57e3c2e2bb3",
+        "passed": true,
+        "notes": "yes"
+      },
+      "commit": "5f3f414a61eca9c86b607b04b6c8d57e3c2e2bb3",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 52,
+      "title": "A picture that only moves stays as sharp",
+      "body": "Reviewed by the orchestrator at 7578ef94c7.",
+      "branch": "b/drag-flicker",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "submitted",
+      "since": 1798805760,
+      "review": {
+        "commit": "7578ef94c7b1df5e17087e0e01a5f0d6527b6f65",
+        "passed": true,
+        "notes": "yes"
+      },
+      "commit": "7578ef94c7b1df5e17087e0e01a5f0d6527b6f65",
       "report": "",
       "returned": null
     }
