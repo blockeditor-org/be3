@@ -1127,9 +1127,10 @@ index and search it locally.
   reads more of an index's while too few of them are left (`run`): the best 50 first (`HITS`), then
   the best 400 (`HITS_MOST`) and no more.
   Where an index had others still and too few were left, the answer says so (`SearchResults::unread`).
-  Of hits with one score the newest commit comes first, then they go by name and by the folders they lie
-  in (`rank`): blocks made together, as by an import, are committed at one time, so more are read too while
-  others as good as the last shown are left.
+  Of hits with one score the newest commit comes first, then they go by name and by the
+  folders they lie in (`rank`). Blocks made together, as by an import, are committed at one
+  time, so more are read too while others as good as the last shown are left; of more than
+  `HITS_MOST` in one index, which are read goes by their commits' ids.
   The loop then cuts the shown hits' snippets (`Query::snippet`) from their
   documents' text (`search-text` with the hit's key), kept per document and
   head, and drops hits the mirror shows
@@ -1169,8 +1170,10 @@ first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
 their own name, then those a folder's name matches, and among equals the last
-opened here, the shortest name, the newest change (`BlockSummary::changed`, which only the server
-counts), then by name and by the folders they lie in (`Names::by_name`). With no text it is the newest of those types, or of any type the last opened here first.
+opened here, the shortest name, the newest change (as the server counts them,
+`BlockSummary::changed`; one it has yet to take is the newest), then by name and by the
+folders they lie in (`Names::by_name`). Each block of an import is a change of its own here,
+the last one sent the newest. With no text it is the newest of those types, or of any type the last opened here first.
 
 - **What it is made of.** The table is in memory: a row per block (name, type,
   parent), the rows in each block, and every word in order. It is made from the

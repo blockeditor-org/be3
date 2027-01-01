@@ -1864,6 +1864,11 @@ impl Session<'_> {
                     }
                 }
             }
+            // Before the search, which ranks by it.
+            step(shared, Some("the table of names"));
+            let open = self.wanted.blocks();
+            super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
+            step(shared, Some("search"));
             moved |= super::search::step(
                 peer,
                 shared,
@@ -1872,9 +1877,6 @@ impl Session<'_> {
                 &self.config.clock,
             )
             .await;
-            step(shared, Some("the table of names"));
-            let open = self.wanted.blocks();
-            super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
             step(shared, Some("unread counts"));
             moved |= crate::unread::step(peer, shared, self.replicas, &self.tasks.0).await;
             self.ask_again();
