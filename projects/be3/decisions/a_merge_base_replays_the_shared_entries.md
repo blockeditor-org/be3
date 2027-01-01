@@ -33,10 +33,11 @@ the merge.
 - **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
   far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
   such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them
-  which holds A and just those the order took past it (`CommitStore::holding_unanswered`): a commit
-  that marks edits holds nothing else past its parent, and a session's merge what it merged. Where
-  no commit holds just that, or the state no longer names an origin, what waits is set aside
-  (`Aside::Uncombined`).
+  which holds A and just those the order took past it, or, where none does, such a commit with the
+  other edits merged into it, each told by the commit that adds it
+  (`CommitStore::unanswered_past`, `replicas::with_edits`): a commit that marks edits holds nothing
+  else past its parent, and a session's merge what it merged. Where they conflict, or the state no
+  longer names an origin, what waits is set aside (`Aside::Uncombined`).
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.
