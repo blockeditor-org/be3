@@ -265,7 +265,7 @@
     {
       "id": 48,
       "title": "Android: each outermost tab is an activity",
-      "body": "projects/be3/plans/android_activities.md, steps 2 and 3.",
+      "body": "projects/be3/plans/android_activities.md, steps 2 and 3. Decided by the user: swiping a card away in the system's Recents closes that tab, so its documents are listed only under the app's own Recent and no longer among the open tabs. The files' tab can't be closed: swiping its card away ends only its activity, and the tab stays.",
       "branch": "b/48-android-each-outermost-tab-is",
       "builder": "files",
       "after": [
