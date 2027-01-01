@@ -406,7 +406,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         app.waker().install(move || woken.wake());
         let store = SHARED_STORE
             .with(|shared| shared.borrow_mut().take())
-            .unwrap_or_else(|| ContentStore::new(host.organization_id()));
+            .unwrap_or_default();
         let instance = store.next_instance();
         app.adopt::<A>(instance, host.clone(), adopted);
         let known = host.clone();

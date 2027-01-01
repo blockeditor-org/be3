@@ -95,14 +95,9 @@ pub trait Open {
         read: BlockRead,
     ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>>;
 
-    /// What `content`, of a block of `content_type`, says of itself in `organization`: none when no
-    /// type module reads it.
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>>;
+    /// What `content`, of a block of `content_type`, says of itself: none when no type module reads
+    /// it.
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>>;
 }
 
 impl Open for Modules {
@@ -122,14 +117,9 @@ impl Open for Modules {
         Box::pin(Modules::readable(self, peer, read))
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         Box::pin(async move {
-            let described = Modules::describe(self, content_type, &content, organization);
+            let described = Modules::describe(self, content_type, &content);
             described.await.ok()
         })
     }
@@ -357,10 +347,7 @@ async fn read<S: ObjectStore>(
         };
         let mut metadata = peer.metadata(&summary)?;
         let described = match &content {
-            Some(content) => {
-                let (kind, organization) = (summary.content_type, peer.organization());
-                open.describe(kind, content.clone(), organization).await
-            }
+            Some(content) => open.describe(summary.content_type, content.clone()).await,
             None => None,
         };
         let whole = match &described {

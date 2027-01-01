@@ -6,7 +6,7 @@ use super::*;
 fn a_write_on_a_head_whose_root_does_not_open_fails() {
     with_test_types(|peer, _, _| async move {
         let changed = Sections::of(&["changed"; 10]);
-        let content = be_block_client::NewContent::of(&changed, peer.organization());
+        let content = be_block_client::NewContent::of(&changed);
         for forced in [false, true] {
             let (block, head) = spoiled_head(&peer, |store, [root, _]| damage(store, root)).await;
             let saved = match forced {
