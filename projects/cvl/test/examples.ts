@@ -15,6 +15,8 @@ const expect = (what: string, r: { code: number | null; text: string }, code: nu
 
 expect('the proofs hold', cvl('check', 'proofs.cvl'), 0, /^No mistakes/)
 expect('code runs while compiling', cvl('run', 'basics.cvl'), 0, /eight is 50, jack is 10\n.*\(15, 4\)\n.*total 28, found 12, 7\n.*left -2, 2/)
+const nested = 1200; fs.writeFileSync(path.join(dir, 'nested.cvl'), `(print) := #import("std")\n\nmain := () {\n  print("\\(${'('.repeat(nested)}1${' + 1)'.repeat(nested)})")\n}\n`)
+expect('deeply nested code gets a deeper stack', cvl('run', 'nested.cvl'), 0, new RegExp(`^${nested + 1}\n$`))
 expect('a game builds', cvl('build', 'pig.cvl'), 0, /out\/rules\.md: (\d+) of \1 bytes[^]*out\/play\.js: (\d+) of \2 bytes/)
 expect('the game can be played', node(out('play.js'), '7'), 0, /Player [12] wins/)
 expect('building again does nothing', cvl('build', 'pig.cvl'), 0, /rules\.md: unchanged\nout\/play\.js: unchanged\nout\/play\.small\.js: unchanged\n0 definitions checked, 0 pieces compiled, 0 facts redone/)

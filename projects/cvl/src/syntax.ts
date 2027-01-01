@@ -66,6 +66,8 @@ export function parse(text: string): { items: Node[]; spans: Span[] } {
     let p = 0
     const at = (v: string) => toks[p].k === 'p' && toks[p].v === v
     const fail = (want: string): never => { const t = toks[p]; throw new SyntaxProblem(`expected ${want}, but found ${t.k === 'nl' ? 'the end of the line' : t.k === 'end' ? t.v : `"${t.v}"`}`, t.line, t.col) }
+    /** Is there a colon after the bracket that closes this one? */
+    const after = (q: number) => { let d = 0; do { if (toks[q].k === 'p') d += '({'.includes(toks[q].v) ? 1 : ')}'.includes(toks[q].v) ? -1 : 0; q++ } while (d); return toks[q].k === 'p' && toks[q].v === ':' }
     const sep = () => toks[p].k === 'nl' || at(',') || at(';')
     const end = (c: string | null) => c ? at(c) : toks[p].k === 'end'
     const mk = (k: string, t: Tok, x: object = {}): Node => ({ k, id: 0, tok: t, ...x })
@@ -81,12 +83,12 @@ export function parse(text: string): { items: Node[]; spans: Span[] } {
     const list = () => { const t = toks[p]; if (!at('(')) fail('"("'); p++; return mk('list', t, { items: items(')') }) }
     const block = () => { const t = toks[p]; if (!at('{')) fail('"{"'); p++; return mk('block', t, { items: items('}') }) }
     const item = (): Node => {
-      const s0 = p, t = toks[p]
+      const t = toks[p]
       if (t.k === 'name') {
         let q = p + 1; const title = toks[q].k === 'str' ? toks[q].parts![0] : null; if (title !== null) q++
         if (toks[q].k === 'p' && toks[q].v === ':') { p = q + 1; return head(mk('name', t, { v: t.v }), title as string | null) }
       }
-      if (at('(')) { const l = list(); if (at(':')) { p++; return head(l, null) } p = s0 }
+      if (at('(') && after(p)) { const l = list(); p++; return head(l, null) }
       return expr(0)
     }
     const head = (n: Node, title: string | null): Node => {
