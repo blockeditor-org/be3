@@ -4,7 +4,7 @@ Depends on: none at the plan level; see each step.
 
 An app that opens EPUB files and is good enough to read whole books in, on a phone, a desktop and above all the
 PineNote (projects/be3/guides/pinenote.md). It is basic on purpose: the book is converted to Markdown, and the app is
-a viewer of Markdown that turns pages. What the user asked for, which step 9 compares the whole with:
+a viewer of Markdown that turns pages. What the user asked for, which step 8 compares the whole with:
 
 - beui's own components and its rule for wrapping lines. No fancy typography, no justified text.
 - Pages that are turned, not a scroll; two side by side on a landscape page. A landscape picture may cover both, a
@@ -13,7 +13,7 @@ a viewer of Markdown that turns pages. What the user asked for, which step 9 com
   never the whole book at once: opening anywhere, turning back, another text size, a turned device and a resized
   window keep that word, and a long book opens as fast as a short one.
 - Looking up a selected word in a dictionary, in every app, from the menu of a selection on touch and of a right
-  click.
+  click: built (projects/be3/decisions/the_dictionary_is_be3s_own.md).
 - What has been read, guessed from how long a page stays open: shown in the book's bar, with a way back to the
   furthest place really read. Nobody else sees it, and it is the same on all of a person's devices.
 - Choosing a chapter from the book's own table of contents, with what has been read beside each.
@@ -189,36 +189,6 @@ short bar with what was read of it, from its place to the next entry's. An entry
 needs that chapter converted to have a place; they are converted in turn once it is open, and until then such an entry
 has the chapter's place. A book without contents lists its chapters by their first heading, or else "Part 3".
 
-## The dictionary
-
-**One comes with be3**: Open English WordNet's 2025 edition (https://en-word.net, CC BY 4.0, and WordNet's own licence
-for what it is made from), 128,009 entries with 107,519 meanings. With two examples a meaning it is 11.3 MB of text,
-and 3.8 MB packed with zstd in pieces of 64 KB. It is the same on every platform, works offline and sends nothing
-anywhere. It is English alone; a word it lacks says so: "“Haus” isn't in the English dictionary."
-
-Not the platform's own: Linux, the PineNote, Windows and the web have none to ask, so ours is needed in any case.
-Android's "define" hands the word to another program, which sends it on; macOS' would be a second look and a second
-way, which the VMs agents run in cannot test. Not an online one: a word would leave the device. Other languages would
-be files of the same form, from Wiktionary (CC BY-SA), once somebody asks.
-
-**Its file**: be-tool-dictionary makes it in the build from the archive pinned in third-party/dependencies.json: an
-index of the entries, irregular forms included, and the meanings in packed pieces. be-lib-dictionary reads it:
-`look_up(text)` gives each word that matches with its part of speech, meanings and examples. It tries the text as it
-stands, in lower case, its irregular form, then English's regular endings (WordNet's rules: "running" finds "run"),
-and a word of several parts ("give up") as one. The file is staged beside the apps, once.
-
-**Who answers**: one new call for every app, `look-up(text)` in `be3:app/host-services`, which the root answers from
-the file, along the way `read-data` goes. An app cannot read it itself, as it reads only its own data. The root reads
-the file at the first word asked for and keeps it. On the web that downloads it whole, so the server never learns the
-word, and the page's service worker keeps it for offline. The credit its licence asks for stands under each answer.
-
-**In beui** it is a thing of text, not of be3: `provide_dictionary` takes an async function from a text to its
-entries. Where one is provided, both menus of text, `TextContextMenu`'s (areas and fields, but not a masked one) and
-`SelectableText`'s, have "Look Up" for a selection of at most 60 bytes in one line, in the toolbar on touch and in the
-menu of a right click. The answer is beui's `Popover` at the selection, and so a sheet after a finger. Without one the
-item is not there. be-sdk-beui provides the host's for every editor, and the roots for their own text; beui-demo one
-of a few words.
-
 ## Steps
 
 ### 2. Measuring runs
@@ -265,17 +235,9 @@ the test's clock: reading, flipping, a run of pages with a picture alone, a book
 devices at once, two tabs of one, and somebody who opened it elsewhere and finds back; and `settles_at_once` for a
 turn that makes a page count.
 
-### 8. The dictionary
+### 8. The whole against the list
 
-Look Up everywhere. Not at the same time as a step of projects/be3/plans/a_smaller_app_protocol.md, which changes the
-same interface. The file, be-lib-dictionary, the call, `provide_dictionary` and the menus, in one, as none is of use
-without the others. Tests: the forms of words; the item in an area, a field, a selectable text and a password's field;
-by touch and right click; in a text block and a chat through the host; the web page offline after the first. It
-records in projects/be3/decisions/ why the dictionary is ours. Report what it adds to each download.
-
-### 9. The whole against the list
-
-Depends on: steps 7 and 8.
+Depends on: step 7.
 
 Read a book in the release build headless as the PineNote runs it, on a phone's size and a desktop's, with long,
 illustrated and right-to-left ones. Go through the user's list at the top of this plan point by point, mend what falls
