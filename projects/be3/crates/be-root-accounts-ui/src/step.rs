@@ -1,6 +1,6 @@
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Align, Align2, Direction, NodeId, Vec2};
+use beui::{Align, Align2, Direction, Justify, NodeId, Vec2};
 
 const WIDTH: Size = Size::Custom(460.0);
 /// Below this width a page is a phone's: from its top, with what goes on from it along its bottom.
@@ -27,8 +27,8 @@ pub(crate) fn inset(size: ReadSignal<Vec2>) -> Memo<Padding> {
 
 /// One of the pages the person goes through one after the other, from the first of this device's
 /// accounts to its files: a way `back`, a title and what the page asks, over its content and the
-/// `actions` that go on from it. In the middle of a room with some to spare; from the top of a
-/// narrow one, with its actions kept in view along the bottom.
+/// `actions` that go on from it, which stay in view as the content scrolls. In the middle of a room
+/// with some to spare; from the top of a narrow one, with its actions along the bottom.
 #[component]
 pub fn StepPage(
     title: Prop<String>,
@@ -36,16 +36,10 @@ pub fn StepPage(
     /// Where the button before the title leads, and the system's back.
     back: Option<Callback<()>>,
     #[prop(children)] content: Build<Children<ListItem>>,
-    actions: Option<BuildFn<Children<ListItem>>>,
+    actions: Option<Build<Children<ListItem>>>,
 ) -> NodeId {
     let description = description.memo();
     let acts = actions.is_some();
-    let actions = BuildFn::new(move || {
-        let actions = actions.map(|actions| actions.call());
-        view! {
-            <List spacing=Space::Sm>{actions.unwrap_or_default()}</List>
-        }
-    });
     let back = back.map(|back| {
         view! {
             <BackButton label="Back" on_click={back} />
@@ -54,24 +48,29 @@ pub fn StepPage(
     view! {
         <Container>|size| {
             let small = create_memo(move || size.get().x < SMALL_BELOW);
-            let padding = inset(size);
-            let height = filling(size);
-            let align = create_memo(move || match small.get() {
-                true => Align2::new(Align::Center, Align::Start),
-                false => Align2::CENTER,
+            let around = inset(size);
+            let padding = create_memo(move || match acts {
+                // The actions keep as far from the content as from the edges.
+                true => around.get().bottom(Space::None),
+                false => around.get(),
             });
             view! {
-                <List spacing=Space::None>
-                    <ListItem grow=1.0>
-                        <Scroll>
-                            <Frame
-                                padding
-                                align
-                                height={move || match small.get() {
-                                    true => Length::INTRINSIC,
-                                    false => height.get(),
-                                }}
-                            >
+                <List
+                    justify={move || match small.get() {
+                        true => Justify::Start,
+                        false => Justify::Center,
+                    }}
+                    spacing=Space::None
+                >
+                    <ListItem
+                        grow={move || match small.get() {
+                            true => 1.0,
+                            false => 0.0,
+                        }}
+                        shrink=1.0
+                    >
+                        <Scroll fit=true>
+                            <Frame padding align={Align2::new(Align::Center, Align::Start)}>
                                 <Frame width={Length::AtMost(WIDTH)}>
                                     <Container>|_size|
                                         <List spacing=SPACING>
@@ -95,18 +94,22 @@ pub fn StepPage(
                                                 </Show>
                                             </List>
                                             {content.call()}
-                                            <Show value={move || acts && !small.get()}>
-                                                {actions.call()}
-                                            </Show>
                                         </List>
                                     </Container>
                                 </Frame>
                             </Frame>
                         </Scroll>
                     </ListItem>
-                    <Show value={move || acts && small.get()}>
-                        <Frame padding>{actions.call()}</Frame>
-                    </Show>
+                    {actions.map(|actions| view! {
+                        <Frame
+                            padding={around}
+                            align={Align2::new(Align::Center, Align::Start)}
+                        >
+                            <Frame width={Length::AtMost(WIDTH)}>
+                                <List spacing=Space::Sm>{actions.call()}</List>
+                            </Frame>
+                        </Frame>
+                    })}
                 </List>
             }
         }</Container>
