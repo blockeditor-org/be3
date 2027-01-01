@@ -355,6 +355,8 @@ pub mod types {
     pub enum NotCarried {
         /// It is damaged, or some of it is nowhere to be had.
         Damaged,
+        /// The server no longer has all of it, so nobody does.
+        Lost,
         /// A newer version of the app changed it.
         Newer,
         /// What the server says of it does not check.
@@ -1601,7 +1603,8 @@ pub mod types {
         DetachAccount,
         /// Have all its files here, and then it on this device alone.
         Detach,
-        /// Go on with what `core-view.detaching` says did not.
+        /// Go on with what `core-view.detaching` says did not: where all it names is `lost`,
+        /// without that.
         DetachAgain,
         /// Detach nothing, and open the account again.
         CancelDetach,

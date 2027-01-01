@@ -1,7 +1,8 @@
 use super::*;
 
 /// How many of the files are here shows while they are had, and what keeps them from it: no
-/// connection, a failure, or files that can't be had, each by its name.
+/// connection, a failure, or files that can’t be had, each by its name: where the server lost them, it goes
+/// on without.
 #[test]
 fn how_far_a_detach_is_shows_until_it_is_done() {
     let fetched = Fetched {
@@ -28,6 +29,10 @@ fn how_far_a_detach_is_shows_until_it_is_done() {
             Detaching::Failed("The server stopped answering.".to_owned()),
         ),
         ("lacking", Detaching::Lacking(rows)),
+        (
+            "lost",
+            Detaching::Lacking(vec![lacking(Some("Scan 2019"), NotCarried::Lost)]),
+        ),
     ] {
         let name = format!("how_far_a_detach_is_shows_until_it_is_done_{name}");
         painted_page(&name, detach_page(detaching, 1_000_000_000));

@@ -8,8 +8,8 @@ use be_wasm_stack_api::{CoreCommand, CoreView, Keeps, KeptOrganization, NotOpene
 use crate::instance::InstanceCore;
 
 mod a_detach_goes_on_as_the_server_and_the_app_come_back;
+mod a_detach_names_what_the_server_lost_and_goes_on_without_it;
 mod a_detach_that_cannot_keep_the_files_says_why_and_is_tried_again;
-mod a_detach_whose_files_cannot_be_had_changes_nothing;
 mod a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in;
 mod a_gateways_refusal_is_asked_about_though_the_kept_organizations_open;
 mod a_guests_settings_at_the_root_are_its_own;

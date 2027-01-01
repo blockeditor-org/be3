@@ -45,7 +45,7 @@ fn a_detach_names_a_block_that_opens_but_whose_edits_cannot_be_saved() {
         identity: [9; 32],
         name: "Here".to_owned(),
     };
-    let detached = crate::detach::detach(to, "Counter".to_owned(), Going::default());
+    let detached = crate::detach::detach(to, "Counter".to_owned(), false, Going::default());
     let detached = runtime().block_on(detached).expect("it is answered");
     let Outcome::Lacking(rows) = detached else {
         panic!("the edit would be lost");

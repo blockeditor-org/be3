@@ -288,6 +288,7 @@ pub(crate) fn shared_by<S: ObjectStore>(owner: Option<Uuid>, peer: &Peer<S>) -> 
 pub(crate) fn not_carried(why: Why) -> NotCarried {
     match why {
         Why::Unread => NotCarried::Damaged,
+        Why::Lost => NotCarried::Lost,
         Why::Newer => NotCarried::Newer,
         Why::Forged => NotCarried::Forged,
         Why::Unsaved => NotCarried::Unsaved,

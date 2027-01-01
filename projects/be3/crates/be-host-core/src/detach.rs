@@ -7,7 +7,7 @@ use be_host_base::host;
 use be_host_stack::accounts::{self, Detached, ServerLocation};
 use be_host_stack::attach::Local;
 use be_host_stack::detach::{self, Going, Outcome};
-use be_wasm_stack_api::{LackingRow, Leaves};
+use be_wasm_stack_api::{LackingRow, Leaves, NotCarried};
 
 use crate::{Account, StackState};
 
@@ -20,6 +20,8 @@ pub struct Detaching {
     asked: Option<host::Mailbox>,
     leaves: Option<Leaves>,
     lacking: Option<Vec<LackingRow>>,
+    /// Whether the person said to go on without what the server lost.
+    without_lost: bool,
     failed: Option<String>,
 }
 
@@ -31,6 +33,7 @@ impl Detaching {
             asked: None,
             leaves: None,
             lacking: None,
+            without_lost: false,
             failed: None,
         }
     }
@@ -100,13 +103,15 @@ impl StackState {
         detaching.to = Some((local(&kept, &detaching.account), Going::default()));
     }
 
-    /// Tries again what did not go on.
+    /// Tries again what did not go on, without what the server lost once that is all it lacks.
     pub fn detach_again(&mut self) {
         if let Some(detaching) = &mut self.detaching
             && detaching.asked.is_none()
         {
             detaching.failed = None;
-            detaching.lacking = None;
+            if let Some(lacking) = detaching.lacking.take() {
+                detaching.without_lost = lacking.iter().all(|row| row.why == NotCarried::Lost);
+            }
             if self.organization.is_none() {
                 self.retry_organizations();
             }
@@ -166,7 +171,8 @@ impl StackState {
             Some((to, going)) => {
                 *going = Going::default();
                 let name = detaching.account.name.clone();
-                let detached = detach::detach(to.clone(), name, going.clone());
+                let without_lost = detaching.without_lost;
+                let detached = detach::detach(to.clone(), name, without_lost, going.clone());
                 crate::request(detached, StackState::detached)
             }
         });

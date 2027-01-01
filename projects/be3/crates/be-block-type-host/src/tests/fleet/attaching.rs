@@ -325,9 +325,16 @@ impl Accounts {
     pub(in crate::tests) async fn gather(
         &self,
     ) -> Result<(Result<Found, Vec<Lacking>>, Vec<Had>), be_block_client::ClientError> {
+        self.gather_all(false).await
+    }
+
+    async fn gather_all(
+        &self,
+        without_lost: bool,
+    ) -> Result<(Result<Found, Vec<Lacking>>, Vec<Had>), be_block_client::ClientError> {
         let told = Mutex::new(Vec::new());
         let had = |had| told.lock().unwrap().push(had);
-        let found = gather(&self.online, &mut Sends(self), &had).await?;
+        let found = gather(&self.online, without_lost, &mut Sends(self), &had).await?;
         Ok((found, told.into_inner().unwrap()))
     }
 
@@ -336,7 +343,21 @@ impl Accounts {
     pub(in crate::tests) async fn detach(
         &self,
     ) -> Result<Result<Found, Vec<Lacking>>, be_block_client::ClientError> {
-        let found = match self.gather().await?.0 {
+        self.detach_all(false).await
+    }
+
+    /// As `detach`, without what the server lost.
+    pub(in crate::tests) async fn detach_without_lost(
+        &self,
+    ) -> Result<Result<Found, Vec<Lacking>>, be_block_client::ClientError> {
+        self.detach_all(true).await
+    }
+
+    async fn detach_all(
+        &self,
+        without_lost: bool,
+    ) -> Result<Result<Found, Vec<Lacking>>, be_block_client::ClientError> {
+        let found = match self.gather_all(without_lost).await?.0 {
             Ok(found) => found,
             Err(lacking) => return Ok(Err(lacking)),
         };

@@ -527,6 +527,7 @@ fn file(row: &AttachedRow) -> File {
 pub(crate) fn not_carried(why: NotCarried) -> &'static str {
     match why {
         NotCarried::Damaged => "Damaged",
+        NotCarried::Lost => "The server has lost some of it",
         NotCarried::Newer => "Needs an update of the app",
         NotCarried::Forged => "The server’s copy can’t be trusted",
         NotCarried::Unsaved => "Has unsaved changes",

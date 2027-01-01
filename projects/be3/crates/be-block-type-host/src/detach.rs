@@ -30,6 +30,8 @@ pub struct Found {
     pub kept_private: u64,
     /// The account's own at the top whose logs do not say so.
     lacking: Vec<Lacking>,
+    /// Those that are gone on without, as the server lost what they read as.
+    lost: HashSet<Uuid>,
 }
 
 impl Found {
@@ -128,15 +130,18 @@ pub async fn find<S: ObjectStore>(from: &Peer<S>) -> Result<Found, ClientError> 
         others,
         kept_private,
         lacking,
+        lost: HashSet::new(),
     })
 }
 
 /// Fetches all the server has of the files of `from` and this device lacks, every version with
 /// them, until the server has nothing of them that is not here, telling `had` how far it is: the
 /// files, or those that can't be had. What was fetched stays on the device, so done again after a
-/// stop it goes on from there.
+/// stop it goes on from there. `without_lost` goes on without what the server lost: a file it has
+/// no more, or an older version of one.
 pub async fn gather<S: ObjectStore>(
     from: &Peer<S>,
+    without_lost: bool,
     settles: &mut impl Settles,
     had: &(dyn Fn(Had) + Sync),
 ) -> Result<Result<Found, Vec<Lacking>>, ClientError> {
@@ -168,6 +173,7 @@ pub async fn gather<S: ObjectStore>(
             };
             let why = match from.fetch_whole(summary, &got).await {
                 Ok(()) => None,
+                Err(ClientError::MissingObject(_)) => Some(Why::Lost),
                 Err(error) => Some(Why::of(error)?),
             };
             let here = here.entry(summary.id).or_default();
@@ -202,6 +208,20 @@ pub async fn gather<S: ObjectStore>(
         if again {
             continue;
         }
+        let mut found = found;
+        if without_lost {
+            for summary in &found.files {
+                let here = here.get_mut(&summary.id);
+                if let Some(here) = here.filter(|here| here.why == Some(Why::Lost)) {
+                    here.why = None;
+                    if !from.holds_newest(summary).await? {
+                        found.lost.insert(summary.id);
+                    }
+                }
+            }
+            let lost = &found.lost;
+            found.files.retain(|summary| !lost.contains(&summary.id));
+        }
         return whole(from, found, &here);
     }
 }
@@ -226,7 +246,8 @@ fn whole<S: ObjectStore>(
     let mut lacking = std::mem::take(&mut found.lacking);
     let all: HashSet<Uuid> = found.files.iter().map(|summary| summary.id).collect();
     let others = from.held_summaries();
-    let others = others.iter().filter(|summary| !all.contains(&summary.id));
+    let others = (others.iter())
+        .filter(|summary| !all.contains(&summary.id) && !found.lost.contains(&summary.id));
     for summary in found.files.iter().chain(others) {
         let block = summary.id;
         let here = here.get(&block);
@@ -301,7 +322,13 @@ pub async fn detach<S: ObjectStore>(
             match at {
                 Some(at) => made.push(own_files(from, summary, theirs[at]).await?),
                 None => {
-                    let lies = summary.parent.unwrap_or(BlockParent::Detached);
+                    let lies = match summary.parent {
+                        // What lay in one that is lost.
+                        Some(BlockParent::Block(parent)) if found.lost.contains(&parent) => {
+                            BlockParent::Block(own[1])
+                        }
+                        lies => lies.unwrap_or(BlockParent::Detached),
+                    };
                     let own = own.iter().position(|own| lies == BlockParent::Block(*own));
                     let lies = own.map_or(lies, |at| BlockParent::Block(theirs[at]));
                     let brings = to.brings(from, summary, None).await?;

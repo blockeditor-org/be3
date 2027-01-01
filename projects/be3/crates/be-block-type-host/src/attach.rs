@@ -78,6 +78,8 @@ pub enum Arrives {
 pub enum Why {
     /// It is damaged, or lies in what is not to be found.
     Unread,
+    /// The server no longer has all it lists of it, so nobody does.
+    Lost,
     /// A newer version of the app wrote it.
     Newer,
     /// What the server says of it, which has it too, is not what its signed logs say.
