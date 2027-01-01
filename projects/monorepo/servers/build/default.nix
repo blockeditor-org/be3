@@ -366,6 +366,22 @@ in
     };
   };
 
+  systemd.services.nl-factory = {
+    description = "The page that shows the agents' software factory at work (factory.py)";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.git ];
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 ${./factory}/factory.py";
+      DynamicUser = true;
+      StateDirectory = "nl-factory"; # its clones, each of which it makes again when it is gone
+      Restart = "always";
+      RestartSec = 5;
+      ProtectHome = true;
+    };
+  };
+
   systemd.services.nl-prometheus = container {
     description = "Prometheus, a year of the build server's metrics for the dashboard (prometheus.yml)";
     name = "nl-prometheus";

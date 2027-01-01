@@ -31,6 +31,9 @@ set different numbers or rules for a run; where it does, it wins over this guide
 - **A batch** is a pull request (`factory/batch/N`) of every ready task, up to 8, cherry-picked onto main. CI
   verifies it, pushes autofixes and shows changed paintings, as on any pull request, and its last job wakes the
   orchestrator.
+- **To watch it**, people open https://nl.be3.pfg.pw/factory with the dashboard's token
+  (projects/monorepo/guides/build_server.md, The dashboard). `projects/monorepo/servers/build/factory` is its code; it reads the state's
+  history, so a change to what `state.json` holds may need one there.
 - `factory` is built from the checkout it runs in. A checkout whose `factory` is of another version than the
   state is refused: run it from main's tip.
 
