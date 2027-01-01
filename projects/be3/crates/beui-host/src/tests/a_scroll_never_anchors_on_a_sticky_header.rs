@@ -15,7 +15,7 @@ fn a_scroll_never_anchors_on_a_sticky_header() {
                 <ListItem length=200.0>
                     <PlainScroll @node_ref=&scroll>
                         <List spacing=0.0>
-                            <ListItem sticky=true>
+                            <ListItem sticky=Sticky::Start>
                                 <Frame @node_ref=&header height=40.0 />
                             </ListItem>
                             <ForEach value={indices(11)}>|_: usize|

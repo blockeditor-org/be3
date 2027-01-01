@@ -2,7 +2,6 @@ use super::*;
 use crate::unstyled_pages::PlainScroll;
 use be_lib_motion::{Spring, SpringMotion};
 use beui::KeyPress;
-use beui::Sides;
 use beui::Vec2;
 use beui::WindowHandle;
 use beui::primitives::Backdrop;
@@ -25,6 +24,7 @@ use beui::{
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
 use beui::{Overflow, TextLayout, TextRun, WrapAt};
+use beui::{Sides, Sticky};
 use beui::{WindowPlacement, WindowRole};
 
 const SWATCH: f32 = 72.0;
@@ -733,7 +733,7 @@ fn StickyHeaders() -> NodeId {
                         value={groups}
                     >|(name, planets): (&'static str, &'static [&'static str])|
                         <List spacing=8.0>
-                            <ListItem sticky=true>
+                            <ListItem sticky=Sticky::Start>
                                 <StickyHeader label={name.to_owned()} />
                             </ListItem>
                             <ForEach value={planets.to_vec()}>|planet: &'static str|

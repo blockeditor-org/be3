@@ -2,7 +2,7 @@ use std::any::Any;
 use std::ops::ControlFlow;
 
 use crate::painter::Painter;
-use beui_types::Direction;
+use beui_types::{Direction, Sticky};
 use beui_types::{Rect, Sides, Vec2, pos2, vec2};
 
 use crate::base::canvas::CanvasNode;
@@ -250,11 +250,11 @@ impl OffsetNode {
         off
     }
 
-    /// How far in from the start edge what sticks there in the lists around `node`, up to `host`,
-    /// lies over it once it is scrolled to.
-    fn stuck_over(&self, doc: &Document, out: &Rects, host: NodeId, node: NodeId) -> f32 {
+    /// How far in from the start edge and from the end what sticks there in the lists around `node`,
+    /// up to `host`, lies over it once it is scrolled to.
+    fn stuck_over(&self, doc: &Document, out: &Rects, host: NodeId, node: NodeId) -> (f32, f32) {
         let scale = out.transform(Some(SpaceId::inside(host, 1))).scale;
-        let (mut over, mut child) = (0.0f32, node);
+        let (mut over, mut child) = ((0.0f32, 0.0f32), node);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             let Some(parent) = doc.arena.parent(child).filter(|above| *above != host) else {
                 break;
@@ -263,17 +263,20 @@ impl OffsetNode {
             if let Some(scroll) = element.downcast_ref::<OffsetNode>() {
                 // What sticks in there sticks to its edge, not to this one's.
                 over = if scroll.direction == self.direction {
-                    0.0
+                    (0.0, 0.0)
                 } else {
                     over
                 };
             }
             if let Some(list) = element.downcast_ref::<ListNode>() {
-                let stuck = list.sticking_before(child, self.direction);
-                let lengths = stuck.filter_map(|stuck| Some(out.get(&stuck)?.size()));
-                over = lengths.fold(over, |over, size| {
-                    over.max(self.direction.main(size) / scale)
-                });
+                for (stuck, edge) in list.sticking_over(child, self.direction) {
+                    let size = out.get(&stuck).map_or(Vec2::ZERO, |rect| rect.size());
+                    let length = self.direction.main(size) / scale;
+                    match edge {
+                        Sticky::Start => over.0 = over.0.max(length),
+                        Sticky::End => over.1 = over.1.max(length),
+                    }
+                }
             }
             child = parent;
         }
@@ -359,9 +362,10 @@ impl OffsetNode {
             ),
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
-        let before = before + self.stuck_over(doc, out, host, node);
+        let over = self.stuck_over(doc, out, host, node);
+        let before = before + over.0;
         // Not past the end, which it would be taken back from: a focus ring may reach over that.
-        let end = (end + after).min(position.content.max(offset + position.viewport));
+        let end = (end + after + over.1).min(position.content.max(offset + position.viewport));
         let shown = revealed_offset(start - before, end, offset, position.viewport);
         // At the end it is snapped to, what is as near as counts as the end is shown, or the next
         // layout would snap it back.

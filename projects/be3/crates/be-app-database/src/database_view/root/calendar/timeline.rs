@@ -12,7 +12,7 @@ use super::{
     today, weekday_abbreviation,
 };
 use crate::database_view::root::header::{Heading, Part};
-use beui::{Direction, Overflow, WrapAt};
+use beui::{Direction, Overflow, Sticky, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
 const HOUR_HEIGHT: f32 = 40.0;
@@ -51,7 +51,7 @@ pub(super) fn Timeline(
     });
     view! {
         <List spacing=Space::None>
-            <ListItem sticky=true>
+            <ListItem sticky=Sticky::Start>
                 <Frame fill=ColorRole::Background>
                     <List direction=Direction::Horizontal spacing=Space::None>
                         <Frame width={use_text_room(GUTTER)} />

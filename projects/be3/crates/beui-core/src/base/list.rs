@@ -13,7 +13,7 @@ use beui_tree::child_list::ChildList;
 use beui_types::NodeId;
 
 use beui_types::insets::pass_along;
-use beui_types::{Align, Direction, ItemSize, Justify, Sides, Sizing};
+use beui_types::{Align, Direction, ItemSize, Justify, Sides, Sizing, Sticky};
 
 #[derive(Clone, Copy)]
 pub struct ListEntry {
@@ -51,7 +51,7 @@ struct Placed {
     gap: f32,
     align: Align,
     baseline: Option<f32>,
-    sticky: bool,
+    sticky: Option<Sticky>,
 }
 
 #[derive(Default)]
@@ -346,30 +346,33 @@ impl ListNode {
                 ),
                 _ => child_rect,
             };
-            let child_rect = match item.sticky && !self.wrap {
-                true => {
+            let child_rect = match item.sticky.filter(|_| !self.wrap) {
+                Some(to) => {
                     let visible = *visible.get_or_insert_with(|| visible_of(doc, painter));
-                    self.stuck(child_rect, rect, visible)
+                    self.stuck(child_rect, rect, visible, to)
                 }
-                false => child_rect,
+                None => child_rect,
             };
             crate::layout::layout(doc, painter, item.child, child_rect, out);
         }
     }
 
-    /// Where a sticky child at `child` goes: down to the start edge of what is `visible` of
-    /// the list once that edge has passed it, but no further than the list's end.
-    fn stuck(&self, child: Rect, list: Rect, visible: Rect) -> Rect {
-        let edge = self.main_and_cross(visible.min.to_vec2()).0;
-        let (start, length) = (
-            self.main_and_cross(child.min.to_vec2()).0,
-            self.main_and_cross(child.size()).0,
-        );
-        let end = self.main_and_cross(list.max.to_vec2()).0;
-        if !edge.is_finite() || edge <= start {
+    /// Where a sticky child at `child` goes: to the edge of what is `visible` of the list while its
+    /// place is past that edge, but not out of the list.
+    fn stuck(&self, child: Rect, list: Rect, visible: Rect, to: Sticky) -> Rect {
+        let main = |at: Vec2| self.main_and_cross(at).0;
+        let (start, length) = (main(child.min.to_vec2()), main(child.size()));
+        let edge = match to {
+            Sticky::Start => main(visible.min.to_vec2()),
+            Sticky::End => main(visible.max.to_vec2()) - length,
+        };
+        if !edge.is_finite() {
             return child;
         }
-        let at = edge.min(end - length).max(start);
+        let at = match to {
+            Sticky::Start => edge.min(main(list.max.to_vec2()) - length).max(start),
+            Sticky::End => edge.max(main(list.min.to_vec2())).min(start),
+        };
         child.translate(self.axes(at - start, 0.0))
     }
 
@@ -402,19 +405,22 @@ fn visible_of(doc: &Document, painter: &Painter) -> Rect {
 }
 
 impl ListNode {
-    /// What sticks over `child` once that is scrolled to, along `direction`.
-    pub(crate) fn sticking_before(
+    /// What sticks at each edge over `child` once that is scrolled to, along `direction`.
+    pub(crate) fn sticking_over(
         &self,
         child: NodeId,
         direction: Direction,
-    ) -> impl Iterator<Item = NodeId> + '_ {
-        let along = self.direction == direction;
-        let before = self
-            .items
-            .iter()
-            .take_while(move |item| item.child != child);
-        let sticks = before.filter(move |item| along && item.size.sticky && !self.wrap);
-        sticks.map(|item| item.child)
+    ) -> impl Iterator<Item = (NodeId, Sticky)> + '_ {
+        let along = self.direction == direction && !self.wrap;
+        let mut edge = Sticky::Start;
+        let items = self.items.iter().filter(move |_| along);
+        items.filter_map(move |item| {
+            if item.child == child {
+                edge = Sticky::End;
+                return None;
+            }
+            (item.size.sticky == Some(edge)).then_some((item.child, edge))
+        })
     }
 
     /// What sticks to the edge of what scrolls it, over the rest.
@@ -422,7 +428,7 @@ impl ListNode {
         let items = self
             .items
             .iter()
-            .filter(|item| item.size.sticky && !self.wrap);
+            .filter(|item| item.size.sticky.is_some() && !self.wrap);
         items.map(|item| item.child)
     }
 }
@@ -581,7 +587,7 @@ impl Element for ListNode {
     fn pointer_children(&self, doc: &Document) -> Vec<NodeId> {
         let part = |stuck: bool| {
             let items = self.items.iter();
-            let part = items.filter(|item| (item.size.sticky && !self.wrap) == stuck);
+            let part = items.filter(|item| (item.size.sticky.is_some() && !self.wrap) == stuck);
             doc.raised_last(part.map(|item| item.child).collect())
         };
         let mut children = part(false);
@@ -628,7 +634,9 @@ impl Element for ListNode {
             Sizing {
                 rows_missing: true, ..
             } => ScrollAnchor::RowsMissing,
-            Sizing { sticky: true, .. } if !self.wrap => ScrollAnchor::Sticks,
+            Sizing {
+                sticky: Some(_), ..
+            } if !self.wrap => ScrollAnchor::Sticks,
             _ => ScrollAnchor::Holds,
         };
         let mut items = self.items.iter();

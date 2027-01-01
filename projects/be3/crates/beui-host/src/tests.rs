@@ -908,6 +908,7 @@ mod a_stacked_docks_page_runs_on_beneath_the_bars_beside_it;
 mod a_stacked_docks_page_slides_in_from_the_frame_that_opens_it;
 mod a_stacked_docks_pages_run_on_beneath_its_bar_and_rest_clear_of_it;
 mod a_stage_two_docks_deep_keeps_the_tab_of_its_document;
+mod a_sticky_foot_stays_at_the_bottom_of_its_scroll_until_it_is_reached;
 mod a_sticky_header_lies_over_a_row_raised_by_its_handles;
 mod a_sticky_header_stays_at_the_top_of_its_scroll_until_its_section_ends;
 mod a_stopped_clock_lets_an_animating_program_settle_and_pause_moves_it;
@@ -1816,7 +1817,7 @@ use crate::reactive::*;
 use crate::styled;
 use crate::styled::*;
 use crate::unstyled;
-use beui::layout::Direction;
+use beui::layout::{Direction, Sticky};
 
 #[component]
 fn BackTo(

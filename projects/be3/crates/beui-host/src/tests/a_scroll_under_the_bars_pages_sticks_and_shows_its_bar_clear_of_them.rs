@@ -20,7 +20,7 @@ fn a_scroll_under_the_bars_pages_sticks_and_shows_its_bar_clear_of_them() {
         view! {
             <Scroll @node_ref=&scroll>
                 <List spacing=Space::None>
-                    <ListItem sticky=true>
+                    <ListItem sticky=Sticky::Start>
                         <Frame @node_ref=&header height={ROW} />
                     </ListItem>
                     <Frame @node_ref=&first height=2000.0 />

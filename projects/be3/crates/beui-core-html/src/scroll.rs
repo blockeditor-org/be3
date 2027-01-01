@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
-use beui_types::insets::{CLEAR_LEFT, CLEAR_TOP};
+use beui_types::insets::{CLEAR_BOTTOM, CLEAR_LEFT, CLEAR_RIGHT, CLEAR_TOP};
 use beui_types::{Direction, Rect, ScrollPosition, Sides};
 
 use crate::node::NodeId;
@@ -170,7 +170,7 @@ pub(crate) fn reveal_focused(node: NodeId) {
         return;
     };
     let around = around(node);
-    if around.is_empty() && web::stuck_in_page(&target) > 0.0 {
+    if around.is_empty() && web::stuck_in_page(&target) != (0.0, 0.0) {
         reveal_in_page(node);
     }
     for viewer in around {
@@ -310,7 +310,12 @@ impl Scroller {
 
     pub fn set_insets(&self, insets: Sides) {
         self.insets.set(insets);
-        for (property, clear) in [(CLEAR_LEFT, insets.left), (CLEAR_TOP, insets.top)] {
+        for (property, clear) in [
+            (CLEAR_LEFT, insets.left),
+            (CLEAR_TOP, insets.top),
+            (CLEAR_RIGHT, insets.right),
+            (CLEAR_BOTTOM, insets.bottom),
+        ] {
             crate::document::set_style(self.node, property, Some(crate::css::px(clear)));
         }
     }
@@ -477,27 +482,44 @@ mod web {
         off
     }
 
-    /// How far in from the start edge what sticks there in the lists around `target`, up to
-    /// `scroller`, lies over it once it is scrolled to, as natively.
-    fn stuck_over(target: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
-        let along = if axis.horizontal { "left" } else { "top" };
-        let (mut over, mut at) = (0.0f32, Some(target.clone()));
-        while let Some(element) = at.filter(|at| at != scroller) {
-            let mut before = element.previous_element_sibling();
-            while let Some(sibling) = before {
-                let sticks = styled(&sibling, "position") == "sticky";
-                if sticks && !styled(&sibling, along).is_empty() {
-                    let (start, end) = axis.span(&sibling);
-                    over = over.max(end - start);
+    /// How far in from the start edge and from the end what sticks there in the lists around
+    /// `target`, up to `scroller`, lies over it once it is scrolled to, as natively.
+    fn stuck_over(
+        target: &web_sys::Element,
+        scroller: &web_sys::Element,
+        axis: &Axis,
+    ) -> (f32, f32) {
+        let (start, end) = match axis.horizontal {
+            true => ("left", "right"),
+            false => ("top", "bottom"),
+        };
+        let longest =
+            |mut at: Option<web_sys::Element>,
+             side: &str,
+             next: fn(&web_sys::Element) -> Option<web_sys::Element>| {
+                let mut over = 0.0f32;
+                while let Some(sibling) = at {
+                    let sticks = styled(&sibling, "position") == "sticky";
+                    if sticks && !styled(&sibling, side).is_empty() {
+                        let (start, end) = axis.span(&sibling);
+                        over = over.max(end - start);
+                    }
+                    at = next(&sibling);
                 }
-                before = sibling.previous_element_sibling();
-            }
+                over
+            };
+        let (mut over, mut at) = ((0.0f32, 0.0f32), Some(target.clone()));
+        while let Some(element) = at.filter(|at| at != scroller) {
+            let before = web_sys::Element::previous_element_sibling;
+            let after = web_sys::Element::next_element_sibling;
+            over.0 = over.0.max(longest(before(&element), start, before));
+            over.1 = over.1.max(longest(after(&element), end, after));
             at = element.parent_element();
             if let Some(above) = at.as_ref().filter(|above| *above != scroller)
                 && scrolls(above, axis.horizontal)
             {
                 // What sticks in there sticks to its edge, not to this one's.
-                over = 0.0;
+                over = (0.0, 0.0);
             }
         }
         over
@@ -515,9 +537,9 @@ mod web {
             .is_some_and(|value| matches!(value.as_str(), "auto" | "scroll"))
     }
 
-    /// How far what sticks there lies over `target` at the top of the browser's own scroll around
-    /// it.
-    pub(super) fn stuck_in_page(target: &web_sys::Element) -> f32 {
+    /// How far what sticks there lies over `target` at the top and the bottom of the browser's own
+    /// scroll around it.
+    pub(super) fn stuck_in_page(target: &web_sys::Element) -> (f32, f32) {
         let mut above = target.parent_element();
         while let Some(element) = above {
             if browser_position(&element).is_some() {
@@ -526,21 +548,24 @@ mod web {
             }
             above = element.parent_element();
         }
-        0.0
+        (0.0, 0.0)
     }
 
     /// While held, the browser scrolls an element into view clear of what sticks over its place.
     pub(super) struct Clear(Option<web_sys::HtmlElement>);
 
     impl Clear {
+        const MARGINS: [&str; 2] = ["scroll-margin-top", "scroll-margin-bottom"];
+
         pub(super) fn of(element: &web_sys::Element) -> Self {
             use wasm_bindgen::JsCast;
             let stuck = stuck_in_page(element);
             let element = element.dyn_ref::<web_sys::HtmlElement>();
-            let element = element.filter(|_| stuck > 0.0).cloned();
+            let element = element.filter(|_| stuck != (0.0, 0.0)).cloned();
             if let Some(element) = &element {
-                let margin = format!("{stuck}px");
-                let _ = element.style().set_property("scroll-margin-top", &margin);
+                for (margin, stuck) in Self::MARGINS.into_iter().zip([stuck.0, stuck.1]) {
+                    let _ = element.style().set_property(margin, &format!("{stuck}px"));
+                }
             }
             Self(element)
         }
@@ -549,7 +574,9 @@ mod web {
     impl Drop for Clear {
         fn drop(&mut self) {
             if let Some(element) = &self.0 {
-                let _ = element.style().remove_property("scroll-margin-top");
+                for margin in Self::MARGINS {
+                    let _ = element.style().remove_property(margin);
+                }
             }
         }
     }
@@ -560,7 +587,7 @@ mod web {
         scroller: &web_sys::Element,
         direction: Direction,
     ) -> bool {
-        stuck_over(target, scroller, &Axis::of(scroller, direction)) > 0.0
+        stuck_over(target, scroller, &Axis::of(scroller, direction)) != (0.0, 0.0)
     }
 
     /// Where `anchor` starts in the content of `scroller`, but for the translations of the
@@ -724,7 +751,8 @@ mod web {
             let (start, end) = axis.span(&target);
             let (start, end) = axis.part((start - off, end - off), part);
             let (before, after) = scroller.insets.get().along(direction);
-            let before = before + stuck_over(&target, &element, &axis);
+            let over = stuck_over(&target, &element, &axis);
+            let (before, after) = (before + over.0, after + over.1);
             // As natively, what is as near the followed end as counts as it is shown there.
             let revealed =
                 revealed_offset(start - before, end + after, scroller.offset.get(), viewport)

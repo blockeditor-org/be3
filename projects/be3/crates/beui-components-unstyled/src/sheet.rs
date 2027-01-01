@@ -36,13 +36,13 @@ use crate::presence::use_overlay_presence;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 use beui_view::types::Extent;
 use beui_view::types::ScrollPosition;
 use beui_view::types::{
     BackGesture, CursorIcon, DragGesture, InsetSides, PointerInput, PointerPress, PointerStage,
     Sides, Vec2, pos2, vec2,
 };
+use beui_view::types::{Direction, Sticky};
 use beui_view::types::{Key, KeyPress};
 
 /// How near a stop the sheet counts as at it, and as lowered out of sight at 0.
@@ -1154,7 +1154,7 @@ fn OutsideSheet(overlay: NodeRef, scroll: ComponentRef<ScrollApi>) -> NodeId {
 pub fn SheetGrip(#[prop(children)] face: Render<SheetGripHandle, NodeId>) -> ListItem {
     let SheetRoot { scrolls, .. } = SheetRoot::of("SheetGrip");
     view! {
-        <ListItem sticky={scrolls}>
+        <ListItem sticky={move || scrolls.get().then_some(Sticky::Start)}>
             <GripControl face />
         </ListItem>
     }
