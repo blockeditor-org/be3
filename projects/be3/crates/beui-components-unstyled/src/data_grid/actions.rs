@@ -228,7 +228,10 @@ fn fill_from_first<R: GridKey, C: GridKey>(
         false => from.columns = first,
     }
     if let Some(item) = copied(selection, source, &from).next() {
-        source.on_edit.call(GridEdit::Pasted { area: area.clone(), item });
+        source.on_edit.call(GridEdit::Pasted {
+            area: area.clone(),
+            item,
+        });
         selection.select_area(&area);
     }
 }

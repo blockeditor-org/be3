@@ -12,7 +12,9 @@ const PAGE: usize = 20;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum GoOn {
     /// To the next cell of the row, which a later `Down` comes back from.
-    Across { back: bool },
+    Across {
+        back: bool,
+    },
     /// Down a row, to the column in which what was gone across began.
     Down,
     By(isize, isize),
