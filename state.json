@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -46,16 +46,12 @@
       "builder": "picker",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798762003,
-      "review": {
-        "commit": "5055946902330f4abbdcc6a6dbbdf9e8758ccf66",
-        "passed": true,
-        "notes": "Reviewed 5055946902 by reading; no builds or tests run. All three things from the last review are fixed.\n1. Page height: the comment on `fit` says why a list keeps its largest size: the next letter may find a screenful, and growing would move the field typed in where the frame stands on what opened it. That meets the task's condition (only if it doesn't jump while typing). New is still as high as what it holds.\n2. chat.md no longer says \"with templates\".\n3. host.md says a search reads the best 50, then the best 400 and no more, and that the answer says so (SearchResults::unread).\nAlso done: Names::latest skips types no app shows, and the Ctrl+K painting is renamed to going_to_a_file_over_a_canvas_on_the_desktop, with no use of the old name left. It merges with origin/main without conflicts.\nFor the report: the desktop painting offered no kinds because it is the Ctrl+K pick (GoTo), not the canvas's own (Put); and the picker's tall box stays, by the reason above."
-      },
-      "commit": "5055946902330f4abbdcc6a6dbbdf9e8758ccf66",
+      "stage": "returned",
+      "since": 1798762993,
+      "review": null,
+      "commit": null,
       "report": "Tests: be-app-workspace 146, be-sdk-api 65, beui-demo 212; names::tests 11, going_to_a_file_opens 1, a_search_finds_a_hit_worse 1, what_is_typed_is_found_through 1, every_demo_page 2: all pass. Not run: the whole of be-host-stack and be-host-blocks, web tests, compile_fail.\n\nThe desktop painting offered no kinds because it was of another picker: Ctrl+K's Search (GoTo), which lists recent files and offers to make something only once a name is typed. The canvas's own picker (Put) shows the kinds, on the desktop too. The painting is renamed going_to_a_file_over_a_canvas_on_the_desktop.\n\nThe list's page keeps its height: the next letter may find a screenful, and growing for it would move the field typed in wherever the page stands above what opened it. New is as high as what it holds. The reason is beside `fit`.\n\nA search reads the best 50 hits of an index, then the best 400 and no more, and says when it left some unread.\n\nBacklog: a search that a newer one overtakes isn't cancelled, and widening from 50 to 400 reads the first 50 again; hits in content listed above a named file push the file that Enter opens out of view in the files' filter; the demo's ActionGridRow lies below the fold, so it has no painting of its own.",
-      "returned": null
+      "returned": "It fails CI's verification, rebased onto main and by itself: https://github.com/blockeditor-org/be3/actions/runs/53061108340/job/164307002598\n\n[2027-01-01T00:22:42.330+00:00] Action failed: root//projects/be3/crates/be-host-tests:test-shared-settings-1 (root//projects/monorepo/buck/platforms:linux_x86_64#e68ae2b1e0ef0b90) (snapshot_test)\n[2027-01-01T00:22:42.330+00:00] Remote command returned non-zero exit code 101\n[2027-01-01T00:22:42.330+00:00] Remote action digest: 'b9c5f4f59d9afe241c23c9eec06dd7796f9d795ec804a735780e3f53ab9e8809:299'\n[2027-01-01T00:22:42.330+00:00] Stdout:\n\nrunning 7 tests\ntest tests::a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost::a_request_on_a_connection_that_silently_drops_holds_settle_until_it_is_declared_lost ... ok\ntest tests::a_server_slow_to_answer_keeps_the_host_busy_until_it_does::a_server_slow_to_answer_keeps_the_host_busy_until_it_does ... ok\ntest tests::a_settings_page_of_the_same_block_lies_over_the_list::a_settings_page_of_the_same_block_lies_over_the_list ... ok\ntest tests::a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start::a_sheet_rises_and_leaves_drawn_with_no_more_pipelines_than_a_start ... ok\ntest tests::a_sheet_taking_anothers_place_dims_the_page_once::a_sheet_taking_anothers_place_dims_the_page_once ... FAILED\ntest tests::choosing_a_scale_draws_the_host_larger::choosing_a_scale_draws_the_host_larger ... ok\ntest tests::on_a_phone_a_document_swiped_to_again_goes_back_the_way_it_came::on_a_phone_a_document_swiped_to_again_goes_back_the_way_it_came ... ok\n\nfailures:\n\n---- tests::a_sheet_taking_anothers_place_dims_the_page_once::a_sheet_taking_anothers_place_dims_the_page_once stdout ----\n\nthread 'tests::a_sheet_taking_anothers_place_dims_the_page_once::a_sheet_taking_anothers_place_dims_the_page_once' (871454) panicked at projects/be3/crates/be-host-tests/src/lib.rs:1315:9:\nan e-paper panel shows the block picker opening with 2 problem(s), each drawn before, in and after its frame in /tmp/test.6e7090/panel-871156-the-block-picker-opening/problem-N.png (`stress` keeps them under target/stress):\n2 changing frames: 0 fast, 2 heavy; 0 settles\n\nHeavy updates (ms, frame, pixels, box):\n         0       1    484972  12,1236 1380x620\n         0       2      7276  12,1236 1380x620\n\nProblems:\n  #1 twice: frame 1 at 0 ms and frame 2 at 0 ms (0 ms apart) both change 7276 px at 12,1236 1380x620\n  #2 short-lived: heavy frame 1 at 0 ms is drawn over by heavy frame 2 0 ms later in 7276 px, 88 of them back as before, at 12,1236 1380x620\n\n\nThe steps so far, which `drive -` replays against ./scripts/buck run //projects/be3/crates/be-host:dev -- --fresh:\nwait 'Pane \"Files\"'\nclock stop\nholds within-frame\nwait #file-tree.filter\ntree\nclick #file-tree.host-menu\nclick #host.menu.settings\nwait #settings.display\nclick #settings.display\nclick #display.theme\nclick 'ListBoxOption \"Light\"'\nwait 'Theme now applies on'\nclick 'Button \"Close tab\"'\nwait not #display.theme\nwait not 'Theme now applies on'\ntree\nstep on\npause 400\nrecord start /tmp/test.6e7090/panel-871156-the-row-s-menu-opening\nstate\ntap #file-tree.6d792d66-696c-6573-2d6f-662d61636374.more\npause 400\nrecord stop\nstep off\nstep on\npause 400\nrecord start /tmp/test.6e7090/panel-871156-the-block-picker-opening\nstate\n"
     },
     {
       "id": 6,
@@ -253,19 +249,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 8,
-    "pull": 1057,
-    "branch": "factory/batch/8",
-    "base": "ae91cfb8a60cd91156684e1d72e0f2bcddfea1ab",
-    "built": "a4be5f8334a92ba46065de41754648358f71a932",
-    "tasks": [
-      5
-    ],
-    "approved": null,
-    "since": 1798762026,
-    "looked": 1798762839
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
