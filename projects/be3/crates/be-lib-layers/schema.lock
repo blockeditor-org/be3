@@ -34,6 +34,7 @@ struct Layer
   11 keeps_finger
   12 effect
   13 corner_radii
+  14 held
 
 newtype LayerId
 

@@ -6134,12 +6134,7 @@ pub(crate) fn DockBarsPage() -> NodeId {
                     </DockTab>
                 </DockPane>
                 <DockPane id="side">
-                    <DockTab
-                        id=4u64
-                        title="Layers"
-                        icon=beui::icons::ICON_LAYERS
-                        bare=true
-                    >
+                    <DockTab id=4u64 title="Layers" icon=beui::icons::ICON_LAYERS bare=true>
                         <LayersSide />
                     </DockTab>
                 </DockPane>
