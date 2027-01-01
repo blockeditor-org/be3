@@ -89,7 +89,7 @@ pub fn database_value_text(
             .enum_options
             .iter()
             .find(|option| option.id == *id)
-            .map_or_else(String::new, |option| option.name.clone()),
+            .map_or_else(|| GONE_CHOICE.to_owned(), |option| option.name.clone()),
         DatabaseValue::Block(reference) => block_reference_text(reference, &labels.blocks),
         DatabaseValue::Boolean(value) => value.to_string(),
         DatabaseValue::Color(color) => format!(
@@ -99,6 +99,61 @@ pub fn database_value_text(
         DatabaseValue::Date(days) => Date::from_days(*days).iso(),
         DatabaseValue::LocalDateTime(minutes) => DateTime::from_minutes(*minutes).iso(),
     }
+}
+
+/// What a cell shows whose choice was taken out of its field.
+const GONE_CHOICE: &str = "Deleted choice";
+
+/// What is wrong with a value that its field does not go with (`DatabaseField::suits`).
+pub fn misfit(cell: &CellValue, field: &DatabaseField) -> Option<&'static str> {
+    let CellValue::Value(value) = cell else {
+        return None;
+    };
+    if field.suits(value) {
+        return None;
+    }
+    Some(match (field.field_type, value) {
+        (DatabaseFieldType::Enum, DatabaseValue::Enum(_)) => "This choice was deleted",
+        (DatabaseFieldType::String, _) => "Not text",
+        (DatabaseFieldType::Number, _) => "Not a number",
+        (DatabaseFieldType::Enum, _) => "Not one of the choices",
+        (DatabaseFieldType::Block, _) => "Not a block",
+        (DatabaseFieldType::Boolean, _) => "Not true or false",
+        (DatabaseFieldType::Color, _) => "Not a color",
+        (DatabaseFieldType::Date, _) => "Not a date",
+        (DatabaseFieldType::LocalDateTime, _) => "Not a date and time",
+        (DatabaseFieldType::Relation, _) => "Not a row",
+    })
+}
+
+/// What a cell holds once `text` is typed or pasted into it: nothing for none, and the text itself
+/// where it is no value of the field (`misfit`).
+pub fn typed_cell(text: &str, field: &DatabaseField, labels: &ValueLabels) -> Option<CellValue> {
+    if text.is_empty() {
+        return None;
+    }
+    let value = match field.field_type {
+        DatabaseFieldType::String => None,
+        DatabaseFieldType::Relation => named_rows(text, field, labels).map(CellValue::Links),
+        _ => parse_cell_value(text.trim(), field).map(CellValue::Value),
+    };
+    value.or_else(|| Some(DatabaseValue::String(text.to_owned()).into()))
+}
+
+/// The rows that `text` names by their titles, each the only one with its own.
+fn named_rows(text: &str, field: &DatabaseField, labels: &ValueLabels) -> Option<Vec<RowRef>> {
+    let database = field.relation_options.database?;
+    let named = |title: &str| {
+        let rows = labels.rows.iter();
+        let mut rows = rows.filter(|(row, held)| row.database == database && *held == title);
+        let (row, _) = rows.next()?;
+        rows.next().is_none().then_some(*row)
+    };
+    let one = named(text.trim()).map(|row| vec![row]);
+    one.or_else(|| {
+        let several = field.relation_options.multiple;
+        several.then(|| text.split(", ").map(named).collect())?
+    })
 }
 
 pub fn block_reference_text(reference: &Uuid, block_labels: &HashMap<Uuid, BlockLabel>) -> String {
@@ -129,9 +184,18 @@ pub fn parse_cell_value(value: &str, field: &DatabaseField) -> Option<DatabaseVa
             .enum_options
             .iter()
             .find(|option| option.name == value)
+            .or_else(|| {
+                let value = value.to_lowercase();
+                let mut options = field.enum_options.iter();
+                options.find(|option| option.name.to_lowercase() == value)
+            })
             .map(|option| DatabaseValue::Enum(option.id)),
         DatabaseFieldType::Block | DatabaseFieldType::Relation => None,
-        DatabaseFieldType::Boolean => value.parse().ok().map(DatabaseValue::Boolean),
+        DatabaseFieldType::Boolean => value
+            .to_lowercase()
+            .parse()
+            .ok()
+            .map(DatabaseValue::Boolean),
         DatabaseFieldType::Color => {
             let value = value.strip_prefix('#')?;
             if value.len() != 8 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
