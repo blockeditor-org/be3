@@ -23,5 +23,5 @@ fn the_terminal_says_its_machine_is_offline_and_how_to_start_one() {
         .snapshot("the_terminal_says_its_machine_is_offline_and_how_to_start_one");
     harness
         .editor
-        .snapshot_light_and_on_e_paper("how_to_start_a_terminals_machine");
+        .snapshot_looks("how_to_start_a_terminals_machine");
 }

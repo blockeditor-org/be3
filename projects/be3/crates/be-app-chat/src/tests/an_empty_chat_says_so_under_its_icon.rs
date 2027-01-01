@@ -13,5 +13,5 @@ fn an_empty_chat_says_so_under_its_icon() {
     chat.run();
     chat.snapshot("an_empty_chat_says_so_under_its_icon");
     chat.editor
-        .snapshot_light_and_on_e_paper("an_empty_chat_says_so_under_its_icon");
+        .snapshot_looks("an_empty_chat_says_so_under_its_icon");
 }

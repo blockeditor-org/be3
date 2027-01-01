@@ -25,5 +25,5 @@ fn filtering_to_open_hides_the_items_that_are_done() {
     checklist.snapshot("filtering_to_open_hides_the_items_that_are_done");
     checklist
         .editor
-        .snapshot_light_and_on_e_paper("a_checklist_filtered_to_open");
+        .snapshot_looks("a_checklist_filtered_to_open");
 }

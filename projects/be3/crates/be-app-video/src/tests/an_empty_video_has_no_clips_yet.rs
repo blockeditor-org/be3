@@ -12,5 +12,5 @@ fn an_empty_video_has_no_clips_yet() {
     fixture.editor.snapshot("an_empty_video_has_no_clips_yet");
     fixture
         .editor
-        .snapshot_light_and_on_e_paper("an_empty_video_has_no_clips_yet");
+        .snapshot_looks("an_empty_video_has_no_clips_yet");
 }

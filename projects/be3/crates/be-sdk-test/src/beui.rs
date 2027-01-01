@@ -1282,22 +1282,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
-    /// Paints the editor again in the light theme, as `NAME_light`, and on e-paper, as
-    /// `NAME_e_paper`.
-    pub fn snapshot_light_and_on_e_paper(&mut self, name: &str) {
-        for (theme, of) in [
-            (beui::styled::ThemeKind::Light, "light"),
-            (beui::styled::ThemeKind::EPaper, "e_paper"),
-        ] {
-            self.set_preferences(be_sdk_api::Preferences {
-                theme,
-                ..Default::default()
-            });
-            self.settle();
-            self.snapshot(&format!("{name}_{of}"));
-        }
-    }
-
     pub fn set_surroundings(&mut self, surroundings: be_sdk_api::Surroundings) {
         let surroundings = roundtrip(surroundings, "the host's surroundings");
         self.inbox.push(Inbound::pushed(move |app| {
