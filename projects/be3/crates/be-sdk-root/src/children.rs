@@ -4034,7 +4034,9 @@ impl Children {
                 });
             }
         }
-        for child in self.shown.iter() {
+        // What one placed out of sight opens is out of sight with it.
+        let seen = |child: &&Child| child.framing || child.placement.opacity > 0.0;
+        for child in self.shown.iter().filter(seen) {
             if let Some((app, editor)) = child.hosted() {
                 child
                     .editor

@@ -680,6 +680,7 @@ pub mod types {
         /// how much it took, and the host shows it from `rect`'s top-left,
         /// clipped to `rect`.
         pub fit: Option<be_lib_geometry::Vec2>,
+        /// At 0 what the child anchors outside its views is out of sight too.
         pub opacity: f32,
         pub follows_view: bool,
         /// Set when the editor shows the child as a dialog, which the host
