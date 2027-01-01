@@ -75,6 +75,16 @@ impl DockState {
         pages.filter_map(|page| self.goes_by(page)).collect()
     }
 
+    /// What shows where `tab` is: the page over it, or itself.
+    pub(super) fn topmost(&self, tab: TabId) -> TabId {
+        let covering = self.layer(tab).and_then(|(leaf, index)| {
+            let covered = index < self.active_index(leaf);
+            self.active_entry(leaf).filter(|_| covered)
+        });
+        let covering = covering.and_then(|entry| self.shown_tab(entry));
+        covering.unwrap_or(tab)
+    }
+
     /// Where back goes from the page that `leaf` shows over another, in its pane.
     pub fn back_in_pane(&self, leaf: LeafId, mode: DockMode) -> Option<DockStep> {
         let pages = self.active_entry(leaf)?;
