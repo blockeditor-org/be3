@@ -6,6 +6,7 @@ use crate::{TextBlock, TextContent, TextLanguage};
 mod a_file_in_a_language_no_build_knows_keeps_its_extension;
 mod a_language_and_a_width_out_of_bounds_read_as_ones_within_and_keep_their_bytes;
 mod a_language_changed_on_both_sides_counts_a_conflict;
+mod a_link_references_its_block_whichever_organization_it_names;
 mod a_long_text_answers_a_document_per_part;
 mod a_long_text_is_named_by_its_start;
 mod a_replaced_child_repoints_every_block_url_naming_it;

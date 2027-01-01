@@ -5130,10 +5130,8 @@ impl<S: ObjectStore> Peer<S> {
         content: &'a C,
         expected: Option<CommitId>,
     ) -> Write<'a> {
-        Write::encoded(C::CONTENT_TYPE, content.parts(), expected).described(
-            content.references_in(self.organization()),
-            derived_metadata(content),
-        )
+        Write::encoded(C::CONTENT_TYPE, content.parts(), expected)
+            .described(content.references(), derived_metadata(content))
     }
 
     /// Seals the write and publishes it, or offline keeps it in the outbox (`Saved::Kept`):
@@ -5854,7 +5852,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn references<C: BlockContent>(&self, block: Uuid, content: &C) -> Vec<Uuid> {
-        self.resolve(block, content.references_in(self.organization()), &[])
+        self.resolve(block, content.references(), &[])
     }
 
     /// The blocks `references`, named by `block`'s content, are (`Resolver`), beside the

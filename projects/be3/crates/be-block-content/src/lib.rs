@@ -243,11 +243,6 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         Vec::new()
     }
 
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        let _ = organization;
-        self.references()
-    }
-
     fn name(&self) -> Option<String> {
         None
     }

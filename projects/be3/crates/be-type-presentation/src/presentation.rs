@@ -70,7 +70,7 @@ impl Presentation {
 impl Root for Presentation {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x7072_6573_656e_7461_7469_6f6e_0001);
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
         let held = document.root();
         let mut seen = HashSet::new();
         held.slides

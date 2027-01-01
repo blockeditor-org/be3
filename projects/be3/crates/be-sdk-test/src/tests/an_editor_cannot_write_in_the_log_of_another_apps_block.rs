@@ -21,7 +21,7 @@ fn an_editor_cannot_write_in_the_log_of_another_apps_block() {
         (Uuid::from_u128(0x07e2), false),
         (ChatContent::CONTENT_TYPE, true),
     ] {
-        let store = crate::ContentStore::new(Uuid::nil());
+        let store = crate::ContentStore::default();
         let editor = store.next_instance();
         store.runs_under(editor, Host::default(), None, vec![declared], |_| false);
         store.register(be_type_chat::registrations());

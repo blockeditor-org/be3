@@ -211,7 +211,7 @@ impl EditorView {
 impl Root for EditorView {
     const CONTENT_TYPE: Uuid = VIEW_TYPE;
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
         let held = document.root();
         let states = held.state.values();
         let mut references: Vec<Uuid> = states.flat_map(ViewState::references).collect();
