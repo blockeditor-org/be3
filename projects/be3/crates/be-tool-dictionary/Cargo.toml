@@ -1,0 +1,14 @@
+[package]
+name = "be-tool-dictionary"
+description = "Makes the dictionary be3 comes with of Open English WordNet's files"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-dictionary = { path = "../be-lib-dictionary" }
+serde = { workspace = true, features = ["default", "derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package")
+load("@root//third-party:dependencies.bzl", "dependency_archive")
+
+cargo_package()
+
+cargo_binary()
+
+dependency_archive(
+    name = "open-english-wordnet",
+    dependency_name = "open-english-wordnet",
+)
+
+# The dictionary every program with apps stages beside them (projects/be3/buck/program/defs.bzl).
+genrule(
+    name = "dictionary",
+    cmd = "$(exe :bin) $(location :open-english-wordnet) $OUT",
+    out = "english.dictionary",
+    visibility = ["PUBLIC"],
+)

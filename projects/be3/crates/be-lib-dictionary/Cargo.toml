@@ -1,0 +1,13 @@
+[package]
+name = "be-lib-dictionary"
+description = "The dictionary be3 comes with: its file, and looking a text up in it"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-wasm-schema = { path = "../be-wasm-schema" }
+zstd.workspace = true
+
+[lints]
+workspace = true
