@@ -53,7 +53,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798796827,
-      "review": null,
+      "review": {
+        "commit": "4c5594d34b411eb2b3809b75120116a62997c788",
+        "passed": true,
+        "notes": "Review of 4c5594d34b on b/8-step-3-of-files-pages-5: what it changes from a672fe0482, which failed, and how it merges with main. The branch was not built and its tests were not run; two of the new paintings were looked at.\n\nThe four things that had to be fixed:\n1. The filter in the pane: the orchestrator gave its removal to task 9, and the plan says so under step 2.\n2. Update on a row that needs a newer app: the orchestrator left it open, and it is step 3 of the plan again, with why.\n3. Tests: a_troubled_row_says_why_on_rows_and_cards covers damaged, gone, partly damaged, newer, locked, a deleted link and where a link lives, in three sizes with paintings, and several tags as a count, and it presses Restore on the row. MARKS lists every mark.\n4. The leftover comments on DockTabHandle are gone.\n\nAlso taken up: small cards say why a block can't be read, the newer case has the one wording, and \"Large icons\" is gone from the two comments. It merges with main with no conflict.\n\nSuggestions, which don't block:\n- On small cards the reason is cut to a word or so (\"Part of it i...\", \"From a n...\"). A tooltip with the whole line would help.\n- A small card still has no marks, so Move in Unfiled and the unread count are not on it (an unread name is bold).\n- Two small cards in one row differ in height where only one has a second line.\n- The path ends in \"/\" with nothing after it (\"My files /\").\n- schema.lock of be-sdk-api still lists DockPathPlace, DockGoTo and DockTab's path; verify rewrites it."
+      },
       "commit": null,
       "report": "",
       "returned": null
