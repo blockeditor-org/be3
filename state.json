@@ -236,40 +236,9 @@
       "commit": null,
       "report": "",
       "returned": null
-    },
-    {
-      "id": 22,
-      "title": "A deployment switches the build server to its configuration too",
-      "body": "The Deploy workflow does it in a job of its own, after everything that builds on that server, and checks the server by the host key in projects/monorepo/servers/known_hosts.",
-      "branch": "b/build-server-switch-3",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798764105,
-      "review": {
-        "commit": "04c923a286aef96867d1b43b5db2a40d3eb495e8",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "04c923a286aef96867d1b43b5db2a40d3eb495e8",
-      "report": "",
-      "returned": null
     }
   ],
-  "batch": {
-    "number": 11,
-    "pull": 1061,
-    "branch": "factory/batch/11",
-    "base": "a80f87246d2e35878f9df661fad2c4b5400d01ea",
-    "built": "60f576f6a87878758c519fddd9f058a8a595d2c9",
-    "tasks": [
-      22
-    ],
-    "approved": null,
-    "since": 1798764124,
-    "looked": 1798764124
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -313,6 +282,13 @@
       "batch": 10,
       "commit": "a80f87246d2e35878f9df661fad2c4b5400d01ea",
       "at": 1798764124
+    },
+    {
+      "id": 22,
+      "title": "A deployment switches the build server to its configuration too",
+      "batch": 11,
+      "commit": "60f576f6a87878758c519fddd9f058a8a595d2c9",
+      "at": 1798764360
     }
   ]
 }
