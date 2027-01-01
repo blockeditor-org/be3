@@ -9,7 +9,7 @@ fn opens_a_block_its_files_open() {
     host.click("Button \"Close tab\"");
     host.wait("Tab \"My files\" selected");
     host.run(&["settle"]);
-    host.click("TreeItem \"Canvas\"");
+    host.click("#file-tree.files > TreeItem \"Canvas\"");
     host.run(&["settle"]);
     host.snapshot("be_root_opens_a_block_its_files_open");
     host.close();

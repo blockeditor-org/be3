@@ -8,7 +8,7 @@ const COUNTS: [usize; 3] = [100, 10_000, 100_000];
 const GAME_RULES: &[u8] = include_bytes!(env!("GAME_WASM"));
 const CANVAS: &str = "#infinite-canvas.canvas";
 const CLOSE: &str = "Button \"Close tab\"";
-const BOARD: &str = "TreeItem \"Board\"";
+const BOARD: &str = "#file-tree.page > TreeItem \"Board\"";
 /// The first of its things.
 const MIDDLE: &str = "#infinite-canvas.entity.00000000-0000-0000-0000-000000000001";
 const TILE: &str = "#game.tile.4.6";
@@ -31,17 +31,13 @@ fn measure_one(settings: &Settings, server: &server::Server, count: usize) -> Re
     let mut host = Host::start(settings, SIZE)?;
     let named = |does: &str| format!("board of {count}, {does}");
     host.signs_in(server)?;
-    let folder = format!("TreeItem \"{FOLDER}\"");
     host.imports(
         &named("import"),
         settings,
         FOLDER,
         &board(count, GAME_RULES)?,
     )?;
-    if !host.shown(BOARD)? {
-        host.click(&folder)?;
-        host.wait(BOARD)?;
-    }
+    host.goes_into(FOLDER)?;
     host.memory(&named("before it is open"))?;
     host.gesture(&named("open first"), &["click", BOARD], Some(&[SHAPE]))?;
     host.memory(&named("open"))?;

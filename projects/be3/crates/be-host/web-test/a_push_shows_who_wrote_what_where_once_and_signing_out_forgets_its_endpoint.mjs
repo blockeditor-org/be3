@@ -54,7 +54,7 @@ export default async function (test) {
     }, "the server holding Dev's endpoint");
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
-    await press(test, "#dock.files.pin.child.file-tree.new");
+    await press(test, "#file-tree.tools.pin.file-tree.new");
     await press(test, "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main");
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
@@ -77,7 +77,7 @@ export default async function (test) {
     await press(test, "#share.close");
     // The share reaches Ada's files from the server.
     await ada.drive("wait", 'TreeItem "Roadmap"');
-    await press(ada, 'TreeItem "Roadmap"');
+    await press(ada, '#file-tree.files > TreeItem "Roadmap"');
     await ada.drive("wait", "#chat.draft");
 
     // With Dev's tab closed, Dev is not connected, so what Ada writes is pushed to Dev.

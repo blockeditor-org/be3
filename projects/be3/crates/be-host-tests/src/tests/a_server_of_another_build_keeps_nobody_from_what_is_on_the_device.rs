@@ -28,7 +28,7 @@ fn a_server_of_another_build_keeps_nobody_from_what_is_on_the_device() {
     host.restart();
     host.wait_still(OTHER_BUILD_TOAST);
     host.click(&format!("{OTHER_BUILD_TOAST}.dismiss"));
-    host.click("TreeItem \"Recipes\"");
+    host.click("#file-tree.files > TreeItem \"Recipes\"");
     host.wait("Soup");
     host.click("#text.surface");
     host.key("ctrl+End");
@@ -37,7 +37,7 @@ fn a_server_of_another_build_keeps_nobody_from_what_is_on_the_device() {
 
     host.restart();
     host.wait("TreeItem \"Shopping\"");
-    host.click("TreeItem \"Recipes\"");
+    host.click("#file-tree.files > TreeItem \"Recipes\"");
     host.wait("Soup and bread");
     switch_to(&mut host, "Team");
     host.wait("TreeItem \"Minutes\"");
@@ -51,7 +51,7 @@ fn a_server_of_another_build_keeps_nobody_from_what_is_on_the_device() {
     host.served_by_another_build(false);
     host.synced();
     let mut other = host.another_device();
-    other.click("TreeItem \"Recipes\"");
+    other.click("#file-tree.files > TreeItem \"Recipes\"");
     other.wait("Soup and bread");
     other.wait("TreeItem \"Shopping\"");
     other.close();

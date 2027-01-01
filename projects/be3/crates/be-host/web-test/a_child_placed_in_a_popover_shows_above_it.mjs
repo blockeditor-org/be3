@@ -9,7 +9,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press("#file-tree.tools.pin.file-tree.new");
     // The picker's row that makes one.
     await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'Pane "Canvas"');
@@ -32,7 +32,7 @@ export default async function (test) {
     await press(close);
     await drive("wait", "not", 'Tab "Canvas"');
     // The files' own row, not the one of what was closed.
-    await press('TreeItem "Canvas" description="1 item"', "right");
+    await press('#file-tree.files > TreeItem "Canvas" description="1 item"', "right");
     await press("#file-tree.more");
     await press("#file-tree.open-with");
     await press("#file-tree.open-with.777b1dfa-5369-402e-b22d-7eb56877ad4d");

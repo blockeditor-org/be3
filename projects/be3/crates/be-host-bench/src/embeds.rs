@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::documents::{EMBEDS, Embeds, FOLDER, embeds};
 use crate::{Host, LONG, SHAPE, Settings, server};
 
-const BOARD: &str = "TreeItem \"Board\"";
+const BOARD: &str = "#file-tree.page > TreeItem \"Board\"";
 /// Until a zoom that ended counts as resting, and what waits for that has begun.
 const RESTS: Duration = Duration::from_millis(300);
 
@@ -75,10 +75,7 @@ fn measure_one(
     host.signs_in(server)?;
     let file = embeds(kind, screen.columns, screen.apart, screen.embed);
     host.imports(&named("import"), settings, FOLDER, &file)?;
-    if !host.shown(BOARD)? {
-        host.run(&[screen.press, &format!("TreeItem \"{FOLDER}\"")])?;
-        host.wait(BOARD)?;
-    }
+    host.goes_into(FOLDER)?;
     host.memory(&named("before it is open"))?;
     host.gesture(&named("open"), &[screen.press, BOARD], Some(&[SHAPE]))?;
     host.within(LONG, &["pause", "3000"])?;

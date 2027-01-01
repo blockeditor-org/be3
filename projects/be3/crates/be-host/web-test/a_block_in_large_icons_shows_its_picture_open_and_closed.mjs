@@ -9,9 +9,9 @@ const TILE = 'ListBoxOption "Canvas"';
 
 export default async function (test) {
     const { drive } = test;
-    const press = async (target) => {
+    const press = async (target, ...rest) => {
         await drive("wait", target);
-        await drive("click", target);
+        await drive("click", target, ...rest);
     };
     const place = async (target) => {
         const [x, y, width, height] = (await drive("find", target)).match(/-?\d+(\.\d+)?/g).map(Number);
@@ -32,13 +32,18 @@ export default async function (test) {
         }, png.toString("base64"));
     };
 
-    await press("#dock.files.pin.child.file-tree.new");
+    await press("#file-tree.tools.pin.file-tree.new");
     // The picker's row that makes one.
     await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'TextInput "Name" value="Canvas"');
     await press('TextInput "Name" value="Canvas"');
     await drive("key", "Enter");
     await drive("wait", "#infinite-canvas.canvas");
+    // My files and the canvas beside one another.
+    await press('Tab "My files"', "right");
+    await press('MenuItem "Split with next tab"');
+    await drive("wait", "#infinite-canvas.canvas");
+    await drive("settle");
     const stage = await place("#infinite-canvas.canvas");
     const at = (x, y) => [Math.round(stage.x + stage.width * x), Math.round(stage.y + stage.height * y)];
     await press("#infinite-canvas.dock.tool.Rectangle");
@@ -66,11 +71,14 @@ export default async function (test) {
     };
 
     const display = async (name) => {
-        await press("#dock.files.menu");
-        await press("#dock.files.menu.file-tree.view");
-        await press(`#dock.files.menu.child.file-tree.display.${name}`);
+        // Of two panes side by side in a tab, each has a menu of this name: My files is first.
+        const shown = /(#dock(?:\.editors)?\.menu) at (\S+) size (\d+)x(\d+)/.exec(await drive("tree"));
+        const [, menu, at, width, height] = shown;
+        const [x, y] = at.split(",").map(Number);
+        await drive("click", `${x + width / 2},${y + height / 2}`);
+        await press(`${menu}.file-tree.view`);
+        await press(`${menu}.child.file-tree.display.${name}`);
     };
-    await press('TreeItem "My files"');
     await display("large-icons");
     await shown("while it is open");
 
@@ -124,7 +132,7 @@ export default async function (test) {
     await shown("once its app was started again");
 
     await press('Tab "Canvas"');
-    await press('Button "Close tab"');
+    await press('Button "Close document"');
     await drive("wait", "not", "#infinite-canvas.canvas");
     // A preview drawn live stays so while it is placed: placed again, it is a thumbnail's.
     await display("compact-tree");

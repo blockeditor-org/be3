@@ -999,22 +999,29 @@ fn file_row(host: &mut HostTest, title: &str) -> String {
     row_part(host, title, "row")
 }
 
+/// The `part` of the row of the files called `title`: the sidebar's where a page lists the same.
 fn row_part(host: &mut HostTest, title: &str, part: &str) -> String {
     let tree = host.tree();
     let row = format!("TreeItem \"{title}\"");
-    let mut among = false;
-    tree.lines()
-        .filter(|line| {
-            if line.contains("TreeItem ") {
-                among = line.contains(&row);
-            }
-            among
-        })
-        .flat_map(str::split_whitespace)
-        .filter(|word| !word.starts_with("#file-tree.recent."))
-        .find(|word| word.starts_with("#file-tree.") && word.ends_with(&format!(".{part}")))
+    let (mut among, mut within) = (false, "");
+    let parts: Vec<String> = tree.lines().filter_map(|line| {
+        if line.contains("TreeItem ") {
+            among = line.contains(&row);
+        }
+        let mut ids = line.split_whitespace().filter(|word| word.starts_with("#file-tree."));
+        if let Some(files) = ids.clone().find(|id| matches!(*id, "#file-tree.files" | "#file-tree.page")) {
+            within = files;
+        }
+        let id = ids.find(|id| {
+            among && !id.starts_with("#file-tree.recent.") && id.ends_with(&format!(".{part}"))
+        })?;
+        Some(format!("{within} > {id}"))
+    }).collect();
+    let sidebars = parts.iter().find(|part| part.starts_with("#file-tree.files"));
+    sidebars
+        .or(parts.first())
         .unwrap_or_else(|| panic!("the file row {title:?} has no {part} in\n{tree}"))
-        .to_owned()
+        .clone()
 }
 
 fn open_beui_demo(host: &mut HostTest) {
@@ -1377,7 +1384,7 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });
-    host.settles_at_once("the text opening", |host| tap(host, "TreeItem \"N\""));
+    host.settles_at_once("the text opening", |host| tap(host, "#file-tree.files > TreeItem \"N\""));
 }
 
 /// What a person does with a chat and in the files pane, each settling at once on an e-paper
@@ -1408,7 +1415,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
         tap(host, "SearchInput \"Search files\"");
     });
     tap(host, "Button \"Close tab\"");
-    host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));
+    host.settles_at_once("the chat opening", |host| tap(host, "#file-tree.files > TreeItem \"Talk\""));
     // By a finger as the rest: a mouse left there has the button say its name.
     tap(host, "#file-tree.tools.pin.file-tree.new");
     let chat = kind_of_block(host, "Chat");
@@ -1425,7 +1432,7 @@ fn work_on_a_canvas(host: &mut HostTest) {
     host.wait("TreeItem \"Canvas\"");
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the canvas opening", |host| {
-        tap(host, "TreeItem \"Canvas\"")
+        tap(host, "#file-tree.files > TreeItem \"Canvas\"")
     });
     let (x, y, width, height) = host.place("#infinite-canvas.canvas");
     let at = |across: f32, down: f32| format!("{:.0},{:.0}", x + width * across, y + height * down);

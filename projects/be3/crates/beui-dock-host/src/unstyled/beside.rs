@@ -1,6 +1,6 @@
 //! The pane that stands beside the others of its tree (`DockState::first_page_pane`): the tree draws
 //! it as any other pane, without a bar, where it has the width, and else leaves it out, and lays it
-//! over the page while it has the dock's focus.
+//! over the page once it is shown, for as long as it has the dock's focus.
 
 use beui_components_unstyled::Overlay;
 use beui_view::drag::Candidate;
@@ -66,7 +66,7 @@ impl State {
         state.first_page_pane(tree).filter(|_| cramped)
     }
 
-    /// `DockState::focused_tab`, or where that is left out for want of room the page.
+    /// `DockState::focused_tab`, or where that is left out for want of room the page beside it.
     pub(super) fn focused_tab(&self, state: &DockState) -> Option<TabId> {
         let instead = (self.cramped).with(|cramped| focused_instead(state, cramped));
         instead.or_else(|| state.focused_tab())
@@ -170,8 +170,9 @@ impl State {
     }
 }
 
-/// Follows whether `tree` has room for the pane that stands beside its others. That pane, laid over them from where `within` starts while
-/// it has the focus. `CarriedOut` closes it too.
+/// The pane of `tree` that stands beside its others where there is room, which this follows: laid
+/// over them where there is none, from where `within` starts, while it has the focus and until
+/// something is carried out of it (`CarriedOut`).
 #[component]
 pub(super) fn DockPaneOver(dock: State, tree: Tree, within: NodeRef) -> NodeId {
     let state = dock.state;

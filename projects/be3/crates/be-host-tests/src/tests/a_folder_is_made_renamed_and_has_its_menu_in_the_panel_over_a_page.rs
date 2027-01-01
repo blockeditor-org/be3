@@ -12,7 +12,12 @@ fn a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page() {
     host.wait("#dock.over");
     glide(&mut host);
 
-    makes_a_folder(&mut host, "Plans");
+    host.click("#file-tree.tools.pin.file-tree.new");
+    choose_type(&mut host, "Folder");
+    host.wait("TextInput \"Name\" value=\"Folder\" focused");
+    host.type_text("Plans");
+    host.key("Enter");
+    host.wait("TreeItem \"Plans\" focused");
     assert!(host.shown("#dock.over"), "{}", host.tree());
 
     let menu = row_menu(&mut host, "Plans");
@@ -32,4 +37,5 @@ fn a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page() {
 
     host.run(&["click", "700,500"]);
     host.gone("#dock.over");
+    host.close();
 }
