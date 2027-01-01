@@ -73,7 +73,7 @@
       "title": "The database plan: one animation however far the zoom goes",
       "body": "The orchestrator's own change of the plan and of the guide for orchestrators.",
       "plan": null,
-      "branch": "b/database-zoom",
+      "branch": "b/database-zoom-2",
       "builder": null,
       "after": [
         72
@@ -316,7 +316,7 @@
       "title": "Plans for one file type (pull request 1114)",
       "body": "The user's plans and decisions, docs alone: one_file_type.md, replacing_a_frozen_type.md and what is left of unanswered_edits.md, brought onto task 14's branch, which had done that plan's first step. Read by the orchestrator.",
       "plan": null,
-      "branch": "b/plans-1114",
+      "branch": "b/plans-1114-2",
       "builder": null,
       "after": [
         14
