@@ -2,6 +2,7 @@ use super::*;
 
 mod every_themes_chart_colours_stay_apart_for_every_eye_and_on_their_fill;
 mod every_themes_fill_behind_text_lets_it_be_read;
+mod every_themes_icon_of_a_kind_stands_out;
 mod every_themes_muted_text_can_be_read_wherever_it_lies;
 mod every_themes_warning_can_be_read;
 

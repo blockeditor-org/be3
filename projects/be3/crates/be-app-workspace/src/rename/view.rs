@@ -318,7 +318,7 @@ fn RenameBody(
                             color={move || {
                                 shown
                                     .get()
-                                    .map_or(TextColor::Muted, |color| TextColor::Custom(theme.own_color(color)))
+                                    .map_or(TextColor::Muted, |color| TextColor::Custom(theme.icon_color(color)))
                             }}
                             size=TextSize::Title
                             align=TextAlign::Center
@@ -431,7 +431,7 @@ fn IconTile(
     });
     let color = create_memo(move || {
         shown.get().map_or(TextColor::Muted, |color| {
-            TextColor::Custom(theme.own_color(color))
+            TextColor::Custom(theme.icon_color(color))
         })
     });
     view! {
