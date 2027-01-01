@@ -797,19 +797,34 @@ impl History {
     }
 
     /// The commit both histories hold (`nearest_in`), of either, that holds the most of the order,
-    /// or of two that hold as much, this one's.
+    /// or of two that hold as much, this one's unless the other goes on from it.
     fn meets(&self, other: &History, numbered: bool) -> Option<CommitId> {
         match (
             self.nearest_in(other, numbered),
             other.nearest_in(self, numbered),
         ) {
             (Some(ours), Some(theirs))
-                if other.commits[&theirs].order > self.commits[&ours].order =>
+                if other.commits[&theirs].order > self.commits[&ours].order
+                    || other.under([theirs]).contains(&ours) =>
             {
                 Some(theirs)
             }
             (ours, theirs) => ours.or(theirs),
         }
+    }
+
+    /// The commits in the histories of `commits`, all in this one.
+    fn under(&self, commits: impl IntoIterator<Item = CommitId>) -> HashSet<CommitId> {
+        let mut below = HashSet::new();
+        let mut queue: Vec<CommitId> = commits.into_iter().collect();
+        while let Some(id) = queue.pop() {
+            for parent in &self.commits[&id].parents {
+                if below.insert(*parent) {
+                    queue.push(*parent);
+                }
+            }
+        }
+        below
     }
 
     /// Of the commits `other` holds all of that no other such commit goes on from, the one that
@@ -841,15 +856,7 @@ impl History {
             }
             held.extend(merges);
         }
-        let mut below = HashSet::new();
-        let mut queue: Vec<CommitId> = held.iter().copied().collect();
-        while let Some(id) = queue.pop() {
-            for parent in &self.commits[&id].parents {
-                if below.insert(*parent) {
-                    queue.push(*parent);
-                }
-            }
-        }
+        let below = self.under(held.iter().copied());
         held.into_iter()
             .filter(|id| !below.contains(id))
             .min_by_key(|id| {
