@@ -153,7 +153,7 @@ impl Evaluator<'_> {
 
     fn referred(&self, reference: &Reference) -> Lot {
         let referred = match reference {
-            Reference::This(column) => Ok(self.book.worked_out(self.place.beside(*column)).into()),
+            Reference::This(column) => Ok(self.book.beside(self.place, *column).into()),
             Reference::All(table, column) => {
                 let places = self.book.column_places(*table, *column);
                 places.map(|places| self.book.all_worked_out(places))
@@ -215,12 +215,15 @@ impl Evaluator<'_> {
 
     fn call(&self, function: Function, arguments: &[Expression]) -> Result<Lot, Error> {
         let value = match (function, arguments) {
-            (Function::Sum, of) => Value::of_number(sum(&numbers(&self.lists(of)?))),
-            (Function::Average, of) => average(&numbers(&self.lists(of)?)),
-            (Function::Min, of) => outermost(self.lists(of)?, Ordering::Less)?,
-            (Function::Max, of) => outermost(self.lists(of)?, Ordering::Greater)?,
-            (Function::Count, of) => count(&self.lists(of)?),
-            (Function::Median, of) => median(numbers(&self.lists(of)?)),
+            (
+                Function::Sum
+                | Function::Average
+                | Function::Min
+                | Function::Max
+                | Function::Count
+                | Function::Median,
+                of,
+            ) => together(function, self.lists(of)?)?,
             (Function::SumIf, [among, is, of]) => {
                 Value::of_number(sum(&numbers(&self.met(among, is, of)?.all())))
             }
@@ -331,6 +334,28 @@ impl Evaluator<'_> {
                 },
             ),
         }
+    }
+}
+
+/// What a function that makes one value of many makes of a list with no error in it.
+fn together(function: Function, values: Vec<Value>) -> Result<Value, Error> {
+    Ok(match function {
+        Function::Sum => Value::of_number(sum(&numbers(&values))),
+        Function::Average => average(&numbers(&values)),
+        Function::Min => outermost(values, Ordering::Less)?,
+        Function::Max => outermost(values, Ordering::Greater)?,
+        Function::Count => count(&values),
+        Function::Median => median(numbers(&values)),
+        _ => return Err(Error::Syntax),
+    })
+}
+
+impl Function {
+    /// What the function makes of these values, as of a column that holds them.
+    pub fn over(self, values: Vec<Value>) -> Value {
+        let error = values.iter().find_map(Value::error).cloned();
+        let result = error.map_or_else(|| together(self, values), Err);
+        result.unwrap_or_else(Value::Error)
     }
 }
 
