@@ -24,6 +24,8 @@ struct AccessListing
   5 host
   6 offered
 
+struct AccountCameFromArgs
+
 struct AccountDeviceArgs
 
 struct AccountMutesArgs
@@ -372,6 +374,11 @@ struct BlocksWriteContentArgs
   3 retired bytes
   4 retired replace
   5 content
+
+struct CameFrom
+  1 block
+  2 account
+  3 at
 
 struct CapturedChord
   1 held
@@ -2406,6 +2413,7 @@ enum ShellMessage
   33 TryAgain
   34 TouchIgnored
   35 Notify
+  36 AttachAccount
 
 struct ShellOpeningArgs
 
@@ -2891,6 +2899,7 @@ interface account
   18 mutes
   19 standing
   20 device
+  21 came_from
 
 interface app
   1 editor.new

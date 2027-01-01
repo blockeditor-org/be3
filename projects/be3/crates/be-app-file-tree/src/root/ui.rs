@@ -5,10 +5,12 @@ use std::rc::Rc;
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
+use be_sdk_beui::account::Account;
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
+use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_MOVE, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES,
@@ -18,7 +20,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Rect};
 use be_sdk_beui::{
     AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, MovedBlock, NewBlock,
-    OpenRequest, PagePlace, PickPurpose, Press, block_icon_color, phone_layout,
+    OpenRequest, PagePlace, PickPurpose, Press, block_icon_color, phone_layout, utc_offset,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -525,6 +527,17 @@ fn Inspector(
         Some(Ok(None)) => "Unknown".to_owned(),
         Some(Ok(Some(size))) => size_label(size),
     });
+    let came = Account::of(editor).came_from().signal();
+    let came = create_memo(move || {
+        let block = block.get()?;
+        came.with(|came| {
+            let came = came.iter().find(|came| came.block == block)?;
+            let at = came.at.div_euclid(1000) + i64::from(utc_offset());
+            let date = DateTime::from_unix(at).date;
+            let (day, month, year) = (date.day, date.month_name(), date.year);
+            Some(format!("“{}”, {day} {month} {year}", came.account))
+        })
+    });
     let dismiss = move || inspecting.set(None);
     view! {
         <Dialog
@@ -540,6 +553,9 @@ fn Inspector(
                 <Field label="Type" value={block_type} named="type" />
                 <Field label="Author" value={author} named="author" />
                 <Field label="Parent" value={parent} named="parent" />
+                <Show value={came}>|came: ReadSignal<String>|
+                    <Field label="Came from" value={create_memo(move || came.get())} named="came-from" />
+                </Show>
                 <Field label="References" value={references} named="references" />
                 <Field label="Your access" value={access} named="access" />
                 <Field label="Generated" value={generated} named="generated" />

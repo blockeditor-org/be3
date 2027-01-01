@@ -1,11 +1,11 @@
 use super::*;
 
-/// A local account has no server to share through: Share says that it needs an account, no menu
+/// A local account has no server to share through: Share offers to attach it to one that has, no menu
 /// shows the access a block is viewed at, the files show no Shared with me, and the host menu
 /// offers no contacts, share links, agents or new recovery phrase:
 /// it has no server, and its key is kept on the device.
 #[test]
-fn sharing_from_a_local_account_says_that_it_needs_an_account() {
+fn sharing_from_a_local_account_offers_to_attach_it() {
     let mut host = HostTest::start(Options::default());
     ways_to_an_account(&mut host);
     host.click("#welcome.device");
@@ -27,8 +27,8 @@ fn sharing_from_a_local_account_says_that_it_needs_an_account() {
     host.wait("#file-tree.appearance");
     host.click("MenuItem \"Share\"");
     host.wait("Dialog \"Sharing needs an account\"");
-    host.snapshot("sharing_from_a_local_account_says_that_it_needs_an_account");
-    host.click("Button \"OK\"");
+    host.snapshot("sharing_from_a_local_account_offers_to_attach_it");
+    host.click("Button \"Cancel\"");
     host.gone("Dialog \"Sharing needs an account\"");
 
     // The document's own tab menu does not say the access it is viewed at.
@@ -40,5 +40,12 @@ fn sharing_from_a_local_account_says_that_it_needs_an_account() {
         "a local account's tab menu offers Access:\n{tree}"
     );
     host.key("Escape");
+
+    // From there the account goes to the pages that attach it, as from the host menu.
+    host.run(&["click", "TreeItem \"Text\"", "right"]);
+    host.wait("#file-tree.appearance");
+    host.click("MenuItem \"Share\"");
+    host.click("Button \"Attach to an account\"");
+    host.wait("#welcome.sign-in");
     host.close();
 }
