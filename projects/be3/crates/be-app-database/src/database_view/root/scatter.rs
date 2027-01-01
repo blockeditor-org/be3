@@ -3,11 +3,12 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, TextAlign, Vec2};
+use be_sdk_database_view::table::Line;
 use be_type_database::database::{DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
 
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
 use crate::database_view::root::header::{Heading, Whole};
 
 /// The room for the values beside the plot, and for those and the X field's name beneath it.

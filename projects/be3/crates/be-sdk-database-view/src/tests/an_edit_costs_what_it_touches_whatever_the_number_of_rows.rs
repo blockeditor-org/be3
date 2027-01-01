@@ -1,6 +1,5 @@
 use super::*;
-use crate::database_view::groups::PLACED;
-use be_type_database::database::Made;
+use crate::groups::PLACED;
 use be_type_database::database_view::FilterCondition;
 
 const EDITS: [&str; 6] = ["letter", "sorted", "hidden", "grouped", "added", "deleted"];
@@ -8,23 +7,27 @@ const EDITS: [&str; 6] = ["letter", "sorted", "hidden", "grouped", "added", "del
 /// How many rows' places each of `EDITS` works out in a view of `count` rows, sorted, filtered and
 /// grouped, of a database whose rows link to each other.
 fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
-    let mut fixture = viewed(&[
+    let (mut harness, _, fields) = table(&[
         ("Name", DatabaseFieldType::String),
         ("Rank", DatabaseFieldType::Number),
         ("Status", DatabaseFieldType::Enum),
         ("Blocks", DatabaseFieldType::Relation),
     ]);
-    let [name, rank, status, blocks] = fixture.fields[..] else {
+    let [name, rank, status, blocks] = fields[..] else {
         unreachable!("four fields were made")
     };
-    let states = [
-        fixture.option(status, "To do"),
-        fixture.option(status, "Done"),
-    ];
-    let database = fixture.database;
-    fixture.links(blocks, database, true, "Blocked by");
+    let states = ["To do", "Done"].map(|name| {
+        let (id, edit) = SchemaField::add_option(status, name);
+        harness.edit::<DatabaseContent>(None, &edit);
+        id
+    });
     let mut rows = Vec::new();
     let mut edit = Edit::default();
+    edit.0
+        .extend(SchemaField::set_links_to(blocks, Some(TABLE)).0);
+    edit.0.extend(SchemaField::set_multiple(blocks, true).0);
+    edit.0
+        .extend(SchemaField::set_inverse(blocks, "Blocked by").0);
     for index in 0..count {
         let (row, added) = Database::add_row(
             Made::default(),
@@ -38,13 +41,14 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         edit.0.extend(added.0);
     }
     let link = RowRef {
-        database,
+        database: TABLE,
         row: rows[1].as_uuid(),
     };
     edit.0.extend(Database::link(rows[0], blocks, link).0);
-    fixture.edit(&edit);
-    fixture.sort_by(Some(rank), SortDirection::Ascending);
+    harness.edit::<DatabaseContent>(None, &edit);
+    let sort = Some((rank.into(), SortDirection::Ascending));
     for edit in [
+        DatabaseView::default().set_sort(Database::VIEW_ID, sort),
         DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
         DatabaseView::add_filter(
             Database::VIEW_ID,
@@ -55,9 +59,9 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
         .1,
         DatabaseView::set_kind(Database::VIEW_ID, kind),
     ] {
-        fixture.edit(&edit);
+        harness.edit::<DatabaseContent>(None, &edit);
     }
-    fixture.settle();
+    harness.run();
 
     let named = |text: &str| DatabaseValue::String(text.into());
     let edits = [
@@ -74,14 +78,14 @@ fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
     ];
     // Once for what a first change sets up.
     let first = Database::set_value(rows[0], name, Some(&named("Row 0")));
-    fixture.edit(&first);
+    harness.edit::<DatabaseContent>(None, &first);
     edits
         .iter()
         .map(|edit| {
-            let store = fixture.harness.store();
-            store.edit::<DatabaseContent>(Some(database), edit);
+            let store = harness.store();
+            store.edit::<DatabaseContent>(Some(TABLE), edit);
             let before = PLACED.get();
-            fixture.settle();
+            harness.run();
             PLACED.get() - before
         })
         .collect()

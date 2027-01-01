@@ -12,6 +12,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId};
 use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{ChoiceMark, DatabaseValueEditor};
+use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::{CellValue, DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
@@ -20,7 +21,7 @@ use beui::styled::on_back;
 use uuid::Uuid;
 
 use crate::database_view::root::controls::{ChoicePicker, MARK};
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
 use crate::database_view::root::list::{iconic, row_title, visible_groups};
 use be_type_text::TextContent;
 use beui::{Align, Direction};

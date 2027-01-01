@@ -12,6 +12,7 @@ beui = { path = "../beui" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-sdk-database = { path = "../be-sdk-database" }
+be-sdk-database-view = { path = "../be-sdk-database-view" }
 be-sdk-ui-database = { path = "../be-sdk-ui-database" }
 be-type-database = { path = "../be-type-database" }
 be-type-text = { path = "../be-type-text" }

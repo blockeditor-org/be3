@@ -8,13 +8,13 @@ use be_type_database::database::{DatabaseValue, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use uuid::Uuid;
 
-use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
 use crate::database_view::root::header::{Heading, Part, Whole};
 use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
+use be_sdk_database_view::groups::{Group, GroupKey};
 use beui::drag::Carry;
 use beui::{Align, Direction, Overflow};
 
