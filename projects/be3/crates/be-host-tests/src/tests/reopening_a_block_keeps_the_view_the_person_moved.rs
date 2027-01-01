@@ -29,7 +29,7 @@ fn reopening_a_block_keeps_the_view_the_person_moved() {
 
     host.click("#dock.tab.2.close");
     host.gone(ARTWORK);
-    host.click("TreeItem \"Pan and Zoom\"");
+    host.click("#file-tree.files > TreeItem \"Pan and Zoom\"");
     host.wait(ARTWORK);
     host.gone("#editor.loading");
     host.run(&["settle"]);

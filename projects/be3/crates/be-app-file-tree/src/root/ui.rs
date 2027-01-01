@@ -372,6 +372,10 @@ fn FilesPage(
         >||
             <Frame
                 @node_ref={&content_node}
+                @test_id={match tree.root() {
+                    Some(_) => "file-tree.page".to_owned(),
+                    None => "file-tree.files".to_owned(),
+                }}
                 fill_insets=true
                 border={move || {
                     let into = tree.root().map(RowDrop::Into);

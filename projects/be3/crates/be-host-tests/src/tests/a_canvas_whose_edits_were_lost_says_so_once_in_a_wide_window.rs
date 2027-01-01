@@ -9,7 +9,7 @@ fn a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window() {
     lose_a_canvas_edits(&server, &mut one);
 
     other.synced();
-    other.double_click("TreeItem \"Canvas\"");
+    other.double_click("#file-tree.files > TreeItem \"Canvas\"");
     other.wait("#infinite-canvas.dock");
     other.wait(EDITS_LOST);
     other.pause(20_000);
@@ -19,7 +19,7 @@ fn a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window() {
     other.pause(1000);
     other.click("Button \"Close tab\"");
     other.gone("#infinite-canvas.dock");
-    other.double_click("TreeItem \"Canvas\"");
+    other.double_click("#file-tree.files > TreeItem \"Canvas\"");
     other.wait("#infinite-canvas.dock");
     other.synced();
     other.pause(1000);

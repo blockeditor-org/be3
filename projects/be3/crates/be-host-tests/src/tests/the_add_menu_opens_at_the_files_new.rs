@@ -4,7 +4,7 @@ use super::*;
 fn the_add_menu_opens_at_the_files_new() {
     let mut host = HostTest::start(Options::default());
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     let (new_x, new_y, new_width, new_height) = host.place("#file-tree.tools.pin.file-tree.new");
     let (menu_x, menu_y, menu_width, _) = host.place("#picker.child");
     assert!(
@@ -17,6 +17,6 @@ fn the_add_menu_opens_at_the_files_new() {
     );
     host.snapshot("the_add_menu_opens_at_the_files_new");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.close();
 }

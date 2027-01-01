@@ -8,7 +8,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press("#file-tree.tools.pin.file-tree.new");
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await drive("key", "Enter");

@@ -23,7 +23,7 @@ fn a_folder_open_in_a_tab_of_its_own_follows_its_folder() {
 
     let unfolds = row_part(&mut host, "Archive", "chevron");
     host.click(&unfolds);
-    host.run(&["click", "TreeItem \"Plans\"", "right"]);
+    host.run(&["click", "#file-tree.files > TreeItem \"Plans\"", "right"]);
     host.click("MenuItem \"Delete\"");
     host.synced();
     host.wait("#workspace.deleted.restore");

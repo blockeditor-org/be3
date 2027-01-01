@@ -7,7 +7,7 @@ fn a_text_beside_the_one_with_the_caret_takes_it_though_never_clicked() {
     let mut host = HostTest::start(Options::default());
     for name in ["One", "Two"] {
         adds(&mut host, "My files", name);
-        host.double_click(&format!("TreeItem \"{name}\""));
+        host.double_click(&format!("#file-tree.files > TreeItem \"{name}\""));
         host.wait("MultilineTextInput focused");
         host.type_text(name);
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
@@ -15,7 +15,7 @@ fn a_text_beside_the_one_with_the_caret_takes_it_though_never_clicked() {
         host.gone(&format!("Tab \"{name}\""));
     }
     for name in ["One", "Two"] {
-        host.click(&format!("TreeItem \"{name}\""));
+        host.click(&format!("#file-tree.files > TreeItem \"{name}\""));
         host.wait(&format!("Tab \"{name}\" selected"));
     }
     host.run(&["down", "Tab \"Two\""]);

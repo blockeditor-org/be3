@@ -42,7 +42,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         goes_into(&mut host, "Inner");
         goes_up_to(&mut host, "My files");
         lists_what_is_in(&mut host, "My files");
-        host.click("TreeItem \"Text\"");
+        host.click("#file-tree.page > TreeItem \"Text\"");
         host.wait("Pane \"Text\"");
         host.pause(600);
         host.click("Label value=\" Outer \"");
