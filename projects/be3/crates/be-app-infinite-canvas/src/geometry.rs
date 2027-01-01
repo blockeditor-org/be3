@@ -865,15 +865,8 @@ pub(crate) fn proportional_resize_bounds(
     let scale = match (handle.x, handle.y) {
         (0, _) => resized_height / original_height,
         (_, 0) => resized_width / original_width,
-        _ => {
-            let horizontal = resized_width / original_width;
-            let vertical = resized_height / original_height;
-            if (horizontal - 1.0).abs() >= (vertical - 1.0).abs() {
-                horizontal
-            } else {
-                vertical
-            }
-        }
+        // The larger, so that it goes smoothly from following one side to following the other.
+        _ => (resized_width / original_width).max(resized_height / original_height),
     }
     .max(MIN_SIZE / original_width)
     .max(MIN_SIZE / original_height);
