@@ -629,7 +629,7 @@
       "title": "The canvas: templates for what one makes, and no profile bar at first",
       "body": "- The bar that switches the canvas's profile (Prototyping, Vector, Raster; root/mode.rs) starts hidden; the ⋯ menu turns it on, as any bar.\n- New offers the canvas as what one wants to make, each a template of the manifest that starts in its profile with what suits it: **Mockup** (Prototyping), **Vector drawing** and **Raster drawing**. A fourth, Sheet, comes with the task for spreadsheets. They stand under a heading Canvas in More kinds; the tile Canvas among the common kinds makes a mockup. A template gives an empty canvas that is ready (the profile, a raster one's size and layer, a sensible first tool), not one with example content.\n- decisions/canvas_profile_belongs_to_the_viewer.md stands: the template sets what the document remembers as last used.",
       "plan": null,
-      "branch": "b/70-the-canvas-templates-for-what",
+      "branch": "b/70-the-canvas-templates-for-what-2",
       "builder": "canvas",
       "after": [
         69
