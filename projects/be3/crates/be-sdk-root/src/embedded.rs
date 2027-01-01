@@ -3555,6 +3555,7 @@ impl State {
                 self.painted_of.retain(|screen, _| laid_out(screen));
                 self.loading.retain(laid_out);
                 self.failed.retain(laid_out);
+                self.empty.retain(laid_out);
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));

@@ -493,8 +493,22 @@ mod web {
                 before = sibling.previous_element_sibling();
             }
             at = element.parent_element();
+            if let Some(above) = at.as_ref().filter(|above| *above != scroller)
+                && scrolls(above, axis.horizontal)
+            {
+                // What sticks in there sticks to its edge, not to this one's.
+                over = 0.0;
+            }
         }
         over
+    }
+
+    /// Whether `element` scrolls what is in it, across or down.
+    fn scrolls(element: &web_sys::Element, horizontal: bool) -> bool {
+        let overflow = if horizontal { "overflow-x" } else { "overflow-y" };
+        crate::dom::computed_style(element)
+            .and_then(|style| style.get_property_value(overflow).ok())
+            .is_some_and(|value| matches!(value.as_str(), "auto" | "scroll"))
     }
 
     /// How far what sticks there lies over `target` at the top of the browser's own scroll around
@@ -630,7 +644,7 @@ mod web {
     pub(super) fn browser_position(element: &web_sys::Element) -> Option<ScrollPosition> {
         let style = crate::dom::computed_style(element)?;
         let read = |property| style.get_property_value(property).unwrap_or_default();
-        if !matches!(read("overflow-y").as_str(), "auto" | "scroll") {
+        if !scrolls(element, false) {
             return None;
         }
         let padding = |property| super::pixels(&read(property));

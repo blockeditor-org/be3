@@ -97,8 +97,7 @@ pub fn Whole(
             >
                 <ListItem grow=1.0>
                     <Scroll>
-                        <NarrowHeader data={data} />
-                        <Separator />
+                        <HeadingScrolled data={data} heading={heading} />
                         <ListItem grow=1.0>{again.call()}</ListItem>
                     </Scroll>
                 </ListItem>

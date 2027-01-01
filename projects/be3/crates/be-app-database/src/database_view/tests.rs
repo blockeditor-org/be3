@@ -77,6 +77,7 @@ mod ctrl_shift_and_an_arrow_move_a_card_and_a_list_row;
 mod dragging_a_kanban_card_moves_it_to_the_column_it_lands_in;
 mod dragging_a_list_row_moves_it_within_and_between_groups;
 mod filter_and_display_hangs_from_its_button_and_is_a_sheet_on_a_phone;
+mod in_a_low_narrow_place_a_month_and_a_plot_scroll_with_the_heading;
 mod in_a_narrow_place_the_heading_scrolls_away_with_the_rows_and_the_columns_heads_stay;
 mod moving_a_card_within_and_across_kanban_columns;
 mod moving_a_row_reorders_the_list_view;
@@ -332,6 +333,8 @@ fn many(kind: DatabaseViewKind) -> Fixture {
     for edit in [
         DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
         DatabaseView::set_calendar_start(Database::VIEW_ID, Some(on.into())),
+        DatabaseView::set_scatter_x(Database::VIEW_ID, Some(size.into())),
+        DatabaseView::set_scatter_y(Database::VIEW_ID, Some(size.into())),
         DatabaseView::set_kind(Database::VIEW_ID, kind),
     ] {
         fixture.edit(&edit);
