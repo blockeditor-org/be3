@@ -970,7 +970,20 @@
       "returned": null
     }
   ],
-  "batch": null,
+  "batch": {
+    "number": 66,
+    "pull": 1116,
+    "branch": "factory/batch/66",
+    "base": "0d5828ff83fa8e06460bcb6c84e554057fb0090a",
+    "built": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
+    "tasks": [
+      77,
+      85
+    ],
+    "approved": null,
+    "since": 1798828996,
+    "looked": 1798828996
+  },
   "search": {
     "batch": {
       "14": "2b9f4e569e9c907007b60818f23fa27faa545924",
