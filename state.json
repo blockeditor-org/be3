@@ -69,6 +69,65 @@
       "returned": null
     },
     {
+      "id": 105,
+      "title": "The database plan: one animation however far the zoom goes",
+      "body": "The orchestrator's own change of the plan and of the guide for orchestrators.",
+      "plan": null,
+      "branch": "b/database-zoom",
+      "builder": null,
+      "after": [
+        72
+      ],
+      "hold": null,
+      "no_review": true,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 106,
+      "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
+      "body": "The user: \"we should make programmatic scroll use the cross fade animation that artifact has everywhere in beui, not just for text\". The artifact is https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU, and its function `cut` is the animation.\n\nA jump is never travelled. The offset is at its new place at once, so reading, pressing and scrolling go on from there and nothing is under way that a touch could stop halfway; only the picture moves. Two pictures are drawn, the one from before and the one from now:\n\n- **A short way** (up to 1.2 times the view): both move by the true distance, without fading, so that it looks like a scroll. 180 ms.\n- **A long way**: both move by 0.4 of the view in the direction one goes, the old one fading out within the first 45%, the new one fading in over the whole. 220 ms. What lies between is neither laid out nor drawn.\n- Easing of both: cubic-bezier(.2,.7,.2,1). A jump during a jump replaces the old picture with what shows now and starts anew. What floats over the scroll, its insets and its bar don't move with it. Where motion is off and on e-paper it is there at once.\n\nOne place does this, in beui's scroll, for both cores: everything that asks a scroll to be somewhere goes through it, and no caller chooses. That is a reveal (the next match of a search, a heading or a link gone to, a row the keyboard goes to, what focus goes to), to the top or the end, Page Up and Down, the scrollbar's track, and a text area's, a virtual list's and a collection's own ways of scrolling; remove whatever animation or sudden jump each has today. A canvas whose camera is sent somewhere does the same, if that fits `Camera` without a second mechanism; say in the report if it doesn't.\nNot a jump: a finger, a wheel, a fling and its coast; a snap stop or sheet settling (`settle_to`); a log that follows its end; what keeps the content in place as something above it grows; the caret kept in sight while one types, and a key held that repeats, which must not lag behind: those are there at once. A place put back as a page opens isn't animated either.\n\nIt is an effect of the picture alone, so a frame of it lays out nothing. Add it to beui-demo, and record it: short, long, and one interrupted by a finger. The guides (projects/be3/guides/beui/components.md, text.md) say it in the place of what they say now. Nothing for the user to approve.",
+      "plan": null,
+      "branch": "b/106-beui-whatever-scrolls-by-itself",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
+      "id": 107,
+      "title": "Zooming out of a text with a pinch, to its outline",
+      "body": "The user: \"queue zoom out on markdown like this https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU\". The artifact is a working page in the text editor's own look: read its code, it is the design, with all that is in it. Nothing for the user to approve: what it leaves open is decided here or by the orchestrator. In short:\n\n- **Four stops**: the text; each paragraph as its first line; the headings; the top headings alone. Two fingers together zoom out, 110 points of their way for a step, the same for each and both ways. Every block has a height at each stop and what shows is between them, so the whole text folds evenly under the fingers; paragraphs leave shortest first. What is under the fingers stays under them. Let go of, it settles on the nearest stop, a flick goes one further and never past the next. At the ends it gives a little.\n- **A tap** on a line, a heading or a part opens the text there, as a jump (task \"beui: whatever scrolls by itself jumps\").  Spreading the fingers opens it where they are, and where nothing was scrolled, just where one came from.\n- **Your place** is where one last tapped or reads. Reading on takes it along; going further than 1.5 views away leaves it, and a button at the bottom, \"Back to (heading)\", goes there; after that it offers the way forward for ten seconds. It shrinks to its arrow after six seconds. A mark at the scroll bar and a line beside the heading that holds the place show it. The last three places are in the ⋯ menu, with the four stops for those who have no pinch.\n- Also by a touchpad's pinch, Ctrl with the wheel, and keys: pick ones that are free while one writes, by projects/be3/guides/beui_keyboard.md.\n\nIt is the real editor, so beyond the artifact: any Markdown, with as many levels of headings as there are (a text with one level has no last stop, and one without headings only the first two; numbers of stops come from the text, without a setting), lists, code, quotes, tables, pictures and embeds, each with one line of its own when folded. Zoomed out one reads and goes places; typing opens the text at the caret first. Folding by heading that the editor has today stays what it is and isn't changed by zooming. Nothing of this is stored in the text. Only what shows is built: a text of a whole novel zooms without a slow frame; measure it and say so. The caret still never shifts the text.\nIt works in every text in the app that fills its page; not in small fields, nor in a preview.\nIf it is more than one step's work, write projects/be3/plans/zooming_a_text.md first, build the first step in this task, and name the others in the report so that they become tasks.\nRecordings of a pinch through all stops and back on a phone; paintings of each stop wide, on a phone, light, dark and e-paper.",
+      "plan": null,
+      "branch": "b/107-zooming-out-of-a-text",
+      "builder": null,
+      "after": [
+        106,
+        104
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798838440,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "pictures": null,
+      "returned": null
+    },
+    {
       "id": 14,
       "title": "Edits that the server has not answered, step 3",
       "body": "Step 3 of projects/be3/plans/unanswered_edits.md, with what the plan asks to measure and to sweep before it is handed in.",
@@ -525,7 +584,7 @@
     {
       "id": 71,
       "title": "New makes a calendar, a board or a list, not a \"database\"",
-      "body": "The user: setting up a database is confusing. In New, in place of the one entry Database, there is one for each way to see a table, named as what it is: **Spreadsheet, Calendar, Kanban, Database** (the list) and **Chart**. Each makes one block (decisions/a_table_is_one_block.md) whose own view is of that kind, with the few fields that kind needs so that one can start at once (a calendar's title and date, a board's status with three choices, a chart's two numbers), its own icon, and no set-up to go through. Spreadsheet makes the table's spreadsheet view for now; another task has it make a sheet on a canvas. Spreadsheet, Calendar and Kanban are among the common tiles, Database and Chart under More kinds, unless it looks wrong: the tiles stay whole rows.\n\nThen **Developer**: a last row of More kinds that opens a page of its own, as More kinds does from New. In it goes what a person who doesn't write apps has no use for: the bare database if it still differs from those above, Database Schema, beui demo, Triangle, Counter, Pan and Zoom, Debug view, Game Module, and whatever else fits by the same measure; say in the report what you moved and what you left. It takes the place of the category \"debug\". What is typed still finds them, below everything else. Linking a second view to a table that is there is done from the table, not from New: see that it can be.\nPaintings of New, More kinds and Developer, wide and on a phone.",
+      "body": "The user: setting up a database is confusing. In New, in place of the one entry Database, there is one for each way to see a table, named as what it is: **Spreadsheet, Calendar, Kanban, Database** (the list) and **Chart**. Each makes one block (decisions/a_table_is_one_block.md) whose own view is of that kind, with the few fields that kind needs so that one can start at once (a calendar's title and date, a board's status with three choices, a chart's two numbers), its own icon, and no set-up to go through. Spreadsheet makes the table's spreadsheet view for now; another task has it make a sheet on a canvas. Spreadsheet, Calendar and Kanban are among the common tiles, Database and Chart under More kinds, unless it looks wrong: the tiles stay whole rows.\n\nThen **Developer**: a last row of More kinds that opens a page of its own, as More kinds does from New. In it goes what a person who doesn't write apps has no use for: the bare database if it still differs from those above, Database Schema, beui demo, Triangle, Counter, Pan and Zoom, Debug view, Game Module, and whatever else fits by the same measure; say in the report what you moved and what you left. It takes the place of the category \"debug\". What is typed still finds them, below everything else. Linking a second view to a table that is there is done from the table, not from New: see that it can be.\nPaintings of New, More kinds and Developer, wide and on a phone.\n\nIt is step 12 of projects/be3/plans/database_views.md, done before the steps it names: make each kind's table with what today's views need, so a chart two numbers; step 10 changes that (task 114).",
       "plan": null,
       "branch": "b/71-new-makes-a-calendar-a",
       "builder": "picker",
@@ -589,12 +648,12 @@
     {
       "id": 74,
       "title": "The calendar: a year, all years, and pinching between them",
-      "body": "Asked for by the user, who sent a picture of another program's year view as the direction. Follow the design of task 72 where it says more.\n\n- **Year**: the whole year as one table that fills the page without scrolling on a desktop. A row for each month with its name at the left, a column for each day 1 to 31 with the numbers as the heading. Each cell has its weekday's two letters small in its corner; weekends are lightly tinted, and so are the cells of days a month doesn't have; today is marked. Thin lines, no cards. Above it the year between two arrows, and Today. What the picture doesn't show is ours to choose: events as coloured bars, one of several days running across its cells, and a mark for more than fit; a press on a day goes to it. On a narrow page 31 columns don't fit: turn it (months across, days down) or as the design has it.\n- **Years**, a step further out: only the years, listed over the whole page, with no events in them; this year marked; a press goes into one. It goes on in both directions.\n- **Zoom**: a pinch of two fingers, a touchpad's pinch and Ctrl+wheel go day, week, month, year, years and back. Zooming in goes to the day, week, month or year under the fingers, zooming out keeps it in view. The change follows the fingers and settles on one view when let go of; nothing in between stays. Where motion is off (e-paper) it goes at once. The same by keys and by the picker of views, which lists all five.\n- The view kept with the table's view gets the two new cases; the format isn't frozen.\n- Fast: a year of 2,000 events opens and pinches without a slow frame; only what shows is laid out.\nPaintings of both views wide, on a phone, light and e-paper, and a recording of a pinch.",
-      "plan": null,
+      "body": "Asked for by the user, who sent a picture of another program's year view as the direction. It is step 9 of projects/be3/plans/database_views.md, which holds where it says more.\n\n- **Year**: the whole year as one table that fills the page without scrolling on a desktop. A row for each month with its name at the left, a column for each day 1 to 31 with the numbers as the heading. Each cell has its weekday's two letters small in its corner; weekends are lightly tinted, and so are the cells of days a month doesn't have; today is marked. Thin lines, no cards. Above it the year between two arrows, and Today. What the picture doesn't show is ours to choose: events as coloured bars, one of several days running across its cells, and a mark for more than fit; a press on a day goes to it. On a narrow page 31 columns don't fit: turn it (months across, days down) or as the design has it.\n- **Years**, a step further out: only the years, listed over the whole page, with no events in them; this year marked; a press goes into one. It goes on in both directions.\n- **Zoom**: a pinch of two fingers, a touchpad's pinch and Ctrl+wheel go day, week, month, year, years and back. Zooming in goes to the day, week, month or year under the fingers, zooming out keeps it in view. The change follows the fingers and settles on one view when let go of; nothing in between stays. The picker, the keys and a press go to any view in ONE quick animation: from the years to a day is a single zoom, never one step after another (the user: \"switching from years to day should be one quick animation, not a long sequence\"). Where motion is off (e-paper) it goes at once. The same by keys and by the picker of views, which lists all five.\n- The view kept with the table's view gets the two new cases; the format isn't frozen.\n- Fast: a year of 2,000 events opens and pinches without a slow frame; only what shows is laid out.\nPaintings of both views wide, on a phone, light and e-paper, and a recording of a pinch.",
+      "plan": "database_views",
       "branch": "b/74-the-calendar-a-year-all",
       "builder": "canvas",
       "after": [
-        72
+        113
       ],
       "hold": null,
       "no_review": false,
@@ -809,65 +868,6 @@
         "notes": "The orchestrator's word."
       },
       "commit": "aa5226cf91fa8d952c521b76492a792ce44e1c1d",
-      "report": "",
-      "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 105,
-      "title": "The database plan: one animation however far the zoom goes",
-      "body": "The orchestrator's own change of the plan and of the guide for orchestrators.",
-      "plan": null,
-      "branch": "b/database-zoom",
-      "builder": null,
-      "after": [
-        72
-      ],
-      "hold": null,
-      "no_review": true,
-      "stage": "queued",
-      "since": 1798838440,
-      "review": null,
-      "commit": null,
-      "report": "",
-      "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 106,
-      "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
-      "body": "The user: \"we should make programmatic scroll use the cross fade animation that artifact has everywhere in beui, not just for text\". The artifact is https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU, and its function `cut` is the animation.\n\nA jump is never travelled. The offset is at its new place at once, so reading, pressing and scrolling go on from there and nothing is under way that a touch could stop halfway; only the picture moves. Two pictures are drawn, the one from before and the one from now:\n\n- **A short way** (up to 1.2 times the view): both move by the true distance, without fading, so that it looks like a scroll. 180 ms.\n- **A long way**: both move by 0.4 of the view in the direction one goes, the old one fading out within the first 45%, the new one fading in over the whole. 220 ms. What lies between is neither laid out nor drawn.\n- Easing of both: cubic-bezier(.2,.7,.2,1). A jump during a jump replaces the old picture with what shows now and starts anew. What floats over the scroll, its insets and its bar don't move with it. Where motion is off and on e-paper it is there at once.\n\nOne place does this, in beui's scroll, for both cores: everything that asks a scroll to be somewhere goes through it, and no caller chooses. That is a reveal (the next match of a search, a heading or a link gone to, a row the keyboard goes to, what focus goes to), to the top or the end, Page Up and Down, the scrollbar's track, and a text area's, a virtual list's and a collection's own ways of scrolling; remove whatever animation or sudden jump each has today. A canvas whose camera is sent somewhere does the same, if that fits `Camera` without a second mechanism; say in the report if it doesn't.\nNot a jump: a finger, a wheel, a fling and its coast; a snap stop or sheet settling (`settle_to`); a log that follows its end; what keeps the content in place as something above it grows; the caret kept in sight while one types, and a key held that repeats, which must not lag behind: those are there at once. A place put back as a page opens isn't animated either.\n\nIt is an effect of the picture alone, so a frame of it lays out nothing. Add it to beui-demo, and record it: short, long, and one interrupted by a finger. The guides (projects/be3/guides/beui/components.md, text.md) say it in the place of what they say now. Nothing for the user to approve.",
-      "plan": null,
-      "branch": "b/106-beui-whatever-scrolls-by-itself",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "queued",
-      "since": 1798838440,
-      "review": null,
-      "commit": null,
-      "report": "",
-      "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 107,
-      "title": "Zooming out of a text with a pinch, to its outline",
-      "body": "The user: \"queue zoom out on markdown like this https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU\". The artifact is a working page in the text editor's own look: read its code, it is the design, with all that is in it. Nothing for the user to approve: what it leaves open is decided here or by the orchestrator. In short:\n\n- **Four stops**: the text; each paragraph as its first line; the headings; the top headings alone. Two fingers together zoom out, 110 points of their way for a step, the same for each and both ways. Every block has a height at each stop and what shows is between them, so the whole text folds evenly under the fingers; paragraphs leave shortest first. What is under the fingers stays under them. Let go of, it settles on the nearest stop, a flick goes one further and never past the next. At the ends it gives a little.\n- **A tap** on a line, a heading or a part opens the text there, as a jump (task \"beui: whatever scrolls by itself jumps\").  Spreading the fingers opens it where they are, and where nothing was scrolled, just where one came from.\n- **Your place** is where one last tapped or reads. Reading on takes it along; going further than 1.5 views away leaves it, and a button at the bottom, \"Back to (heading)\", goes there; after that it offers the way forward for ten seconds. It shrinks to its arrow after six seconds. A mark at the scroll bar and a line beside the heading that holds the place show it. The last three places are in the ⋯ menu, with the four stops for those who have no pinch.\n- Also by a touchpad's pinch, Ctrl with the wheel, and keys: pick ones that are free while one writes, by projects/be3/guides/beui_keyboard.md.\n\nIt is the real editor, so beyond the artifact: any Markdown, with as many levels of headings as there are (a text with one level has no last stop, and one without headings only the first two; numbers of stops come from the text, without a setting), lists, code, quotes, tables, pictures and embeds, each with one line of its own when folded. Zoomed out one reads and goes places; typing opens the text at the caret first. Folding by heading that the editor has today stays what it is and isn't changed by zooming. Nothing of this is stored in the text. Only what shows is built: a text of a whole novel zooms without a slow frame; measure it and say so. The caret still never shifts the text.\nIt works in every text in the app that fills its page; not in small fields, nor in a preview.\nIf it is more than one step's work, write projects/be3/plans/zooming_a_text.md first, build the first step in this task, and name the others in the report so that they become tasks.\nRecordings of a pinch through all stops and back on a phone; paintings of each stop wide, on a phone, light, dark and e-paper.",
-      "plan": null,
-      "branch": "b/107-zooming-out-of-a-text",
-      "builder": null,
-      "after": [
-        106,
-        104
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "queued",
-      "since": 1798838440,
-      "review": null,
-      "commit": null,
       "report": "",
       "pictures": null,
       "returned": null
