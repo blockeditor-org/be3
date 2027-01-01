@@ -24,6 +24,16 @@ pub fn is_web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
+/// Whether `url` may be opened (`is_web`).
+pub fn check(url: &str) -> Result<(), Unopened> {
+    match is_web(url) {
+        true => Ok(()),
+        false => Err(Unopened::Failed(
+            "The link must use HTTP or HTTPS.".to_owned(),
+        )),
+    }
+}
+
 /// A link the program asked to open, and who hears what came of it.
 pub struct LinkOpen {
     pub url: String,

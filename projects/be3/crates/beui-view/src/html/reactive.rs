@@ -10,13 +10,12 @@ pub(crate) use beui_core_html::focus::{
     focus_ancestry, focused_node, kept_focus_within, set_focus,
 };
 pub(crate) use beui_core_html::frame::{
-    Timer, create_timer, input_time, now, pin_wall_clock, utc_offset, wall_clock,
-    wall_clock_is_pinned,
+    Timer, create_timer, input_time, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
 };
 pub(crate) use beui_core_html::keys::held_modifiers;
 pub(crate) use beui_core_html::page::{
     pixels_per_point, use_font_changes, use_preference_layers, use_preferences, use_viewport_size,
-    watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
+    utc_offset, watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
 };
 
 pub(crate) fn use_preference_layer(

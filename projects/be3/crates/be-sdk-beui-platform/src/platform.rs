@@ -34,9 +34,10 @@ impl PlatformHandle for HostPlatform {
 
     /// Opens it through the host, which says itself what it could not open.
     fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
-        if let Some(editor) = self.0 {
-            editor.then(editor.open_url(url), |_| {});
-        }
+        let Some(editor) = self.0 else {
+            return Err(Unopened::Failed("It runs in no editor.".to_owned()));
+        };
+        editor.then(editor.open_url(url), |_| {});
         Ok(())
     }
 

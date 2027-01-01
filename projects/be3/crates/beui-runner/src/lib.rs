@@ -13,7 +13,7 @@ use be_lib_window_system::clipboard::{ClipboardRead, PasteAnswer, PasteRequest};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId};
-use be_lib_window_system::links::{Unopened, is_web};
+use be_lib_window_system::links;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use be_lib_window_system::window::Readiness;
 use beui_core::context::Context;
@@ -721,12 +721,7 @@ impl Runner {
             below.share(clip);
         }
         for link in std::mem::take(&mut output.links) {
-            let opened = match is_web(&link.url) {
-                true => below.open_link(&link.url),
-                false => Err(Unopened::Failed(
-                    "The link must use HTTP or HTTPS.".to_owned(),
-                )),
-            };
+            let opened = links::check(&link.url).and_then(|()| below.open_link(&link.url));
             link.answer(opened);
         }
         // Asked of the platform once a driver no longer holds them (`drive pastes hold`).

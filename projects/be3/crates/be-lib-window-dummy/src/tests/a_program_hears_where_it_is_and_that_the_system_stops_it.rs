@@ -2,9 +2,10 @@ use be_lib_window_conformance::unix::{System, in_a_process_of_its_own};
 use be_lib_window_conformance::{CASES, Record, Recorder, Step};
 
 use super::*;
+use crate::Simulation;
 
-/// The window contract's cases that are the system's, which a program with no window hears too. It
-/// opens no link, but keeps each.
+/// The window contract's cases that are the system's, which a program with no window hears too, but
+/// for a link, which its window only keeps.
 #[test]
 fn a_program_hears_where_it_is_and_that_the_system_stops_it() {
     in_a_process_of_its_own(|| {
@@ -25,7 +26,20 @@ fn a_program_hears_where_it_is_and_that_the_system_stops_it() {
             let _ = std::pin::pin!(run).poll(&mut Context::from_waker(Waker::noop()));
         });
         record.ready().expect("it starts");
+        let size = WindowSize {
+            size: be_lib_window_conformance::WINDOW,
+            scale: 1.0,
+        };
         for case in CASES {
+            if case.steps == [Step::OpenLink] {
+                let record = Record::default();
+                let mut app = Recorder::new(record.clone());
+                let mut window = Simulation::new(size, None, app.windows()[0].reports.clone());
+                record.open_link();
+                app.frame(&mut window, SafeArea::default());
+                window.opened.drain(..).for_each(|url| record.opened(url));
+                record.check(case).expect("the contract holds");
+            }
             if let [step @ (Step::TimeZone { .. } | Step::Stop)] = case.steps {
                 system.put(&record, *step);
                 record.check(case).expect("the contract holds");
