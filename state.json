@@ -62,7 +62,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798842126,
-      "review": null,
+      "review": {
+        "commit": "c11db246dfa826e8f6ee03596718e24c32bb94c3",
+        "passed": true,
+        "notes": "Pass, of c11db246df. Read: the whole diff and the code around it, and all six pictures. They show what the task asks: whole between the bars with round corners and beginning where the text does, the same size over the keyboard, on its side, in a wide window. The limit is taken from the text's own page (so neither the find bar nor the caret changes it), previews have none, and tests cover lists, a canvas, the keyboard, a turn with and without it, and the 120-point floor. No builds or tests were run by this review.\n\nSuggestions, none blocking:\n- BeuiView.java, before API 30: `keyboard` is taken from `bottom` after the cutout was joined into it, so a cutout at the foot (a phone held upside down) counts as a keyboard that is always up. Work it out from getSystemWindowInsetBottom() before the cutout is joined.\n- be-sdk-beui-root/src/lib.rs passes `keyboard: 0.0` to its runner, so `Windows::keyboard_takes` says 0 within a root even while a keyboard is up, against its doc. Pass it on, or say so there.\n- `Insets::keyboard` means nothing in an anchor space's insets, where it is always 0. Beside `insets` in the child's placement and the view's request, as `View` already has it, it would be only where it is used.\n- projects/be3/decisions/an_embedded_block_is_a_preview.md says how a block in a text shows, but not that it is never higher than one can see at once, nor the user's reason (seeing the whole picture matters more than seeing its edges). Worth a sentence, so that nobody undoes it.\n- guides/apps/editor.md: the edited paragraph's lines are broken unevenly."
+      },
       "commit": null,
       "report": "",
       "pictures": {
