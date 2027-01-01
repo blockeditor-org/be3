@@ -565,20 +565,20 @@
       "returned": null
     }
   ],
-  "batch": null,
-  "search": {
-    "batch": {
-      "37": "fa4f076a4fbe64b88c38a343f7a9d29ebe081f28",
-      "50": "30b0bffa36bfe9437794674aefcdc05d1be74732",
-      "64": "f1f7bfe55f871b34020bdadd64c42ddb12f137de"
-    },
-    "suspects": [
-      37,
-      50,
-      64
+  "batch": {
+    "number": 59,
+    "pull": 1108,
+    "branch": "factory/batch/59",
+    "base": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
+    "built": "72a94063268a558784fa42afefb479bec931d2b3",
+    "tasks": [
+      8
     ],
-    "next": []
+    "approved": null,
+    "since": 1798815445,
+    "looked": 1798815445
   },
+  "search": null,
   "landed": [
     {
       "id": 1,
