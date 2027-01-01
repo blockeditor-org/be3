@@ -18,28 +18,17 @@ can be, such as formula lines between them, so one app draws them all.
 
 ## Steps
 
-A table is one block already: projects/be3/decisions/a_table_is_one_block.md. The spreadsheet draws a column as wide as
-its view says, and nothing sets that yet. What steps 1 and 2 store is added to frozen types: a new kind of cell value locks
+A table is one block already: projects/be3/decisions/a_table_is_one_block.md. The grid both apps share is beui's
+`DataGrid`, with a table put in it by `projects/be3/crates/be-sdk-database-view` (`grid::Grid`), which the database app shows its tables with. What steps 1 and 2 store is added to frozen types: a new kind of cell value locks
 only its cell in an older build, a new field of `SchemaField` leaves the column to be used there, and one that is
 `#[schema(critical)]` locks the column.
 
-### 1. One grid for both apps
+### 1. Styles
 
 Depends on: none.
 
-The grid is in `projects/be3/crates/be-sdk-database-view`, which the database app shows its tables with. It gets
-selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing fields
-and undo. A click on a header selects the field; sorting moves to its menu. It works by the keyboard alone, by touch
-and with a screen reader, and stays quick with thousands of rows.
-
-- It sets widths (`DatabaseView::widths`).
-- Text typed where it does not parse is kept as a `String` and marked. The mark is worked out, never stored. `be`
-  goes on refusing it, as whoever runs it reads the answer.
-- `DatabaseRow::cell` hands on a value in a relation, which it hides now, where there are no links. A choice whose option is
-  gone is shown as such, not as blank (`database_value_text`).
-
-**Styles** are stored from here on: bold, italic, alignment, colours by name (`ChoiceColor`, to suit light and dark) and number formats
-(percent, currency, decimals, grouping). A cell's are the row's, so they go along when it moves or is copied, and a field has its own
+The grid draws and sets them, and they are stored from here on: bold, italic, alignment, colours by name
+(`ChoiceColor`, to suit light and dark) and number formats (percent, currency, decimals, grouping). A cell's are the row's, so they go along when it moves or is copied, and a field has its own
 for all its cells, which a cell's win over.
 
 - Each part of a style (its weight, its colour, its number format) is an entry of its own, so two people who style one cell at once

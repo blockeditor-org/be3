@@ -99,7 +99,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             let _named = data.editor().set_name(page, Some(name));
         }
     };
-    let close = move || data.deselect();
+    let close = move || data.cells.deselect();
     let open_page = move || data.open_page(row);
     let remove = move || data.remove_row(row);
     let copy_id = move || {
