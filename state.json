@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -110,27 +110,6 @@
       },
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 34,
-      "title": "Steps 4 and 5 of attaching: download everything, detach, attach again",
-      "body": "Steps 4 and 5 of projects/be3/plans/attaching_an_account.md, whole, and then the plan goes, with what is still worth doing in the backlog. In two or more commits, as they read best; hand in step 4 alone if it is done well before step 5.\nDecided: ids are never rewritten (decisions/the_same_id_is_the_same_file.md). Detaching comes with a warning that says plainly what it means, and first downloads everything, showing how far it is and what couldn't be had; nothing is taken from the device before all of it is there, and it goes on after a restart. Detaching, like every carry, makes a new data key. `take_over` belongs to step 5 alone. What the attach page says of files that stay behind holds here too: said by name, never left out silently.\nThe tests that matter: a detach stopped by a kill at each of its parts; offline in the middle; attach, detach and attach again with changes, moves and deletions on both sides; a file handed from one account to another.",
-      "plan": null,
-      "branch": "b/34-steps-4-and-5-of",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798816193,
-      "review": {
-        "commit": "fedf32d8db74d036d4eece2c73d58a907967ba64",
-        "passed": true,
-        "notes": "Reviewed the new commit fedf32d8db, by reading only; nothing was built or run here. The must-fix of the last review is done: `kept_here` makes both checks for every file, My files and Unfiled among them, in `whole` and again in `detach`; `gather` has what a kill left unsealed sealed first; the doc comments now say what `settle` does. Edits of blocks that stay are covered too. Both tests would catch it breaking. client.md and step 5 of the plan are up to date.\n\nSUGGESTIONS, not blocking\n- The commit is not formatted: `mod an_edit_of_my_files_...` stands between two `a_rejoin_...` lines in be-block-type-host's tests.rs, and that test has lines over the width. Run the `:fix` of both crates before handing in, as the last batch failed on a skipped one.\n- No test has kept edits of My files that don't read (the `check_reads` half of `kept_here`); the new one has edits that read and are unsealed.\n- A block that opens, but whose edits no seal will take, is waited for without end, where client.md says changes \"that no commit takes\" are named. Nothing is lost and Cancel works, but the page says only how many files are here.\n- `whole` runs `check_reads` on every block held, those that are no files too: a settings block a newer build wrote would stop the detach, perhaps shown as \"Untitled\". Safe, but hard for a person to act on.\n- Still open from last time: a test of `Query::HeldForGood` past one page."
-      },
-      "commit": "fedf32d8db74d036d4eece2c73d58a907967ba64",
-      "report": "Step 4 of projects/be3/plans/attaching_an_account.md is done: an account on a server can be detached and goes on as a local account. Step 5 (attach again, hand files over from another account) is NOT done and stays in the plan. I hand in step 4 alone, as the task allows.\n\nWhat it does\n- \"Detach from account\" in the host menu opens a page that says what detaching means: two copies, the copy here is lost with the device, chats are read only. It tells how much there is, warns when there is too little room, and names what stays in the account.\n- Everything is downloaded first, every version the server kept too, with progress and Cancel. A file that can't be had is named with the reason, and then nothing is detached.\n- It goes on by itself after a lost connection and after a restart. The local account is listed only once it has everything; the other account is forgotten on the device after that.\n- Every block gets a new data key. Ids, objects and commits stay.\n- A failure to keep the files (a full disk) is said, and can be tried again or given up.\n- As asked in the message about 25: what goes on from an account page (Add files, Cancel) stays in view below the scrolling list at every width, in one layout. I looked at the wide and tablet paintings.\n\nSince it came back from batch 53\n- The unsafe call in be-wasm-host's free_space.rs has its tag. The :fix of every crate the task changes builds.\n- Rebased on main, as it no longer merged: three paintings of the page that says what attaching adds, and lock.sha256. Beside those, the paintings of the detach pages changed by a glyph of the disclosure, in main's new look; I accepted them and looked at two.\n\n- `submit` asked for a new review because of the rebase, and that one found a fault that was there before: edits of My files that only this device had, as a kill leaves them, were lost without a word. Fixed: detaching has everything a kill left unsealed sealed first, and names what can't be. Without the app of a block's type it also waited for ever; it names the block now. Two new tests, which I saw fail and hang without the fix.\n\nTests, on this VM, after that rebase\n- Whole suites passing: be-wasm-host (68), be-wasm-root-host (26), be-wasm-sandbox-host (34), be-block-protocol (6), be-host-core (59), be-root-accounts-ui (13), be-root (32), be-host-server (3), be-block-type-host (223), be-block-client (618), be-host-stack, be-server (313).\n- be-host-tests: of its 489 tests one failed, on that glyph in the detach page's painting. I accepted it and the test passes; I did not run the whole suite again after.\n- After that fix, again: be-block-type-host (224), be-host-stack (560, run one by one), be-host-core (59) and the detach test through the host menu, all passing. The other suites ran before the fix.\n- The ones that matter for this step: a detach cut off at each place, a detach over a server and an app that go away and come back, a full disk after everything was fetched, a file the server lost, edits another device left out of every commit, and one host test through the menu.\n- Compiled before the rebase, and run on none of them: be-host:web, and be-wasm-host with be-wasm-root-host for Windows, Android and macOS.\n\nFor step 5\n- Today a file that is on both sides stays where it is on each, and one in the trash there stays there with what was changed here.\n- Where a file was at the detach can be read from the local account's own signed log: its first record places it there and local moves add none. So a move on one side can be told from a move on the other without keeping anything new.\n\nFor the backlog\n- A block that opens, but whose edits no seal takes, is waited for without an end: Cancel works, but the page does not say why it waits.\n- `Query::HeldForGood` has no test past one page, nor have edits of My files that do not read.\n- A file whose content the server lost blocks detaching for good, as nothing can be deleted for good: the page could offer to go on without it, by name.\n- The versions the server thinned the history between can't be sent to another server later: they stay in the local account's history only.\n- Where a detach fails as the local account is listed, and is then given up, its identity stays in accounts.sqlite3 with no account: one write for both (Book::keep_local) would leave nothing.\n- Edits not yet sent in a company's organization are not mentioned as the account is forgotten on the device. They stay in the refs database, as by logging out, and signing in goes on with them, but the page could say so.",
       "returned": null
     },
     {
@@ -744,19 +723,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 60,
-    "pull": 1109,
-    "branch": "factory/batch/60",
-    "base": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
-    "built": "68ae6819fc270c7a4b67e55e7db534d677bd7eca",
-    "tasks": [
-      34
-    ],
-    "approved": null,
-    "since": 1798816221,
-    "looked": 1798816221
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1059,6 +1026,13 @@
       "batch": 58,
       "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
       "at": 1798815445
+    },
+    {
+      "id": 34,
+      "title": "Steps 4 and 5 of attaching: download everything, detach, attach again",
+      "batch": 60,
+      "commit": "5b4dc7736cf798ec185ef3514e129279ad7aa8fe",
+      "at": 1798817775
     }
   ]
 }
