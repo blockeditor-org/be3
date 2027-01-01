@@ -7,7 +7,6 @@ use be_sdk_beui::{BlockCommand, Unreadable};
 use super::a_row_says_at_most_two_things_of_its_block::marks;
 use super::*;
 
-const TEXT: Uuid = Uuid::from_u128(0x73);
 
 /// What keeps a block from being read or opened is said below its name, on every size of row and card,
 /// and what else there is to say of one is its marks, which a small card has no room for: a deleted link's target can be brought back.
@@ -68,7 +67,7 @@ fn a_troubled_row_says_why_on_rows_and_cards() {
     });
     let home = BlockQuery::Block(flat.id);
     fixture.host.set_blocks(home, vec![flat]);
-    fixture.test.catalog(a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon::kinds());
+    fixture.test.catalog(kinds());
     let mut defined = TagsContent::default();
     defined.apply(&Tags::add(urgent));
     defined.apply(&Tags::add(later));

@@ -871,3 +871,51 @@ fn acts(fixture: &mut Fixture) -> [Vec<Uuid>; 2] {
     assert_eq!([2, 1], acts.each_ref().map(Vec::len));
     acts
 }
+
+const CHECKLIST: Uuid = Uuid::from_u128(0x71);
+const CANVAS: Uuid = Uuid::from_u128(0x72);
+const TEXT: Uuid = Uuid::from_u128(0x73);
+
+/// The types, each with an icon and a colour of its own, and a template of each but the folder's.
+fn kinds() -> be_sdk_beui::Catalog {
+    use be_sdk_beui::beui::icons::{Glyph, ICON_FILE_TEXT, ICON_FOLDER, ICON_LIST, ICON_PEN_TOOL};
+    use be_sdk_beui::{BlockTypeDescriptor, Catalog, Press};
+    let kind = |block_type, name: &str, icon: Glyph, color, press| BlockTypeDescriptor {
+        block_type,
+        display_name: name.to_owned(),
+        color: Some(color),
+        icon_codepoint: icon.as_str().to_owned(),
+        children: match press {
+            Press::Zoom => HOLDS_BLOCKS,
+            _ => Default::default(),
+        },
+        press,
+        plain_file: false,
+        early: false,
+    };
+    let made = |block_type, name: &str, icon: Glyph, common| be_sdk_beui::TemplateDescriptor {
+        editor: block_type,
+        template: "main".to_owned(),
+        block_type,
+        name: name.to_owned(),
+        icon_codepoint: icon.as_str().to_owned(),
+        category: be_sdk_beui::TemplateCategory::Regular,
+        common: Some(common),
+        file: None,
+    };
+    Catalog {
+        types: vec![
+            kind(WorkspaceContent::CONTENT_TYPE, "Workspace", ICON_FOLDER, [150, 160, 180], Press::Zoom),
+            kind(FolderContent::CONTENT_TYPE, "Folder", ICON_FOLDER, [176, 120, 220], Press::Zoom),
+            kind(CHECKLIST, "Checklist", ICON_LIST, [226, 92, 138], Press::Open),
+            kind(CANVAS, "Canvas", ICON_PEN_TOOL, [196, 160, 52], Press::Open),
+            kind(TEXT, "Text", ICON_FILE_TEXT, [226, 92, 138], Press::Open),
+        ],
+        templates: vec![
+            made(TEXT, "Text", ICON_FILE_TEXT, 1),
+            made(CANVAS, "Canvas", ICON_PEN_TOOL, 2),
+            made(CHECKLIST, "Checklist", ICON_LIST, 3),
+        ],
+        editors: Vec::new(),
+    }
+}
