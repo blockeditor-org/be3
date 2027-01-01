@@ -13,16 +13,13 @@ fn ci_goes_on_by_itself_and_tells_the_orchestrator_only_what_needs_it() {
     world.hand_in("Change a again", A, "a3\n");
     world.hand_in("Change b again", B, "b3\n");
     world.ci();
-    world.fails(false);
+    world.fails();
     let notices = world.ci();
-    assert!(notices.contains("tries it once more"), "{notices}");
-    world.fails(true);
-    let notices = world.ci();
-    assert!(notices.contains("failed twice"), "{notices}");
+    assert!(notices.contains("Batch 2 failed"), "{notices}");
 
     // Each of these fails by itself. Ada waits, which CI can only have the orchestrator tell her.
     world.ok("ada", &["next"]);
-    world.fails(true);
+    world.fails();
     let notices = world.ci();
     assert_eq!(
         notices,

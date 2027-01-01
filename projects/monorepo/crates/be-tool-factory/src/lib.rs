@@ -440,7 +440,9 @@ impl Factory<'_> {
             let session = builder
                 .filter(|_| working)
                 .and_then(|name| Some(state.members.get(&name)?.session.clone()));
-            Ok((state.send_back(id, why, self.now)?, session))
+            let batch = state.send_back(id, why, self.now)?;
+            state.task_mut(id)?.review = None;
+            Ok((batch, session))
         })?;
         let (batch, session) = update.answer;
         let mut said = format!("Sent task {id} back.\n{}", update.said);
@@ -548,9 +550,21 @@ impl Factory<'_> {
                 "{branch} is at {local} here and at {tip} on origin; push it, and have it reviewed"
             ));
         }
+        let reviewed = task.review.as_ref().map(|review| review.commit.clone());
+        let same = match &reviewed {
+            Some(reviewed) => *reviewed != tip && self.git.same_change(reviewed, &tip)?,
+            None => false,
+        };
         let update = self.change(&format!("submit {id}"), |state| {
             if state.working(&name)?.id != id {
                 return Err(format!("{name} no longer works on task {id}"));
+            }
+            // A rebase alone needs no new review.
+            if let Some(review) = &mut state.task_mut(id)?.review
+                && same
+                && Some(&review.commit) == reviewed.as_ref()
+            {
+                review.commit.clone_from(&tip);
             }
             state.submit(id, &tip, report, self.now)
         })?;

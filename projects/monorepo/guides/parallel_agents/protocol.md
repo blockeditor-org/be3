@@ -24,8 +24,8 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
    then go on with step 1. The report says which tests ran and how they came out, anything left undone, and
    anything noticed for the backlog.
 
-A task that comes back is the next one `next` gives you, with why. A rebase makes new commits, so it is reviewed
-again.
+A task that comes back is the next one `next` gives you, with why. After a rebase that leaves its change as it was,
+`submit` takes the review it has; `submit` says when it needs a new one.
 
 If you cannot go on (the task makes no sense, or needs a decision), message the orchestrator, whose session
 `./scripts/factory status` shows, with `send_message` and `priority: "now"`, and end your turn. Send no other
@@ -56,6 +56,14 @@ messages than these and what `./scripts/factory` prints.
 The known flakes are projects/be3/plans/backlog.md item 60's. If one is the only failure outside the crates
 the task touched, say so in the report and carry on. `./scripts/test` caches results, so running
 a test again proves nothing about a flake; loop it within one run.
+
+A batch that failed is not run again, so a flake can send your task back with CI's log. If your change can't have caused the failure:
+
+1. Unless `./scripts/factory tasks` has one for it already, add a task that fixes the flake: `./scripts/factory tasks add FILE`, a
+   sheet as that command's head explains. Give it the test, what the log says and the link to it, and that it
+   records the flake in backlog.md item 60.
+2. Rebase your branch if it conflicts with main, and hand it in again. The report says that the failure was a flake and which
+   task is for it.
 
 ## The build server
 

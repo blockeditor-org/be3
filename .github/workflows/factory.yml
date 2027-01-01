@@ -54,6 +54,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
+      actions: read # how a batch's CI went, and its log
       contents: read
       pull-requests: write # the comment
     steps:
@@ -76,9 +77,11 @@ jobs:
           built="$(./scripts/buck build --show-full-simple-output //projects/monorepo/crates/be-tool-factory:bin)"
           install -m 755 "$built" "$RUNNER_TEMP/factory"
 
-      # The app that pushes the autofixes, as a push with GITHUB_TOKEN would start no CI, neither
-      # on a batch nor on main. While the app lacks one of these permissions this step fails and
-      # says so, before anything was changed: what waits to land still does.
+      # The app that pushes the autofixes, as neither a push nor a pull request made with
+      # GITHUB_TOKEN would start CI. While the app lacks one of these permissions this step fails
+      # and says so, before anything was changed: what waits to land still does. A push GitHub
+      # refuses, as it may a commit that changes .github/workflows, fails the next step, and is
+      # made again by the next run or by hand.
       - uses: actions/create-github-app-token@v3
         id: app-token
         with:
@@ -86,13 +89,12 @@ jobs:
           private-key: ${{ secrets.MERGE_QUEUE_APP_PRIVATE_KEY }}
           permission-contents: write # push batches, main and the factory's state
           permission-pull-requests: write # open and close batches
-          permission-actions: write # run a batch's failed jobs once more, and read their log
-          permission-workflows: write # push commits that change .github/workflows
 
       # git asks gh for the token, so that neither .git/config nor a command line holds it.
       - name: Land what passed and make the next batch
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          FACTORY_ACTIONS_TOKEN: ${{ github.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           GIT_CONFIG_NOSYSTEM: 1
           GIT_CONFIG_GLOBAL: /dev/null

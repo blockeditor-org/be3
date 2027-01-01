@@ -134,20 +134,6 @@ impl Factory<'_> {
         }
         match check {
             Check::Pending => Ok(Step::Stop),
-            Check::Failed(failure) if !failure.again => {
-                if let Err(error) = self.github.rerun(failure.run) {
-                    // Another run may have asked first.
-                    return match self.github.check(&batch.branch, &head)? {
-                        Check::Failed(now) if now == failure => Err(error),
-                        _ => Ok(Step::Again),
-                    };
-                }
-                said.notice(&format!(
-                    "Batch {} failed ({}), and CI tries it once more. If its log shows a flake, record it in projects/be3/plans/backlog.md item 60 and add a task for it.",
-                    batch.number, failure.url
-                ));
-                Ok(Step::Stop)
-            }
             Check::Failed(failure) => self.failed(state, batch, &failure, said),
             Check::Passed => {
                 let accepted: Vec<String> = self
@@ -256,7 +242,7 @@ impl Factory<'_> {
             let alone = state.batch_failed(&blamed);
             if let Some(id) = alone {
                 let why = format!(
-                    "It fails CI's verification, rebased onto main and by itself: {}\n\n{}",
+                    "It fails CI's verification, rebased onto main and by itself: {}\nIf its change cannot have caused that, it is a flake: follow Flaky tests in projects/monorepo/guides/parallel_agents/protocol.md.\n\n{}",
                     failure.url,
                     excerpt(&log)
                 );
@@ -273,7 +259,7 @@ impl Factory<'_> {
                 );
             }
             None => said.notice(&format!(
-                "Batch {} failed twice ({}). Fewer of its tasks are verified next, to find which broke it. If the log already shows which, send it back: ./scripts/factory return ID WHY",
+                "Batch {} failed ({}). Fewer of its tasks are verified next, to find which broke it. If the log already shows which, send it back: ./scripts/factory return ID WHY. If it shows a flake, add a task for that.",
                 batch.number, failure.url
             )),
         }

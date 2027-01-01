@@ -17,7 +17,6 @@ struct FakeGitHub {
     pulls: RefCell<Vec<(String, String)>>,
     closed: RefCell<Vec<u64>>,
     checks: RefCell<BTreeMap<String, Check>>,
-    reruns: RefCell<Vec<u64>>,
     log: RefCell<String>,
     /// How often CI was had to run the factory, or why it cannot be.
     started: RefCell<Result<u32>>,
@@ -29,7 +28,6 @@ impl Default for FakeGitHub {
             pulls: RefCell::default(),
             closed: RefCell::default(),
             checks: RefCell::default(),
-            reruns: RefCell::default(),
             log: RefCell::default(),
             started: RefCell::new(Ok(0)),
         }
@@ -63,11 +61,6 @@ impl GitHub for FakeGitHub {
             .get(commit)
             .cloned()
             .unwrap_or(Check::Pending))
-    }
-
-    fn rerun(&self, run: u64) -> Result<()> {
-        self.reruns.borrow_mut().push(run);
-        Ok(())
     }
 
     fn log(&self, _: u64) -> Result<String> {
@@ -241,11 +234,9 @@ impl World {
         self.github.checks.borrow_mut().insert(tip, Check::Passed);
     }
 
-    fn fails(&self, again: bool) {
+    fn fails(&self) {
         let failure = Failure {
-            run: 5,
             job: 6,
-            again,
             url: "https://ci/5".to_owned(),
         };
         let tip = self.batch_tip();
@@ -274,8 +265,9 @@ const B: &str = "projects/p/crates/b/b.rs";
 mod a_batch_is_made_again_when_main_moved;
 mod a_batch_lands_as_ci_verified_it;
 mod a_change_made_at_the_same_time_is_kept;
-mod a_failure_is_tried_once_more_and_then_searched_for_its_task;
+mod a_failure_is_searched_for_its_task;
 mod a_failure_nobody_is_to_blame_for_is_halved;
+mod a_flake_costs_no_second_review;
 mod a_hand_in_is_passed_on_by_message_when_ci_cannot_be_started;
 mod a_landing_cut_short_after_its_push_is_recorded_by_the_next_run;
 mod a_sheet_changes_many_tasks_at_once;

@@ -251,7 +251,8 @@ impl State {
         Ok(())
     }
 
-    /// Sends a task back to its builder, and gives the batch it was in, which is over.
+    /// Sends a task back to its builder, and gives the batch it was in, which is over. Its review
+    /// stays, for when nothing but a rebase turns out to be needed.
     pub fn send_back(&mut self, id: u64, why: &str, now: u64) -> Result<Option<Batch>> {
         let task = self.task_mut(id)?;
         if task.stage == Stage::Queued {
@@ -260,7 +261,6 @@ impl State {
         // A builder working on it reads why at its next command all the same.
         task.stage = Stage::Returned;
         task.since = now;
-        task.review = None;
         task.commit = None;
         task.returned = Some(why.to_owned());
         Ok(self.abandon_with(id))
@@ -333,7 +333,7 @@ impl State {
         landed
     }
 
-    /// The batch failed twice. A batch of one is to blame itself, and comes back as the
+    /// The batch failed, and is not verified again as it is. A batch of one is to blame itself, and comes back as the
     /// answer. Otherwise the search goes on among its tasks: first without `blamed`, those
     /// that changed what failed, since they are most likely it, or else with half of them.
     /// Nothing is sent back until it fails alone, as the failure may be in code that one task

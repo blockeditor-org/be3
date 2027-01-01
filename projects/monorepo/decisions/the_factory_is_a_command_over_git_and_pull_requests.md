@@ -23,6 +23,9 @@ agent is subscribed to, only for what needs a decision or a message. There is no
   workflow. What it prints for its caller to do is sometimes not done.
 - **One verify for a batch**: verifying each branch, and again as it merges, costs the build server several times as
   much.
+- **A failed batch is not run again as it was** (the user's decision, 1 January 2027): a flake that passes the second time
+  is one nobody fixes. What it costs instead is a search that finds nothing, in which the tasks still land, or for a task alone,
+  its builder's word that it did not cause it. Such a task needs no new review, as its change is the one reviewed.
 
 ## Rejected
 
