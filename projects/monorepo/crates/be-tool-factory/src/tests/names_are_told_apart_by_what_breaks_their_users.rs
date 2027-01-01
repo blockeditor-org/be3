@@ -1,7 +1,7 @@
 use super::*;
 
 fn differing(before: &str, after: &str) -> Vec<String> {
-    let interface = |file: &str| changed::interface([file.to_owned()].into_iter());
+    let interface = |file: &str| changed::interface([("a.rs", file.to_owned())].into_iter());
     let differing = changed::differing(&interface(before), &interface(after));
     differing.into_iter().collect()
 }
@@ -25,6 +25,16 @@ fn names_are_told_apart_by_what_breaks_their_users() {
             "mod m { pub struct A; }",
             "mod m { pub struct A(u32); }",
             &["A"],
+        ),
+        (
+            "pub mod m { pub struct A; } pub mod n {}",
+            "pub mod m {} pub mod n { pub struct A; }",
+            &["A"],
+        ),
+        (
+            "impl Add for A { type Output = A; }",
+            "impl Add for A { type Output = B; }",
+            &["Add"],
         ),
         ("pub use m::A;", "", &["A", "m"]),
         (
@@ -52,4 +62,9 @@ fn names_are_told_apart_by_what_breaks_their_users() {
     for (before, after, names) in moved {
         assert_eq!(differing(before, after), names, "{after}");
     }
+
+    let declared =
+        |file: &'static str| changed::interface([(file, "pub struct A;".to_owned())].into_iter());
+    let moved = changed::differing(&declared("a.rs"), &declared("b.rs"));
+    assert_eq!(Vec::from_iter(moved), ["A"]);
 }
