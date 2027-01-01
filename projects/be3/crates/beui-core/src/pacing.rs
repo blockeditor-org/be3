@@ -11,6 +11,7 @@ pub(crate) struct PacingState {
     pub(crate) refresh_interval: Cell<Option<Duration>>,
     pub(crate) next_present: Cell<Option<Instant>>,
     pub(crate) prepared: Cell<Option<Instant>>,
+    pub(crate) shown: Cell<Option<Instant>>,
 }
 
 impl Default for PacingState {
@@ -20,6 +21,7 @@ impl Default for PacingState {
             refresh_interval: Cell::new(None),
             next_present: Cell::new(None),
             prepared: Cell::new(None),
+            shown: Cell::new(None),
         }
     }
 }

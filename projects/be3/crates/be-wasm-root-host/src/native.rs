@@ -1278,6 +1278,12 @@ impl Root {
         self.core.sandbox.surface(instance, surface)
     }
 
+    /// Whether what `surface` answers is not the app's latest: it presented again since, which the
+    /// root did not hear of yet, or let the surface go, which `retain` keeps.
+    pub fn is_behind(&self, instance: u64, surface: u32) -> bool {
+        self.core.sandbox.is_behind(instance, surface)
+    }
+
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
     /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`).
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {

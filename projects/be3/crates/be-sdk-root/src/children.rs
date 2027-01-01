@@ -3625,6 +3625,7 @@ impl Children {
                     fill: Some(backdrop?),
                     effect: None,
                     shown: true,
+                    held: false,
                     keeps_finger: false,
                     input: LayerInput {
                         hit: Area::Nowhere,
@@ -3635,6 +3636,7 @@ impl Children {
             }) else {
                 continue;
             };
+            shown_child.held |= child.editor.places.borrow().latest() != Some(&place);
             let (to_placer, clip) = place.shows();
             shown_child.transform = shown_child.transform.then(&to_placer).then(&to_window);
             let Some(from_window) = shown_child.transform.inverse() else {
@@ -3779,6 +3781,7 @@ impl Children {
                 fill: None,
                 effect: None,
                 shown: true,
+                held: false,
                 keeps_finger: false,
                 input: LayerInput {
                     hit: match active {
@@ -3975,6 +3978,7 @@ impl Stack {
         let Some(from_window) = body.transform.inverse() else {
             return;
         };
+        body.held |= held.is_some();
         body.clip = body.clip.intersect(from_window.bounds(clip));
         let per_point = self.to_window.across().length();
         body.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
@@ -4025,6 +4029,7 @@ impl Stack {
                 size: (0, 0),
                 fill: Some(color),
                 effect: None,
+                held: false,
                 keeps_finger: false,
                 input: LayerInput {
                     hit: Area::Nowhere,

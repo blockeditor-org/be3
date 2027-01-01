@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     time::Duration,
@@ -12,7 +13,8 @@ use be_wasm_ops::{MethodId, method_id};
 
 use crate::{
     hash::Hash,
-    log::{Entry, Given, Reader},
+    log::{Entry, Given, Header, Reader},
+    recorder::PRESENT,
 };
 
 /// A guest stepped through its recording, alone.
@@ -26,7 +28,10 @@ pub struct Replay {
     started: Option<Duration>,
     /// Where it left its recording, after which it runs nothing.
     differs: Option<String>,
-    open: Vec<Vec<u8>>,
+    /// What another of it is loaded from (`aside`).
+    header: Header,
+    module: Arc<[u8]>,
+    libraries: Arc<HashMap<String, Vec<u8>>>,
 }
 
 /// How long a step the recording ends within runs, which may hang as it did: what it called and
@@ -59,6 +64,14 @@ pub struct Step {
     /// The imports it called that a recording answers, in order.
     pub called: Vec<MethodId>,
     pub end: End,
+}
+
+impl Step {
+    /// How many times the guest presented in it, which number its presents on (`Header::presents`).
+    pub fn presents(&self) -> u64 {
+        let presents = self.called.iter().filter(|called| **called == PRESENT);
+        presents.count() as u64
+    }
 }
 
 /// How a recorded step ended.
@@ -105,7 +118,6 @@ impl Replay {
     ) -> Result<Self, String> {
         let (mut reader, header) = Reader::new(recording)?;
         let same = be_wasm_dylink::sha256(module) == header.module;
-        let mut open = Vec::new();
         let (started, resumes) = match reader.next()? {
             Some(Entry::Began {
                 call: Call::Start,
@@ -125,12 +137,7 @@ impl Replay {
                         .to_owned(),
                 );
             }
-            Some(Entry::Memory(memory)) => {
-                if let Some(Entry::Open(calls)) = reader.next()? {
-                    open = calls;
-                }
-                (None, Some(memory.into_owned()))
-            }
+            Some(Entry::Memory(memory)) => (None, Some(memory.into_owned())),
             _ => return Err("the recording does not begin with its guest".to_owned()),
         };
         let playing = Playing(Arc::new(Mutex::new(Reading {
@@ -160,7 +167,13 @@ impl Replay {
             host = host.with_memory_limit(limit);
         }
         let interrupter = host.interrupter();
-        let loaded = host.load_bytes_with_libraries(module, library);
+        let libraries = RefCell::new(HashMap::new());
+        let loaded = host.load_bytes_with_libraries(module, |identity| {
+            let found = library(identity)?;
+            let mut libraries = libraries.borrow_mut();
+            libraries.insert(identity.to_owned(), found.clone());
+            Ok(found)
+        });
         let app = loaded.map_err(|why| match playing.reading().ended.take() {
             Some(Ended::Differs(differs)) => differs,
             _ => why,
@@ -175,14 +188,25 @@ impl Replay {
             interrupter,
             started,
             differs: None,
-            open,
+            header,
+            module: module.into(),
+            libraries: Arc::new(libraries.into_inner()),
         })
     }
 
-    /// The standing calls the guest had open where the recording begins: the frame that started
-    /// each, without what it carried.
-    pub fn open(&self) -> &[Vec<u8>] {
-        &self.open
+    /// Another of the guest as it stands between two steps, to `ask` while this one plays on.
+    pub fn aside(&self) -> Result<Self, String> {
+        // Compiled once for all of them.
+        be_wasm_host::keep_compiled();
+        let mut recording = Vec::new();
+        self.header.write(&mut recording);
+        Entry::Memory(self.app.copy_memory().into()).write(&mut recording);
+        let aside = Self::load(recording, &self.module, |identity| {
+            let library = self.libraries.get(identity).cloned();
+            library.ok_or_else(|| format!("the guest had no library {identity}"))
+        })?;
+        aside.playing.reading().last = self.playing.reading().last.clone();
+        Ok(aside)
     }
 
     /// Gives the guest `frames` nobody gave it as it was recorded, steps it once and answers what it
@@ -230,9 +254,6 @@ impl Replay {
                     if alike && memory != Some(Entry::Memory(self.app.copy_memory().into())) {
                         return Err("the guest's memory differs from what it was".to_owned());
                     }
-                }
-                Some(Entry::Open(_)) => {
-                    reading.take()?;
                 }
                 Some(entry) => {
                     return Err(format!("the recording has {entry:?} between two steps"));
@@ -380,8 +401,13 @@ impl Playing {
 
 impl Reading {
     fn peek(&mut self) -> Result<Option<&Entry<'static>>, String> {
-        if self.next.is_none() {
-            self.next = self.reader.next()?;
+        while self.next.is_none() {
+            self.next = match self.reader.next()? {
+                // Its host's, which the guest knows nothing of.
+                Some(Entry::Framed(_) | Entry::Shown { .. }) => continue,
+                None => break,
+                next => next,
+            };
         }
         Ok(self.next.as_ref())
     }

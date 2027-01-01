@@ -161,6 +161,7 @@ struct Reported {
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
     refresh: std::cell::Cell<Option<std::time::Duration>>,
     refreshed: std::cell::Cell<Option<Refreshed>>,
+    shown: std::cell::Cell<Option<std::time::Instant>>,
 }
 
 /// A refresh of the display, and how word of it came to the thread that draws.
@@ -215,6 +216,15 @@ impl WindowReports {
 
     pub fn take_refreshed(&self) -> Option<Refreshed> {
         self.0.refreshed.take()
+    }
+
+    /// The display showed what was last presented `at`.
+    pub fn shown(&self, at: std::time::Instant) {
+        self.0.shown.set(Some(at));
+    }
+
+    pub fn take_shown(&self) -> Option<std::time::Instant> {
+        self.0.shown.take()
     }
 
     pub fn keyboard_attached(&self, attached: bool) {

@@ -508,6 +508,9 @@ impl Runner {
             );
         }
         let refreshed = self.windows[0].reports.take_refreshed();
+        if let Some(at) = self.windows[0].reports.take_shown() {
+            self.context.pacing().note_shown(at);
+        }
         let pixels_per_point = self.native;
         let visible = rendering.physical();
         let paced = match (visible, self.last_physical) {

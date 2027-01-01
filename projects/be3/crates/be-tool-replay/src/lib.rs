@@ -7,6 +7,8 @@ mod drawing;
 mod frames;
 mod modules;
 mod painting;
+mod places;
+mod shown;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -24,6 +26,8 @@ use beui_paint_snapshot::Snapshot;
 pub use frames::Names;
 use frames::libraries;
 pub use modules::Modules;
+pub use places::{Seen, places};
+pub use shown::{Pictured, shown};
 pub use window::{Window, window};
 
 /// Where the paintings go.
@@ -31,11 +35,13 @@ const PAINTED: &str = "target/replays";
 const ROOT: &str = "root";
 const WINDOW: &str = "window";
 const USAGE: &str = "usage: be-tool-replay REPORTS.zip [REPORT [GUEST|window [--to SECONDS]]]
+       be-tool-replay REPORTS.zip REPORT window --frames FROM..TO|--places
     [--build APK|FOLDER]... [--module FILE] [--check-drawing]
 
 lists the reports, the guests of one by their numbers, or each step of one guest and what it paints
 at the end, or with --check-drawing each of its frames that differs from the same drawn whole;
-`window` is what the window showed, of all of them; projects/be3/guides/running/replay.md";
+`window` is what the window showed, of all of them, or with --frames a picture of each frame it showed
+between two times, or with --places where each layer of each frame was; projects/be3/guides/running/replay.md";
 
 #[derive(Default)]
 struct Options {
@@ -46,6 +52,15 @@ struct Options {
     build: Vec<PathBuf>,
     module: Option<PathBuf>,
     check_drawing: bool,
+    frames: Option<(Duration, Duration)>,
+    places: bool,
+}
+
+/// So many seconds.
+fn seconds(said: &str) -> Result<Duration, String> {
+    let seconds = said.parse().ok();
+    let seconds = seconds.and_then(|seconds| Duration::try_from_secs_f64(seconds).ok());
+    seconds.ok_or_else(|| USAGE.to_owned())
 }
 
 fn parsed(arguments: &[String]) -> Result<Options, String> {
@@ -54,11 +69,12 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
     while let Some(argument) = arguments.next() {
         let mut value = || arguments.next().ok_or_else(|| USAGE.to_owned());
         match argument.as_str() {
-            "--to" => {
-                let seconds: f64 = value()?.parse().map_err(|_| USAGE.to_owned())?;
-                let to = Duration::try_from_secs_f64(seconds).map_err(|_| USAGE.to_owned())?;
-                options.to = Some(to);
+            "--to" => options.to = Some(seconds(value()?)?),
+            "--frames" => {
+                let (from, to) = value()?.split_once("..").ok_or(USAGE)?;
+                options.frames = Some((seconds(from)?, seconds(to)?));
             }
+            "--places" => options.places = true,
             "--build" => options.build.push(value()?.into()),
             "--module" => options.module = Some(value()?.into()),
             "--check-drawing" => options.check_drawing = true,
@@ -76,7 +92,13 @@ fn parsed(arguments: &[String]) -> Result<Options, String> {
         || options.to.is_some()
         || options.module.is_some()
         || !options.build.is_empty();
-    if named.len() > 3 || plays && options.guest.is_none() {
+    let of_frames = options.places || options.frames.is_some();
+    let of_one = options.check_drawing || options.module.is_some() || options.to.is_some();
+    if named.len() > 3
+        || plays && options.guest.is_none()
+        || of_frames && (options.guest.as_deref() != Some(WINDOW) || of_one)
+        || options.places && options.frames.is_some()
+    {
         return Err(USAGE.to_owned());
     }
     Ok(options)
@@ -110,6 +132,29 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     if guest == WINDOW {
         if options.module.is_some() || options.check_drawing {
             return Err(USAGE.to_owned());
+        }
+        if options.places {
+            let mut marked = Vec::new();
+            for seen in places(&mut archive, guests)? {
+                println!("{}", seen.said);
+                marked.extend(seen.marked);
+            }
+            println!("{} marked", marked.len());
+            marked.iter().for_each(|marked| println!("{marked}"));
+            return Ok(());
+        }
+        if let Some((from, to)) = options.frames {
+            let missing = shown(&mut archive, guests, &modules, (from, to), |pictured| {
+                let Pictured { number, frame, .. } = &pictured;
+                let of = frame.window.map_or(String::new(), |id| format!("-of-{id}"));
+                println!("frame {number}, {:.3} s", frame.at.as_secs_f64());
+                let named = format!("{}-{WINDOW}-{number:05}{of}", report.id);
+                kept_as(&named, pictured.painting)
+            });
+            for missing in missing.map_err(|why| why + &other_build(&about.on.build))? {
+                println!("a box where it showed: {missing}");
+            }
+            return Ok(());
         }
         let shown = window(&mut archive, guests, &modules, options.to);
         let shown = shown.map_err(|why| why + &other_build(&about.on.build))?;
@@ -239,19 +284,21 @@ pub fn replay(
     to: Option<Duration>,
     say: impl FnMut(&str),
 ) -> Result<Replayed, String> {
-    let mut played = play(recording, changed, modules, to, say)?;
-    // None of the instances the root spawned is there to answer it.
-    let painted = painting::painted(&mut played, |_| None);
-    let steps = played.steps;
+    let root = Header::read(&recording)?.name == ROOT;
+    let (mut replay, steps) = play(recording, changed, modules, to, say)?;
+    let painted = match root {
+        true => {
+            let window = painting::window(&mut replay);
+            window.and_then(|window| ScreenPaintings::decode(&window.painted))
+        }
+        false => painting::painted(&mut replay),
+    };
     Ok(Replayed { steps, painted })
 }
 
-/// A guest where its replay stands.
-struct Played {
-    replay: Replay,
-    root: bool,
-    steps: Vec<Step>,
-    instances: painting::Instances,
+/// Whether the guest ended `step`, and so can be asked what it paints.
+fn whole(step: &Step) -> bool {
+    !matches!(step.end, End::Unfinished | End::Hangs)
 }
 
 fn play(
@@ -260,14 +307,9 @@ fn play(
     modules: &Modules,
     to: Option<Duration>,
     mut say: impl FnMut(&str),
-) -> Result<Played, String> {
+) -> Result<(Replay, Vec<Step>), String> {
     let header = Header::read(&recording)?;
     let module = module(&recording, changed, modules)?;
-    let load = || {
-        Replay::load(recording.clone(), &module, |identity| {
-            modules.find(identity)
-        })
-    };
     if let (Some(from), Some(to)) = (header.from, to)
         && to < from
     {
@@ -277,12 +319,15 @@ fn play(
             to.as_secs_f64()
         ));
     }
+    let load = || {
+        Replay::load(recording.clone(), &module, |identity| modules.find(identity))
+    };
     let mut replay = load()?;
     let libraries = libraries(&module)?;
     let libraries = libraries.iter().map(|identity| modules.find(identity));
     let libraries = libraries.collect::<Result<Vec<_>, _>>()?;
     let mut names = Names::of(libraries.iter().chain([&module]).map(Vec::as_slice));
-    let (mut steps, mut instances) = (Vec::new(), painting::Instances::default());
+    let mut steps: Vec<Step> = Vec::new();
     while !(replay.next_at()?).is_none_or(|at| to.is_some_and(|to| at > to)) {
         let number = steps.len() + 1;
         let step = replay.step().map_err(|why| {
@@ -293,25 +338,13 @@ fn play(
         say(&told(number, &step, &mut names));
         steps.push(step);
     }
-    let whole = |step: &&Step| !matches!(step.end, End::Unfinished | End::Hangs);
-    if !steps.last().is_none_or(|last| whole(&last)) {
+    if !steps.last().is_none_or(whole) {
         replay = load()?;
         for _ in 1..steps.len() {
             replay.step()?;
         }
     }
-    for call in replay.open() {
-        instances.sent(call);
-    }
-    for step in steps.iter().filter(whole) {
-        instances.went(step);
-    }
-    Ok(Played {
-        replay,
-        root: header.name == ROOT,
-        steps,
-        instances,
-    })
+    Ok((replay, steps))
 }
 
 /// The module to play `recording` to: `changed`, or the one it is of.

@@ -1,9 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 mod tidy;
+
+/// How many levels of previews inside previews a painting shows.
+const NESTED_PICTURES: usize = 8;
 
 pub type TextureKey = u64;
 
@@ -676,6 +679,22 @@ impl Painting {
         let primitives = std::mem::take(&mut self.frame.primitives);
         self.frame.primitives = self.previewed(primitives, &mut painting_of);
         self
+    }
+
+    /// It with each preview picture it draws replaced by what `pictured` says that picture painted,
+    /// by its image, and theirs in turn, a few levels deep.
+    pub fn with_pictures(self, pictured: &HashMap<u64, Self>) -> Self {
+        self.with_nested_pictures(pictured, NESTED_PICTURES)
+    }
+
+    fn with_nested_pictures(self, pictured: &HashMap<u64, Self>, depth: usize) -> Self {
+        self.with_previews(|image| {
+            let picture = pictured.get(&image)?.clone();
+            Some(match depth {
+                0 => picture,
+                _ => picture.with_nested_pictures(pictured, depth - 1),
+            })
+        })
     }
 
     fn previewed(

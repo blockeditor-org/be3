@@ -3643,10 +3643,10 @@ impl status::exports::Guest for Root {
     }
 }
 
-impl paintings::exports::Guest for Root {
-    /// What beui painted of each surface it shows now: its toasts while one shows, its dialog and scrim, its
-    /// onboarding, the host panels it draws and its lock screen.
-    fn paintings(&self) -> LocalFuture<Vec<u8>> {
+impl Root {
+    /// What beui painted of each of its own surfaces it shows now: its toasts while one shows, its
+    /// dialog and scrim, its onboarding, the host panels it draws and its lock screen.
+    fn painted(&self) -> Vec<(u64, Painting)> {
         let painted = |surface: &BeuiSurface| surface.paintings().into_iter().next();
         // Its toasts only while one shows, as its layer list shows them.
         let toasts = self
@@ -3691,10 +3691,8 @@ impl paintings::exports::Guest for Root {
             .as_ref()
             .map(dock::RootDock::painted)
             .unwrap_or_default();
-        let session = self.session_screens();
-        let pictures = self.session_pictures();
         let panels = self.panels_painted();
-        let mut screens: Vec<_> = dock
+        dock
             .into_iter()
             .chain(panels)
             .chain(notice)
@@ -3705,7 +3703,16 @@ impl paintings::exports::Guest for Root {
             .chain(self.carried_painted())
             .chain(toasts)
             .chain(lock)
-            .collect();
+            .collect()
+    }
+}
+
+impl paintings::exports::Guest for Root {
+    /// What beui painted of each surface it shows now, its own and its apps'.
+    fn paintings(&self) -> LocalFuture<Vec<u8>> {
+        let mut screens = self.painted();
+        let session = self.session_screens();
+        let pictures = self.session_pictures();
         Box::pin(async move {
             // The session's editor's screen and those of the children it places, as their apps
             // paint them, each by the id of the layer that shows it. An app answers at once, and
@@ -3752,9 +3759,7 @@ impl paintings::exports::Guest for Root {
             if !pictured.is_empty() {
                 screens = screens
                     .into_iter()
-                    .map(|(layer, painting)| {
-                        (layer, with_pictures(painting, &pictured, NESTED_PICTURES))
-                    })
+                    .map(|(layer, painting)| (layer, painting.with_pictures(&pictured)))
                     .collect();
             }
             ScreenPaintings {
@@ -3789,6 +3794,20 @@ impl paintings::exports::Guest for Root {
             background: self.theme_background.get().to_array(),
             layers: self.embedding.borrow().sent().to_vec(),
             accessibility: be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(tree)),
+            painted: ScreenPaintings {
+                screens: self.painted(),
+                overflows: Vec::new(),
+            }
+            .encode(),
+            pictures: self
+                .session_pictures()
+                .iter()
+                .map(|(app, screen, image)| paintings::Picture {
+                    image: *image,
+                    instance: app.instance(),
+                    screen: screen.0,
+                })
+                .collect(),
         });
         Box::pin(async move { whole })
     }
@@ -3796,21 +3815,6 @@ impl paintings::exports::Guest for Root {
 
 /// What a toast says when a setting changed on the device was not saved.
 const NOT_SAVED: &str = "Settings were not saved";
-
-/// How many levels of previews inside previews a painting shows.
-const NESTED_PICTURES: usize = 8;
-
-/// `painting` with each preview picture it draws replaced by what `pictured` says that picture
-/// painted, and theirs in turn, `depth` levels deep.
-fn with_pictures(painting: Painting, pictured: &HashMap<u64, Painting>, depth: usize) -> Painting {
-    painting.with_previews(|image| {
-        let picture = pictured.get(&image)?.clone();
-        Some(match depth {
-            0 => picture,
-            _ => with_pictures(picture, pictured, depth - 1),
-        })
-    })
-}
 
 pub struct Embedder {
     executor: Executor,

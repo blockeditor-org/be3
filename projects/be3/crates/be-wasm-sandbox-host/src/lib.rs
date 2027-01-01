@@ -550,6 +550,15 @@ impl Server {
             .surface(surface)
     }
 
+    /// Whether what that surface shows is not its instance's latest (be-wasm-host's
+    /// `Instance::is_behind`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn is_behind(&self, instance: OpId, surface: u32) -> bool {
+        let served = self.instances.get(&instance);
+        let instance = served.and_then(|served| served.instance.as_ref().ok());
+        instance.is_some_and(|instance| instance.is_behind(surface))
+    }
+
     /// The instance with the op `op`, while it runs, if it was granted a display: one without has
     /// no pictures to give or take, and a web worker without never answers for one.
     fn drawing(&self, op: OpId) -> Option<&Instance> {

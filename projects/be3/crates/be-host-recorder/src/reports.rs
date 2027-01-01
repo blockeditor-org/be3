@@ -17,7 +17,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_host_root::keeper::{AppShot, Fault, Keeper, Moment, Place, Shot, Told, ZIP, Zip};
+use be_host_root::keeper::{
+    AppShot, Fault, Keeper, Moment, Place, Shot, Told, WindowFrame, ZIP, Zip,
+};
 use be_wasm_host::tape;
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
 use image::{DynamicImage, ImageFormat, RgbaImage, imageops::FilterType};
@@ -357,6 +359,18 @@ impl Keeper for Reports {
         }))
     }
 
+    fn framed(&self, at: Instant, due: Option<Instant>, windows: Vec<WindowFrame>) {
+        if let Some(writes) = self.recording().now.then(|| self.hand()).flatten() {
+            self.shared.guests.framed(at, due, windows, &writes);
+        }
+    }
+
+    fn shown(&self, of: Instant, at: Instant) {
+        if let Some(writes) = self.recording().now.then(|| self.hand()).flatten() {
+            self.shared.guests.shown(of, at, &writes);
+        }
+    }
+
     fn in_front(&self, device: Option<&Device>) {
         if !self.recording().now {
             return;
@@ -384,6 +398,7 @@ impl Keeper for Reports {
             return String::new();
         }
         let (steps, most) = self.shared.guests.cost();
+        let (frames, framed) = self.shared.guests.frames();
         let state = lock(&self.shared.state);
         let began = Duration::from_millis(self.shared.guests.run);
         let ran = std::time::SystemTime::UNIX_EPOCH.elapsed();
@@ -392,12 +407,13 @@ impl Keeper for Reports {
         format!(
             "recorder: {steps} steps, written in {:.0} us each on its thread; {megabytes:.1} MB on \
              the disk in {} s, {:.0} MB an hour; at most {} KB waited, and a step {:.1} ms for its \
-             guest's memory\n",
+             guest's memory; {frames} frames of its windows, {} B each\n",
             state.worked.as_secs_f64() * 1e6 / steps.max(1) as f64,
             ran.as_secs(),
             megabytes * 3600.0 / ran.as_secs_f64().max(1.0),
             most / 1000,
             self.shared.guests.held().as_secs_f64() * 1000.0,
+            framed / frames.max(1),
         )
     }
 

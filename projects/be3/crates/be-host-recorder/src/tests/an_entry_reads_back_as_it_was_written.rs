@@ -13,6 +13,7 @@ fn an_entry_reads_back_as_it_was_written() {
         memory_limit: Some(1 << 30),
         at: Duration::from_micros(1_772_444_460_000_123),
         from: Some(Duration::from_secs(9)),
+        presents: 300,
     };
     let answered = |answer| Entry::Answered {
         import: 0xdead_beef,
@@ -21,7 +22,6 @@ fn an_entry_reads_back_as_it_was_written() {
     };
     let entries = [
         Entry::Memory(vec![1, 2, 3].into()),
-        Entry::Open(vec![vec![4; 9], Vec::new()]),
         Entry::Delivered(vec![
             Given::Frame(vec![1; 300].into()),
             Given::Frame(Vec::new().into()),

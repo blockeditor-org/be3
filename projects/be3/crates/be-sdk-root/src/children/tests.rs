@@ -249,6 +249,7 @@ fn panel(shown: bool) -> (PanelPlace, ChildPlacement, Option<Layer>) {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: be_lib_layers::LayerInput::default(),
     };

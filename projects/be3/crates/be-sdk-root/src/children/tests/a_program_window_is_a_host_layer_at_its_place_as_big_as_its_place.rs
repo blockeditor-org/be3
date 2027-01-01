@@ -43,6 +43,7 @@ fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     };

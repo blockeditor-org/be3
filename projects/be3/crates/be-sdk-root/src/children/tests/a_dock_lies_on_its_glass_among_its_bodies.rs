@@ -19,6 +19,7 @@ fn a_dock_lies_on_its_glass_among_its_bodies() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     };
