@@ -4,19 +4,98 @@
 //   Var i | Glob g | Prim p | Meta m | Sort n | Pi ps r | Lam ns b | App f as | TupT fs | Tup xs | Proj e i
 //   Data id as | DataF id | Con d c as | ConF d c | Match s arms | Let n v b | Int v | Str v | ListT xs
 //   Emit op xs m | Key g | ReadKey g | With g v b | Absurd e
+// Only in a value that was written down (freeze): In vs cx b | Later k text | Rope xs
 // A pattern binds the value it looks at, then whatever is inside it: { s?: con | lit | tup | or }
 export type Term = any
 export type Value = any
 export type Env = { vs: Value[]; cx: Map<string, Value> | null }
 
-export class RunProblem extends Error { at: any; constructor(m: string, at?: any) { super(m); this.at = at } }
+export class RunProblem extends Error { at: any; notes: string[] = []; errs: any[] | null = null; constructor(m: string, at?: any) { super(m); this.at = at } }
+export class ForTarget extends RunProblem {}
 export class Leave extends Error { token: object; value: Value; constructor(t: object, v: Value) { super('leave'); this.token = t; this.value = v } }
 
-type World = { value(g: string): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; eff: boolean; n: number } | null }
+type World = { value(g: string): Value; defer(c: Call): Value | null; force(l: Value): Value; compile(op: string, parts: Value[]): Value; unfold(g: string): Term | null; prim(p: string): { f: (as: Value[], cx: any) => Value; loose: number[]; lazy: number[]; eff: boolean } | null }
 export let world: World
 export const setWorld = (w: World) => { world = w }
 export let running = false
 export function inMode<T>(run: boolean, f: () => T): T { const old = running; running = run; try { return f() } finally { running = old } }
+
+// ---- unfinished values
+// A Later stands for the answer of a fact that may not have been asked for yet, and a Rope for texts put together, some of
+// them unfinished. They are passed on, stored and joined as they are. Only what looks inside one settles it.
+export type Call = { g: string; as: Value[] | null; cx: Map<string, Value> | null; term?: Term | null }
+/** The calls being tried, outermost first, and the unfinished values that this fact has already read. */
+export type Graph = { calls: Call[]; args: Set<string>; open: Set<string>; pure: boolean }
+export let graph: Graph = { calls: [], args: new Set(), open: new Set(), pure: false }
+export function inGraph<T>(g: Partial<Graph>, f: () => T): T {
+  const old = graph; graph = { calls: [], args: new Set(), open: new Set(), pure: false, ...g }
+  try { return f() } finally { graph = old }
+}
+/** Thrown by a call that looks inside an unfinished value. The call becomes an unfinished value itself. */
+class Blocked { call: Call; on: Value; constructor(c: Call, on: Value) { this.call = c; this.on = on } }
+export function tried(c: Call, f: () => Value): Value {
+  const calls = graph.calls, n = calls.length; calls.push(c)
+  try { return f() } catch (e) {
+    if (e instanceof Blocked && e.call === c) return { ...world.defer(c)!, on: e.on.on ?? e.on.k }
+    throw e
+  } finally { calls.length = n }
+}
+function look(l: Value): Value {
+  if (!graph.open.has(l.k)) {
+    for (let i = graph.calls.length - 1; i >= 0; i--) if (world.defer(graph.calls[i])) throw new Blocked(graph.calls[i], l)
+    graph.open.add(l.k); if (graph.args.has(l.on)) graph.open.add(l.on)                        // so that a loop over an argument isn't a fact for each step
+  }
+  return world.force(l)
+}
+/** The value itself, once something needs to know more than that there is one. */
+export function settle(v: Value): Value {
+  while (v.v === 'Later') v = look(v)
+  return v.v === 'Rope' ? vStr(v.xs.map((x: Value) => settle(x).s).join('')) : v
+}
+export const settled = (v: Value): Value => { v = settle(v); return v.v === 'Con' ? { ...v, as: v.as.map(settled) } : v.xs ? { ...v, xs: v.xs.map(settled) } : v }
+/** Puts texts together without looking inside them. */
+export function rope(xs: Value[]): Value {
+  const out: Value[] = []
+  for (const x of xs.flatMap(x => x.v === 'Rope' ? x.xs : [x])) { const l = out.at(-1); if (x.v === 'Str' && l?.v === 'Str') out[out.length - 1] = vStr(l.s + x.s); else if (x.v !== 'Str' || x.s) out.push(x) }
+  return !out.length ? vStr('') : out.length === 1 ? out[0] : { v: 'Rope', xs: out }
+}
+/** The variables from outside that a term uses, as how far out they are. */
+function free(t: any, d = 0, out = new Set<number>()): Set<number> {
+  if (Array.isArray(t)) { for (const x of t) free(x, d, out); return out }
+  if (!t || typeof t !== 'object') return out
+  switch (t.t) {
+    case 'Var': if (t.i >= d) out.add(t.i - d); return out
+    case 'Pi': t.ps.forEach((p: any, i: number) => { free(p.ty, d + i, out); free(p.def, d + i, out) }); return free(t.r, d + t.ps.length, out)
+    case 'TupT': t.fs.forEach((p: any, i: number) => { free(p.ty, d + i, out) }); return out
+    case 'Lam': return free(t.b, d + t.ns.length, out)
+    case 'Match': free(t.s, d, out); for (const a of t.arms) free(a.b, d + a.n, out); return out
+    case 'Let': free(t.v, d, out); return free(t.b, d + 1, out)
+  }
+  for (const k of Object.keys(t)) if (typeof t[k] === 'object') free(t[k], d, out)
+  return out
+}
+export class NotPlain extends Error {}
+/** Writes a value down as a term that gives it again, without working anything out. References and exits can't be. */
+export function freeze(v: Value): Term {
+  const all = (xs: Value[]) => xs.map(freeze)
+  const inside = (b: Term, e: Env) => {
+    const n = e.vs.length, used = [...free(b)].map(i => n - 1 - i), from = Math.min(n, ...used), cx = e.cx?.size ? [...e.cx].map(([g, v]) => [g, freeze(v)]) : null
+    return { t: 'In', vs: e.vs.slice(from).map((v, i) => used.includes(from + i) ? freeze(v) : { t: 'Tup', xs: [] }), cx, b }
+  }
+  switch (v.v) {
+    case 'Lam': return v.top ? { t: 'Glob', g: v.g } : inside({ t: 'Lam', ns: v.ns, b: v.b }, v.env)
+    case 'Pi': return inside({ t: 'Pi', ps: v.ps, r: v.r }, v.env)
+    case 'TupT': return inside({ t: 'TupT', fs: v.fs }, v.env)
+    case 'PT': return v.as.length ? { t: 'App', f: { t: 'Prim', p: v.p }, as: all(v.as) } : { t: 'Prim', p: v.p }
+    case 'Data': return { t: 'Data', id: v.id, as: all(v.as) }
+    case 'Con': return { t: 'Con', d: v.d, c: v.c, as: all(v.as), ...(v.at ? { src: v.at } : {}) }
+    case 'List': return { t: 'ListT', xs: all(v.xs) }
+    case 'Tup': case 'Rope': return { t: v.v, xs: all(v.xs) }
+    case 'Later': return { t: 'Later', k: v.k, text: v.text }
+    case 'Ref': case 'Fn': case 'Neu': throw new NotPlain()
+  }
+  return quote(0, v)
+}
 
 export const metas: { val: Value | null; len: number; at: number; what: string; never?: boolean }[] = []
 let trail: number[] = []
@@ -36,7 +115,7 @@ export const vInt = (n: bigint | number): Value => ({ v: 'Int', n: BigInt(n) })
 export const vStr = (s: string): Value => ({ v: 'Str', s })
 export const vList = (xs: Value[]): Value => ({ v: 'List', xs })
 export const unit: Value = { v: 'Tup', xs: [] }
-const TYPES = new Set(['#Integer', '#Text', '#List', '#Mut', '#Context', '#Never', '#Compiled'])
+const TYPES = new Set(['#Integer', '#Text', '#List', '#Mut', '#Context', '#Never'])
 
 export function ev(t: Term, e: Env): Value {
   switch (t.t) {
@@ -53,7 +132,7 @@ export function ev(t: Term, e: Env): Value {
     case 'Proj': return proj(ev(t.e, e), t.i)
     case 'Data': return { v: 'Data', id: t.id, as: t.as.map((a: Term) => ev(a, e)) }
     case 'DataF': return { v: 'DataF', id: t.id }
-    case 'Con': return { v: 'Con', d: t.d, c: t.c, as: t.as.map((a: Term) => ev(a, e)) }
+    case 'Con': return { v: 'Con', d: t.d, c: t.c, as: t.as.map((a: Term) => ev(a, e)), ...(t.src ? { at: t.src } : {}) }
     case 'ConF': return { v: 'ConF', d: t.d, c: t.c, n: t.n }
     case 'Match': return matchOn(ev(t.s, e), t.arms, e)
     case 'Let': return ev(t.b, ext(e, ev(t.v, e)))
@@ -62,7 +141,7 @@ export function ev(t: Term, e: Env): Value {
     case 'ListT': return vList(t.xs.map((x: Term) => ev(x, e)))
     case 'Emit':
       if (t.m) return ev(t.m, e)
-      if (running) throw new RunProblem('only a target knows what this instruction does, so it can\'t run while compiling', t.at)
+      if (running) throw new ForTarget('only a target knows what this instruction does, so it can\'t run while compiling', t.at)
       return neu({ k: 'emit', op: ev(t.op, e), xs: t.xs.map((x: Term) => ev(x, e)) })
     case 'Key': return { v: 'Key', g: t.g }
     case 'ReadKey':
@@ -70,14 +149,20 @@ export function ev(t: Term, e: Env): Value {
       { const v = e.cx?.get(t.g); if (!v) throw new RunProblem(`nothing provides ${short(t.g)} here`); return v }
     case 'With': return ev(t.b, { vs: e.vs, cx: new Map([...(e.cx ?? []), [t.g, ev(t.v, e)]]) })
     case 'Absurd': return ev(t.e, e)
+    case 'In': return ev(t.b, { vs: t.vs.map((x: Term) => ev(x, env0)), cx: t.cx && new Map(t.cx.map(([g, x]: any) => [g, ev(x, env0)])) })
+    case 'Later': return { v: 'Later', k: t.k, text: t.text }
+    case 'Rope': return { v: 'Rope', xs: t.xs.map((x: Term) => ev(x, e)) }
   }
   throw new Error('ev ' + t.t)
 }
 export const short = (g: string) => g.slice(g.indexOf('#') + 1)
 
+/** Runs the body of a function here, whatever it looks at. */
+export const enter = (f: Value, as: Value[], cx: any = null): Value => ev(f.b, { vs: [...f.env.vs, ...as], cx: f.top ? cx : f.env.cx })
 export function apply(f: Value, as: Value[], cx: any = null): Value {
   switch (f.v) {
-    case 'Lam': return ev(f.b, { vs: [...f.env.vs, ...as], cx: f.top ? cx : f.env.cx })
+    case 'Lam': return f.top && running ? tried({ g: f.g, as, cx }, () => enter(f, as, cx)) : enter(f, as, cx)
+    case 'Later': return apply(settle(f), as, cx)
     case 'Fn': return f.f(as)
     case 'ConF': return { v: 'Con', d: f.d, c: f.c, as }
     case 'DataF': return { v: 'Data', id: f.id, as }
@@ -89,13 +174,13 @@ export function apply(f: Value, as: Value[], cx: any = null): Value {
 }
 function prim(p: string, as: Value[], cx: any): Value {
   const d = world.prim(p)!
-  if (running) return d.f(as, cx)
+  if (running) return d.f(as.map((a, i) => d.lazy.includes(i) ? a : settle(a)), cx)
   if (d.eff) return neu({ k: 'prim', p, as })
   const xs = as.map((a, i) => d.loose.includes(i) ? a : whnf(a))
   return xs.some((a, i) => !d.loose.includes(i) && (a.v === 'Neu' || a.v === 'List' && p === '#join' && a.xs.some((x: Value) => whnf(x).v !== 'Str'))) ? neu({ k: 'prim', p, as }) : d.f(xs, cx)
 }
 export function proj(v: Value, i: number): Value {
-  const w = running ? v : whnf(v)
+  const w = running ? settle(v) : whnf(v)
   if (w.v === 'Tup') return w.xs[i]
   if (w.v === 'Con') return w.as[i]
   return neu(w.h, [...w.sp, { f: 'proj', i }])
@@ -114,7 +199,7 @@ export function fits(p: any, v: Value, binds: Value[]): boolean | null { binds.p
 function inside(p: any, v: Value, binds: Value[]): boolean | null {
   const s = p.s; if (!s) return true
   if (s.k === 'or') { let stuck = false; for (const q of s.ps) { const r = inside(q, v, []); if (r) return true; if (r === null) stuck = true } return stuck ? null : false }
-  const w = running ? v : whnf(v)
+  const w = running ? settle(v) : whnf(v)
   if (w.v === 'Neu') return null
   if (s.k === 'lit') return w.v === 'Int' ? w.n === BigInt(s.v) : w.s === s.v
   if (s.k === 'con' && w.c !== s.c) return false

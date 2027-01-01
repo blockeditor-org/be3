@@ -9,8 +9,8 @@
 | `src/facts.ts` | The kinds of facts, how each is worked out, and how a mistake is printed |
 | `src/store.ts` | Keeps the facts, and what each one read, in `.cvl/store.db` beside the file being built |
 | `src/reflect.ts` | Turns a definition into the tree a target is given |
-| `src/link.ts` | Places pieces in a file and works out what to write |
-| `src/build.ts` | Collects the pieces of each file in the folder, writes them, finishes an interrupted build |
+| `src/link.ts` | Lays out the pieces of a compiled text, and works out what to write |
+| `src/build.ts` | Collects the files of the folder, writes them, finishes an interrupted build |
 | `src/cli.ts`, `src/main.ts` | The commands |
 | `lib/` | The library, in the language |
 
@@ -33,41 +33,67 @@ their definition, and looked up only to print a mistake, so that a comment redoe
 A fact that reads everything below it makes the reads grow with the square of the project. Build it from the same fact
 of its neighbours.
 
+One answer depends on more than that: the layout of a compiled text (`image`), which starts from the last one.
+
+## Unfinished values
+
+`#compile` gives a `Later`, a value that only names a fact. `src/core.ts` passes one on like any other value, and settles it
+where its shape is needed: a `match`, a field, an operation that isn't `lazy` about it. Texts that are joined become a
+`Rope` of texts and Laters.
+
+While code runs, `graph.calls` has every call of a top-level function that has started. When something needs a Later:
+
+1. The innermost of them that can stand alone (`Compiler.defer`) is given up, and its answer is a Later too: a `call` fact,
+   whose key is a hash of the function and its arguments written down (`freeze`). If its caller needs that, the caller
+   is given up in turn.
+2. If none can, the fact that is running asks for the answer and goes on. It then depends on it.
+
+A call can stand alone if all it is given can be written down, it prints nothing, and no reference goes in or comes out. Once a fact
+has asked for one of its own arguments, calls inside it use that argument directly. Without this a loop over a text would
+be a fact for each step.
+
+Giving up means the start of a call runs twice, so it has to come out the same: a value may not depend on what some other
+fact has asked for. That is why a value at the top level is worked out with a graph of its own.
+
 ## Building a folder
 
-`build` is an ordinary function, run as one fact (`folder`) for each list of arguments. Its answer doesn't hold compiled
-text. For each compiled file it names the `unit` function, the padding, the definition to start from and the
-text at both ends. So it comes out the same while the program changes, and is redone only when something it read does.
+`build` is run as one fact (`folder`) for each list of arguments. Its answer has the path and the text of each file, where
+unfinished text is the name of its fact. So it comes out the same while the program changes.
 
-Each piece is a fact of its own (`unit`), whose key is the `unit` function, its instructions and one definition.
-The files of a folder are the pieces reached from their start, so:
+- `image` is a compiled text: how its pieces are laid out, with a hash of each. Its key is a hash of all that `#compile` was
+  given.
+- `unit` is one piece, whose key is the `unit` function, its instructions and one definition. Texts compiled with the same
+  `unit` share their pieces. A `unit` that is made while compiling is named by a hash of its code.
+- `call` is described above.
 
-- Changing a definition compiles that one again, once for each `unit`, and nothing else.
-- Changing what `build` does, a title or a path, compiles nothing again.
-- Two files compiled with the same `unit` share their pieces.
-- A `unit` that is made while compiling, not defined at the top of a file, is named by a hash of its code.
+A file is put together from these (`Compiler.parts`) only if the hash of its parts is new. `out` holds what the last build
+returned: a file it no longer has is removed, unless someone changed it since. A build with a mistake writes and removes
+nothing.
 
-`out` holds what the last build returned: a file it no longer has is removed, unless someone changed it since. A build
-with a mistake writes and removes nothing.
+`--release` lays out every text cleanly. Its facts differ, so they are in `.cvl/release.db`.
 
-## Outputs
+## Layouts
 
-An output is a row of slots, each a piece with padding after it: spaces for JavaScript, blank lines for Markdown. Plain text
-has one slot with no padding, and is written whole.
+A compiled text is a row of slots, each a piece with padding after it: spaces for JavaScript, blank lines for Markdown. A
+new layout starts from the last one of that text, or of the same definition by the same `unit`, so a new title
+moves nothing.
 
 - In any order, a piece that outgrows its slot moves to a free one or the end, under a new fixed-width name, and
-  whatever mentions it is written again.
+  whatever mentions it is laid out again.
 - In a fixed order, pieces push the ones after them along only as far as they have to, and references are their
-  numbers. When half of them move, or the file is full, all get spare room again.
-- Only the bytes that differ are written. The writes are stored first, so the next command can finish a build that was
-  interrupted. An output whose size or time isn't what the last build left is written whole.
+  numbers. When half of them move, or the text is full, all get spare room again.
+- A file is compared with what is there, and only the bytes that differ are written. A compiled text inside another file
+  has its own room, so what follows it only moves when that runs out.
+- The writes are stored first, so the next command can finish a build that was interrupted.
 
 ## Tests
 
 - `test/edits.ts` makes random edits to an example, breaking it often, and after each compares every fact, mistake and
-  output with a build from nothing, and `out` with what `build` returned. It also plays the patched game against an unpadded one. `SHOW=1` prints both.
+  file with a build from nothing, and `out` with what `build` returned. The build from nothing takes over the layouts and
+  checks them, since they can't come out the same. It also plays the patched game against a clean one. `SHOW=1` prints both.
   `./scripts/verify` runs a short one; the long ones are thorough tests (projects/cvl/BUCK).
 - `test/mistakes.ts` has small programs and the mistake each should give. Add one for every mistake the checker learns.
+- `test/unfinished.ts` has small builds that read compiled text, and which calls each should run.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.
 - `test/format.ts` checks that formatting is stable and changes no meaning.
 

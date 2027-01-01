@@ -1,0 +1,11 @@
+// Makes text smaller: a run of spaces becomes one.
+
+(Bool, Text, if, struct) := #import("std")
+
+// It looks at each character, so it waits for the text, and only what looks at its answer waits for it.
+squeeze := (text: Text) Text :: text.characters().fold(State("", .false), (done, next) {
+  space := next == " "
+  if(space && done.space) { done } else { State(done.text + next, space) }
+}).text
+
+State := struct(text: Text, space: Bool)

@@ -46,17 +46,13 @@ ref := (reference: Reference) Chunk :: Chunk((.reference(reference)))
 
 Order := enum(.any, .fixed)
 
-// What a file holds: text, or a definition and everything it uses in pieces, one for each definition.
-Content := type(
-  enum(
-    written: (Text) Content
-    compiled: (#Compiled) Content
-  )
-  text: (text: Text) Content :: .written(text)
-)
+// How a compiled text is laid out. `.patched` leaves room after each piece and moves as little as it can, so that a change
+// writes a few bytes. What it looks like depends on what was built before, and whatever reads the text sees that. `.clean` has
+// no padding and only depends on the program.
+Layout := enum(.patched, .clean)
 
-// What a compiler returns. `unit` makes the piece of one definition, and the padding fills the spare room after it. Pieces
-// in any order can move; the others stay in a row.
+// The text a compiler returns: a definition and everything it uses. `unit` makes the piece of one definition. Pieces in any
+// order can move; the others stay in a row.
 compiled := (
   Op: Type = _
   Start: Type = _
@@ -64,18 +60,19 @@ compiled := (
   unit: (Function(Op)) Chunk
   padding: Text
   order: Order
+  layout: Layout = .patched
   first: Chunk = ""
   last: (Reference) Chunk = (_) ""
-) Content :: .compiled(#compile(Op, start, unit, padding, order, first, last))
+) Text :: #compile(Op, start, unit, padding, order, layout, first, last)
 
 // A path may name folders: "web/index.html".
-File := struct(path: Text, content: Content)
+File := struct(path: Text, text: Text)
 
 // What `build` returns.
 Folder := type(
   struct(files: List(File))
   add: (a: Folder, b: Folder) Folder :: Folder(a.files + b.files)
-  inside: (folder: Folder, name: Text) Folder :: Folder(folder.files.map((file) File("\(name)/\(file.path)", file.content)))
+  inside: (folder: Folder, name: Text) Folder :: Folder(folder.files.map((file) File("\(name)/\(file.path)", file.text)))
 )
 
 error := (Op: Type = _, node: Node(Op), message: Text) Never :: #failAt(node, message)

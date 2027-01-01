@@ -4,8 +4,9 @@ std := #import("std")
 (choose, if, passTurn, perPlayer, repeat, roll, state, win, CardGame, Number) := #import("./dice")
 javascript := #import("./dice-js")
 rulebook := #import("./dice-rules")
-(heading, link, paragraph, Page) := #import("./page")
+(heading, link, paragraph, verbatim, Page) := #import("./page")
 html := #import("./page")
+(squeeze) := #import("./squeeze")
 
 pig := CardGame(title: "Pig", play: main)
 
@@ -47,16 +48,18 @@ index := Page(title: "Pig", body: page)
 page := () {
   heading("Pig")
   paragraph("A game for two players, two dice short of a pair.")
-  link("rules.md", "Read the rules")
   link("play.js", "Play it with Node")
+  verbatim(rulebook.compile(pig))
 }
 
 // `cvl build examples/pig.cvl "House rules"` gives the game another title.
 build := (arguments: List(Text)) Folder :: {
   game := std.if(arguments.length() == 0) { pig } else { CardGame(title: arguments.get(0), play: pig.play) }
+  play := javascript.compile(game)
   Folder((
     File("index.html", html.compile(index))
     File("rules.md", rulebook.compile(game))
-    File("play.js", javascript.compile(game))
+    File("play.js", play)
+    File("play.small.js", squeeze(play))
   ))
 }

@@ -1,83 +1,89 @@
-// Puts pieces into a file and patches them in place. Text and binary formats differ only in their padding and order.
+// Lays out the pieces of a compiled text so that a change moves as little as possible, and writes the bytes of a file that
+// differ. Text and binary formats differ only in their padding and order.
 import fs from 'node:fs'
 import path from 'node:path'
 import { RunProblem } from './core.ts'
+import type { Item } from './reflect.ts'
 import { hash } from './store.ts'
 
-export type Piece = { key: string; chunk: (string | { r: string })[] }
-export type Slot = { key: string | null; off: number; cap: number; len: number; hash: string }
-export type State = { slots: Slot[]; names: Record<string, number>; next: number; size: number; mtime: number }
+export type Piece = { key: string; chunk: Item[] }
+type Slot = { key: string | null; off: number; cap: number; len: number; hash: string }
+export type Layout = { slots: Slot[]; names: Record<string, number>; next: number; size: number; padding: string; fixed: boolean }
 export type Write = { off: number; bytes: Buffer }
 
-const roomy = (n: number) => n + (n >> 2) + 16
-const width = 6
+/** A piece as it is written. Names have a fixed width when pieces are padded, so that a new one fits where the old was. */
+const spell = (p: Piece, l: { names: Record<string, number>; padding: string; fixed: boolean }, text: (t: string) => string) =>
+  Buffer.from(p.chunk.map(x => typeof x === 'string' ? x : 't' in x ? text(x.t) : l.fixed ? String(l.names[x.r]) : 'f_' + String(l.names[x.r]).padStart(l.padding ? 6 : 1, '0')).join(''))
 
-export function link(file: string, old: State | null, pieces: Piece[], padding: string, fixed: boolean): { state: State; writes: Write[]; moved: number } {
-  const pad = Buffer.from(padding), room = pad.length ? roomy : (n: number) => n                // with no padding, a file is written tightly
-  if (pad.length > 1) throw new RunProblem('the padding has to be one byte')
-  const st = fs.statSync(file, { throwIfNoEntry: false })
-  if (old && (!st || st.size !== old.size || st.mtimeMs !== old.mtime)) old = null             // someone else changed the file
-  const names: Record<string, number> = {}, want = new Map(pieces.map(p => [p.key, p])); let next = old?.next ?? 1, moved = 0
+/** With no padding the pieces are simply put in a row, in order, and nothing depends on the old layout. */
+export function lay(old: Layout | null, pieces: Piece[], padding: string, fixed: boolean, text: (t: string) => string): Layout {
+  if (Buffer.from(padding).length > 1) throw new RunProblem('the padding has to be one byte')
+  if (!padding || old?.padding !== padding || old.fixed !== fixed) old = null
+  const room = (n: number) => padding ? n + (n >> 2) + 16 : n
+  const names: Record<string, number> = {}, want = new Set(pieces.map(p => p.key)), now = { names, padding, fixed }; let next = old?.next ?? 1
   if (fixed) { let n = 1; for (const p of pieces) if (p.key[0] !== '^') names[p.key] = n++ } else for (const p of pieces) names[p.key] = old?.names[p.key] ?? next++
-  const text = (p: Piece) => Buffer.from(p.chunk.map(x => typeof x === 'string' ? x : fixed ? String(names[x.r]) : 'f_' + String(names[x.r]).padStart(width, '0')).join(''))
+  const size = (p: Piece) => { const b = spell(p, now, text); return { len: b.length, hash: hash(b.toString()) } }
   let slots: Slot[] = (old?.slots ?? []).map(s => ({ ...s, key: s.key !== null && want.has(s.key) ? s.key : null }))
   const at = new Map(slots.filter(s => s.key !== null).map(s => [s.key!, s]))
-  const put = new Map<Slot, Buffer>()
-  const fresh = () => {
-    slots = []; put.clear(); let off = 0
-    for (const p of pieces) { const b = text(p), s = { key: p.key, off, cap: room(b.length), len: b.length, hash: hash(b.toString()) }; slots.push(s); put.set(s, b); off += s.cap }
-  }
-  if (!old || !pad.length) fresh()
+  const fresh = () => { let off = 0; slots = pieces.map(p => { const z = size(p), s = { key: p.key, off, cap: room(z.len), ...z }; off += s.cap; return s }) }
+  if (!old) fresh()
   else if (!fixed) {
     // A piece that has outgrown its slot gets a new name, so everything that mentions it is written again.
-    for (const p of pieces) { const s = at.get(p.key), n = text(p).length; if (s && n > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++; moved++ } }
-    let end = slots.reduce((n, s) => Math.max(n, s.off + s.cap), 0)
+    for (const p of pieces) { const s = at.get(p.key); if (s && size(p).len > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++ } }
+    let end = old.size
     for (const p of pieces) {
-      const b = text(p), h = hash(b.toString()); let s = at.get(p.key)
-      if (s && s.hash === h) continue
+      const z = size(p); let s = at.get(p.key)
       if (!s) {
-        s = slots.filter(x => x.key === null && x.cap >= b.length).sort((x, y) => x.cap - y.cap)[0]
-        if (s) s.key = p.key; else { s = { key: p.key, off: end, cap: room(b.length), len: 0, hash: '' }; slots.push(s); end += s.cap }
+        s = slots.filter(x => x.key === null && x.cap >= z.len).sort((x, y) => x.cap - y.cap)[0]
+        if (s) s.key = p.key; else { s = { key: p.key, off: end, cap: room(z.len), ...z }; slots.push(s); end += s.cap }
       }
-      s.len = b.length; s.hash = h; put.set(s, b)
+      Object.assign(s, z)
     }
-    for (const s of slots) if (s.key === null && s.len) { s.len = 0; s.hash = ''; put.set(s, Buffer.alloc(0)) }
+    for (const s of slots) if (s.key === null) { s.len = 0; s.hash = '' }
     const used = slots.reduce((n, s) => n + s.len, 0); if (end > 4096 && end > 3 * used) fresh()
   } else {
     // Pieces stay in a row. Each keeps its place if it can, and is pushed along only as far as it has to be.
-    const keep = longest(pieces.map(p => at.get(p.key)?.off ?? -1)), out: Slot[] = []; let end = 0, pushed = 0
-    pieces.forEach((p, i) => {
-      const b = text(p), o = at.get(p.key), h = hash(b.toString()), off = keep.has(i) ? Math.max(end, o!.off) : end
-      const s = { key: p.key, off, cap: 0, len: b.length, hash: h }; out.push(s); if (o && off !== o.off) pushed++
-      if (!o || o.off !== off || o.hash !== h) put.set(s, b)
-      end = off + b.length + (o && o.off === off ? 0 : 0)
+    const keep = longest(pieces.map(p => at.get(p.key)?.off ?? -1)); let end = 0, pushed = 0
+    slots = pieces.map((p, i) => {
+      const o = at.get(p.key), z = size(p), off = keep.has(i) ? Math.max(end, o!.off) : end
+      if (o && off !== o.off) pushed++
+      end = off + z.len; return { key: p.key, off, cap: 0, ...z }
     })
-    const total = Math.max(old.size, end); out.forEach((s, i) => { s.cap = (out[i + 1]?.off ?? total) - s.off })
-    const before = new Map(old.slots.map(s => [s.key, s]))
-    for (const s of out) { const o = before.get(s.key); if (!put.has(s) && o!.cap !== s.cap) put.set(s, text(want.get(s.key!)!)) }
-    slots = out; moved = pushed
+    slots.forEach((s, i) => { s.cap = (slots[i + 1]?.off ?? old.size) - s.off })
     if (pushed > pieces.length / 2 || end > old.size) fresh()                                  // too crowded: give everyone room again
   }
-  const size = slots.reduce((n, s) => Math.max(n, s.off + s.cap), 0), writes: Write[] = []
-  const fd = old && st ? fs.openSync(file, 'r') : null
-  for (const [s, b] of put) {
-    const now = Buffer.alloc(s.cap, pad[0]); b.copy(now)
-    if (fd === null) { writes.push({ off: s.off, bytes: now }); continue }
-    const was = Buffer.alloc(s.cap), n = fs.readSync(fd, was, 0, s.cap, s.off)
-    for (let i = 0; i < s.cap;) {                                                              // only the bytes that differ
-      if (i < n && was[i] === now[i]) { i++; continue }
-      let j = i + 1, same = 0
-      while (j < s.cap && same < 8) { same = j < n && was[j] === now[j] ? same + 1 : 0; j++ }
-      j -= same; writes.push({ off: s.off + i, bytes: now.subarray(i, j) }); i = j
-    }
-  }
-  if (fd !== null) fs.closeSync(fd)
-  return { state: { slots, names, next, size, mtime: 0 }, writes, moved }
+  return { slots, ...now, next, size: slots.reduce((n, s) => Math.max(n, s.off + s.cap), 0) }
 }
-/** The same pieces with no padding, for a release build. */
-export function plain(pieces: Piece[], fixed: boolean): string {
-  const n: Record<string, number> = {}; let k = 1; for (const p of pieces) if (p.key[0] !== '^') n[p.key] = k++
-  return pieces.map(p => p.chunk.map(x => typeof x === 'string' ? x : (fixed ? '' : 'f_') + n[x.r]).join('')).join('')
+/** The text of a layout. */
+export function draw(l: Layout, pieces: Piece[], text: (t: string) => string): string {
+  const out = Buffer.alloc(l.size, l.padding || ' '), by = new Map(pieces.map(p => [p.key, p]))
+  for (const s of l.slots) if (s.key !== null) spell(by.get(s.key)!, l, text).copy(out, s.off)
+  return out.toString()
+}
+/** What is wrong with a layout of these pieces. */
+export function flaws(l: Layout, pieces: Piece[], text: (t: string) => string): string[] {
+  const bad: string[] = [], by = new Map(pieces.map(p => [p.key, p])), names = pieces.map(p => l.names[p.key]).filter(n => n !== undefined); let off = 0
+  for (const s of [...l.slots].sort((a, b) => a.off - b.off || a.cap - b.cap)) {
+    if (s.off !== off) bad.push(`a gap at ${off}`); off = s.off + s.cap
+    if (s.key === null) continue
+    const p = by.get(s.key), b = p && spell(p, l, text); by.delete(s.key)
+    if (!b || b.length !== s.len || s.len > s.cap || hash(b.toString()) !== s.hash) bad.push(`${s.key} doesn't fit`)
+  }
+  if (off !== l.size) bad.push('the wrong size'); for (const k of by.keys()) bad.push(`${k} is missing`)
+  if (new Set(names).size !== names.length) bad.push('two pieces have one name')
+  return bad
+}
+/** What to write to turn one file into another. */
+export function patch(was: Buffer | null, now: Buffer): Write[] {
+  if (!was) return [{ off: 0, bytes: now }]
+  const out: Write[] = []; if (was.equals(now)) return out
+  for (let i = 0; i < now.length;) {
+    if (i < was.length && was[i] === now[i]) { i++; continue }
+    let j = i + 1, same = 0
+    while (j < now.length && same < 8) { same = j < was.length && was[j] === now[j] ? same + 1 : 0; j++ }
+    j -= same; out.push({ off: i, bytes: now.subarray(i, j) }); i = j
+  }
+  return out
 }
 export function apply(file: string, size: number, writes: Write[]) {
   fs.mkdirSync(path.dirname(file), { recursive: true })

@@ -1,10 +1,11 @@
 // Every question the compiler asks, as a fact in the store. This file says how each one is answered.
 import fs from 'node:fs'
 import path from 'node:path'
-import { apply, env0, ev, ext, inMode, isolated, paramTy, quote, resultTy, RunProblem, setWorld, short, vVar, whnf, world, vList, vStr, type Term, type Value } from './core.ts'
+import { apply, enter, env0, ev, ext, freeze, graph, inGraph, inMode, isolated, NotPlain, paramTy, quote, resultTy, RunProblem, settle, setWorld, short, tried, vVar, whnf, world, vList, vStr, type Call, type Term, type Value } from './core.ts'
 import { bind, Elab, emptyCtx, Poison, Problem, type Ctx, type Facts } from './elab.ts'
 import { prims, steps, typeNames } from './prims.ts'
-import { chunk, reference, reflect } from './reflect.ts'
+import { draw, flaws, lay, type Layout, type Piece } from './link.ts'
+import { chunk, items, reference, reflect, type Item } from './reflect.ts'
 import { hash, Loop, Store } from './store.ts'
 import { parse, rebase, SyntaxProblem, type Node, type Span } from './syntax.ts'
 
@@ -43,6 +44,8 @@ export class Compiler {
       check: g => this.checkDef(g),
       folder: k => this.folder(k),
       unit: k => this.unit(k),
+      call: h => this.call(h),
+      image: h => this.image(h),
     }
     Object.assign(store.kinds, kinds)
     this.use()
@@ -55,9 +58,10 @@ export class Compiler {
         let x = this.values.get(g)
         if (x) s.reread(x.deps)
         else {
-          const [v, deps] = s.track(() => { const v = inMode(true, () => ev(this.want('body', g).tm, env0)); return v.v === 'Lam' ? { ...v, top: true, g } : v })
+          const [v, deps] = s.track(() => { const v = inGraph({}, () => inMode(true, () => tried({ g, as: null, cx: null }, () => ev(this.want('body', g).tm, env0)))); return v.v === 'Lam' ? { ...v, top: true, g } : v })
           this.values.set(g, x = { v, deps })
         }
+        if (graph.pure && x.v.v === 'Ref') throw new RunProblem(`this uses \`${short(g)}\`, a reference that everything shares, so it can't be worked out apart from the rest`)
         return x.v
       },
       unfold: g => {
@@ -65,6 +69,9 @@ export class Compiler {
         try { if (this.sig(g).sort === 0 || 'program' in s.get('needs', g).need) return null; return this.want('body', g).tm } catch (e) { if (e instanceof Loop || e instanceof Poison) return null; throw e }
       },
       prim: p => prims[p] ?? null,
+      defer: c => this.defer(c),
+      force: l => l.k.startsWith('image ') ? vStr(this.text([{ t: l.k }])) : ev(this.answer(l.k).v, env0),
+      compile: (op, parts) => this.compile(op, parts),
     })
   }
 
@@ -127,12 +134,12 @@ export class Compiler {
     if (inner) { k = this.special(mod, inner) ?? 'opaque'; base = inner } else if (kind === 'type') k = 'opaque'
     return { kind: k, params: s!.params?.length ?? 0, cases: k === 'enum' ? (base.args?.items ?? []).map((i: Node) => i.k === 'def' ? i.n.v : i.v) : [], statics: kind === 'type' ? s!.items.filter((i: Node) => i.k === 'def' && i.n.v !== 'meaning').map((i: Node) => i.n.v) : [] }
   }
-  guard(g: string, f: () => any): any {
+  guard(g: string, f: () => any, loop = [`\`${short(g)}\` depends on its own type`, 'write its type down to break the circle']): any {
     try { return isolated(() => inMode(false, f)) } catch (e) {
       if (e instanceof Problem) return { err: { g, id: e.id, message: e.message, notes: e.notes } }
       if (e instanceof Poison) return { err: { poison: true } }
-      if (e instanceof Loop) return { err: { g, id: 0, message: `\`${short(g)}\` depends on its own type`, notes: ['write its type down to break the circle'] } }
-      if (e instanceof RunProblem) return { err: { g: e.at?.g ?? g, id: e.at?.id ?? 0, message: e.message, notes: [] } }
+      if (e instanceof Loop) return { err: { g, id: 0, message: loop[0], notes: loop.slice(1) } }
+      if (e instanceof RunProblem) return e.errs ? { err: e.errs[0], errs: e.errs } : { err: { g: e.at?.g ?? g, id: e.at?.id ?? 0, message: e.message, notes: e.notes } }
       if (e instanceof RangeError && /stack/.test(e.message)) return { err: { g, id: 0, message: 'working this out goes too deep', notes: [] } }
       throw e
     }
@@ -245,7 +252,7 @@ export class Compiler {
         case 'ReadKey': if (!given.includes(t.g)) keys[t.g] ??= `it reads ${short(t.g)}.*`; return
         case 'With': walk(t.v, inf, given); walk(t.b, inf, [...given, t.g]); return
         case 'Emit': keys.target ??= 'it leaves an instruction for a target'; if (!t.m) keys.program ??= 'it leaves an instruction for a target'; break
-        case 'Prim': if (prims[t.p]?.eff) keys.program ??= `it uses ${t.p}`; return
+        case 'Prim': if (prims[t.p]?.eff) keys.program ??= `it uses ${t.p}`; if (t.p === '#print') keys.print = 'it prints'; return
         case 'Con': case 'Data': case 'ConF': case 'DataF': data(t.d ?? t.id); break
         case 'Glob': if (t.g === g) used.push(null); else { const o = calls[t.g]; calls[t.g] = o ? o.filter(k => given.includes(k)) : given } return
         case 'App': {
@@ -314,39 +321,108 @@ export class Compiler {
     const ret = c.v?.k === 'fn' && c.v.body.k === 'op' && c.v.body.op === '::' ? c.v.body.a : null
     if (ret) {
       const [mod] = split(g), el = this.elab(g), p = el.promised(emptyCtx, ret)
-      if (p.keys) { const ok = p.keys.map(k => this.canon(mod, k.v)); for (const k of Object.keys(n)) if (k !== 'target' && k !== 'program' && !ok.includes(k)) errs.push({ g, id: ret.id, message: `this promises not to need \`${short(k)}\`, but it does`, notes: this.why(g, k) }) }
+      if (p.keys) { const ok = p.keys.map(k => this.canon(mod, k.v)); for (const k of Object.keys(n)) if (!['target', 'program', 'print'].includes(k) && !ok.includes(k)) errs.push({ g, id: ret.id, message: `this promises not to need \`${short(k)}\`, but it does`, notes: this.why(g, k) }) }
     }
     return errs
   }
 
   // ---- targets
-  /** Functions of targets that aren't simply a definition, by the hash they are named by in the key of a unit. */
-  made = new Map<string, Term>()
+  /** A build for release lays every compiled text out cleanly. It has to have a store of its own. */
+  clean = false
+  /** Takes the layouts of another build, so that everything that follows from them can be compared. */
+  adopted: Compiler | null = null
+  flaws: string[] = []
+  private graph(g: string, c: Parameters<typeof inGraph>[0], f: () => any) { return this.guard(g, () => this.run(() => inGraph(c, f)), ['this text contains itself']) }
+  /** The answer of a fact that stands for an unfinished value. */
+  answer(k: string): any {
+    const i = k.indexOf(' '), a = this.store.get(k.slice(0, i), k.slice(i + 1))
+    if (a.err?.poison) throw new Poison(k)
+    if (a.err) { const e = new RunProblem(a.err.message); e.errs = a.errs ?? [a.err]; throw e }
+    return a
+  }
   /**
-   * Runs `build` with some arguments. The key is module|arguments. The answer names what to compile and doesn't hold it, so it
-   * stays the same while the program changes; text around the pieces is part of it.
+   * Makes a call an unfinished value: a fact that is worked out only when something looks at it. null if it can't be one,
+   * because it prints, or is given or returns something it would share with its caller.
    */
+  defer(c: Call): Value | null {
+    if (c.term === undefined) {
+      c.term = null
+      const sig = this.sig(c.g).ty; let r = sig; if (c.as && r.t === 'Pi') r = r.r
+      try {
+        const t = c.as ? { t: 'Call', g: c.g, as: c.as.map(freeze), cx: c.cx?.size ? [...c.cx].map(([g, v]) => [g, freeze(v)]) : null } : { t: 'Glob', g: c.g }
+        if (!hasPrim(r, '#Mut') && !hasPrim(t, '#Mut') && !hasPrim(t, '#print') && !globs(t).some(g => 'print' in this.store.get('needs', g).need)) c.term = { v: 'Later', k: 'call ' + this.store.put(t), text: r.t === 'Prim' && r.p === '#Text' }
+      } catch (e) { if (!(e instanceof NotPlain)) throw e }
+    }
+    return c.term
+  }
+  call(h: string): any {
+    const t = this.store.term(h)
+    return this.graph(t.g, { pure: true, args: new Set(laters(t)) }, () => {
+      const v = t.t === 'Glob' ? ev(this.want('body', t.g).tm, env0) : enter(world.value(t.g), t.as.map((a: Term) => ev(a, env0)), t.cx && new Map(t.cx.map(([g, x]: any) => [g, ev(x, env0)])))
+      try { return { v: freeze(v) } } catch (e) { if (e instanceof NotPlain) throw new RunProblem(`\`${short(t.g)}\` looks inside text that isn't finished yet, so it can't give back a reference`); throw e }
+    })
+  }
+  /** Runs `build` with some arguments. The key is module|arguments. Text that isn't finished stays so. */
   folder(k: string): any {
     const i = k.indexOf('|'), g = k.slice(0, i) + '#build'
-    return this.guard(g, () => this.run(() => {
-      const T = this.sig(g).ty, wrong = () => { throw new RunProblem('`build` has to be `(arguments: List(Text)) Folder`') }
-      if (T.t !== 'Pi' || T.ps.length !== 1 || T.r.id !== 'std/target#Folder' || T.ps[0].ty.f?.p !== '#List' || T.ps[0].ty.as[0].p !== '#Text') wrong()
-      const files = apply(world.value(g), [vList(JSON.parse(k.slice(i + 1)).map(vStr))]).as[0].xs, made: Record<string, Term> = {}
-      return { files: files.map((f: Value) => this.output(f.as[0].s, f.as[1], made)), made }
-    }))
+    return this.graph(g, {}, () => {
+      const T = this.sig(g).ty
+      if (T.t !== 'Pi' || T.ps.length !== 1 || T.r.id !== 'std/target#Folder' || T.ps[0].ty.f?.p !== '#List' || T.ps[0].ty.as[0].p !== '#Text') throw new RunProblem('`build` has to be `(arguments: List(Text)) Folder`')
+      const folder = settle(enter(world.value(g), [vList(JSON.parse(k.slice(i + 1)).map(vStr))]))
+      return { files: settle(folder.as[0]).xs.map(settle).map((f: Value) => ({ path: settle(f.as[0]).s, text: items(freeze(f.as[1])) })) }
+    })
   }
-  private output(path: string, content: Value, made: Record<string, Term>): any {
-    if (content.c === 'written') return { path, text: content.as[0].s }
-    const { op, parts: [main, unit, padding, order, first, last] } = content.as[0]
-    if (main.v !== 'Lam' || !main.top) throw new RunProblem(`${path} has to start from a function that is defined at the top of a file`)
-    let by = unit.g
-    if (!unit.top) { const t = inMode(false, () => quote(0, unit)); by = hash(JSON.stringify(t)); made[by] = t }
-    return { path, op, unit: by, main: main.g, padding: padding.s, fixed: order.c === 'fixed', first: chunk(first), last: chunk(apply(last, [reference(this.facts, main.g)])) }
+  /** What #compile gives: text that is known by what goes into it. */
+  compile(op: string, [main, unit, padding, order, layout, first, last]: Value[]): Value {
+    if (main.v !== 'Lam' || !main.top) throw new RunProblem('a compiler has to start from a function that is defined at the top of a file')
+    return { v: 'Later', text: true, k: 'image ' + this.store.put({
+      op, unit: unit.top ? unit.g : this.store.put(freeze(unit)), main: main.g, padding: padding.s, fixed: order.c === 'fixed', clean: layout.c === 'clean',
+      first: chunk(first), last: chunk(apply(last, [reference(this.facts, main.g)])),
+    }) }
   }
   /** Compiles one definition. The key is the compiler's unit function|its instructions|definition. */
   unit(k: string): any {
-    const [by, op, g] = k.split('|'), t = this.made.get(by) ?? { t: 'Glob', g: by }
-    return this.guard(g, () => this.run(() => ({ chunk: chunk(apply(ev(t, env0), [reflect(this, g, op)])) })))
+    const [by, op, g] = k.split('|')
+    return this.graph(g, {}, () => ({ chunk: chunk(enter(by.includes('#') ? world.value(by) : ev(this.store.term(by), env0), [reflect(this, g, op)])) }))
+  }
+  /** Everything a compiled text is made of, one piece for each definition. */
+  private pieces(d: any): Piece[] {
+    const refs = (c: Item[]) => c.flatMap(x => typeof x !== 'string' && 'r' in x ? [x.r] : []), seen = new Set<string>(), todo = [d.main, ...refs(d.first), ...refs(d.last)], out: Piece[] = [], errs: Report[] = []
+    for (const g of todo) {
+      if (seen.has(g)) continue; seen.add(g)
+      const u = this.store.get('unit', [d.unit, d.op, g].join('|'))
+      if (!u.err) { out.push({ key: g, chunk: u.chunk }); todo.push(...refs(u.chunk)) } else if (u.err.poison) throw new Poison(g); else errs.push(...u.errs ?? [u.err])
+    }
+    if (errs.length) { const e = new RunProblem(errs[0].message); e.errs = errs; throw e }
+    return [{ key: '^first', chunk: d.first }, ...out, { key: '^last', chunk: d.last }].filter(p => p.chunk.length)
+  }
+  /**
+   * The layout of a compiled text. It starts from the last one of the same definition by the same compiler, so a change moves
+   * little. That makes it the one answer that depends on what was built before, unless the text was asked for clean.
+   */
+  image(h: string): any {
+    const d = this.store.term(h)
+    return this.graph(d.main, {}, () => {
+      const pieces = this.pieces(d), text = (t: string) => this.text([{ t }]), clean = d.clean || this.clean
+      if (clean) return lay(null, pieces, '', d.fixed, text)
+      const line = 'layout ' + hash([d.unit, d.op, d.main].join('|')), old = this.store.old('image ' + h)
+      if (this.adopted) { const a = this.store.quiet(() => { this.adopted!.use(); try { return this.adopted!.store.get('image', h) } finally { this.use() } }); if (!a.err) { this.flaws.push(...flaws(a, pieces, text).map(f => `image ${h}: ${f}`)); return a } }
+      const l = lay(old && !old.err ? old : this.store.meta(line), pieces, d.padding, d.fixed, text); this.store.set(line, l); return l
+    })
+  }
+  private drawn = new Map<string, string>()
+  /** Works out every call in some text. What is left is plain text and compiled texts, each with a hash of how it is laid out. */
+  parts(xs: Item[]): (string | { image: string; hash: string })[] {
+    return xs.flatMap((x: any) => typeof x === 'string' ? [x] : x.t.startsWith('call ') ? this.parts(items(this.answer(x.t).v)) : [{ image: x.t.slice(6), hash: hash(JSON.stringify(this.answer(x.t))) }])
+  }
+  text(xs: Item[]): string {
+    return this.parts(xs).map(p => {
+      if (typeof p === 'string') return p
+      const k = p.image + p.hash; let s = this.drawn.get(k)
+      // The layout has a hash of every piece, so reading it counts as reading them.
+      if (s === undefined) this.drawn.set(k, s = this.store.quiet(() => { const l: Layout = this.store.get('image', p.image); return draw(l, this.pieces(this.store.term(p.image)), t => this.text([{ t }])) }))
+      return s
+    }).join('')
   }
 
   // ---- mistakes
@@ -387,7 +463,7 @@ export class Compiler {
     if (!out.length) for (const g of quiet) out.push({ g, id: 0, message: 'this depends on something with a mistake', notes: [] })
     return out
   }
-  run<T>(f: () => T): T { steps.left = 50_000_000; return inMode(true, f) }
+  run<T>(f: () => T): T { const old = steps.left; steps.left = 50_000_000; try { return inMode(true, f) } finally { steps.left = old } }
 }
 
 export const split = (g: string): [string, string] => { const i = g.indexOf('#'); return [g.slice(0, i), g.slice(i + 1)] }
@@ -398,6 +474,10 @@ function shapeOf(c: any): { params: Node[] | null; ret: Node | null; call: Node;
   if (v?.k === 'fn' && v.body.k === 'op' && v.body.op === '::') { params = v.l.items; ret = v.body.a; v = v.body.b }
   return v?.k === 'call' ? { params, ret, call: v, items: v.args?.items ?? [] } : null
 }
+const nodes = (t: any): any[] => Array.isArray(t) ? t.flatMap(nodes) : t && typeof t === 'object' ? [t, ...Object.values(t).flatMap(nodes)] : []
+const hasPrim = (t: Term, p: string) => nodes(t).some(x => x.t === 'Prim' && x.p === p)
+const globs = (t: Term): string[] => [...new Set(nodes(t).filter(x => x.t === 'Glob' || x.t === 'Call').map(x => x.g))]
+const laters = (t: Term): string[] => nodes(t).filter(x => x.t === 'Later').map(x => x.k)
 const hasData = (t: any, g: string): boolean => Array.isArray(t) ? t.some(x => hasData(x, g)) : !!t && typeof t === 'object' && ((t.t === 'Data' || t.t === 'DataF') && t.id === g || Object.keys(t).some(k => typeof t[k] === 'object' && hasData(t[k], g)))
 function uses(t: any, i: number): boolean {
   if (Array.isArray(t)) return t.some(x => uses(x, i))

@@ -1,10 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { apply, RunProblem, world } from './core.ts'
+import { enter, RunProblem, world } from './core.ts'
 import { Poison } from './elab.ts'
-import { outputs, recover, release, sweep, write, type Output } from './build.ts'
+import { outputs, recover, sweep, write, type Output } from './build.ts'
 import { Compiler, type Report } from './facts.ts'
-import { plain } from './link.ts'
 import { printed } from './prims.ts'
 import { hash, Store } from './store.ts'
 import { format, parse, SyntaxProblem } from './syntax.ts'
@@ -12,13 +11,14 @@ import { format, parse, SyntaxProblem } from './syntax.ts'
 const here = import.meta.dirname
 export const version = () => hash(fs.readdirSync(here).sort().map(f => fs.readFileSync(path.join(here, f), 'utf8')).join('\0'))
 export const lib = path.join(here, '../lib')
-export function open(file: string, memory = false): { c: Compiler; mod: string } {
+/** `store` is the name of the file with the facts, or null to keep them in memory. */
+export function open(file: string, store: string | null = 'store'): { c: Compiler; mod: string } {
   const root = path.dirname(path.resolve(file)), mod = path.basename(file, '.cvl')
-  return { c: new Compiler(new Store(memory ? ':memory:' : path.join(root, '.cvl', 'store.db'), version()), root, lib), mod }
+  return { c: new Compiler(new Store(store === null ? ':memory:' : path.join(root, '.cvl', store + '.db'), version()), root, lib), mod }
 }
 const HELP = `cvl check FILE             look for mistakes
 cvl run FILE               run \`main\` while compiling
-cvl build FILE [TEXT...]   write the folder \`build\` returns into out, given the texts (--release: no padding, --why: say what was redone)
+cvl build FILE [TEXT...]   write the folder \`build\` returns into out, given the texts (--release: every compiled text is clean, with no padding, --why: say what was redone)
 cvl audit FILE [TEXT...]   compare what is stored with a build from nothing
 cvl fmt FILE...            set the indentation`
 function fmt(file: string): boolean {
@@ -39,17 +39,19 @@ export function command(args: string[]): number {
     const show = (rs: Report[]) => { for (const r of rs) console.log(c.describe(r) + '\n'); return rs.length }
     if (show(c.problems(mod))) { c.store.save(); return 1 }
     if (cmd === 'check') console.log('No mistakes')
-    if (cmd === 'run') { if (!c.store.get('look', mod + '#main')) { console.log('there is no `main`'); return 1 } try { c.run(() => apply(world.value(mod + '#main'), [])) } finally { for (const p of printed) console.log(p) } }
+    if (cmd === 'run') { if (!c.store.get('look', mod + '#main')) { console.log('there is no `main`'); return 1 } try { c.run(() => enter(world.value(mod + '#main'), [])) } finally { for (const p of printed) console.log(p) } }
     if (cmd === 'build' || cmd === 'audit') {
-      const { outs, errs } = outputs(c, mod, given)
+      // Facts for a release differ, so they are kept apart. What was written to `out` is known in one place.
+      const r = flags.has('--release') ? open(file, 'release').c : c; if (r !== c) { r.clean = true; r.problems(mod) }
+      const { outs, errs } = outputs(r, mod, given)
       if (show(errs)) { c.store.save(); return 1 }
       if (cmd === 'audit') { const d = audit(file, c, outs, given); console.log(d.length ? `${d.length} differ:\n  ${d.join('\n  ')}` : 'Same as a build from nothing'); return d.length ? 1 : 0 }
-      const ran = c.store.ran.length, redone = (k: string) => c.store.ran.filter(r => r.startsWith(k + ' ')).length
-      if (flags.has('--release')) { release(c, outs); c.store.save(); for (const o of outs) console.log(`${o.path}: written without padding`) }
-      else for (const w of write(c, outs, flags.has('--crash-before') ? 1 : flags.has('--crash-during') ? 2 : 0)) console.log(`${w.path}: ${w.bytes ? `${w.bytes} of ${w.size} bytes written in ${w.places} place${w.places === 1 ? '' : 's'}${w.moved ? `, ${w.moved} moved` : ''}` : 'unchanged'}`)
+      const ran = r.store.ran.length, redone = (k: string) => r.store.ran.filter(r => r.startsWith(k + ' ')).length
+      for (const w of write(c, outs, flags.has('--crash-before') ? 1 : flags.has('--crash-during') ? 2 : 0)) console.log(`${w.path}: ${w.bytes ? `${w.bytes} of ${w.size} bytes written in ${w.places} place${w.places === 1 ? '' : 's'}` : w.cut ? `cut to ${w.size} bytes` : 'unchanged'}`)
       for (const s of sweep(c, outs)) console.log(s.kept ? `${s.path}: not part of the build any more, but kept because someone changed it` : `${s.path}: removed`)
       console.log(`${redone('body')} definitions checked, ${redone('unit')} pieces compiled, ${ran} facts redone, ${(performance.now() - t0).toFixed(0)} ms`)
-      if (flags.has('--why')) for (const r of c.store.ran) console.log('  ' + r)
+      if (flags.has('--why')) for (const k of r.store.ran) console.log('  ' + k)
+      if (r !== c) { r.store.save(); r.store.close() }
     }
     c.store.save(); return 0
   } catch (e) {
@@ -58,10 +60,10 @@ export function command(args: string[]): number {
     throw e
   } finally { c.store.close() }
 }
-/** Rebuilds everything in memory and lists each fact and output that isn't the same. */
+/** Rebuilds everything in memory and lists each fact and file that isn't the same. Layouts are taken over, and checked. */
 export function audit(file: string, c: Compiler, outs: Output[], given: string[]): string[] {
-  const x = open(file, true); x.c.problems(x.mod); const fresh = outputs(x.c, x.mod, given), bad = differences(c, x.c)
-  outs.forEach((o, i) => { if (plain(o.pieces, o.fixed) !== plain(fresh.outs[i].pieces, o.fixed)) bad.push(o.path) })
+  const x = open(file, null); x.c.adopted = c; x.c.problems(x.mod); const fresh = outputs(x.c, x.mod, given), bad = [...x.c.flaws, ...differences(c, x.c)]
+  outs.forEach((o, i) => { if (o.text() !== fresh.outs[i].text()) bad.push(o.path) })
   x.c.store.close(); return bad
 }
 /** Facts from a build from nothing that the stored build doesn't agree with. */
