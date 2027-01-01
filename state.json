@@ -297,7 +297,7 @@
       "id": 50,
       "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
       "body": "projects/be3/plans/beui_platform_services.md, step 6. No saved data moves.",
-      "branch": "b/50-beui-platform-services-step-6",
+      "branch": "b/50-sound-and-directories",
       "builder": "glass",
       "after": [
         44
