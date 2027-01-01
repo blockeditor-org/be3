@@ -2774,6 +2774,7 @@ fn TextLines() -> NodeId {
     };
     let geometry = measure_text(text);
     let scale = beui::reactive::pixels_per_point();
+    let fonts = use_font_changes();
     let bytes = |lines: Vec<beui::reactive::LineBox>| {
         let lines: Vec<String> = lines
             .iter()
@@ -2786,6 +2787,7 @@ fn TextLines() -> NodeId {
         format!("Laid {}", bytes(lines.unwrap_or_default()))
     });
     let measured = create_memo(move || {
+        fonts.track();
         let layout = beui::TextLayout::wrapped(50.0);
         let block = lay_out_text(&[beui::TextRun::new(content, font)], layout, scale.get());
         format!(
