@@ -282,11 +282,13 @@ pub fn ToastLog(children: Child) -> NodeId {
     }
 }
 
-/// One of the cards a stack is made of: a press beside them all goes to what is beneath.
+/// One of the cards a stack is made of: a press beside them all goes to what is beneath. One not
+/// `there` any more takes none and is not read out, though it is still seen on its way off.
 #[component]
 pub fn ToastPiece(#[prop(default = true)] there: Prop<bool>, children: Child) -> NodeId {
     let pieces = ToastsRoot::of("ToastPiece").pieces;
     let piece = NodeRef::new();
+    let there = there.memo();
     let leave = move || {
         if pieces.is_alive() && pieces.with_untracked(|pieces| pieces.contains(&piece)) {
             pieces.update(|pieces| pieces.retain(|held| *held != piece));
@@ -298,7 +300,7 @@ pub fn ToastPiece(#[prop(default = true)] there: Prop<bool>, children: Child) ->
     });
     on_cleanup(leave);
     let card = view! {
-        <Frame @node_ref=&piece>{children}</Frame>
+        <Frame @node_ref=&piece inert={move || !there.get()}>{children}</Frame>
     };
     // The root's own notices stand above those a page shows.
     keep_clear(card, KeptClear::Control);
@@ -779,7 +781,7 @@ pub fn ToastEntry(
     let leaves = create_memo(move || leaving.with(|leaving| leaving.contains(&id)));
     view! {
         <ToastPiece there={move || !leaves.get()}>
-            <Frame collapsed={gone} inert={leaves}>{item}</Frame>
+            <Frame collapsed={gone}>{item}</Frame>
         </ToastPiece>
     }
 }
