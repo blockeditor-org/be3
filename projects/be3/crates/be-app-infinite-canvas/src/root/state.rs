@@ -754,8 +754,8 @@ pub(crate) struct CanvasState {
     pub(crate) view: Memo<Option<CanvasView>>,
     /// The part of the canvas shown where another editor places it, which asks for that size.
     pub(crate) region: Memo<WorldRect>,
-    /// The tool the person chose, None until they do and once one is put down that was chosen
-    /// with nothing before it.
+    /// The tool the person chose, or the one an empty canvas opens with (`Opening`). None until
+    /// then, and once one is put down that was chosen with nothing before it.
     chosen: Signal<Option<Tool>>,
     /// Whether what last hovered over the canvas or pressed it is a pen.
     pub(crate) pen_near: Signal<bool>,
@@ -804,9 +804,11 @@ struct Opening {
 }
 
 impl Opening {
-    fn of(content: &CanvasContent) -> Self {
+    /// A `preview` has no tool, and looks where its holder says.
+    fn of(content: &CanvasContent, preview: bool) -> Self {
         let profile = content.field(ObjectId::ROOT, Canvas::PROFILE);
         let (tool, on) = match profile {
+            _ if preview => (None, None),
             CanvasProfile::Prototyping => (None, None),
             CanvasProfile::Vector => {
                 let empty = Canvas::ids(content).is_empty();
@@ -820,18 +822,19 @@ impl Opening {
                 let layers = (entities.iter())
                     .filter(|it| it.shape == CanvasShape::Raster && !it.is_hidden());
                 let on = layers.map(entity_bounds).reduce(WorldRect::union);
-                let around = |on: WorldRect| on.rect().expand2(on.rect().size() * OPENS_AROUND);
                 let empty = entities.iter().all(blank);
                 let pencil = Tool::Pixel(PixelTool::Pencil);
-                (empty.then_some(pencil), on.map(around))
+                (empty.then_some(pencil), on.map(around_raster))
             }
         };
         Self { profile, tool, on }
     }
 }
 
-/// How much of the canvas shows on each side of the raster layers it opens on, of their size.
-const OPENS_AROUND: f32 = 0.1;
+/// What shows of the canvas where all of a raster drawing, `on`, does: a tenth of it on each side.
+fn around_raster(on: WorldRect) -> Rect {
+    on.rect().expand2(on.rect().size() * 0.1)
+}
 
 impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
@@ -849,7 +852,7 @@ impl CanvasState {
             if opened.get_untracked() {
                 return;
             }
-            if let Ok(opening) = content.read(Opening::of) {
+            if let Ok(opening) = content.read(|canvas| Opening::of(canvas, preview)) {
                 opened.set(true);
                 profile.set(opening.profile);
                 opens_on.set(opening.on);
@@ -2129,12 +2132,14 @@ impl CanvasState {
             .filter(|entity| !entity.is_hidden())
             .map(entity_bounds)
             .reduce(WorldRect::union);
-        let most = match self.profile.get_untracked() {
-            CanvasProfile::Raster => f32::INFINITY,
-            _ => 1.0,
-        };
+        let raster = self.profile.get_untracked() == CanvasProfile::Raster;
         match extents {
-            Some(extents) => self.fit_into_view_within(extents, most),
+            Some(extents) if raster => {
+                if let Some(camera) = self.camera {
+                    camera.show(around_raster(extents), 0.0, f32::INFINITY);
+                }
+            }
+            Some(extents) => self.fit_into_view_within(extents, 1.0),
             None => self.fit_into_view_within(WorldRect::of(Rect::ZERO), 1.0),
         }
     }

@@ -69,6 +69,15 @@ fn a_template_makes_an_empty_canvas_ready_for_what_one_makes() {
                         width > room.x.min(room.y) * 0.6 && canvas.contains_rect(seen),
                         "all of it shows, as large as fits: {seen:?} in {canvas:?}"
                     );
+                    zoom_at(&mut editor, from, 0.2);
+                    editor.click("editor.zoom_fit");
+                    editor.settle();
+                    let fitted = editor.rect_of(&format!("infinite-canvas.entity.{}", layer.id));
+                    assert!(
+                        (fitted.min - seen.min).length() < 1.0
+                            && (fitted.max - seen.max).length() < 1.0,
+                        "Fit all shows it as it opened: {fitted:?}, not {seen:?}"
+                    );
                 }
             }
             if profile != CanvasProfile::Prototyping {

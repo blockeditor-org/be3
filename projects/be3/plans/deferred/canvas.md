@@ -18,7 +18,8 @@ edited in place, eraser, a dot grid setting, lasso, entering groups, bending
 lines, copy and export as PNG and SVG); and input on every device (pen, eraser
 end and barrel button, the Ignore touch toggle, long press, coalesced and
 predicted pointer events on the web, trackpad pan and pinch). The Vector and
-Raster profiles exist too: a viewer picks a profile from the mode dock
+Raster profiles exist too: a template of New starts a canvas in one, a viewer
+picks another from the frame's menu or the Mode bar, which starts hidden
 (`root/mode.rs`), and a tool belongs to profiles (`Tool::belongs_to`). Raster
 layers (`CanvasShape::Raster`, `projects/be3/crates/be-type-infinite-canvas/src/raster.rs`)
 replace the pixel-art editor. Snapping exists only for angles and, as a
