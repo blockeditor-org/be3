@@ -430,6 +430,8 @@ fn NewButton(
 fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
     let editor = tools.editor;
     let recent = recent_tabs(editor, create_memo(|| false));
+    // Asked for before Search is pressed, which has nothing to offer until it is read.
+    create_effect(move || recent.track());
     let search = move || {
         let tabs = recent.get_untracked().unwrap_or_default();
         let recent = tabs.into_iter().flatten().map(|held| held.block);
@@ -459,7 +461,7 @@ fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
 
 /// Asks where to go, of what was shown lately, `recent`, or any other by its name or what it says, or
 /// made here, and opens that.
-pub(crate) fn go_to(editor: Editor, recent: Vec<Uuid>) {
+fn go_to(editor: Editor, recent: Vec<Uuid>) {
     let filter = BlockFilter {
         purpose: PickPurpose::GoTo {
             place: BlockParent::Block(editor.block_id()),
