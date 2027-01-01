@@ -2,11 +2,25 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum CellAlign
+  1 Auto
+  2 Start
+  3 Center
+  4 End
+
 struct CellPlace
   1 column
   2 row
   3 column_fixed
   4 row_fixed
+
+struct CellStyle
+  1 bold
+  2 italic
+  3 align
+  4 color
+  5 highlight
+  6 number
 
 enum CellValue
   1 Value
@@ -84,6 +98,12 @@ struct DatabaseRow
   2 links
   3 page
   4 made
+  5 bold
+  6 italic
+  7 align
+  8 color
+  9 highlight
+  10 number
 
 struct DatabaseSchema
   1 fields
@@ -187,6 +207,10 @@ struct LaterDatabase
   1 prefix
   2 rows
 
+struct LaterFormat
+  1 kind
+  2 decimals
+
 struct LaterLinked
   1 note
 
@@ -195,11 +219,24 @@ struct LaterMade
   2 by
   3 from
 
+enum LaterNumberKind
+  1 Plain
+  2 Percent
+  3 Currency
+  4 Fraction
+
 struct LaterRow
   1 values
   2 links
   3 page
   4 made
+  5 bold
+  6 italic
+  7 align
+  8 color
+  9 highlight
+  10 number
+  11 height
 
 struct LaterView
   1 database
@@ -239,6 +276,43 @@ struct NewerSort
 struct NewerWanted
   1 wanted
 
+struct NotedDatabase
+  1 prefix
+  2 rows
+  3 fields
+
+struct NotedField
+  1 name
+  2 field_type
+  3 enum_options
+  4 minimum
+  5 maximum
+  6 step
+  7 scale
+  8 block_type
+  9 links_to
+  10 multiple
+  11 inverse
+  12 default
+  13 bold
+  14 italic
+  15 align
+  16 color
+  17 highlight
+  18 number
+  19 note
+  20 formula
+
+struct NumberFormat
+  1 kind
+  2 decimals
+  3 grouped
+
+enum NumberKind
+  1 Plain
+  2 Percent
+  3 Currency
+
 struct RowLink
   1 field
   2 target
@@ -272,6 +346,12 @@ struct SchemaField
   10 multiple
   11 inverse
   12 default
+  13 bold
+  14 italic
+  15 align
+  16 color
+  17 highlight
+  18 number
 
 enum SortDirection
   1 Ascending
@@ -282,21 +362,18 @@ struct StyledDatabase
   2 rows
   3 fields
 
-struct StyledField
-  1 name
-  2 field_type
-  3 enum_options
-  4 minimum
-  5 maximum
-  6 step
-  7 scale
-  8 block_type
-  9 links_to
-  10 multiple
-  11 inverse
-  12 default
-  13 style
-  14 formula
+struct StyledRow
+  1 values
+  2 links
+  3 page
+  4 made
+  5 bold
+  6 italic
+  7 align
+  8 color
+  9 highlight
+  10 number
+  11 underline
 
 struct TimedDatabase
   1 prefix

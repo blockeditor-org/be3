@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_view::ColumnRef;
+use crate::style::{CellAlign, CellStyle, NumberFormat, StylePart};
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -229,6 +230,8 @@ pub struct DatabaseField {
     pub block_type: Option<Uuid>,
     pub relation_options: DatabaseRelationOptions,
     pub default: Option<FieldDefault>,
+    /// How its cells look where their rows don't say (`DatabaseRow::style`).
+    pub style: CellStyle,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
     /// a newer version's nor a cell of it is changed here.
     pub misread: Option<Misread>,
@@ -325,6 +328,13 @@ pub struct SchemaField {
     pub inverse: String,
     /// What a new row has in it, if it fits the field (`DatabaseField::default_value`).
     pub default: Option<FieldDefault>,
+    /// How its cells look where their rows don't say (`CellStyle`).
+    pub bold: bool,
+    pub italic: bool,
+    pub align: CellAlign,
+    pub color: Option<ChoiceColor>,
+    pub highlight: Option<ChoiceColor>,
+    pub number: NumberFormat,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -375,6 +385,14 @@ impl SchemaField {
                 inverse: self.inverse.clone(),
             },
             default: self.default.clone(),
+            style: CellStyle {
+                bold: self.bold,
+                italic: self.italic,
+                align: self.align.clone(),
+                color: self.color.clone(),
+                highlight: self.highlight.clone(),
+                number: self.number.clone(),
+            },
             misread: self.misread,
         }
     }
@@ -438,6 +456,21 @@ impl SchemaField {
         Self::DEFAULT
             .set(ObjectId::from_uuid(field), &value.map(FieldDefault::Value))
             .into()
+    }
+
+    /// The edit that has the field say `part`. The cells that say another themselves go on so
+    /// (`Database::style_field`).
+    pub fn set_style(field: Uuid, part: &StylePart) -> Edit {
+        let field = ObjectId::from_uuid(field);
+        let said = match part {
+            StylePart::Bold(bold) => Self::BOLD.set(field, bold),
+            StylePart::Italic(italic) => Self::ITALIC.set(field, italic),
+            StylePart::Align(align) => Self::ALIGN.set(field, align),
+            StylePart::Color(color) => Self::COLOR.set(field, color),
+            StylePart::Highlight(highlight) => Self::HIGHLIGHT.set(field, highlight),
+            StylePart::Number(number) => Self::NUMBER.set(field, number),
+        };
+        said.into()
     }
 
     pub fn add_option(field: Uuid, name: impl Into<String>) -> (Uuid, Edit) {

@@ -217,6 +217,13 @@ impl<R: GridKey, C: GridKey> GridSelection<R, C> {
         }
     }
 
+    /// Whether what is selected is every cell of its columns, as columns rather than as cells: their
+    /// heads were pressed.
+    pub fn holds_whole_columns(&self) -> bool {
+        let reach = self.reach.get();
+        reach.is_some_and(|reach| reach.row.is_none())
+    }
+
     /// Selects every cell of the row, and of those to the picked one with `extend`.
     pub fn select_row(&self, row: usize, extend: bool) {
         if !extend || self.picked.with_untracked(Option::is_none) {

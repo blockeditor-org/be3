@@ -231,11 +231,9 @@ rectangles. Fix the layout, not the test: wrap or ellipsize the text, let the ro
   nothing it shows or runs has changed is a sign of the same flake.
 - Git never merges a painting. On a conflict take either side (`git checkout --theirs`) and let
   verify repaint it.
-- Changed paintings need no explanation in your work: a person reviews them on the pull
-  request through the page its summary comment links (projects/be3/crates/be-tool-paint-review).
-- To look at a painting you did not expect to change:
-  `./scripts/buck run //projects/be3/crates/be-tool-local:bin -- changed` writes before, after and diff PNGs
-  into `target/changed-paintings`.
+- To look at what changed: `./scripts/buck run //projects/be3:changed` writes before, after and diff
+  PNGs of every painting that differs from HEAD (`-- --base REVISION`), or of those named, into
+  `target/changed-paintings`.
 
 ### Documents that are not editors
 
@@ -260,15 +258,15 @@ A page rendered as HTML (projects/be3/crates/be-server-portal-ui's portal) is sn
 
 The `.browser` name makes the painting a text file of the viewport, the document and every
 resource it loads (beui's fonts excepted), one token per JSON line so Git diffs read well. Tests
-compare them without a browser; projects/be3/crates/be-tool-browser-rasterizer renders them for review
-(the previews, and `be-tool-local rasterize`) in the browser tests' pinned headless Chromium,
+compare them without a browser; projects/be3/crates/be-tool-browser-rasterizer renders them to
+look at (`be-tool-local rasterize` and `changed`) in the browser tests' pinned headless Chromium,
 which it starts and drives itself over the DevTools protocol on `--remote-debugging-pipe`, with
 the launch switches and page settings Playwright uses. Its `:browser-rasterizer` lays Chromium
 and its libraries out beside it, so it needs nothing installed. A few pages with rounded cards
 draw one of two images a run, a step apart in a colour at the corners. Fix dynamic ids, form
 tokens and times in fixtures.
 
-Whatever reads a painting file (the comparison, `rasterize`, the pull request's previews)
+Whatever reads a painting file (the comparison, `rasterize`, `changed`)
 decodes it as beui-paint-snapshot's `Painting`, `Native` or `Browser`, whose `frames` and
 `difference` cover both kinds, and draws it with beui-paint-raster's `render_painting`: a native
 painting with vello_cpu, a browser one with the browser rasterizer it is given

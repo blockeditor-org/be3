@@ -7,7 +7,7 @@ use std::fmt::Display;
 use accesskit::{Action as Does, Node, Role};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use beui_view::types::{Color, KeyPhase, KeyPress, PointerPress, Pos2, Rect, Vec2};
+use beui_view::types::{Color, KeyPhase, KeyPress, PointerPress, Pos2, Rect, TextAlign, Vec2};
 
 use crate::actions::action_scope;
 use crate::{Drag, Press};
@@ -38,14 +38,34 @@ use selection::{Editing, MenuAt};
 pub struct GridValue {
     /// As it is typed. A cell with none is blank.
     pub text: String,
+    /// What it shows where that is not as it is typed.
+    pub shown: Option<String>,
     /// The box it shows in place of its text, and whether that is ticked.
     pub ticked: Option<bool>,
     /// What is wrong with what it holds.
     pub wrong: Option<String>,
     /// The colour it names, shown before its text.
     pub swatch: Option<Color>,
-    /// Whether its text stands at the cell's end, as numbers do.
-    pub at_end: bool,
+    pub look: GridLook,
+}
+
+impl GridValue {
+    pub fn shown(&self) -> &str {
+        self.shown.as_ref().unwrap_or(&self.text)
+    }
+}
+
+/// How a cell looks.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GridLook {
+    pub bold: bool,
+    pub italic: bool,
+    /// Where its text stands, where not at the cell's start.
+    pub align: Option<TextAlign>,
+    /// The colour of its text, where not the usual.
+    pub color: Option<Color>,
+    /// What tints the ground behind it.
+    pub highlight: Option<Color>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

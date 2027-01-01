@@ -35,7 +35,7 @@ impl Rules for Be3Rules {
     fn test_targets(&self, crate_name: &str) -> TestTargets {
         match crate_name {
             // Those with `app_tests()` in their BUCK file: their tests run as a guest.
-            "be-sdk" | "be-sdk-beui" | "be-tool-paint-review" => TestTargets {
+            "be-sdk" | "be-sdk-beui" => TestTargets {
                 wasm: true,
                 cfgs: &["be_guest"],
             },

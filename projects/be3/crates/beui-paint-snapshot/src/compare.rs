@@ -47,7 +47,7 @@ fn frames(count: usize) -> String {
     }
 }
 
-pub fn frame_difference(before: &Frame, after: &Frame) -> String {
+fn frame_difference(before: &Frame, after: &Frame) -> String {
     if before.size != after.size {
         return format!(
             "the painting is {}x{}, it used to be {}x{}",

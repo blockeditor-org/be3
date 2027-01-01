@@ -4,16 +4,14 @@ use beui_html::{Children, Node, Script, Stylesheet, render, view};
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Page {
     Host,
-    PaintReview,
     /// A program whose main is beui_host_window::main!, by its module's name.
     Program(String),
 }
 
 pub fn main(args: Vec<String>) -> std::process::ExitCode {
-    let usage = "usage: web-page host|paint-review|program MODULE OUTPUT";
+    let usage = "usage: web-page host|program MODULE OUTPUT";
     let (kind, rest) = match args.first().map(String::as_str) {
         Some("host") => (Page::Host, &args[1..]),
-        Some("paint-review") => (Page::PaintReview, &args[1..]),
         Some("program") => (Page::Program(args.get(1).expect(usage).clone()), &args[2..]),
         _ => panic!("{usage}"),
     };
@@ -51,7 +49,7 @@ html, body {
 body {
     background: inherit;
 }
-#app, #review {
+#app {
     width: 100%;
     height: 100%;
 }
@@ -158,14 +156,6 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
                     }),
                 )
             }
-            Page::PaintReview => (
-                "Paintings",
-                include_str!("web_page/paint_review.json"),
-                include_str!("web_page/paint_review.js"),
-                Children::<Node>::from(view! {
-                    <html::Div id="review" />
-                }),
-            ),
             Page::Host => (
                 "be-host",
                 include_str!("web_page/host.json"),

@@ -5,6 +5,7 @@ use be_sdk_beui::beui::styled::text_to_cells;
 use be_sdk_ui_database::{ValueLabels, copied_text, typed_cell};
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
+use be_type_database::style::CellStyle;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -16,52 +17,67 @@ pub struct CopiedCell {
     pub value: Option<CellValue>,
     /// None where no text says what it holds (`copied_text`).
     pub text: Option<String>,
+    /// None where only its text came.
+    pub style: Option<CellStyle>,
 }
 
 impl CopiedCell {
-    fn typed(text: String) -> Self {
+    pub fn typed(text: String) -> Self {
         Self {
-            value: None,
             text: Some(text),
+            ..Self::default()
         }
     }
 
     pub fn of(row: Option<&DatabaseRow>, field: &DatabaseField, labels: &ValueLabels) -> Self {
+        let style = row.map_or_else(|| field.style.clone(), |row| row.style(field));
         match row.and_then(|row| row.cell(field)) {
-            Some(value) => Self::holding(value, field, labels),
+            Some(value) => Self::holding(value, style, field, labels),
             None => Self {
                 value: None,
                 text: row
                     .and_then(|row| row.misread(field.id))
                     .is_none()
                     .then(String::new),
+                style: Some(style),
             },
         }
     }
 
-    pub fn holding(value: CellValue, field: &DatabaseField, labels: &ValueLabels) -> Self {
+    pub fn holding(
+        value: CellValue,
+        style: CellStyle,
+        field: &DatabaseField,
+        labels: &ValueLabels,
+    ) -> Self {
         Self {
-            text: copied_text(&value, field, labels),
+            text: copied_text(&value, field, &style, labels),
             value: Some(value),
+            style: Some(style),
         }
     }
 
-    /// What a cell of `field` holds once this is put in it, which came from one of `from`. None
-    /// where that is not known, and leaves it as it is.
+    /// What a cell of `field` that looks as `style` says holds once this is put in it, which came
+    /// from one of `from`, and how it looks then where that changes. None where the first is not
+    /// known, and leaves the cell as it is.
     pub fn put_in(
         &self,
         field: &DatabaseField,
+        style: &CellStyle,
         from: Option<Uuid>,
         labels: &ValueLabels,
-    ) -> Option<Option<CellValue>> {
+    ) -> Option<(Option<CellValue>, Option<CellStyle>)> {
         let value = self.value.as_ref();
-        match value.filter(|value| from == Some(field.id) || goes_in(value, field)) {
-            Some(value) => Some(Some(value.clone())),
-            None => self
-                .text
-                .as_ref()
-                .map(|text| typed_cell(text, field, labels)),
+        if let Some(value) = value.filter(|value| from == Some(field.id) || goes_in(value, field)) {
+            return Some((Some(value.clone()), self.style.clone()));
         }
+        let looks = self.style.as_ref().unwrap_or(style);
+        let (value, number) = typed_cell(self.text.as_ref()?, field, looks, labels);
+        let typed = number.map(|number| CellStyle {
+            number,
+            ..looks.clone()
+        });
+        Some((value, typed.or_else(|| self.style.clone())))
     }
 }
 

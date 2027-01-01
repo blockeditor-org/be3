@@ -63,11 +63,27 @@ dialog section{padding:0 24px 20px}dialog h3{font-size:16px;margin:14px 0 4px}
 .text{white-space:pre-wrap;overflow-wrap:anywhere}
 #close{min-width:72px;min-height:44px;text-align:center;background:var(--bg);font-weight:600}
 footer{padding:40px 0 60px}
-@media(max-width:640px){#floor,.cols{grid-template-columns:minmax(0,1fr)}.lane::after{display:none}.press{margin-top:20px;min-height:0}.press::before{content:"";position:absolute;bottom:100%;left:40px;width:10px;height:20px;background:repeating-linear-gradient(var(--ink) 0 8px,var(--belt) 8px 16px)}.lane{grid-template-columns:82px minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr);gap:2px}.tl .name{margin-top:8px;min-height:24px}.step{min-height:48px;padding-block:8px;grid-template-columns:14px minmax(0,1fr)}.step .small{grid-column:2}.plans{padding:16px 12px}}
+nav{display:flex;gap:4px;background:var(--panel);padding:4px;width:fit-content;margin-bottom:24px}
+nav a{padding:10px 20px;text-decoration:none;font-weight:600;min-height:44px}nav a:hover{text-decoration:underline}nav a[aria-current]{background:var(--deep);color:var(--on)}
+.shots{margin-top:14px;display:flex;flex-wrap:wrap;gap:24px 32px;align-items:start}
+.feed>section{background:var(--panel);padding:18px 22px 22px;margin-bottom:12px}.feed h2{font-size:20px;margin:0}.feed h2 button:hover{text-decoration:underline}
+figure{margin:0;flex:0 1 calc(var(--n)*var(--w) + (var(--n) - 1)*8px);display:grid;gap:8px}figcaption{line-height:1.35;text-wrap:pretty}
+.pair{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px;align-items:start;width:100%}
+.pair span{display:grid;gap:4px}.pair img{display:block;width:100%;height:auto;background:var(--bg);outline:1px solid var(--line)}
+.pair:hover img{outline:2px solid var(--ink)}
+#big{width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--deep);color:var(--on)}
+#big[open]{display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0;cursor:pointer;padding:12px 12px 0;width:100%;height:100%}#stage img{grid-area:1/1;width:100%;height:100%;object-fit:contain;object-position:top}#stage img[hidden]{display:block;visibility:hidden}
+#bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px}#says{flex:1 1 260px;line-height:1.35}
+#bar button{min-height:44px;padding:8px 16px;background:#262c31;font-weight:600;text-align:center}#bar button:hover{background:#353d44}#bar button[aria-pressed=true]{background:var(--on);color:#0d0f11}#bar div{display:flex;gap:4px}#sides[hidden]{display:none!important}#bar button:disabled{opacity:.4;cursor:default}
+@media(max-width:640px){#floor,.cols{grid-template-columns:minmax(0,1fr)}.lane::after{display:none}.press{margin-top:20px;min-height:0}.press::before{content:"";position:absolute;bottom:100%;left:40px;width:10px;height:20px;background:repeating-linear-gradient(var(--ink) 0 8px,var(--belt) 8px 16px)}.lane{grid-template-columns:82px minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr);gap:2px}.tl .name{margin-top:8px;min-height:24px}.step{min-height:48px;padding-block:8px;grid-template-columns:14px minmax(0,1fr)}.step .small{grid-column:2}.plans{padding:16px 12px}.pair{grid-template-columns:minmax(0,1fr);gap:12px}figure{flex-basis:100%}.pair img{width:auto;max-width:100%;max-height:70vh}.feed>section{padding:16px 14px}}
 </style></head><body>
 <header><h1 id="title">Reading the factory’s state</h1><p class="small soft" id="age"></p></header>
 <main>
 <div id="alerts"></div>
+<nav><a href="#pictures">Pictures</a><a href="#work">Work</a></nav>
+<div id="pictures-view" class="feed"></div>
+<div id="work-view">
 <div id="floor"><div class="lanes" id="lanes"></div><div class="right"><div class="press" id="press"></div><div class="ship" id="ship"></div></div></div>
 <h2>Every task over time</h2>
 <div class="time"><div class="key"><span><i class="working"></i>being built and reviewed</span><span><i class="submitted"></i>ready</span><span><i class="ci"></i>in CI</span><span><i class="returned"></i>sent back</span><span><i class="landedat"></i>on main</span></div><div class="tl" id="tl"></div></div>
@@ -76,9 +92,11 @@ footer{padding:40px 0 60px}
 <div class="plans" id="plans"></div>
 <div class="cols"><section><h2 id="qh">Waiting, in order</h2><div id="queue"></div></section><section><h2>On main</h2><div id="landed"></div></section></div>
 <h2>What happened</h2><div class="cols" id="log"></div>
+</div>
 <footer class="small soft">Data: the <a href="https://github.com/blockeditor-org/be3/commits/factory/state">factory/state</a> branch and CI.</footer>
 </main>
 <dialog id="dlg" aria-labelledby="dt"><header><h2 id="dt"></h2><button id="close">Close</button></header><section id="db"></section></dialog>
+<dialog id="big" aria-labelledby="says"><button id="stage" aria-label="Switch between before and after"></button><div id="bar"><p id="says"></p><div id="sides"><button data-side="before">Before</button><button data-side="after">After</button></div><div><button id="prev">Previous</button><button id="next">Next</button><button id="shut">Close</button></div></div></dialog>
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -88,13 +106,46 @@ const clock=s=>new Date(s*1e3).toLocaleTimeString([],{hour:'2-digit',minute:'2-d
 const day=s=>new Date(s*1e3).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});
 const num=(n,one,many)=>n+' '+(n===1?one:many||one+'s');
 const plural=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'][n]||n;
+const hour=s=>day(s)+', '+clock(s);
 let d;
 const SKIP=/tracker|comment the|wake the|bootstrap|autofix/;
 const jobs=l=>Object.values((l||[]).filter(c=>!SKIP.test(c.name)).reduce((o,c)=>(o[c.name]??=c,o),{}));
 const bad=c=>c.conclusion&&!['success','neutral','skipped','cancelled'].includes(c.conclusion);
 const title=i=>(d.spans.find(s=>s.id===i)||{}).title||'Task '+i;
 const put=(i,h)=>{const e=$(i);if(e.last!==h){e.last=h;e.innerHTML=h}};
+const view=()=>location.hash==='#work'?'work':'pictures';
+// What each task changed, before beside after, the newest first. Nothing here changes by the minute, so that the
+// pictures stay as they are while somebody looks.
+const width=i=>Math.min(560,i.width,440*i.width/i.height);
+const image=(i,what)=>`<span><span class="small soft">${what}</span><img loading="lazy" decoding="async" width="${+i.width}" height="${+i.height}" src="${url(i.url)}" alt="${what}"></span>`;
+const shots=(id,p)=>p?`<div class="shots">${p.shown.map((s,n)=>`<figure style="--n:${s.before?2:1};--w:${Math.round(Math.max(width(s.after),s.before?width(s.before):0))}px"><button class="pair" data-big="${+id}" data-n="${n}">${s.before?image(s.before,'Before')+image(s.after,'After'):image(s.after,'New')}</button><figcaption>${esc(s.says)}</figcaption></figure>`).join('')}</div>`:'';
+const pictured=()=>[...d.tasks,...d.landed].filter(t=>t.pictures).sort((a,b)=>b.pictures.at-a.pictures.at);
+function feed(){
+ const at={queued:'waiting',working:'being built and reviewed',submitted:'ready to land',ci:'in CI',returned:'sent back'};
+ put('pictures-view',pictured().map(t=>`<section><h2><button data-t="${+t.id}">${esc(t.title)}</button></h2><p class="small soft">Task ${+t.id}, ${t.stage?at[t.stage]:'on main'}. Pictures of ${hour(t.pictures.at)}</p>${shots(t.id,t.pictures)}</section>`).join('')||'<p class="soft">No pictures yet. A task has some once its builder has shown what it changes.</p>');
+}
+// One picture as large as the window, its before and after in the same place.
+let big;
+function enlarge(id,n,side='after'){
+ const all=pictured().flatMap(t=>t.pictures.shown.map((s,n)=>({id:t.id,n,title:t.title,...s}))),at=all.findIndex(s=>s.id===id&&s.n===n),s=all[at];if(!s)return;
+ if(!s.before)side='after';
+ const same=big?.id===id&&big.n===n;big={id,n,side,before:!!s.before,prev:all[at-1],next:all[at+1]};
+ if(!same)$('stage').innerHTML=['before','after'].filter(k=>s[k]).map(k=>`<img data-k="${k}" src="${url(s[k].url)}" alt="${k==='before'?'Before':s.before?'After':'New'}">`).join('');
+ for(const i of $('stage').children)i.hidden=i.dataset.k!==side;
+ $('says').textContent=s.title+': '+s.says;
+ $('sides').hidden=!s.before;for(const b of $('sides').children)b.setAttribute('aria-pressed',b.dataset.side===side);
+ $('prev').disabled=!big.prev;$('next').disabled=!big.next;
+ if(!$('big').open)$('big').showModal();
+}
+const turn=()=>big.before&&enlarge(big.id,big.n,big.side==='after'?'before':'after');
+const go=to=>to&&enlarge(to.id,to.n);
+$('big').addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft')go(big.prev);else if(e.key==='ArrowRight')go(big.next);else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();turn()}
+});
 function draw(){
+ for(const a of document.querySelectorAll('nav a'))a.hash==='#'+view()?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+ $('pictures-view').hidden=view()!=='pictures';$('work-view').hidden=view()!=='work';
+ feed();
  const now=Date.now()/1e3,build=d.tasks.filter(t=>t.stage==='working'),q=d.tasks.filter(t=>['queued','returned','submitted'].includes(t.stage));
  const names=Object.keys(d.members).filter(n=>n!=='orchestrator').sort();
  $('title').textContent=plural(build.length)+(build.length===1?' builder':' builders')+' at work, '+(d.batch?num(d.batch.tasks.length,'task')+' in CI':'nothing in CI');
@@ -175,12 +226,16 @@ function show(i){
  $('dt').textContent=(t||l).title;
  const names={queued:'queued',working:'begun',submitted:'handed in',ci:'into CI',landed:'on main',returned:'sent back'};
  const part=(h,b)=>b?`<h3>${h}</h3><p class="text small">${esc(b)}</p>`:'';
- $('db').innerHTML=`<p class="small soft">Task ${i}${t?.builder?', '+esc(t.builder):''}${t?.no_review?', no review':''}${s?'. '+s.steps.map(x=>(names[x.stage]||esc(x.stage))+' '+clock(x.at)).join(', '):''}</p>`+
+ $('db').innerHTML=`<p class="small soft">Task ${i}${t?.builder?', '+esc(t.builder):''}${t?.no_review?', no review':''}${s?'. '+s.steps.map(x=>(names[x.stage]||esc(x.stage))+' '+clock(x.at)).join(', '):''}</p>`+shots(i,(t||l).pictures)+
  (t?`<p class="small"><a href="https://github.com/blockeditor-org/be3/compare/main...${encodeURI(t.branch)}">Changes on ${esc(t.branch)}</a>${t.push?'. Last: '+esc(t.push.what):''}</p>`+part('Sent back because',t.returned)+part(t.review?.passed?'Review: passed':'Review: changes asked for',t.review?.notes)+part('The builder’s report',t.report)+part('The task',t.body)+part('What the tasks of the plan '+esc(t.plan)+' share',d.plans[t.plan])
  :`<p class="small"><a href="https://github.com/blockeditor-org/be3/commit/${esc(l.commit)}">What landed, in batch ${+l.batch}</a></p>`);
  if(!$('dlg').open)$('dlg').showModal();
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(+b.dataset.t);if(e.target===$('dlg')||e.target===$('close'))$('dlg').close()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(+b.dataset.t);if(e.target===$('dlg')||e.target===$('close'))$('dlg').close();
+ const p=e.target.closest('[data-big]'),side=e.target.closest('[data-side]');
+ if(p)enlarge(+p.dataset.big,+p.dataset.n);else if(side)enlarge(big.id,big.n,side.dataset.side);
+ else if(e.target.closest('#stage'))turn();else if(e.target===$('prev'))go(big.prev);else if(e.target===$('next'))go(big.next);else if(e.target===$('shut'))$('big').close()});
+addEventListener('hashchange',()=>{if(d)draw();scrollTo(0,0)});
 addEventListener('resize',()=>d&&draw());
 const start=k=>fetch('data.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>{d=j;draw();setInterval(draw,15000);if(k.open)show(k.open);if(k.y)scrollTo(0,k.y);live()}).catch(e=>{console.error(e);$('title').textContent='The factory’s state could not be read'});
 // Asked again while the page is in view, and at once when it comes back to it.
