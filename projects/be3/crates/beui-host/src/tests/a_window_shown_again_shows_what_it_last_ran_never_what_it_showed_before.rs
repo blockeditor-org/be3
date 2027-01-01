@@ -4,7 +4,7 @@ use std::rc::Rc;
 use super::*;
 use crate::native::testing::Showing;
 use be_lib_texture_readback::Alpha;
-use be_lib_window_system::app::{App, SafeArea};
+use be_lib_window_system::app::App;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 use beui_renderer_wgpu::offscreen::{OffscreenSurface, Shows};
 use beui_runner::Runner;
@@ -84,8 +84,7 @@ fn a_window_shown_again_shows_what_it_last_ran_never_what_it_showed_before() {
     let gpu = gpu.take().expect("the renderer opened a device");
     reports.resized(40, 30);
     let frame = |app: &mut Box<dyn App>, platform: &mut Shown| {
-        app.frame(platform, SafeArea::default())
-            .expect("the program runs, seen or not");
+        app.frame(platform).expect("the program runs, seen or not");
     };
     let shown = || {
         let pictures = std::mem::take(&mut *handed.borrow_mut());

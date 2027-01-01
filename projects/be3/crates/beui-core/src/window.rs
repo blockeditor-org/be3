@@ -20,7 +20,8 @@ pub enum WindowHosting {
     #[default]
     None,
     /// Only windows opened with a `WindowPlacement::Host` the platform handed out, so an
-    /// app's docked windows stay inside its region.
+    /// app's docked windows stay inside its region. Where the platform opens top-level windows on
+    /// request, one of those is opened this way too (`Windows::set_top_level`).
     Placed,
     /// Every window, as the space layer does. `Context::opens_windows` is true only here.
     Any,

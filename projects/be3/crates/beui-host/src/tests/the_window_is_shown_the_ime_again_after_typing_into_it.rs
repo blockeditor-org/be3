@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -10,7 +9,7 @@ use beui_runner::renderer::Loaded;
 struct Window(usize);
 
 impl PlatformHandle for Window {
-    fn show_window(&mut self, _window: &WindowState, _shown: &WindowState) {
+    fn show_window(&mut self, _window: WindowId, _state: &WindowState, _shown: &WindowState) {
         self.0 += 1;
     }
 }
@@ -43,9 +42,9 @@ fn the_window_is_shown_the_ime_again_after_typing_into_it() {
         .expect("the renderer loads");
     let mut window = Window(0);
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(std::mem::take(&mut window.0), 1);
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         std::mem::take(&mut window.0),
         0,
@@ -53,17 +52,17 @@ fn the_window_is_shown_the_ime_again_after_typing_into_it() {
     );
 
     runner.push(Input::Text("x".to_owned()));
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         std::mem::take(&mut window.0),
         1,
         "text the program turned away leaves the window as it was, but the platform's copy of the field moved, so it is shown again"
     );
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(std::mem::take(&mut window.0), 0);
 
     runner.push(Input::Ime(ImeEvent::FinishComposing));
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         std::mem::take(&mut window.0),
         1,

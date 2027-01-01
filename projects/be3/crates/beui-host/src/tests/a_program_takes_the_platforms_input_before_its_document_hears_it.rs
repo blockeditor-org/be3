@@ -5,7 +5,6 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Units;
 use beui_runner::renderer::Loaded;
@@ -67,7 +66,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         .expect("the renderer loads");
     window_reports.scaled(2.0);
     let mut window = Window;
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     heard.borrow_mut().clear();
 
     // The platform's pixels, at 2 a point.
@@ -94,7 +93,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
         over: None,
         at: None,
     });
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
 
     let points = |phase| Input::Touch {
         id: TouchId {
@@ -134,7 +133,7 @@ fn a_program_takes_the_platforms_input_before_its_document_hears_it() {
     );
     taken.borrow_mut().clear();
     runner.push(Input::Modifiers(Modifiers::SHIFT));
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         runner.modifiers(),
         Modifiers::SHIFT,

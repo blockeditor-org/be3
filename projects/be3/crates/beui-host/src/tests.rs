@@ -154,6 +154,7 @@ mod a_control_is_told_what_can_be_focused_in_a_layer_not_shown;
 mod a_control_on_another_is_seen_and_what_is_written_on_it_can_be_read;
 mod a_control_pointed_at_and_one_pressed_are_told_from_one_at_rest_on_e_paper;
 mod a_copyable_text_input_copies_from_its_button_without_selecting;
+mod a_covered_window_lets_go_of_its_surface_and_the_others_draw_on;
 mod a_covering_picture_paints_only_the_part_inside_its_frame;
 mod a_crowded_dock_tab_bar_scrolls_rather_than_spilling;
 mod a_date_field_takes_a_date_typed_segment_by_segment;
@@ -529,6 +530,7 @@ mod a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling;
 mod a_modal_dock_dialog_blocks_its_parent_until_it_closes;
 mod a_modal_dock_dialog_hides_its_parent_from_assistive_technology;
 mod a_modal_hides_what_lies_beneath_it_from_assistive_technology_and_its_actions;
+mod a_modal_in_one_top_level_window_leaves_the_other_usable;
 mod a_modal_sheet_fits_its_content_and_a_tap_above_it_closes_it;
 mod a_modal_sheet_opened_after_the_window_turned_lays_out_for_it_from_its_first_frame;
 mod a_modal_sheet_opened_again_rests_where_it_did_the_first_time;
@@ -703,6 +705,7 @@ mod a_raised_list_item_is_over_the_ones_after_it_for_embeds_and_presses;
 mod a_reactive_test_id_follows_its_signal;
 mod a_reactive_tree_can_nest_builder_calls_without_threading_the_document;
 mod a_read_only_text_area_selects_and_refuses_edits_and_reads_as_read_only;
+mod a_reader_of_the_main_window_never_finds_what_is_in_another;
 mod a_rebuilt_panel_that_paints_the_same_is_reported_as_an_over_repaint;
 mod a_redrawn_drawing_damages_only_the_part_it_names;
 mod a_release_that_moves_the_simulated_screens_edge_resizes_it_to_it;
@@ -1017,6 +1020,8 @@ mod a_tooltip_appears_after_a_dwell_and_leaves_the_control_clickable;
 mod a_tooltip_escapes_its_region_and_takes_no_input;
 mod a_tooltip_shows_while_its_control_holds_the_keyboard_focus_and_describes_it;
 mod a_tooltip_the_pointer_left_before_it_was_due_never_shows_however_late_the_frame;
+mod a_top_level_window_closed_by_the_person_is_gone_and_its_owner_hears_of_it;
+mod a_top_level_window_keeps_clear_of_what_covers_its_own_edges;
 mod a_touch_beside_a_control_in_what_scrolls_reaches_it;
 mod a_touch_beside_a_control_reaches_the_nearest_one;
 mod a_touch_fling_glides_to_a_stop_and_stops_asking_for_frames;
@@ -1216,6 +1221,7 @@ mod autoscroll_goes_by_the_pointers_place_while_it_is_over_another_window;
 mod autoscroll_marks_where_it_started_in_a_placed_window;
 mod autoscrolling_slowly_away_from_the_end_of_a_following_scroll_leaves_it;
 mod back_and_a_press_outside_close_the_emoji_menu_and_back_the_find_bar;
+mod back_and_what_the_system_is_asked_go_with_the_top_level_window_in_front;
 mod back_as_a_page_slides_in_takes_it_away_from_where_it_is;
 mod back_twice_as_a_menu_page_leaves_its_sheet_goes_up_two_levels;
 mod backspace_deletes_the_character_before_the_caret;
@@ -1330,8 +1336,10 @@ mod dragging_the_end_handle_of_a_double_tapped_word_extends_the_selection;
 mod dragging_the_grip_of_a_bar_in_a_hosted_window_asks_its_host_to_move_it;
 mod dragging_the_inspectors_splitter_resizes_the_program;
 mod dragging_the_scrollbar_thumb_scrolls_the_content_beside_it;
+mod drawn_surfaces;
 mod dropping_a_dock_tab_on_the_middle_of_a_pane_groups_it_with_the_tab_shown;
 mod each_frame_of_a_glide_lays_out_and_paints_only_the_rows_that_glide;
+mod each_top_level_window_is_raised_and_described_by_itself;
 mod each_window_of_a_display_is_shot_and_paced_like_the_main_one;
 mod editing_one_row_of_a_keyed_list_leaves_every_node_in_place;
 mod empty_choices_and_invalid_selection_do_not_break_tab_navigation;
@@ -1479,6 +1487,7 @@ mod panning_a_canvas_lays_out_and_paints_none_of_its_items_again;
 mod panning_a_canvas_moves_its_accessibility_spaces_and_describes_none_of_its_items;
 mod performance_measurements_report_what_the_frame_reused;
 mod performance_measurements_report_work_and_cache_hits;
+mod phone;
 mod picking_a_date_beside_the_times_moves_the_focus_on_to_them;
 mod picking_a_day_from_a_date_fields_calendar_closes_it_and_returns_the_focus;
 mod picking_a_hidden_node_reveals_it_when_the_reveal_button_is_clicked;
@@ -4165,10 +4174,7 @@ impl Intaken {
             self.runner.push(input);
         }
         loop {
-            self.runner.frame(
-                &mut self.platform,
-                be_lib_window_system::app::SafeArea::default(),
-            );
+            self.runner.frame(&mut self.platform);
             if !self.runner.has_events() {
                 break;
             }

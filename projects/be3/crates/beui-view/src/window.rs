@@ -1,7 +1,7 @@
-//! Windows as mechanisms: the handle to the window something is built in (`use_window`), what
-//! the platform offers (`opens_windows`, `placed_windows`), and the requests a window makes. The
-//! `Window` component, which decides how a window opens and what it blocks, is unstyled's; it
-//! shows through the base `WindowLayer`.
+//! Windows as mechanisms: the handle to the window something is built in (`use_window`), what the
+//! platform offers (`opens_windows`, `placed_windows`, `top_level_placement`), and the requests a
+//! window makes. The `Window` component, which decides how a window opens and what it blocks, is
+//! unstyled's; it shows through the base `WindowLayer`.
 
 use crate::reactive::{Get, Memo, create_memo, provide_context, use_context};
 use crate::types::window::{WindowEdge, WindowId, WindowPlacement, WindowRequest};
@@ -129,6 +129,11 @@ impl WindowHandle {
         crate::core::request_window(WindowRequest::Close(self.id))
     }
 
+    /// Asks the platform to bring it before the person, in front of whatever covers it.
+    pub fn raise(self) -> bool {
+        crate::core::request_window(WindowRequest::Raise(self.id))
+    }
+
     pub fn place(self, placement: WindowPlacement) -> bool {
         crate::core::request_window(WindowRequest::Place {
             window: self.id,
@@ -159,6 +164,13 @@ pub fn opens_windows() -> crate::reactive::ReadSignal<bool> {
 /// Whether the platform places windows its host is asked to place (`WindowPlacement::Host`).
 pub fn placed_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::placed_windows()
+}
+
+/// Where a `Window` opens to be a top-level window beside the main one, which the system lists and
+/// names by its title and the person closes (`WindowReport::Closed`), as that changes: none where
+/// the platform opens none.
+pub fn top_level_placement() -> crate::reactive::ReadSignal<Option<WindowPlacement>> {
+    crate::core::window::top_level_placement()
 }
 
 /// Clears `window` to `color` from now on, as a `Root` in it would.

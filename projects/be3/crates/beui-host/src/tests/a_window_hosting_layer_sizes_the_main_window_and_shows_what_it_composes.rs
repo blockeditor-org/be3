@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowState;
@@ -114,7 +113,7 @@ fn a_window_hosting_layer_sizes_the_main_window_and_shows_what_it_composes() {
         )
         .expect("the renderer loads");
 
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
 
     assert_eq!(
         rects.take(),
