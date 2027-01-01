@@ -168,7 +168,7 @@
       "title": "One grid for both apps, part 2: its abilities",
       "body": "The design for sheets is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT (app.js and engine.js hold how it behaves): look at how it selects, types, fills, pastes and resizes, and follow it where this task leaves something open. It is a rough design, not pixels to match.\n\nWhat task 39 left, on top of its branch b/39-sheets-on-a-canvas-step (don't wait for it to land; rebase onto main once it has): selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, a click on a header selecting the column with sorting in its menu, undo, touch, a screen reader, and the plan's three points (widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone shown as such).\nTask 39's rules hold: nothing new is stored without asking first; a tap selects, a drag scrolls, handles widen the range, no context menu on touch and nothing that only one offers; nothing moves or resizes as something is selected; quiet fills, e-paper solid; scrolling and typing with 5,000 rows measured before and after, three runs each. Everything works by the keyboard alone, as guides/beui_keyboard.md has it and as spreadsheets do. Undo takes a paste or a fill back in one step.",
       "plan": "sheets_in_the_canvas",
-      "branch": "b/42-one-grid-on-main",
+      "branch": "b/42-one-grid-on-main-2",
       "builder": "canvas",
       "after": [],
       "hold": null,
