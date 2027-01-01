@@ -51,6 +51,8 @@ pub mod types {
         pub glyph: String,
         pub shortcut: Option<KeyChord>,
         pub enabled: bool,
+        /// Why it can't run now, for a menu to say, empty where nothing is said.
+        pub why: String,
         /// Whether it is ticked, for one that is switched on and off.
         pub checked: Option<bool>,
         /// Whether it answers where the focus is now; the host's palette

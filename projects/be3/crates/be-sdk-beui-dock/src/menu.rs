@@ -34,6 +34,7 @@ enum Shape {
 struct Mirrored {
     label: OwnedSignal<String>,
     enabled: OwnedSignal<bool>,
+    why: OwnedSignal<String>,
     checked: OwnedSignal<bool>,
 }
 
@@ -95,11 +96,13 @@ impl MenuMirror {
                             .or_insert_with(|| Mirrored {
                                 label: OwnedSignal::new(String::new()),
                                 enabled: OwnedSignal::new(false),
+                                why: OwnedSignal::new(String::new()),
                                 checked: OwnedSignal::new(false),
                             });
                     let label = named.label.as_ref().unwrap_or(&action.label);
                     mirrored.label.handle().set(label.clone());
                     mirrored.enabled.handle().set(action.enabled);
+                    mirrored.why.handle().set(action.why.clone());
                     mirrored.checked.handle().set(action.checked == Some(true));
                     Some(Shape::Command {
                         id: action.id.clone(),
@@ -152,7 +155,8 @@ impl MenuMirror {
                         run(of.clone(), picked.clone(), run_by_in_host());
                     })
                     .glyph(*glyph)
-                    .enabled(enabled);
+                    .enabled(enabled)
+                    .why(mirrored.why.handle());
                     action = match check {
                         None => action,
                         Some(false) => action.checked(checked),

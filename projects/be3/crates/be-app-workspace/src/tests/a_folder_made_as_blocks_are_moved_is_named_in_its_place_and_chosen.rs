@@ -35,6 +35,21 @@ fn a_folder_made_as_blocks_are_moved_is_named_in_its_place_and_chosen() {
         .test
         .snapshot("a_folder_made_as_blocks_are_moved_is_named_in_its_place");
     fixture.test.key(Key::A, Modifiers::CTRL);
+    fixture.test.type_text(&"x".repeat(200));
+    fixture.test.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    let info = fixture.test.store().block(*made).unwrap();
+    assert_eq!(
+        info.name().as_deref(),
+        Some("New folder"),
+        "the name is too long"
+    );
+    let said = fixture.test.take_reported_failures();
+    assert_eq!(said.len(), 1, "and the host says why, once: {said:?}");
+
+    fixture.test.key(Key::F2, Modifiers::NONE);
+    fixture.settle();
+    fixture.test.key(Key::A, Modifiers::CTRL);
     fixture.test.type_text("Receipts");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();

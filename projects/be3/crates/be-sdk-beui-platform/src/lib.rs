@@ -828,6 +828,7 @@ impl ModuleRunner {
                 glyph: action.glyph.clone().unwrap_or_default(),
                 shortcut: action.shortcut,
                 enabled: action.enabled,
+                why: action.why.clone(),
                 checked: action.checked,
                 live: action.live,
             });

@@ -10,7 +10,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::{
-    CANT_EDIT, DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveItem, delete_blocks,
+    CANT_EDIT, DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveItem, deletable, delete_blocks,
+    movable,
 };
 use be_sdk_beui::{BlockParent, Editor, EditorExt, LiveExt, OpenRequest, PagePlace, SettingsExt};
 use uuid::Uuid;
@@ -207,7 +208,6 @@ fn BlockMenu(
         editor, history, ..
     } = tools;
     let did = move |done| history.did(done);
-    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
     let blocks = move |rows: Memo<Vec<Row>>| {
         create_memo(move || {
             rows.with(|rows| rows.iter().filter_map(menu_block).collect::<Vec<_>>())
@@ -218,17 +218,10 @@ fn BlockMenu(
     let moved = blocks(once);
     let deleted = blocks(rows);
     let editable = move || once.with(|rows| rows.iter().any(|row| row.access.can_edit()));
-    // They go only together: none where one of them stays.
-    let movable =
-        create_memo(move || editable() && once.with(|rows| !rows.iter().any(Row::is_workspace)));
-    let deletable = move || {
-        rows.with(|rows| {
-            let mut may = rows
-                .iter()
-                .map(|row| row.is_reference || row.access.can_edit());
-            may.any(|may| may) && rows.iter().all(|row| row.id != Some(my_files))
-        })
-    };
+    // A pin and an offer only point at the block, which is moved and deleted where it is.
+    let placed = create_memo(move || rows.with(|rows| !rows.iter().any(Row::is_pointer)));
+    let movable = create_memo(move || placed.get() && moved.with(|blocks| movable(blocks)));
+    let deletable = move || placed.get() && deleted.with(|blocks| deletable(editor, blocks));
     view! {
         <RestoreRows editor history rows={once} />
         {one.map(|one| view! {
@@ -689,6 +682,7 @@ pub(crate) fn menu_block(row: &Row) -> Option<MenuBlock> {
         name: row.label.clone(),
         source: row.source,
         is_reference: row.is_reference,
+        workspace: row.workspace,
         access: row.access,
         can_edit: row.can_edit,
         can_delete: row.can_delete,
