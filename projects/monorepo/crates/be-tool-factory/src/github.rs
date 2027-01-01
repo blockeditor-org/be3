@@ -123,10 +123,12 @@ impl GitHub for Gh {
 
     fn check(&self, branch: &str, commit: &str) -> Result<Check> {
         let runs = self.json(
-            &format!("actions/workflows/ci.yml/runs?event=pull_request&head_sha={commit}"),
+            &format!(
+                "actions/workflows/ci.yml/runs?event=pull_request&branch={branch}&head_sha={commit}"
+            ),
             &[],
         )?;
-        let Some(run) = own_run(&runs, &self.repository, branch) else {
+        let Some(run) = own_run(&runs) else {
             return Ok(Check::Pending);
         };
         let run = run["id"].as_u64().ok_or("GitHub gave a run no id")?;
@@ -159,15 +161,12 @@ impl GitHub for Gh {
     }
 }
 
-/// The newest of CI's `runs` that is of the pull request of `branch` in `repository` itself: a
-/// fork may open one of the same commit, or from a branch of the same name.
-pub fn own_run<'a>(runs: &'a Value, repository: &str, branch: &str) -> Option<&'a Value> {
+/// The newest of CI's `runs` that is of a pull request of this repository's own branch: a fork may
+/// open one of the same commit from a branch of the same name.
+pub fn own_run(runs: &Value) -> Option<&Value> {
     runs["workflow_runs"]
         .as_array()?
         .iter()
-        .filter(|run| {
-            let of = run["head_repository"]["full_name"].as_str();
-            run["head_branch"] == branch && of.is_some_and(|of| of.eq_ignore_ascii_case(repository))
-        })
+        .filter(|run| run["head_repository"]["id"] == run["repository"]["id"])
         .max_by_key(|run| run["id"].as_u64())
 }
