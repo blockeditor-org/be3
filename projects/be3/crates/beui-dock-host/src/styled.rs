@@ -1221,7 +1221,7 @@ fn DockBeside(beside: DockBesideHandle, test_prefix: String) -> DynamicSegment<L
 /// What the page that stands beside the panes lies on while it is laid over them.
 #[component]
 fn DockOverFace(children: NodeId) -> NodeId {
-    let border = Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline);
+    let border = Border::EDGE.offset(Stroke::Hairline);
     view! {
         <Pane material=Material::Panel border={Some(border)} fill_insets=true>{children}</Pane>
     }
