@@ -407,13 +407,12 @@ impl Keeper for Reports {
         format!(
             "recorder: {steps} steps, written in {:.0} us each on its thread; {megabytes:.1} MB on \
              the disk in {} s, {:.0} MB an hour; at most {} KB waited, and a step {:.1} ms for its \
-             guest's memory; {frames} frames of its windows, {} B each\n",
+             guest's memory; {frames} frames of its windows in {framed} B\n",
             state.worked.as_secs_f64() * 1e6 / steps.max(1) as f64,
             ran.as_secs(),
             megabytes * 3600.0 / ran.as_secs_f64().max(1.0),
             most / 1000,
             self.shared.guests.held().as_secs_f64() * 1000.0,
-            framed / frames.max(1),
         )
     }
 
