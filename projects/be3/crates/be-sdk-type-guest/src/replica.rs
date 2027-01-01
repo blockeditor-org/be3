@@ -3224,12 +3224,14 @@ where
     /// device's own no other is heard, and the replica compares with the head itself.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
-        if self.state.is_made_up() {
+        // That it left the session may wait behind an entry that waits for this.
+        let left = |job: &Job<C>| matches!(job, Job::Input(Input::Lease { session }) if session.is_made_up());
+        if self.state.is_made_up() || self.jobs.iter().any(left) {
             self.heard_seals.clear();
             self.jobs.push_back(Job::Reconcile);
             return;
         }
-        // One may wait behind an entry that waits for this.
+        // So may another seal.
         let behind = |job: &Job<C>| matches!(job, Job::Input(Input::Sealed(_)));
         if !self.heard_seals.is_empty() || self.jobs.iter().any(behind) {
             return self.rejoin();

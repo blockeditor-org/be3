@@ -384,9 +384,9 @@ impl<S: ObjectStore> Peer<S> {
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
-            let holds = held.iter().find(|(_, journal, began)| {
-                holds_through(journal, *began, run, through)
-            });
+            let holds = held
+                .iter()
+                .find(|(_, journal, began)| holds_through(journal, *began, run, through));
             let Some((commit, journal, began)) = holds else {
                 return Ok(None);
             };
@@ -401,7 +401,9 @@ impl<S: ObjectStore> Peer<S> {
             let reaches = shared.after.is_some_and(|after| from <= after)
                 || match (*commit, on) {
                     (None, _) => true,
-                    (Some(commit), Some(on)) => below(commit, on)?,
+                    (Some(commit), Some(on)) => {
+                        below(commit, on)? || self.commits.merged_over(ours, commit, on)?
+                    }
                     (Some(_), None) => false,
                 };
             if reaches {

@@ -390,6 +390,31 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(found)
     }
 
+    /// Whether a merge in `head`'s history merged what was made on `commit`, a head of the block,
+    /// into `on` or what that goes on from: a later head then, which holds all `commit` does
+    /// though the store may lack what says so.
+    pub fn merged_over(
+        &self,
+        head: CommitId,
+        commit: CommitId,
+        on: CommitId,
+    ) -> Result<bool, StoreError> {
+        for merge in (self.history(head)?.commits.values()).filter(|reached| reached.merge) {
+            let Some((into, merged)) = merge.parents.split_first() else {
+                continue;
+            };
+            if self.is_ancestor(*into, on)? != Descent::Yes {
+                continue;
+            }
+            for side in merged {
+                if self.is_ancestor(commit, *side)? == Descent::Yes {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     /// The unanswered edits (`Commit::unanswered`) `head` holds.
     pub fn unanswered(&self, head: CommitId) -> Result<Vec<Unanswered>, StoreError> {
         let commit = self.known(head)?;
