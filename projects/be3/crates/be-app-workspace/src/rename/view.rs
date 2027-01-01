@@ -205,6 +205,11 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
+            let room = SheetRoom::new();
+            // All of it shows at once, as the X puts back what was changed and Save keeps it.
+            let height = create_memo(move || {
+                Size::Custom(SHEET_HEIGHT.px().min(room.at(Detent::High.share())))
+            });
             let dialog = Placer::of(editor);
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
@@ -214,11 +219,12 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
             view! {
                 <ModalSheet
                     open={move || answered.get().is_none()}
-                    detent=Detent::Fit
+                    detent=Detent::Full
+                    room
                     on_dismiss={move || dismiss.call(())}
                     on_outside={Some(Callback::new(move |()| answer.call(DialogAnswer::Accepted)))}
                 >
-                    <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
+                    <Frame width=Length::FILL height>{body}</Frame>
                 </ModalSheet>
             }
         }
