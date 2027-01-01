@@ -1,6 +1,9 @@
 // The words of a dice game. Each one is an instruction. The two compilers decide what they mean.
 
-(Bool, Integer, List, Never, Text, Type, emit, enum, type) := #import("std")
+(Bool, Integer, List, Never, Text, Type, emit, enum, struct, type) := #import("std")
+
+// What to compile: a game's name, and the function that plays it.
+CardGame := struct(title: Text, play: () ())
 
 Op := enum(
   number: (Integer) Op

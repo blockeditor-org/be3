@@ -36,15 +36,15 @@ of its neighbours.
 ## Building a folder
 
 `build` is an ordinary function, run as one fact (`folder`) for each list of arguments. Its answer doesn't hold compiled
-text. For each compiled file it names the target's `unit` function, the padding, the definition to start from and the
+text. For each compiled file it names the `unit` function, the padding, the definition to start from and the
 text at both ends. So it comes out the same while the program changes, and is redone only when something it read does.
 
-Each piece is a fact of its own (`unit`), whose key is the target's `unit` function, its instructions and one definition.
+Each piece is a fact of its own (`unit`), whose key is the `unit` function, its instructions and one definition.
 The files of a folder are the pieces reached from their start, so:
 
-- Changing a definition compiles that one again, once for each target, and nothing else.
+- Changing a definition compiles that one again, once for each `unit`, and nothing else.
 - Changing what `build` does, a title or a path, compiles nothing again.
-- Two files compiled by targets with the same `unit` share their pieces.
+- Two files compiled with the same `unit` share their pieces.
 - A `unit` that is made while compiling, not defined at the top of a file, is named by a hash of its code.
 
 `out` holds what the last build returned: a file it no longer has is removed, unless someone changed it since. A build

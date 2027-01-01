@@ -1,4 +1,4 @@
-// What a target is, and the tree it is given.
+// What a compiler is given and what it returns.
 
 (Bool, Integer, List, Never, Text, Type, enum, struct, type) := #import("std")
 
@@ -46,20 +46,7 @@ ref := (reference: Reference) Chunk :: Chunk((.reference(reference)))
 
 Order := enum(.any, .fixed)
 
-// The padding fills the spare room after each piece. Pieces in any order can move; the others stay in a row.
-slots := struct(padding: Text, order: Order)
-
-Target := (Op: Type) Type :: type(
-  struct(
-    unit: (Function(Op)) Chunk
-    layout: slots
-    first: Chunk = ""
-    last: (Reference) Chunk = (_) ""
-  )
-  compile: (Op: Type = _, Main: Type = _, target: Target(Op), main: Main) Content :: .compiled(#compile(Op, target, main))
-)
-
-// What a file holds: text, or a definition and everything it uses, compiled by a target.
+// What a file holds: text, or a definition and everything it uses in pieces, one for each definition.
 Content := type(
   enum(
     written: (Text) Content
@@ -67,6 +54,19 @@ Content := type(
   )
   text: (text: Text) Content :: .written(text)
 )
+
+// What a compiler returns. `unit` makes the piece of one definition, and the padding fills the spare room after it. Pieces
+// in any order can move; the others stay in a row.
+compiled := (
+  Op: Type = _
+  Start: Type = _
+  start: Start
+  unit: (Function(Op)) Chunk
+  padding: Text
+  order: Order
+  first: Chunk = ""
+  last: (Reference) Chunk = (_) ""
+) Content :: .compiled(#compile(Op, start, unit, padding, order, first, last))
 
 // A path may name folders: "web/index.html".
 File := struct(path: Text, content: Content)

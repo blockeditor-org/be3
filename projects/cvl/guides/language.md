@@ -63,34 +63,43 @@ may not be left out. Induction is a function that calls itself on a smaller part
 A proof may not need `program`. Matching on a proof can't decide what a program computes. Universes are plain levels:
 `Prop`, `Type`, `Type(1)`.
 
-## Targets
+## Compilers
 
 `emit(op, (a, b))` leaves an instruction, a value of a library's own enum, whose type is whatever the function around it
 says. Nothing checks the operands against the instruction: the library that calls `emit` answers for them.
 
-A target (projects/cvl/lib/std/target.cvl) has a `unit` function that turns the tree of one definition into a `Chunk`,
-text with references to other definitions in it, and a `layout`: the padding byte and whether pieces may be in `.any`
-order or stay in a `.fixed` one. Functions that take blocks, and those that are only an instruction, are expanded
-before the target sees them; other calls stay calls. `error(node, "...")` reports a mistake at the code the node came
+A compiler is a function that returns the `Content` of a file, made with `compiled` (projects/cvl/lib/std/target.cvl).
+What it takes is its own affair: no interface is shared. `compiled` needs:
+
+- the function to start from, which has to be defined at the top of a file. Everything it uses is compiled too;
+- `unit`, which turns the tree of one definition into a `Chunk`, text with references to other definitions in it;
+- the `padding` byte, and whether pieces may be in `.any` `order` or stay in a `.fixed` one;
+- the text at both ends, `first` and `last`, if there is any.
+
+Functions that take blocks, and those that are only an instruction, are expanded
+before `unit` sees them; other calls stay calls. `error(node, "...")` reports a mistake at the code the node came
 from.
 
 ## Building
 
 A program exports `build`, a function that runs while compiling and returns the folder to write:
 
-```lang
+```text
+rulebook := #import("./dice-rules")
+
+pig := CardGame(title: "Pig", play: main)
+
 build := (arguments: List(Text)) Folder :: Folder((
-  File("index.html", html("Pig").compile(page))
-  File("rules.md", rulebook("Pig").compile(main))
-  File("play.js", javascript.compile(main))
+  File("index.html", html.compile(index))
+  File("rules.md", rulebook.compile(pig))
+  File("play.js", javascript.compile(pig))
 ))
 ```
 
-- `target.compile(start)` is the content of a file: `start` and everything it uses, compiled by the target. `start` is
-  a function defined at the top of a file. Text is a content too. A path may name folders, folders add up with `+`, and
-  `folder.inside("web")` puts one in another.
-- A target is a value, so it can be made by a function, as `rulebook("Pig")` is.
+- The content of a file is what a compiler returns, or text. `compile` is an ordinary function of the imported file, and
+  `CardGame` a struct of the game's language, so each output can use what the game says about itself.
+- A path may name folders, folders add up with `+`, and `folder.inside("web")` puts one in another.
 - One file can use several languages, as projects/cvl/examples/pig.cvl does: each definition is in the language of the
-  words it uses, and only the targets of that language can compile it. When two have the same word, import one whole:
+  words it uses, and only the compilers of that language can compile it. When two have the same word, import one whole:
   `std := #import("std")`, then `std.if(...)`.
 - `arguments` are the texts after the file in `cvl build FILE TEXT...`.

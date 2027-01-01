@@ -29,7 +29,7 @@ const edits: Record<string, (s: string, f: string) => string> = {
   moveDefinition: s => { const p = s.split(/\n(?=\w[^\n]*:)/); if (p.length < 3) return s; const [x] = p.splice(1 + random(p.length - 1), 1); p.splice(1 + random(p.length), 0, x.endsWith('\n') ? x : x + '\n'); return p.join('\n') },
   add: (s, f) => f !== 'pig.cvl' ? s : (n => s.replace(/\n {4}takeTurn\(\)/, `\n    takeTurn()\n    extra${n}()`) + `\nextra${n} "do extra thing ${n}" := () {\n${'  score += 1\n'.repeat(1 + random(6))}}\n`)(++count),
   grow: (s, f) => f !== 'pig.cvl' ? s : s.replace(/\n {2}turnTotal = 0/, '\n  turnTotal = 0' + '\n  score += 0'.repeat(random(12))),
-  title: (s, f) => f !== 'pig.cvl' ? s : s.replace(/html\("\w+"\)/, () => `html("Pig${random(50)}")`),
+  title: (s, f) => f !== 'pig.cvl' ? s : s.replace(/(CardGame|Page)\(title: "\w+"/g, (_, it) => `${it}(title: "Pig${random(50)}"`),
   file: (s, f) => f !== 'pig.cvl' ? s : / {4}File\("play\.js"/.test(s) ? s.replace(/ {4}File\("play\.js"/, '    File("web/play.js"') : s.replace('File("web/play.js"', 'File("play.js"'),
   circle: (s, f) => f !== 'pig.cvl' ? s : s.includes('ping :=') ? s.replace(/\nping := [^]*?\n}\n/, '\n') : s + '\nping := () {\n  pong()\n}\n\npong := () {\n  ping()\n}\n',
   compiler: (s, f) => f !== 'dice-js.cvl' ? s : s.replace(/ >= \\\(| > \\\(/, m => m === ' >= \\(' ? ' > \\(' : ' >= \\('),
