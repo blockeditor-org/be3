@@ -72,9 +72,9 @@ mod a_files_row_menu_escapes_the_files_where_drive_finds_it;
 mod a_fling_paints_only_the_strip_it_uncovers;
 mod a_folder_an_apps_dock_opens_over_another_goes_back_by_the_key_the_mouse_and_its_row;
 mod a_folder_and_a_document_carried_out_of_the_files_open_where_they_are_dropped;
+mod a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page;
 mod a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online;
 mod a_folder_open_in_a_tab_of_its_own_follows_its_folder;
-mod a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page;
 mod a_folders_page_behind_a_document_is_there_after_each_restart;
 mod a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on;
 mod a_host_panel_over_a_canvas_draws_and_takes_its_presses;
@@ -1006,20 +1006,30 @@ fn row_part(host: &mut HostTest, title: &str, part: &str) -> String {
     let tree = host.tree();
     let row = format!("TreeItem \"{title}\"");
     let (mut among, mut within) = (false, "");
-    let parts: Vec<String> = tree.lines().filter_map(|line| {
-        if line.contains("TreeItem ") {
-            among = line.contains(&row);
-        }
-        let mut ids = line.split_whitespace().filter(|word| word.starts_with("#file-tree."));
-        if let Some(files) = ids.clone().find(|id| matches!(*id, "#file-tree.files" | "#file-tree.page")) {
-            within = files;
-        }
-        let id = ids.find(|id| {
-            among && !id.starts_with("#file-tree.recent.") && id.ends_with(&format!(".{part}"))
-        })?;
-        Some(format!("{within} > {id}"))
-    }).collect();
-    let sidebars = parts.iter().find(|part| part.starts_with("#file-tree.files"));
+    let parts: Vec<String> = tree
+        .lines()
+        .filter_map(|line| {
+            if line.contains("TreeItem ") {
+                among = line.contains(&row);
+            }
+            let mut ids = line
+                .split_whitespace()
+                .filter(|word| word.starts_with("#file-tree."));
+            if let Some(files) = ids
+                .clone()
+                .find(|id| matches!(*id, "#file-tree.files" | "#file-tree.page"))
+            {
+                within = files;
+            }
+            let id = ids.find(|id| {
+                among && !id.starts_with("#file-tree.recent.") && id.ends_with(&format!(".{part}"))
+            })?;
+            Some(format!("{within} > {id}"))
+        })
+        .collect();
+    let sidebars = parts
+        .iter()
+        .find(|part| part.starts_with("#file-tree.files"));
     sidebars
         .or(parts.first())
         .unwrap_or_else(|| panic!("the file row {title:?} has no {part} in\n{tree}"))
@@ -1388,7 +1398,9 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });
-    host.settles_at_once("the text opening", |host| tap(host, "#file-tree.files > TreeItem \"N\""));
+    host.settles_at_once("the text opening", |host| {
+        tap(host, "#file-tree.files > TreeItem \"N\"")
+    });
 }
 
 /// The row of the revision the open history calls the current one, and how it reads once a later one
@@ -1439,7 +1451,9 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
         tap(host, "SearchInput \"Search files\"");
     });
     tap(host, "Button \"Close tab\"");
-    host.settles_at_once("the chat opening", |host| tap(host, "#file-tree.files > TreeItem \"Talk\""));
+    host.settles_at_once("the chat opening", |host| {
+        tap(host, "#file-tree.files > TreeItem \"Talk\"")
+    });
     // By a finger as the rest: a mouse left there has the button say its name.
     tap(host, "#file-tree.tools.pin.file-tree.new");
     let chat = kind_of_block(host, "Chat");
