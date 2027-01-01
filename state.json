@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 86,
+  "next_task": 87,
   "next_batch": 65,
   "inbox": 1048,
   "members": {
@@ -30,7 +30,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -685,6 +685,23 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798823635,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 86,
+      "title": "Embeds in a text go from edge to edge",
+      "body": "In the text editor (be-app-text), a picture and every other embed standing alone in its paragraph is as wide as the page lets it be, and no longer only as wide as the lines of text (the user). Never wider than it is by itself: an image by its own pixels, as 100% is elsewhere, a canvas or another block by its own size. Nothing is scaled up to fill.\n\n- On a narrow page the embed goes beyond the text's margins to both edges of the page, with square corners, as its edge is the screen's. The page's insets (a cutout on a phone on its side) are not run under.\n- On a wide page, where the text is a column in the middle, it goes to the edges of that column, its padding included, and has rounded corners, as its edge lies within the page.\n- One rule for both, by the layout and never by the device: an edge that is the page's has square corners; else they are round. One that is narrower than the room stands where the text begins, as today, and is round.\n- An embed within a list, a quote or a fold keeps its indent at the start and goes to the same edge at the end; decide what looks right and say so.\n- The height follows from the width; what limits it today (so that a tall picture fits the window) stays. The embed's place is held before its picture has come, so nothing jumps, and moving the caret moves no text (projects/be3/AGENTS.md). The source that lies over a selected one keeps to the text's margins, so that it can be read. The selection's outline isn't cut off at the screen's edge.\nPaintings: a phone and a wide window, light and dark; a large image, one of 200 points, a canvas, one in a list; one selected.",
+      "plan": null,
+      "branch": "b/86-embeds-in-a-text-go",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798823661,
       "review": null,
       "commit": null,
       "report": "",
