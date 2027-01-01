@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -281,28 +281,6 @@
       "returned": null
     },
     {
-      "id": 50,
-      "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
-      "body": "projects/be3/plans/beui_platform_services.md, step 6. No saved data moves.",
-      "branch": "b/50-sound-and-directories",
-      "builder": "glass",
-      "after": [
-        44
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798811551,
-      "review": {
-        "commit": "30b0bffa36bfe9437794674aefcdc05d1be74732",
-        "passed": true,
-        "notes": "Reviewed 30b0bffa36 by reading the new commit; no builds run. The deadlock is fixed: Reading owns drained and calls it, as it does each room, once the queue is unlocked, and a_stream_is_written_more_as_it_runs_dry would hang if it were called under the lock. The other suggestions are taken. Left, not blocking: be-host-stack/src/terminal_host.rs and be-tool-cli/src/session.rs still find the cache directory by hand; a later cache in Directories could serve them."
-      },
-      "commit": "30b0bffa36bfe9437794674aefcdc05d1be74732",
-      "report": "Task 50: sound output and a program's directories are libraries any native program can use (step 6 of beui_platform_services.md, now removed from it).\n\n- be-lib-audio-output replaces be-host-audio. It takes plain PCM and names no host: Stream::open(format, lead, drained), write, pause, clear, played. be-host serves it to the apps through a small adapter, be-host/src/audio.rs.\n- be-lib-directories says where a program keeps its configuration, data and state. RunOptions' preferences, be-host's data and its login session's log all use it. No saved data moves on a usual setup, checked against directories-next's sources. Two edge cases differ on Linux: XDG_CONFIG_HOME is ignored when it is not absolute, as the specification says, and the password database gives the home when HOME is not set.\n- Guides: repository.md, beui/programs.md, apps/editor.md.\n\nRan on the submitted commit: be-lib-audio-output (3), be-lib-directories (1) and be-host (100) tests, all passed; be-host compile-checked for Windows and Android. Ran on earlier commits of the branch and not again: beui-host-window's test, an_app_under_the_root_plays_sound_through_its_host, the macOS compile check, and the web builds of be-host and beui-demo, all passed. One stream was played through ALSA's null device by a temporary test, before the review's fix: it opened, played every frame and said it had run dry. Nobody has listened to it on real speakers.\n\nFor the backlog:\n- The web has no such library: its sound is be-wasm-capabilities-shim's and the page's worklet, so a browser program without be-host can't play PCM yet.\n- be-host-stack/src/terminal_host.rs, be-tool-cli/src/session.rs and be-tool-drive find the cache directory by hand. A `cache` in Directories could serve them, but on macOS that moves it from ~/.cache to ~/Library/Caches.",
-      "returned": null
-    },
-    {
       "id": 54,
       "title": "The city game (pull request 1042), on the Node rules cvl adds",
       "body": "The user asked to merge pull request 1042. Its change as one commit on main, its checks sure to pass (Chromium crashed in seven on CI), the slow browser checks in the thorough group, and its build code shared with cvl's (projects/monorepo/buck/node). It takes no review (the user).",
@@ -442,28 +420,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 64,
-      "title": "The factory: tasks of one plan, what they share, and a picture of what waits for what",
-      "body": "Tasks already form a DAG (`after:`), but a plan's steps are copied onto the board by hand, one or two at a time, and what they all need gets lost on the way: the sheets' tasks went out without the link to their design. Three small things, no more:\n\n- **`plan: NAME`** on a task, and in the sheet a section for a plan: its name and a note all its tasks share (the plan's file, a design's link, decisions that hold for all). `next`, `show` and what the reviewer reads print the note with the task. A plan with no tasks left goes.\n- **Whole plans on the board**: parallel_agents.md says that when a plan lands all its steps become tasks at once, with `after:`, and a last one that compares the whole with its design if it has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it. A loop of `after:` is refused, naming the tasks in it, if it isn't today.\n- **The page** (projects/monorepo/servers/build/factory) draws what waits for what, by plan: each task where it stands, lines to those it waits for, and which are ready to be taken. Look at it on a phone's size too, and at 60 tasks.\n\nMove the tasks of sheets_in_the_canvas.md, beui_platform_services.md and android_activities.md under their plans, the sheets with their design's link, once it has landed (the report can say that the orchestrator is to do it).",
-      "branch": "b/64-the-factory-tasks-of-one",
-      "builder": "glass",
-      "after": [
-        43
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798812068,
-      "review": {
-        "commit": "f1f7bfe55f871b34020bdadd64c42ddb12f137de",
-        "passed": true,
-        "notes": "Review of the new commit f1f7bfe55f, which fixes both things asked for. I ran no tests.\n1. Long statuses: rendered again at 1280 px, the title of a task after 14 others and that of one held with a whole sentence are 586 px wide, in rows 71 px high (were 42 and 0 px).\n2. parallel_agents.md now says that the new tasks go on the board with `tasks apply` before the thinking task is handed in, and into the `after:` of what waited for it.\nThe lanes too: each line is drawn once, and a lane holds only lines from one task or to one. With 60 made-up tasks the lines take 92 px (were 162), and a phone's titles get 216 px (were 146). protocol.md's long line is wrapped.\n\nNothing blocks. For whoever lands it: the live state must be changed by hand from version 3 to 4 (`plans: {}`, and `plan: null` on each task), or main's factory refuses it; do that before the new page is deployed, which answers 502 without `plans`. Then the orchestrator moves the sheets, platform services and Android tasks under their plans."
-      },
-      "commit": "f1f7bfe55f871b34020bdadd64c42ddb12f137de",
-      "report": "Task 64: tasks of one plan share a note, whole plans go on the board, and the page draws what waits for what.\n\nTO DO AS IT LANDS, by the orchestrator, in this order:\n1. Convert the state, which is now of version 4. Until then every command from main's tip is refused, and after it every one from an older checkout. In any checkout, once the `run` that lands this has ended:\ngit fetch origin factory/state && old=$(git rev-parse FETCH_HEAD) &&\nblob=$(git show $old:state.json | jq '.version = 4 | .plans = {} | .tasks[].plan = null' | git hash-object -w --stdin) &&\ntree=$(printf '100644 blob %s\\tstate.json\\n' $blob | git mktree) &&\ngit push origin $(git commit-tree $tree -p $old -m \"the state's version 4\"):refs/heads/factory/state\n2. From main's tip, move the tasks under their plans with `tasks` and `tasks apply`: 45, 46, 49 (and 50, if still open) to beui_platform_services, 47 and 48 to android_activities, 58 to 63 to sheets_in_the_canvas. Each plan needs its section, `=== plan: NAME`, with its file's path, and the sheets' also the link to their design, which then need not be in each task. A task whose plan changes needs a new review, so one under way whose review has passed may better stay as it is.\n3. Deploy projects/monorepo/servers/build for the page, after the conversion: the new page answers 502 on a state without plans. The old page reads the new state.\nI ran 1 on a copy of the live state, and 2 on it with the plans' files alone, without the design's link. Both worked.\n\nWhat changed\n- `plan: NAME` on a task, and `=== plan: NAME` in the sheet with what its tasks share. next and show print it with the task, and status names the plan. Changing the note tells who works on one of its tasks, and their reviews start anew. A plan goes with its last task. `tasks add` may name a plan that is there already.\n- A loop of `after:` was refused already; the message now names every task in it.\n- parallel_agents.md: a plan goes on the board whole, with a last task that compares it with its design, and a step nobody has thought through is a task that writes the tasks for it.\n- The page: the open tasks by plan, with lines from each to those that wait for it, and which are ready to be taken. Tasks that landed are not drawn.\n\nRan: be-tool-factory's whole suite, 40 passed, two of them new. The commit after it changed only the page and the guides. The page has no test of its own: I looked at it in Chromium with the live tasks at 375 and 1280 px, and with 60 and more made-up ones, those on the phone only in part; the reviewer rendered both sizes too.",
       "returned": null
     },
     {
@@ -609,20 +565,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 58,
-    "pull": 1107,
-    "branch": "factory/batch/58",
-    "base": "af0e9e26e84937472fffbe5f203bf4a980e45687",
-    "built": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
-    "tasks": [
-      50,
-      64
-    ],
-    "approved": null,
-    "since": 1798814765,
-    "looked": 1798814765
-  },
+  "batch": null,
   "search": {
     "batch": {
       "37": "fa4f076a4fbe64b88c38a343f7a9d29ebe081f28",
@@ -634,10 +577,7 @@
       50,
       64
     ],
-    "next": [
-      50,
-      64
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -926,6 +866,20 @@
       "batch": 56,
       "commit": "af0e9e26e84937472fffbe5f203bf4a980e45687",
       "at": 1798812558
+    },
+    {
+      "id": 50,
+      "title": "beui platform services, step 6: sound as a library of its own, one helper for a program's directories",
+      "batch": 58,
+      "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
+      "at": 1798815445
+    },
+    {
+      "id": 64,
+      "title": "The factory: tasks of one plan, what they share, and a picture of what waits for what",
+      "batch": 58,
+      "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
+      "at": 1798815445
     }
   ]
 }
