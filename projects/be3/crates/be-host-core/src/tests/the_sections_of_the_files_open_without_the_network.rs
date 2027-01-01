@@ -9,6 +9,8 @@ use super::*;
 /// as of one it can't change, and no list shows it.
 #[test]
 fn the_sections_of_the_files_open_without_the_network() {
+    let _clock = be_host_stack::testing::waits_on_the_clock();
+    let _harness = be_host_testing::Harness::start();
     let (account, data) = local();
     for _start in 0..2 {
         let mut core = started(&data, "Desk".to_owned());
@@ -24,7 +26,8 @@ fn the_sections_of_the_files_open_without_the_network() {
                 panic!("{section:?} is found by its id: {told:?}");
             };
             assert_eq!(info.access, AccessLevel::View);
-            assert_eq!(info.metadata.get(&NAME).as_deref(), Some(section.name()));
+            let named = be_host_stack::node(block).and_then(|node| node.metadata.get(&NAME));
+            assert_eq!(named.as_deref(), Some(section.name()));
         }
         for list in [
             BlockQuery::Roots,
@@ -32,7 +35,7 @@ fn the_sections_of_the_files_open_without_the_network() {
             BlockQuery::Children(settings.into()),
         ] {
             let told = be_host_stack::app_graph::answer(list);
-            assert!(!told.iter().any(|info| blocks.contains(&info.id.into())));
+            assert!(!told.iter().any(|info| blocks.contains(&info.block_id.into())));
         }
         core.stop();
         be_host_stack::stop_and_wait();

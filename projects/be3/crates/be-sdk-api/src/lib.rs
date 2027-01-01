@@ -507,8 +507,7 @@ pub mod types {
     /// Where a block is listed: at the root, detached from every parent,
     /// inside a block, or in the account's Unfiled, which the host resolves
     /// to the account's own and where everything made without a place the
-    /// person chose goes. A block in Unfiled reads back as `unfiled`, so an
-    /// editor never learns Unfiled's id.
+    /// person chose goes. A block in Unfiled reads back as `unfiled`.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockParent {
@@ -3312,8 +3311,8 @@ pub mod blocks {
         Roots,
         Detached,
         Shared,
-        /// What is in the account's own Unfiled, whose id the editor never
-        /// learns: each such block reads back with the parent `unfiled`.
+        /// What is in the account's own Unfiled: each such block reads back
+        /// with the parent `unfiled`.
         Unfiled,
         Children(BlockId),
         References(BlockId),

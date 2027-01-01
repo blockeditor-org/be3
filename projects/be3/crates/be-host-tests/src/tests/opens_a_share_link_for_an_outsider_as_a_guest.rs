@@ -68,6 +68,9 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     // the files' own area is what is cropped.
     host.crop("#workspace.files");
     host.snapshot("be_root_shows_a_guest_only_what_is_shared_with_it");
+    host.double_click("#file-tree.shared.row");
+    lists_what_is_in(&mut host, "Shared with me");
+    host.wait("TreeItem \"Showcase\"");
     host.close();
     dev_device.close();
 }

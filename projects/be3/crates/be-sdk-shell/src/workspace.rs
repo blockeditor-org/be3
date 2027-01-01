@@ -1944,9 +1944,8 @@ impl Workspace {
 
     pub(crate) fn create_in(&self, parent: BlockParent) {
         let container = parent.block();
-        // An editor cannot see Unfiled, which the host makes with My files once the
-        // organization's blocks have loaded; the host fails a creation committed there
-        // before it exists, so this only spares asking first.
+        // The host makes Unfiled with My files once the organization's blocks have loaded, and
+        // fails a creation committed there before it exists, so this only spares asking first.
         if container.is_none() && self.my_files().is_none() {
             self.editor
                 .report_failure("The file could not be made. Your files are still loading.");

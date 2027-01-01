@@ -14,7 +14,7 @@ fn attaching_an_account_adds_no_second_section_of_the_files() {
     let sections = |organization, account| {
         FilesSection::ALL.map(|section| section.block(organization, account))
     };
-    let theirs = sections(harness.organization(), harness.account());
+    let theirs = sections(harness.personal(), harness.account());
     let has_sections = |core: &mut Box<dyn Core>, blocks: [Uuid; 3]| {
         let settings = settings_of(core);
         until(core, || {
@@ -23,28 +23,35 @@ fn attaching_an_account_adds_no_second_section_of_the_files() {
             status.waiting == 0
                 && blocks.all(|block| be_host_stack::node(*block).is_some())
         });
-        be_host_stack::query(be_host_stack::Query::References(settings))
-            .iter()
-            .filter(|node| node.block_type == VIEW_TYPE)
-            .filter(|node| blocks.contains(&node.id))
-            .count()
+        let views = blocks.iter().filter(|block| {
+            let node = be_host_stack::node(**block).expect("it is there");
+            node.content_type == VIEW_TYPE
+                && node.parent == Some(be_block_graph::BlockParent::Block(settings))
+        });
+        assert_eq!(views.count(), 2, "all but Unfiled lie in the settings");
+        settings
     };
     let closed = |mut core: Box<dyn Core>| {
         core.stop();
         be_host_stack::stop_and_wait();
     };
-    let elsewhere = kept_account(&harness);
-    for device in ["Laptop", "Phone"] {
-        let mut core = started(&elsewhere, device.to_owned());
-        assert_eq!(has_sections(&mut core, theirs), 2);
-        closed(core);
-    }
-
     let (local, data) = local();
-    online_beside(&harness, &data);
+    let online = SavedAccount {
+        last_organization_id: Some(harness.personal()),
+        ..online_beside(&harness, &data)
+    };
+    let [laptop, phone] = [(); 2].map(|()| kept(&online, harness.identity()));
+    let settings = [&laptop, &phone].map(|data| {
+        let mut core = started(data, "Other".to_owned());
+        let settings = has_sections(&mut core, theirs);
+        closed(core);
+        settings
+    });
+    assert_eq!(settings[0], settings[1]);
+
     let mut core = started(&data, "Desk".to_owned());
     let own = sections(local.id, local.id);
-    assert_eq!(has_sections(&mut core, own), 2);
+    has_sections(&mut core, own);
     core.ask(CoreCommand::AttachAccount);
     let choosing = |view: &CoreView| view.waits_for == Some(CoreWait::Account);
     let key = opens(&mut core, choosing).accounts[0].key.clone();
@@ -53,16 +60,12 @@ fn attaching_an_account_adds_no_second_section_of_the_files() {
     assert!(shown.rows.iter().all(|row| !row.stays()), "{shown:?}");
     core.ask(CoreCommand::AddAttached);
     opens(&mut core, |view| view.settings.is_some());
-    assert_eq!(has_sections(&mut core, theirs), 2);
+    assert_eq!(has_sections(&mut core, theirs), settings[0]);
     for block in own {
-        be_host_stack::query(be_host_stack::Query::Block(block));
-        until(&mut core, || {
-            be_host_stack::ready(be_host_stack::Query::Block(block))
-        });
         assert!(be_host_stack::node(block).is_none(), "it stayed behind");
     }
     closed(core);
-    for data in [elsewhere, data] {
+    for data in [laptop, phone, data] {
         let _ = std::fs::remove_dir_all(&data);
     }
 }
