@@ -1,6 +1,6 @@
 //! What attaching an account on a server to a local account of this device brings there
-//! (projects/be3/guides/blocks/client.md, "Attaching a local account"): shown whole before anything is sent (`survey`),
-//! then carried as shown (`attach`).
+//! (projects/be3/guides/blocks/client.md, "Attaching a local account"): shown whole before anything
+//! is sent (`survey`), then carried as shown (`attach`).
 
 use std::collections::{HashMap, HashSet};
 

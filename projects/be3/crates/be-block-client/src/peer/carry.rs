@@ -1,6 +1,7 @@
 //! Carrying blocks from one of this device's accounts to another
-//! (projects/be3/guides/blocks/keys.md, "Carried between a device's accounts"): their ids, data keys, objects and commits stay as
-//! they are, and their access logs, scope keys and every wrap are made anew.
+//! (projects/be3/guides/blocks/keys.md, "Carried between a device's accounts"): their ids, data
+//! keys, objects and commits stay as they are, and their access logs, scope keys and every wrap are
+//! made anew.
 
 use std::collections::HashMap;
 
@@ -661,9 +662,9 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
-    /// Puts those of `kept`, data keys that `from` holds of the block `there` tells of, on the server that this account
-    /// does not have, before what is sealed under them waits here: a stop in between leaves keys
-    /// that nothing is sealed under, which are found there the next time.
+    /// Puts those of `kept`, data keys that `from` holds of the block `there` tells of, on the
+    /// server that this account does not have, before what is sealed under them waits here: a stop
+    /// in between leaves keys that nothing is sealed under, which are found there the next time.
     async fn keep_online(
         &self,
         from: &Self,
