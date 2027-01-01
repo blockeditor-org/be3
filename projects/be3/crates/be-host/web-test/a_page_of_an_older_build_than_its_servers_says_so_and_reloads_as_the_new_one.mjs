@@ -20,7 +20,8 @@ export default async function (test) {
     const older = async (route) => {
         const answer = await route.fetch();
         const info = await answer.json();
-        const url = new URL(test.page.url()).origin;
+        // The page may still be at about:blank as it asks.
+        const url = new URL(route.request().url()).origin;
         const default_server = { name: "The server", api_url: url, auth_url: url };
         await route.fulfill({ response: answer, json: { ...info, id: "x".repeat(info.id.length), default_server } });
     };
@@ -52,18 +53,23 @@ export default async function (test) {
         // The page may go before it answers.
         await Promise.all([loaded, test.drive("--no-settle", "click", reload).catch(() => {})]);
     };
-    // What a slow disk keeps from being saved holds the page up for a moment, and the browser asks.
+    // What can't be written keeps the page, which says so, until Reload is pressed again: then the
+    // browser asks.
     await press("#text.surface");
     await drive("key", "ctrl+End");
     await drive("store", "hold");
     await drive("--no-settle", "type", " and salt");
+    await drive("--no-settle", "click", reload);
+    await drive("--no-settle", "wait", "Saving changes…");
+    if (asked.length > 0) throw new Error("the page went before it gave up on saving");
     await reloads();
     if (asked.splice(0).length !== 1) throw new Error("a page with something unsaved went unasked");
     await drive("wait", reload);
     await drive("wait", "Soup and bread");
 
     await test.context.unroute("**/build-info.json", older);
-    // Typed just before, which it saves first: the browser has nothing to ask about.
+    // Typed just before, which it saves first, however slow the machine: the browser has nothing to
+    // ask about.
     await press("#text.surface");
     await drive("key", "ctrl+End");
     await drive("type", " and wine");
