@@ -233,15 +233,15 @@
       "builder": "canvas",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798784760,
+      "stage": "submitted",
+      "since": 1798788124,
       "review": {
         "commit": "550d612c625f1a114d3157327a28c92fd8d8f75c",
         "passed": true,
         "notes": "Reviewed at 550d612c62, by reading the code; I ran no builds and did not look at the paintings.\n\nAll four points from the last review are fixed:\n1. PanelRow is gone; Rotation, Font size, Line height and Brush size are Fields of a Form.\n2. Notes on their way are a LoadingPane. A deck without slides and notes that could not be found are EmptyStates, each its own case.\n3. The PDF's name is a heading, as the audio's is.\n4. The toolbar is named for both things it holds, 'Distribute and order'.\n\nThe arrange buttons' test ids are a plain prefix on the action's id, and every test uses the new ids.\n\nNot blocking: name in the report the painting of the video's stage in the light theme (an_empty_video_has_no_clips_yet_light), which was a fixed dark grey before. The view! bodies are still unformatted, left to CI's autofix."
       },
-      "commit": null,
-      "report": "",
+      "commit": "550d612c625f1a114d3157327a28c92fd8d8f75c",
+      "report": "/tmp/claude-0/s/370955213655/scratchpad/report35.md",
       "returned": null
     },
     {
