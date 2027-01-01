@@ -18,6 +18,8 @@ fn a_column_is_worked_out_and_a_cell_typed_over_it() {
 
     enter(&mut harness, 1, fields[1], "50");
     assert_eq!(shown(&mut harness, &fields, 3), "1|2\n2|50\n3|4");
+    pick(&mut harness, 0, fields[0]);
+    harness.snapshot_looks("a_cell_typed_over_its_columns_formula");
     enter(&mut harness, 0, fields[1], "=A * 2");
     assert_eq!(
         shown(&mut harness, &fields, 3),
