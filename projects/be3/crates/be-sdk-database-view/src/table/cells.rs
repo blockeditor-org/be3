@@ -10,6 +10,7 @@ use be_sdk_beui::{ContentProjection, EditorExt as _};
 use be_sdk_ui_database::{DatabaseValueChange, ValueLabels};
 use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
 use be_type_database::database_schema::DatabaseField;
+use be_type_database::formula::Formula;
 use be_type_database::style::{CellStyle, StylePart};
 use uuid::Uuid;
 
@@ -17,21 +18,51 @@ use crate::clip::{CopiedCell, CopiedCells};
 use crate::table::{Line, TableView};
 
 /// A cell to set.
+#[derive(Clone, PartialEq)]
 pub(super) struct SetCell {
-    line: Line,
-    field: Uuid,
-    /// What it holds.
-    value: Option<CellValue>,
+    pub line: Line,
+    pub field: Uuid,
+    pub held: Held,
     /// How it looks, where that changes.
-    style: Option<CellStyle>,
+    pub style: Option<CellStyle>,
+}
+
+/// What a cell is to hold.
+#[derive(Clone, PartialEq)]
+pub(super) enum Held {
+    Value(Option<CellValue>),
+    /// The formula typed so, without the `=` before it.
+    Typed(String),
+    /// A copy of one that many columns and rows away.
+    Copied {
+        formula: Formula,
+        columns: isize,
+        rows: isize,
+    },
+}
+
+/// Where in the table a cell comes from, by its field and its row's place.
+#[derive(Clone, Copy)]
+struct Origin {
+    field: Uuid,
+    row: usize,
 }
 
 impl SetCell {
-    pub(super) fn holding(line: Line, field: Uuid, value: Option<CellValue>) -> Self {
+    pub fn holding(line: Line, field: Uuid, value: Option<CellValue>) -> Self {
         Self {
             line,
             field,
-            value,
+            held: Held::Value(value),
+            style: None,
+        }
+    }
+
+    pub fn typed(line: Line, field: Uuid, formula: &str) -> Self {
+        Self {
+            line,
+            field,
+            held: Held::Typed(formula.to_owned()),
             style: None,
         }
     }
@@ -53,6 +84,11 @@ impl TableView {
 
     /// Ticks the box a cell holds, or takes the tick off.
     pub fn toggle(&self, line: Line, field: Uuid) {
+        if let Line::Row(row) = line
+            && untrack(|| self.working(row, field)).is_some()
+        {
+            return;
+        }
         let ticked = untrack(|| {
             let Line::Row(row) = line else {
                 return false;
@@ -65,21 +101,56 @@ impl TableView {
     }
 
     pub fn type_cell(&self, line: Line, field: Uuid, text: &str) {
+        if let Some(formula) = text.strip_prefix('=') {
+            self.type_formula(Some(line), field, formula);
+            return;
+        }
         let typed = CopiedCell::typed(text.to_owned());
         let cell = untrack(|| {
             let held = self.with_field(field, DatabaseField::clone)?;
-            let style = self.style(line, &held);
             self.labels
-                .with(|labels| typed.put_in(&held, &style, None, labels))
+                .with(|labels| self.put(&typed, None, line, &held, labels))
         });
-        if let Some((value, style)) = cell {
-            self.set_cells(vec![SetCell {
-                line,
-                field,
-                value,
-                style,
-            }]);
+        self.set_cells(cell.into_iter().collect());
+    }
+
+    /// What has the cell hold what was copied.
+    fn put(
+        &self,
+        cell: &CopiedCell,
+        from: Option<Origin>,
+        line: Line,
+        field: &DatabaseField,
+        labels: &ValueLabels,
+    ) -> Option<SetCell> {
+        let typed = cell.text.as_deref().filter(|_| cell.value.is_none());
+        if let Some(formula) = typed.and_then(|text| text.strip_prefix('=')) {
+            return Some(SetCell::typed(line, field.id, formula));
         }
+        let moved = cell.formula.as_ref().zip(from).and_then(|(formula, from)| {
+            let to = (self.position(field.id)?, self.index(line));
+            let columns = to.0 as isize - self.position(from.field)? as isize;
+            Some(Held::Copied {
+                formula: formula.clone(),
+                columns,
+                rows: to.1 as isize - from.row as isize,
+            })
+        });
+        let (held, style) = match moved {
+            Some(held) => (held, cell.style.clone()),
+            None => {
+                let style = self.style(line, field);
+                let (value, style) =
+                    cell.put_in(field, &style, from.map(|from| from.field), labels)?;
+                (Held::Value(value), style)
+            }
+        };
+        Some(SetCell {
+            line,
+            field: field.id,
+            held,
+            style,
+        })
     }
 
     /// What `change` sets of the cell of its field in the line.
@@ -92,7 +163,7 @@ impl TableView {
         SetCell {
             line,
             field: change.field_id,
-            value: change.value,
+            held: Held::Value(change.value),
             style,
         }
     }
@@ -113,20 +184,29 @@ impl TableView {
             let lines = self.lines.with(|lines| lines[area.rows].to_vec());
             let rows = self.labels.with(|labels| {
                 let rows = lines.iter().map(|line| {
-                    let row = match line {
-                        Line::Row(row) => self.row(*row),
-                        Line::New(_) => None,
-                    };
-                    let cell = |field| CopiedCell::of(row.as_deref(), field, labels);
+                    let cell = |field| self.copied_cell(*line, field, labels);
                     fields.iter().map(cell).collect::<Vec<CopiedCell>>()
                 });
                 rows.collect::<Vec<Vec<CopiedCell>>>()
             });
             CopiedCells {
+                table: self.database_id.get(),
                 fields: fields.iter().map(|field| field.id).collect(),
+                lines: lines.iter().map(|line| self.index(*line) as u64).collect(),
                 rows,
             }
         })
+    }
+
+    fn copied_cell(&self, line: Line, field: &DatabaseField, labels: &ValueLabels) -> CopiedCell {
+        let (row, working) = match line {
+            Line::Row(row) => (self.row(row), self.working(row, field.id)),
+            Line::New(_) => (None, None),
+        };
+        CopiedCell {
+            formula: working.map(|working| working.formula),
+            ..CopiedCell::of(row.as_deref(), field, labels)
+        }
     }
 
     pub fn clear(&self, area: &GridArea) {
@@ -156,23 +236,23 @@ impl TableView {
         let columns = area.columns.start..end.min(count);
         let cells = untrack(|| {
             let fields = self.columns.with(|held| held[columns.clone()].to_vec());
+            let is_own = copied.table.is_some() && copied.table == self.database_id.get();
             self.labels.with(|labels| {
                 let lines = lines.clone().enumerate().map(|(down, line)| {
                     let (line, row) = (self.line_at(line), &copied.rows[down % high]);
+                    let from = copied.lines.get(down % high).filter(|_| is_own);
                     let cells = fields
                         .iter()
                         .enumerate()
                         .filter_map(move |(across, field)| {
                             let cell = row.get(across % wide)?;
-                            let from = copied.fields.get(across % wide).copied();
-                            let style = self.style(line, field);
-                            let (value, style) = cell.put_in(field, &style, from, labels)?;
-                            Some(SetCell {
-                                line,
-                                field: field.id,
-                                value,
-                                style,
-                            })
+                            let from = from.and_then(|row| {
+                                Some(Origin {
+                                    field: *copied.fields.get(across % wide)?,
+                                    row: *row as usize,
+                                })
+                            });
+                            self.put(cell, from, line, field, labels)
                         });
                     cells.collect::<Vec<SetCell>>()
                 });
@@ -204,11 +284,7 @@ impl TableView {
         let cells = untrack(|| {
             let fields = self.columns.with(|columns| columns.clone());
             let held = |line: usize, column: usize, labels: &ValueLabels| {
-                let row = match self.line_at(line) {
-                    Line::Row(row) => self.row(row),
-                    Line::New(_) => None,
-                };
-                CopiedCell::of(row.as_deref(), &fields[column], labels)
+                self.copied_cell(self.line_at(line), &fields[column], labels)
             };
             let (runs, along, wanted) = match down {
                 true => (to.columns.clone(), from.rows.clone(), to.rows.clone()),
@@ -237,7 +313,7 @@ impl TableView {
                         // A run down is of one field. One across goes on from several, each by its place.
                         let steps = place as i64 - along.start as i64;
                         let of = steps.rem_euclid(along.len() as i64) as usize;
-                        let (_, source) = at(along.start + of);
+                        let (from, source) = at(along.start + of);
                         let source = &fields[source];
                         let filled = match series.at(steps) {
                             Filled::Again(cell) => cell.clone(),
@@ -246,18 +322,17 @@ impl TableView {
                                 CopiedCell::holding(value.into(), style, source, labels)
                             }
                         };
-                        let line = self.line_at(line);
-                        let style = self.style(line, field);
-                        if let Some((value, style)) =
-                            filled.put_in(field, &style, Some(source.id), labels)
-                        {
-                            cells.push(SetCell {
-                                line,
-                                field: field.id,
-                                value,
-                                style,
-                            });
-                        }
+                        let from = Origin {
+                            field: source.id,
+                            row: self.index(self.line_at(from)),
+                        };
+                        cells.extend(self.put(
+                            &filled,
+                            Some(from),
+                            self.line_at(line),
+                            field,
+                            labels,
+                        ));
                     }
                 }
                 cells
@@ -336,6 +411,9 @@ impl TableView {
         let Some(table) = self.database_id.get_untracked() else {
             return;
         };
+        if self.waits(&cells) {
+            return;
+        }
         let rows = self.rows.keys().with_untracked(Clone::clone);
         let selected = self.cells.picked.get_untracked();
         let reach = self.cells.reach.get_untracked();
@@ -363,19 +441,28 @@ impl TableView {
         let inverses = self.inverses.get_untracked();
         let inverse = |field: Uuid| inverses.iter().find(|inverse| inverse.id == field);
         let mut own = Vec::new();
+        let mut formulas = Vec::new();
         let mut styles = Vec::new();
         let mut links: BTreeMap<Uuid, Vec<(usize, &Inverse, Option<CellValue>)>> = BTreeMap::new();
         for set in cells {
             let SetCell {
                 line,
                 field,
-                value: cell,
+                held,
                 style,
             } = set;
             let Some(place) = place(line).filter(|_| self.takes(line, field)) else {
                 continue;
             };
             styles.extend(style.map(|style| (place, field, style)));
+            let cell = match held {
+                Held::Value(cell) => cell,
+                held if inverse(field).is_none() => {
+                    formulas.push((place, field, held));
+                    continue;
+                }
+                _ => continue,
+            };
             match inverse(field) {
                 Some(inverse) => {
                     let linked =
@@ -397,9 +484,12 @@ impl TableView {
 
         let content = self.editor.content_signal::<DatabaseContent>(table);
         // What a cell holds and how it looks are two edits, and one to undo.
-        let alone = alone || !styles.is_empty();
+        let alone = alone || !styles.is_empty() || !formulas.is_empty();
         let step = alone.then(|| content.begin_gesture());
-        let edit = content.read(|content| Database::set_cells(content, self.made(), own, false));
+        let others_refer = !formulas.is_empty() || self.named_by_others.get_untracked();
+        own.extend(self.settle(formulas, &content, step));
+        let edit =
+            content.read(|content| Database::set_cells(content, self.made(), own, others_refer));
         if let Ok(edit) = edit
             && !edit.0.is_empty()
         {
@@ -467,7 +557,11 @@ impl TableView {
     }
 }
 
-fn operate(content: &ContentProjection<DatabaseContent>, step: Option<ContentGesture>, edit: Edit) {
+pub(super) fn operate(
+    content: &ContentProjection<DatabaseContent>,
+    step: Option<ContentGesture>,
+    edit: Edit,
+) {
     match step {
         Some(step) => content.operate_in(step, edit),
         None => content.operate(edit),
@@ -516,7 +610,7 @@ enum Filled<'a> {
 impl Series {
     fn of(held: Vec<CopiedCell>) -> Self {
         let value = |cell: &CopiedCell| match &cell.value {
-            Some(CellValue::Value(value)) => Some(value.clone()),
+            Some(CellValue::Value(value)) if cell.formula.is_none() => Some(value.clone()),
             _ => None,
         };
         let values: Option<Vec<DatabaseValue>> = held.iter().map(value).collect();

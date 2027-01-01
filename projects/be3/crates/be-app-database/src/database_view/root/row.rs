@@ -82,9 +82,8 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             }
         });
     };
-    let title_locked = create_memo(move || {
-        (data.title_field.get()).is_some_and(|field| data.is_locked(row, field))
-    });
+    let title_locked =
+        create_memo(move || (data.title_field.get()).is_some_and(|field| data.is_held(row, field)));
     let retitled = move |text: String| {
         let Some(field) = data.title_field.get_untracked() else {
             return;
@@ -354,7 +353,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         wanted.push(link);
         data.set_value(row, field, Some(CellValue::Links(wanted)));
     };
-    let add_off = create_memo(move || data.table_read_only.get() || data.is_locked(row, field));
+    let add_off = create_memo(move || data.table_read_only.get() || data.is_held(row, field));
     view! {
         <Section title={heading}>
             <Show value={linked}>

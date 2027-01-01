@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::time::Duration;
 
 use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_sdk_ui::BlockLabel;
@@ -27,9 +28,14 @@ use crate::table::{TableView, value_block_filter};
 
 mod a_column_fits_what_it_holds;
 mod a_column_is_drawn_wider_and_its_width_is_kept;
+mod a_column_is_worked_out_and_a_cell_typed_over_it;
+mod a_copied_or_filled_formula_reads_as_far_away;
 mod a_date_and_numbered_words_alone_are_counted_on;
 mod a_deleted_choice_is_copied_as_itself_and_never_as_what_it_shows;
 mod a_finger_selects_scrolls_and_draws_the_selection_wider;
+mod a_formula_follows_the_cells_it_reads;
+mod a_formula_past_the_end_makes_the_rows_it_names;
+mod a_formula_reads_another_table;
 mod a_highlight_and_a_color_show_on_the_cells_selected;
 mod a_link_from_another_row_is_kept_whatever_is_typed_over_it;
 mod a_number_typed_with_its_sign_sets_how_its_cell_writes_it;
@@ -46,6 +52,7 @@ mod keys_go_to_the_ends_of_what_is_filled_and_select_rows_and_columns;
 mod keys_set_the_weight_of_the_cells_or_of_the_column_selected;
 mod new_values_sort_by_their_typed_order;
 mod one_cell_pasted_over_a_range_fills_it;
+mod rows_are_sorted_and_filtered_by_what_formulas_come_to;
 mod styles_go_along_as_cells_are_copied_and_filled;
 mod text_from_another_program_is_pasted_and_what_does_not_fit_is_marked;
 mod the_corner_of_the_selection_fills_on;
@@ -130,6 +137,34 @@ fn said(harness: &BeuiTest<TableRoot>) -> String {
 
 fn cell(line: usize, field: Uuid) -> String {
     format!("database-view.cell.{line}.{field}")
+}
+
+/// Selects the cell, which a second press would type in.
+fn pick(harness: &mut BeuiTest<TableRoot>, line: usize, field: Uuid) {
+    harness.advance(Duration::from_secs(1));
+    harness.click(cell(line, field));
+    harness.run();
+}
+
+/// Types this in the cell, in place of what it holds.
+fn enter(harness: &mut BeuiTest<TableRoot>, line: usize, field: Uuid, text: &str) {
+    pick(harness, line, field);
+    harness.type_text(text);
+    harness.key(Key::Enter, Modifiers::NONE);
+    harness.run();
+}
+
+/// What the rows show of these fields, a line a row, results in the place of their formulas.
+fn shown(harness: &mut BeuiTest<TableRoot>, fields: &[Uuid], rows: usize) -> String {
+    pick(harness, 0, fields[0]);
+    let last = fields.len() - 1;
+    for _ in 0..last {
+        harness.key(Key::ArrowRight, Modifiers::SHIFT);
+    }
+    for _ in 1..rows {
+        harness.key(Key::ArrowDown, Modifiers::SHIFT);
+    }
+    copied_text(harness).concat().replace('\t', "|")
 }
 
 fn undo(harness: &mut BeuiTest<TableRoot>) {
