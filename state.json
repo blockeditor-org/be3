@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -283,44 +283,6 @@
       "returned": null
     },
     {
-      "id": 51,
-      "title": "A surface is configured while another thread submits (crash on coming back to the app)",
-      "body": "wgpu 31's way (gfx-rs/wgpu #10675) in wgpu-core 30, and a renderer's panic as a surface comes or goes ends the program rather than leaving a black window. Reviewed by the orchestrator at 5f3f414a61.",
-      "branch": "b/configure-race",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798805760,
-      "review": {
-        "commit": "5f3f414a61eca9c86b607b04b6c8d57e3c2e2bb3",
-        "passed": true,
-        "notes": "yes"
-      },
-      "commit": "5f3f414a61eca9c86b607b04b6c8d57e3c2e2bb3",
-      "report": "",
-      "returned": null
-    },
-    {
-      "id": 52,
-      "title": "A picture that only moves stays as sharp",
-      "body": "Reviewed by the orchestrator at 7578ef94c7.",
-      "branch": "b/drag-flicker",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798805760,
-      "review": {
-        "commit": "7578ef94c7b1df5e17087e0e01a5f0d6527b6f65",
-        "passed": true,
-        "notes": "yes"
-      },
-      "commit": "7578ef94c7b1df5e17087e0e01a5f0d6527b6f65",
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 53,
       "title": "cvl, a small language whose compilers are libraries, replaces cvl2 (pull request 1058)",
       "body": "The user's pull request 1058, its twelve commits rebased onto main (only the lock file's hash conflicted), which the user asked to merge. Reviewed: its changes outside projects/cvl, by the orchestrator; the language itself was not reviewed here.",
@@ -357,20 +319,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 51,
-    "pull": 1100,
-    "branch": "factory/batch/51",
-    "base": "c801afa8d3482dd3e0cef08a7881ebaecc03c731",
-    "built": "4cbbc265e6854b55db51a226c0bd209e7727cdde",
-    "tasks": [
-      51,
-      52
-    ],
-    "approved": "9edb831f76270c0e74616da982749bf89dd443a0",
-    "since": 1798805963,
-    "looked": 1798807744
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -603,6 +552,20 @@
       "batch": 50,
       "commit": "c801afa8d3482dd3e0cef08a7881ebaecc03c731",
       "at": 1798805963
+    },
+    {
+      "id": 51,
+      "title": "A surface is configured while another thread submits (crash on coming back to the app)",
+      "batch": 51,
+      "commit": "9edb831f76270c0e74616da982749bf89dd443a0",
+      "at": 1798807779
+    },
+    {
+      "id": 52,
+      "title": "A picture that only moves stays as sharp",
+      "batch": 51,
+      "commit": "9edb831f76270c0e74616da982749bf89dd443a0",
+      "at": 1798807779
     }
   ]
 }
