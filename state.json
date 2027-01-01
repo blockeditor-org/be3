@@ -457,7 +457,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798811558,
-      "review": null,
+      "review": {
+        "commit": "bb3da00b63b93023009a9c7e70a3a3d015e5c29c",
+        "passed": false,
+        "notes": "Review of bb3da00b63. The state, sheet, cycle and note handling read right and are tested. I rendered the page with the live state and with 60 made-up tasks in 4 plans, at 1280 and 390 px. I ran no tests.\n\nMust be fixed:\n1. projects/monorepo/servers/build/factory/index.html, `.step`: the status column is `auto`, so a long status takes the width from the title. At 1280 px, a plan's last task that is after the 14 others (what the guide now asks for: \"a last one, after them all\") has a 42 px title, one word to a line in a row 174 px high; a task held with a one-sentence reason has a title 0 px wide in a row 320 px high. Bound the column: with `14px minmax(0,1fr) fit-content(40%)` both titles were 544 px wide and both rows 71 px high.\n2. projects/monorepo/guides/parallel_agents.md, \"A plan goes on the board whole\": \"write the tasks for it into the sheet, before whatever is after it\" reads as their place in the sheet, which is only urgency. What waited for the thinking task is handed out as soon as that lands, unless its `after:` also names the new tasks. Say that the new tasks go into the `after:` of what waited for it, and that this is done with `tasks apply` (`tasks add` cannot change an existing task) before the thinking task is handed in.\n\nSuggestions, which don't block:\n- On a phone, that same last task gives every step a lane: at 15 steps the lines take 162 of the panel's 358 px and titles get 146. Leaving out a line to a task that already waits through another would thin it, as the status names them all anyway.\n- protocol.md step 1 is now one very long line; wrap it as the rest is.\n- For the report: the state is at version 3 and this needs 4 with `plans: {}` and `plan: null` on each task, and nothing converts it, so after landing main's `factory` refuses the state until it is changed by hand (as 756bd6455a did for 3). Until then the new factory.py also answers 502, for want of `plans`; the old one reads the new state, so convert it before the page is deployed. The report should also say that the orchestrator is to move the sheets, platform services and Android tasks under their plans."
+      },
       "commit": null,
       "report": "",
       "returned": null
