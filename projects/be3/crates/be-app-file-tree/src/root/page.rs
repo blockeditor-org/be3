@@ -600,7 +600,7 @@ fn Kinds(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
             (kind, name.to_owned(), types.icon(kind), types.color(kind))
         });
         let common = common.into_iter().map(|template| {
-            let name = template.name.clone();
+            let name = types.kind_name(template).to_owned();
             (template.block_type, name, template.icon, template.color)
         });
         folder

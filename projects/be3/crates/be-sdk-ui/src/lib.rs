@@ -62,6 +62,8 @@ pub struct BlockTypeEntry {
 pub enum TemplateCategory {
     #[default]
     Regular,
+    /// One of the ways a block of its type begins: a mockup is a canvas.
+    Beginning,
     Game,
     Debug,
     Template,
@@ -228,6 +230,16 @@ impl BlockCatalog {
 
     pub fn templates(&self) -> &[TemplateEntry] {
         &self.templates
+    }
+
+    /// What `template` is called where it stands for all that make its type: what the type is, if
+    /// it is only one of the ways that begins.
+    pub fn kind_name<'a>(&'a self, template: &'a TemplateEntry) -> &'a str {
+        match template.category {
+            TemplateCategory::Beginning => self.display_name(template.block_type),
+            _ => None,
+        }
+        .unwrap_or(&template.name)
     }
 }
 

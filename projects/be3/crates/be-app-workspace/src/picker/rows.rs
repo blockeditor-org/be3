@@ -27,8 +27,10 @@ use super::picking::Picker;
 pub(crate) enum Kind {
     /// The common kinds, as tiles.
     New,
-    /// Every kind but the games and those to test with.
+    /// Every kind but those under a heading of their own.
     Kinds,
+    /// The ways a block of this type begins, under what that is called.
+    Beginnings(Uuid),
     Games,
     Testing,
     /// Opens the page of all the kinds.
@@ -52,7 +54,7 @@ impl Kind {
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::New => "new",
-            Self::Kinds | Self::Games | Self::Testing => "kind",
+            Self::Kinds | Self::Beginnings(_) | Self::Games | Self::Testing => "kind",
             Self::Every => "every",
             Self::Link => "link",
             Self::Blocks => "blocks",
@@ -576,9 +578,10 @@ impl Listing<'_> {
 
     fn make(&self, kind: Kind, entry: &TemplateEntry) -> Row {
         let key = tile_key(entry);
-        let name = match self.under_way(&key) {
-            Some(says) => says.to_owned(),
-            None => entry.name.clone(),
+        let name = match (self.under_way(&key), kind) {
+            (Some(says), _) => says,
+            (None, Kind::New) => self.catalog.kind_name(entry),
+            (None, _) => &entry.name,
         };
         Row {
             glyph: entry.icon,
@@ -607,13 +610,18 @@ impl Listing<'_> {
     }
 
     /// All the kinds by name, each before the workspace's templates of it, or those called what is
-    /// `typed`; then the games and those to test with.
+    /// `typed`; then, under headings of their own, the ways one of a type begins, the games and those
+    /// to test with.
     fn kinds(&self, typed: Option<&str>) -> Vec<Section> {
         let called = |name: &str| match typed {
             Some(typed) => named_so(name, typed).is_some(),
             None => true,
         };
-        let (mut kinds, mut games, mut testing) = (Vec::new(), Vec::new(), Vec::new());
+        let mut sections = vec![
+            Section::new(Kind::Kinds, "", Vec::new()),
+            Section::new(Kind::Games, GAMES, Vec::new()),
+            Section::new(Kind::Testing, TESTING, Vec::new()),
+        ];
         let mut templates = self.templates();
         let copy = |kind: Kind, template: BlockInfo| {
             let label = template.label(self.catalog);
@@ -629,19 +637,27 @@ impl Listing<'_> {
                 }
             })
         };
+        let mut copies = |kind: Kind, block_type: Uuid| {
+            let of_it = templates.extract_if(.., |it| it.block_type == block_type);
+            let rows: Vec<Row> = of_it.filter_map(|it| copy(kind, it)).collect();
+            rows
+        };
         for entry in by_name(self.offered()) {
-            let (section, rows) = match entry.category {
-                TemplateCategory::Game => (GAMES, &mut games),
-                TemplateCategory::Debug => (TESTING, &mut testing),
-                TemplateCategory::Regular | TemplateCategory::Template => ("", &mut kinds),
+            let kind = match entry.category {
+                TemplateCategory::Regular | TemplateCategory::Template => Kind::Kinds,
+                TemplateCategory::Beginning => Kind::Beginnings(entry.block_type),
+                TemplateCategory::Game => Kind::Games,
+                TemplateCategory::Debug => Kind::Testing,
             };
-            let kind = match section {
-                GAMES => Kind::Games,
-                TESTING => Kind::Testing,
-                _ => Kind::Kinds,
-            };
+            let at = sections.iter().position(|section| section.kind == kind);
+            let at = at.unwrap_or_else(|| {
+                let title = self.catalog.kind_name(&entry);
+                sections.push(Section::new(kind, title, Vec::new()));
+                sections.len() - 1
+            });
+            let Section { title, rows, .. } = &mut sections[at];
             // Typed, what they are called together finds them all.
-            if called(&entry.name) || (typed.is_some() && called(section)) {
+            if called(&entry.name) || (typed.is_some() && called(title)) {
                 rows.push(Row {
                     note: match entry.file {
                         Some(_) => "From a file",
@@ -650,18 +666,28 @@ impl Listing<'_> {
                     ..self.make(kind, &entry)
                 });
             }
-            let of_it = |template: &mut BlockInfo| template.block_type == entry.block_type;
-            let of_it = templates.extract_if(.., of_it);
-            rows.extend(of_it.filter_map(|template| copy(kind, template)));
+            if !matches!(
+                entry.category,
+                TemplateCategory::Beginning | TemplateCategory::Template
+            ) {
+                rows.extend(copies(kind, entry.block_type));
+            }
+        }
+        for section in &mut sections {
+            if let Kind::Beginnings(block_type) = section.kind {
+                section.rows.extend(copies(section.kind, block_type));
+            }
         }
         // Those of kinds nothing else makes here.
         let rest = templates.into_iter();
-        kinds.extend(rest.filter_map(|template| copy(Kind::Kinds, template)));
-        let mut sections = vec![
-            Section::new(Kind::Kinds, "", kinds),
-            Section::new(Kind::Games, GAMES, games),
-            Section::new(Kind::Testing, TESTING, testing),
-        ];
+        let rest = rest.filter_map(|template| copy(Kind::Kinds, template));
+        sections[0].rows.extend(rest);
+        sections.sort_by_cached_key(|section| match section.kind {
+            Kind::Kinds => (0, String::new()),
+            Kind::Beginnings(_) => (1, section.title.to_lowercase()),
+            Kind::Games => (2, String::new()),
+            _ => (3, String::new()),
+        });
         const LINK: &str = "Link something you have\u{2026}";
         if self.links() && called(LINK) {
             let does = PickAction::Open(Panel::Link, String::new());
@@ -674,7 +700,15 @@ impl Listing<'_> {
     /// The first kinds called what is typed.
     fn called(&self, typed: &str) -> Vec<Row> {
         let place = self.picker.placed(self.held);
-        let kinds = by_name(self.offered()).into_iter().filter_map(|entry| {
+        let mut kinds: Vec<_> = self.offered().collect();
+        for entry in &mut kinds {
+            let kind = self.catalog.kind_name(entry);
+            // Called what it makes, it is the common one.
+            if entry.common.is_some() && named_so(&entry.name, typed).is_none() {
+                entry.name = kind.to_owned();
+            }
+        }
+        let kinds = by_name(kinds.into_iter()).into_iter().filter_map(|entry| {
             let found = named_so(&entry.name, typed)?;
             let mut row = self.make(Kind::Create, &entry);
             row.name.found = (row.name.text == entry.name).then_some(found);

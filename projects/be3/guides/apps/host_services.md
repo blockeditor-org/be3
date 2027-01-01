@@ -349,8 +349,8 @@ answer and what the pick is for (`PickPurpose`), which decides the panel it open
   (`be-app-workspace/src/picker/places.rs`). It answers the place, and whoever asked moves them.
 
 New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
-kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their
-own, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
+kind, each before the workspace's templates of it, then under headings of their own the ways a block of one type
+begins (a mockup, a vector and a raster drawing are canvases), the games and the kinds to test with, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
 is one field and one list. With nothing typed it lists what was shown lately, or the newest of the types
 taken, or of the one picked in the row of kinds; typed, the names and the
 names of the folders over them (the `blocks.search` watch, projects/be3/guides/blocks/host.md, Search), then
