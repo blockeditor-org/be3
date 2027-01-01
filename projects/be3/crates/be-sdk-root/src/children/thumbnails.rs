@@ -501,6 +501,11 @@ fn moved(child: &Child) -> bool {
     true
 }
 
+/// Whether `child`'s block was edited since its picture was drawn.
+fn edited(child: &Child) -> bool {
+    head_now(child).is_some_and(|head| head != child.editor.heads.borrow().read)
+}
+
 /// Whether `child`'s block, which could be read as its thumbnail was asked for, cannot be any more:
 /// it was deleted, or is shared with this account no more. Once.
 fn gone(child: &Child) -> bool {
@@ -872,11 +877,14 @@ fn hidden(editor: &Editor) -> bool {
     (placer.as_ref()).is_some_and(|(placer, placing)| placer.shows(*placing).hidden)
 }
 
-/// Has `editor` draw nothing, its place being `unseen` or `hidden`, showing `stale` or its label there.
+/// Has `editor` draw nothing, its place being `unseen` or `hidden`, showing `stale` there, or its label in
+/// one `unseen`: in one `hidden` its picture is on its way, as it is asked for once that shows.
 fn hide(editor: &Editor, stale: Option<Picture>) {
-    *editor.showing.borrow_mut() = match stale {
-        Some(_) => Showing::Opening,
-        None => Showing::Label,
+    let stale = stale.filter(|stale| !stale.of.empty);
+    let waits = stale.is_some() || hidden(editor);
+    *editor.showing.borrow_mut() = match waits {
+        true => Showing::Opening,
+        false => Showing::Label,
     };
     *editor.thumbnail.borrow_mut() = Thumb::Unseen { stale };
 }
@@ -1224,6 +1232,8 @@ pub(super) fn next_turn(child: &Child, place: Vec2, beside: bool) -> Turn {
         Thumb::Live | Thumb::Open { .. } if gone => Turn::Unread,
         _ if gone => Turn::Forget,
         Thumb::Queued { .. } | Thumb::Rendering { keeping: false, .. } if hidden => Turn::Hide,
+        // It may have something to picture by now, which it shows with no label before it.
+        Thumb::Kept(picture) if hidden && picture.of.empty && edited(child) => Turn::Hide,
         _ if hidden => Turn::Stay,
         Thumb::Asking { .. } if beside => Turn::Open,
         Thumb::Kept(_) | Thumb::Queued { .. } | Thumb::Late { .. } | Thumb::Failed(_) if opens => {
