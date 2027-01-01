@@ -161,15 +161,15 @@
         11
       ],
       "hold": null,
-      "stage": "working",
-      "since": 1798788024,
+      "stage": "submitted",
+      "since": 1798792044,
       "review": {
         "commit": "9a1a2f58ea72359fc0a2f4ff23b2f6783fa30faa",
         "passed": true,
         "notes": "Reviewed 9a1a2f58ea (the one commit since bf0b06d0d5). The must-fix is done: what_lies_on_a_panel_* shows, in all four themes, a button on a row that is pointed at, seen in each, and a date field that can't be used. The stronger light colours are right, and the least contrast of 1.03 replaces assert_ne.\n\nSuggestions, not blocking:\n- The painted date field is empty (value=None), so its segments are placeholders, which are muted whether or not this branch's change is there; only its calendar icon shows the change. Give it a date, as the field's own test does, and the painting shows the written ink too.\n- For the backlog: a styled TextArea that is disabled does not use `unavailable`, and search_list.rs's TileFace mutes by hand.\nNot verified: no tests were run by the reviewer, and whether other paintings were looked through for overlapping rows (item 1) is still not said: say so at hand-in."
       },
-      "commit": null,
-      "report": "",
+      "commit": "9a1a2f58ea72359fc0a2f4ff23b2f6783fa30faa",
+      "report": "Task 32 is done on b/32-what-the-looks-pictures-showed.\n1. The overlap was the demo's own fixed height: its list of a disk now scrolls. A collection's rows in the app are not cut. I went through every painting there was then (1725) with a script that finds texts lying over each other: only hairline touches between narrow letters are left.\n2. What a shown tab's round corners cut shows its bar's colour: no black wedges on e-paper.\n3. Text, select and date fields that can't be used are muted one way, on e-paper too. A control on a hovered or pressed row of a panel goes back towards the panel's colour, so it is seen; what_lies_on_a_panel_* shows both in all four themes.\nRan on this branch, all pass: at its tip beui-host 1753, beui-demo 211, be-app-settings 85, be-app-workspace a_block_tab, be-host-tests with e_paper in their names (19); before its last commit, which changes only the light theme's colour of such a control and two tests, beui-tests 87, beui-dock-host 10, be-sdk-beui-dock 11, all of be-app-workspace 146; :fix of the crates changed and be-host:web build. Not run: be-host-tests' others.\nbe-app-workspace's and some of be-host-tests' paintings (on_e_paper_*) come out changed on my runs; I did not accept them, CI does. beui-demo's inspector.paint conflicts with main.\nFor the backlog: a styled TextArea that can't be used does not use Theme's unavailable, and TileFace in search_list.rs mutes by hand; the painted date field that can't be used is empty, so it shows no written date.",
       "returned": null
     },
     {
