@@ -78,14 +78,15 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
 - A split left with one child is that child.
 - `first_page_of` names a tab of another pane (`DockPane`) whose first page this pane's is. From
-  `BESIDE_WIDTH` of the tree the pane is in, it stands beside the others with no bar, takes no tab and
-  can't be moved, and the named tab stays in the dock's main window. Narrower, the layout leaves it out: the first
-  bar starts with a button, which shows it laid over the panes for as long as it then has the focus, or until
-  something is carried out of it (`unstyled/beside.rs`). The state hears nothing of a width: where the pane left out
-  has the focus there, the tab shown beside it acts as the focused one. However wide it is dragged, it leaves the panes `MIN_BESIDE_LENGTH`. Where one tab
-  shows at a time it is the page beneath those over the named tab, and stands for that tab while nothing
-  lies over it and nothing opened it (`DockState::stacked_as`). None of it is saved but the
-  focus and the split's width. A dock declares one such pane at most.
+  `BESIDE_WIDTH` of the tree the pane is in, it stands beside the others with no bar, takes no tab
+  and can't be moved, and the named tab stays in the dock's main window. Narrower, the layout leaves
+  it out: the first bar starts with a button, which shows it laid over the panes for as long as it
+  then has the focus, or until something is carried out of it (`unstyled/beside.rs`). The state
+  hears nothing of a width: where the pane left out has the focus there, the tab shown beside it
+  acts as the focused one. However wide it is dragged, it leaves the panes `MIN_BESIDE_LENGTH`.
+  Where one tab shows at a time it is the page beneath those over the named tab, and stands for that
+  tab while nothing lies over it and nothing opened it (`DockState::stacked_as`). None of it is
+  saved but the focus and the split's width. A dock declares one such pane at most.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 

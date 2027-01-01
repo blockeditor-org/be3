@@ -44,9 +44,10 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         ("Rust of 1 MB", code(1_000_000)),
     ];
     host.imports("letters, import", settings, NOTES, &texts_of(&texts))?;
-    host.click(&format!("TreeItem \"{NOTES}\""))?;
+    host.unfolds(NOTES)?;
     for (name, _) in &texts {
-        host.click(&format!("TreeItem \"{name}\""))?;
+        let row = host.row_button(name, "row")?;
+        host.click(&row)?;
         host.within(LONG, &["wait", TEXT])?;
         host.within(LONG, &["settle"])?;
         host.run(&["click", TEXT])?;

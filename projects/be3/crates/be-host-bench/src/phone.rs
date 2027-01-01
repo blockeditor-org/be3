@@ -13,7 +13,7 @@ const TEXT: &str = "#text.surface";
 const FILES: &str = "195,500";
 const CANVAS: &str = "Canvas";
 const CANVAS_SURFACE: &str = "#infinite-canvas.canvas";
-const FILTER: &str = "SearchInput \"Search files\"";
+const FILTER: &str = "#file-tree.filter";
 const LINE: &str = "Call the office about the keys, then buy bread.\n";
 /// How many lines fill the page.
 const LINES: usize = 20;
@@ -113,14 +113,14 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.run(&["tap", "195,300"])?;
     host.run(&["key", "Enter", "Enter", "Up"])?;
     host.run(&["tap", "#text.insert-block"])?;
-    host.run(&["tap", &format!("MenuItem \"{CANVAS}\"")])?;
-    let embedded = format!("Pane \"{CANVAS}\"");
-    host.within(LONG, &["wait", &embedded])?;
+    host.run(&["tap", &format!("ListBoxOption \"{CANVAS}, Lost")])?;
+    let embedded = "#text.embed.0";
+    host.within(LONG, &["wait", embedded])?;
     host.within(LONG, &["settle"])?;
     host.run(BACK)?;
     host.wait(&long)?;
     host.run(&["tap", &long])?;
-    host.within(LONG, &["wait", &embedded])?;
+    host.within(LONG, &["wait", embedded])?;
     host.run(STILL)?;
     let name = "scroll a note with a canvas";
     host.twice(name, &UP, None, &[DOWN, DOWN, STILL])?;

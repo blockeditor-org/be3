@@ -68,7 +68,7 @@ fn the_canvas_zoom_bar_floats_at_any_corner_and_stays_there() {
 
     host.click("Button \"Close tab\"");
     host.gone("#infinite-canvas.dock");
-    host.click("TreeItem \"Canvas\"");
+    host.click("#file-tree.files > TreeItem \"Canvas\"");
     host.wait("#editor.zoom_bar");
     host.run(&["settle"]);
     assert_eq!(

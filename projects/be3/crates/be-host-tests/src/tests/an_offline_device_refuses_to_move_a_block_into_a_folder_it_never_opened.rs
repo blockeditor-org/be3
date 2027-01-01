@@ -30,7 +30,7 @@ fn an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened() {
     phone.online();
     phone.synced();
     laptop.wait("TreeItem \"Recipes\"");
-    laptop.click("TreeItem \"Archive\"");
+    laptop.click("#file-tree.files > TreeItem \"Archive\"");
     laptop.wait("Nothing here yet");
     phone.close();
     laptop.close();
