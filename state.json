@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -173,27 +173,6 @@
       "returned": "It conflicts in projects/be3/crates/be-root-accounts-ui/src/attach.rs, projects/be3/crates/be-wasm-stack-api/src/lib.rs. Rebase it onto main."
     },
     {
-      "id": 26,
-      "title": "What a screen leaves free never reaches a picker or another dialog of an app",
-      "body": "By reading, in task 15's report: `child-placement.dialog` (narrow, bottom inset, modal) travels only in a `FrameSpec`, which `child_screen` gives only to live blocks. Pickers, rename, creation and export are none, so `DialogControl::frame` always gets the default. Show it with a test first (a phone with a keyboard or a bottom inset, a picker an app opens); likely cure: a frame spec whenever `placement.dialog` is set. Where nothing is wrong to see, take the unused path out instead. Look at the phone paintings that change.",
-      "branch": "b/26-what-a-screen-leaves-free",
-      "builder": "canvas",
-      "after": [
-        15
-      ],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798784658,
-      "review": {
-        "commit": "fcae5fa900e2ba61f55383fcba1442a4e81ef276",
-        "passed": true,
-        "notes": "Reviewed fcae5fa900 by reading; no builds or tests run. The dialog layout moves from frame-spec (which only live blocks get) to editor-shown.dialog, so Export and artifact settings now hear narrow and modal; the host test and its painting (looked at: full-width stacked actions in the sheet) hold narrow. The bottom inset never reached an app and ModalSheet already pads its foot by what covers it, which beui-host tests hold, so taking it out fits the task. All callers, schema.lock, PROTOCOL.md and the decision are updated. Suggestions, none blocking: (1) no test holds that modal now reaches the app through the real root: an assertion on the Export dialog in a host test, if its tree shows modality, would. (2) In be-sdk-test/src/beui.rs only Export is given dialog, but the shell places artifact settings through the same ChildDialog with dialog=true, so OpeningKind::ArtifactSettings should get the same DialogFrame, and the comment there say so. (3) projects/be3/guides/apps/children.md, where it lists what an editor is told with its screens (presenting), could name editor-shown.dialog too."
-      },
-      "commit": "fcae5fa900e2ba61f55383fcba1442a4e81ef276",
-      "report": "What was wrong: Export and an artifact's settings, which the shell places as dialogs for the app to draw, never heard that they were narrow or modal. To see: on a phone the Export sheet had four buttons of uneven width over two rows, Save… last; now each is as wide as the sheet, Save… first (the new host test's painting). Modal is for assistive technology only and has no test of its own.\n\nCure: `dialog` moved from `FrameSpec` to `EditorShown`, which reaches every editor whatever it is placed as; a frame given to dialogs would also have marked the person as active in the block. An app reads it as it reads `on_phone` (`Editor::dialog()`), and be-sdk-beui's side channel for it is gone.\n\nTaken out: `bottom_inset` (protocol, `DialogLayout`, `DialogBody`). No placer ever set it, the sheet keeps clear of the keyboard itself, and wired up it would have made a dialog taller than its sheet grow with each layout. The decision file had asked for it; it now says why it went. On a screen too short for the dialog, tried at 390x330, the sheet scrolls.\n\nPickers and rename forms draw their own sheets and are placed without `dialog`, so nothing changes for them. `BeuiTest::set_dialog`, which nothing called, is gone.\n\nRan: every target of every dependent crate compiled, native and wasi guests. Suites: be-sdk-api, be-sdk, be-sdk-beui, be-sdk-root, be-sdk-test, be-sdk-beui-platform, beui-components-styled, beui-components-unstyled, beui-demo, beui-host, be-app-workspace, infinite-canvas, database, file-tree: pass, no painting changed. Host tests: the new one, artifact settings, a dialog whose app ended, exporting from the files, a sheet another app draws, rename and back on a phone, accessibility of joined docks. After these, a lost doc comment was put back and a view's indentation changed; those two crates were built again. Not run: all of be-host-tests; Android and Windows compile checks.\n\nSeen, left: guides/apps/children.md could name `editor-shown.dialog` beside `editor-shown.presenting`.",
-      "returned": null
-    },
-    {
       "id": 28,
       "title": "Files that match a search equally well have an order that stays",
       "body": "be-host-tests' painting `files_found_by_their_words_on_a_phone` shows hundreds of files that match \"rent\" equally well. CI accepted another order of them twice without a branch having changed it (c173478fa6 and batch 21), and each time the factory stops for somebody to look. Find what the order comes from (random ids, or the order in which the files were indexed), and break ties by something a person understands and that stays: the newest change first, then the place or the name. The same for hits in names. Show with a test that two runs, and two devices, give one order, and run the painting's test several times.",
@@ -283,19 +262,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 30,
-    "pull": 1079,
-    "branch": "factory/batch/30",
-    "base": "3eae1162e5bae1f8ad13248678c653ba52ee3d29",
-    "built": "1434fad1beb9408bb1a54bb3f06ed1c990cf69bd",
-    "tasks": [
-      26
-    ],
-    "approved": null,
-    "since": 1798784695,
-    "looked": 1798784695
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -430,6 +397,13 @@
       "batch": 29,
       "commit": "3eae1162e5bae1f8ad13248678c653ba52ee3d29",
       "at": 1798782166
+    },
+    {
+      "id": 26,
+      "title": "What a screen leaves free never reaches a picker or another dialog of an app",
+      "batch": 30,
+      "commit": "1434fad1beb9408bb1a54bb3f06ed1c990cf69bd",
+      "at": 1798785661
     }
   ]
 }
