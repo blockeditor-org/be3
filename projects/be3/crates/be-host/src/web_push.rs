@@ -78,19 +78,15 @@ pub async fn push_open(bytes: Vec<u8>) -> Result<JsValue, JsValue> {
     Ok(answer.into())
 }
 
-/// A notification was pressed: hands the root `opens`, in hex, as `push_open` gave it.
+/// A notification was pressed, which opens `opens`, as `push_open` gave it.
 #[wasm_bindgen]
 pub fn push_pressed(opens: String) {
     // A page entry the host can call before beui_start: the page never waits.
     be_wasm_threads::initialize_page();
-    let Some(opens) = crate::notification_opens::unhex(&opens) else {
-        return;
-    };
-    let pressed = be_wasm_root_api::PushAskKind::Pressed(opens);
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Ok(Err(why)) = asked_root(pressed).await.map(done) {
-            web_sys::console::warn_1(&why);
-        }
+    use be_lib_window_system::opened::{Opened, OpenedWith, send};
+    send(Opened {
+        window: Some(beui::WindowId::MAIN),
+        with: vec![OpenedWith::Notification(opens)],
     });
 }
 

@@ -648,6 +648,7 @@ impl Runner {
                         self.program.input(window, input, scale, time)
                     }
                     intake::Taken::Files(window, drag) => self.program.file_drag(window, drag),
+                    intake::Taken::Opened(opened) => self.program.opened(opened),
                 },
             },
             &mut self.events,

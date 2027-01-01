@@ -62,6 +62,7 @@ pub fn steps(case: usize) -> Option<String> {
                 Step::Resize(width, height) => format!("resize {width} {height}"),
                 Step::OpenLink => "open-link".to_owned(),
                 Step::TimeZone { name, .. } => format!("time-zone {name}"),
+                Step::Open => "open".to_owned(),
                 Step::Stop | Step::Close => return None,
             })
         })

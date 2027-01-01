@@ -6,7 +6,6 @@ import { fetchModule, release } from "./fetch_module.js";
             import init, {
                 be_letter_arrived,
                 beui_start,
-                link_opened,
                 push_open,
                 push_pressed,
                 push_register,
@@ -257,24 +256,6 @@ import { fetchModule, release } from "./fetch_module.js";
                 } catch (error) {
                     console.warn("what a notification opens could not be opened", error);
                 }
-                // A link of the page's own (an invitation's, a share's or a contact's) in the address, a
-                // bearer secret, is taken out of there, so that a reload does not open it again:
-                // once it opens, as one that couldn't is opened by a reload.
-                const openAddress = async () => {
-                    const link = location.href;
-                    if ((await link_opened(link)) && location.href === link) {
-                        history.replaceState(history.state, "", location.pathname + location.search);
-                    }
-                };
-                openAddress();
-                addEventListener("hashchange", openAddress);
-                // One page holds the files, so the installed app opens a link in the page there is
-                // (`launch_handler`).
-                globalThis.launchQueue?.setConsumer(({ targetURL }) => {
-                    if (targetURL) {
-                        link_opened(targetURL);
-                    }
-                });
                 started.resolve();
 
                 // Until the host ends.

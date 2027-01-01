@@ -425,6 +425,7 @@ APPS = {
     "opening_a_document_again_takes_few_passes_of_the_root": ["chat", "infinite-canvas", "text"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
     "opens_a_joined_blocks_details_from_its_tab": ["example-beui-gallery"],
+    "opens_a_link_it_is_opened_with_from_elsewhere": [],
     "opens_a_picker_as_a_sheet_on_a_phone": ["infinite-canvas", "checklist"],
     "opens_a_share_link_for_an_outsider_as_a_guest": ["settings"],
     "opens_its_palette_from_a_frame_menu": ["example-beui-gallery"],

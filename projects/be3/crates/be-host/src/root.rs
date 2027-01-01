@@ -1193,8 +1193,7 @@ impl RootShell {
         };
         // Whether the window has a share sheet, which the root asks before its first frame.
         root.set_share_sheet(context.requests().has_share_sheet());
-        #[cfg(target_arch = "wasm32")]
-        for link in crate::web_links::take() {
+        for link in crate::links::take() {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }
         // Held where it stands while drive's clock is stopped. Under `sim` always: its frame clock
@@ -2639,6 +2638,27 @@ impl beui::native::Program for RootShell {
             return false;
         };
         root.stopping();
+        true
+    }
+
+    fn opened(&mut self, opened: &be_lib_window_system::opened::Opened) -> bool {
+        use be_lib_window_system::opened::OpenedWith;
+        for with in &opened.with {
+            match with {
+                OpenedWith::Link(link) => crate::links::opened(link),
+                // What a notification opens is for the root, which alone shows those that open
+                // something.
+                OpenedWith::Notification(opens) => {
+                    if let Some(opens) = crate::notification_opens::unhex(opens) {
+                        self.ask_push(be_wasm_root_api::PushAskKind::Pressed(opens));
+                    }
+                }
+                OpenedWith::File(file) => be_host_base::notices::refuse(format!(
+                    "Drag “{}” into a folder to add it.",
+                    file.name
+                )),
+            }
+        }
         true
     }
 

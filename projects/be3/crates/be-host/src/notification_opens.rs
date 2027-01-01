@@ -3,6 +3,7 @@
 //! it as text. The host never reads what it says.
 
 /// `bytes` in lowercase hex.
+#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

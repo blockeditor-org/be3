@@ -23,13 +23,8 @@ Nothing of this is a loose callback of be-host's:
 
 ## Steps
 
-2. **What the program was opened with.** One event for a link, files and a pressed notification, at the start
-   and while running, which says which window it came to, if any (projects/be3/plans/android_activities.md). It
-   replaces `MainActivity.openPressed`, `web_links.rs` and what the desktop's second start hands over.
-3. **One instance.** Depends on: step 2. A program that asks for it runs once: a second start hands what it was
-   opened with to the first, which raises its window (`be-host/src/instance.rs`).
-4. **Notifications of this device.** Depends on: step 2. Asking for the permission, showing one, taking it back, and hearing it
-   pressed (step 2's event), for the web, Android and Linux, and for Windows and macOS. In be3 they come out of
+4. **Notifications of this device.** Asking for the permission, showing one, taking it back, and hearing it
+   pressed (`OpenedWith::Notification`), for the web, Android and Linux, and for Windows and macOS. In be3 they come out of
    the push code (`Push.java`, the service worker). Taking other programs' notifications, as the desktop shell does, stays be3's.
 5. **Receiving a push.** Depends on: step 4. UnifiedPush on Android and the service worker on the web: registering,
    the endpoint and its changes, and the bytes that arrive, also with no window open. What is registered with be3's

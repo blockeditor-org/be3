@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::OpenedWith;
 use be_tool_drive::Driven;
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
@@ -253,6 +254,15 @@ impl Host {
         }
     }
 
+    fn open_with(&mut self, with: OpenedWith) -> Result<(), String> {
+        match self {
+            Self::Process(_) => {
+                Err("a host in a process of its own is opened by a start".to_owned())
+            }
+            Self::InProcess(host) => host.open_with(with),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -401,6 +411,17 @@ impl HostTest {
             true => DESKTOP,
             false => FILES,
         });
+    }
+
+    /// Opens the host with `with`, as the system does: with a link a person followed elsewhere.
+    pub fn open_with(&mut self, with: OpenedWith) {
+        self.steps.push(format!("# opened with: {with:?}"));
+        let told = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .open_with(with);
+        told.unwrap_or_else(|error| panic!("the host could not be opened: {error}"));
     }
 
     /// Has the host's window open no link, answering `why`, as a browser that blocks the tab does, or
