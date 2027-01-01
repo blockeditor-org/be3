@@ -6,11 +6,11 @@ use beui::TextAlign;
 use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
 use beui::icons::{
-    ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
-    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
-    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
-    ICON_ZOOM_IN, ICON_ZOOM_OUT,
+    ICON_A_LARGE_SMALL, ICON_BOOK_OPEN, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE,
+    ICON_CIRCLE_CHECK, ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER,
+    ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE,
+    ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT,
+    ICON_UNDO_2, ICON_WIFI, ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
@@ -2969,6 +2969,12 @@ fn RecipeList() -> NodeId {
                     <EmptyState
                         title="No recipes yet"
                         message="Recipes you save are kept here."
+                        tile={view! {
+                            <IconTile
+                                glyph=ICON_BOOK_OPEN
+                                color={Color32::from_rgb(0xcb, 0x5b, 0x7d)}
+                            />
+                        }}
                         action={view! {
                             <Button
                                 label="Import recipes"
