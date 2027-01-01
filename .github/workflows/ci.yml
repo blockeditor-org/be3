@@ -249,6 +249,9 @@ jobs:
       - name: Build the APK
         run: ./scripts/buck run -m release //projects/be3/crates/be-host:android-dist -- --signing dev
 
+      - name: Build the demo's APK
+        run: ./scripts/buck run -m release //projects/be3/crates/beui-demo:android
+
       - uses: actions/upload-artifact@v7
         with:
           name: android-to-sign
@@ -257,8 +260,16 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-demo
+          path: target/android/beui-demo.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   # Starts the app android built in an emulator and fails if it stops or shows
-  # nothing. It runs on GitHub's machines because the emulator needs KVM, which
+  # nothing, and opens two windows of beui's demo, each an activity. It runs on GitHub's machines because the emulator needs KVM, which
   # neither the build server's actions nor an agent's container has. Its logs and
   # a screenshot are the android-emulator artifact. It is no part of the gate.
   run-android:
@@ -284,6 +295,18 @@ jobs:
           sudo chmod 666 /dev/kvm
           OUT_DIR="$RUNNER_TEMP/out" ./scripts/android-emulator \
             --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci
+
+      - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() }}
+        with:
+          name: android-demo
+          path: ${{ runner.temp }}/apk
+
+      - name: Open two windows of the demo
+        if: ${{ !cancelled() }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/out/windows" ./scripts/android-emulator windows \
+            --apk "$RUNNER_TEMP/apk/beui-demo.apk"
 
       - uses: actions/upload-artifact@v7
         if: always()

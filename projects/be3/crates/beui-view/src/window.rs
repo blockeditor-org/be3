@@ -129,6 +129,11 @@ impl WindowHandle {
         crate::core::request_window(WindowRequest::Close(self.id))
     }
 
+    /// Asks the platform to bring it before the person, in front of whatever covers it.
+    pub fn raise(self) -> bool {
+        crate::core::request_window(WindowRequest::Raise(self.id))
+    }
+
     pub fn place(self, placement: WindowPlacement) -> bool {
         crate::core::request_window(WindowRequest::Place {
             window: self.id,

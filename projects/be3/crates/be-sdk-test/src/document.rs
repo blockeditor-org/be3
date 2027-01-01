@@ -35,11 +35,31 @@ impl Wraps for DocumentTest {}
 
 impl DocumentTest {
     pub fn new(document: Document, size: Vec2) -> Self {
-        Self::start(document, size, false)
+        Self::start(Stepped::new(
+            Self::context(),
+            Showing(document),
+            Self::window(size),
+            None,
+        ))
     }
 
     pub fn hosting_windows(document: Document, size: Vec2) -> Self {
-        Self::start(document, size, true)
+        let window = Self::window(size);
+        Self::start(Stepped::hosting_windows(
+            Self::context(),
+            Showing(document),
+            window,
+        ))
+    }
+
+    /// On a platform that opens top-level windows on request, each of `size`, as a phone does.
+    pub fn with_top_levels(document: Document, size: Vec2) -> Self {
+        let window = Self::window(size);
+        Self::start(Stepped::with_top_levels(
+            Self::context(),
+            Showing(document),
+            window,
+        ))
     }
 
     fn start(document: Document, size: Vec2, hosting: bool) -> Self {

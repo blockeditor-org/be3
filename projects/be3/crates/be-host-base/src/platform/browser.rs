@@ -99,7 +99,7 @@ fn open(url: &str) -> Result<(), Unopened> {
 #[cfg(target_os = "android")]
 fn open(url: &str) -> Result<(), Unopened> {
     use jni::{jni_sig, jni_str, objects::JValue};
-    beui_platform_android::on_activity(|env, activity| {
+    beui_platform_android::on_front_activity(|env, activity| {
         let value = env.new_string(url)?;
         let uri = env
             .call_static_method(

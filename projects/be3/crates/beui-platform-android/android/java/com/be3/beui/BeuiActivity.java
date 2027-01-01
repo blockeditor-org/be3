@@ -1,11 +1,15 @@
 package com.be3.beui;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -29,8 +33,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Shows one window of the program's: the main one, or, as a `BeuiWindow`, one the program opened
+ * beside it. The program runs once a process, whichever activities show it.
+ */
 public class BeuiActivity extends Activity {
     private static final String LIBRARY_NAME = "android.app.lib_name";
     static final int BACK_STARTED = 0;
@@ -42,29 +53,46 @@ public class BeuiActivity extends Activity {
     static final int LIFECYCLE_NETWORK_CHANGED = 2;
     private static final int PICK_FILE_REQUEST = 0x8E31;
     private static final int SAVE_FILE_REQUEST = 0x8E32;
+    private static final long MAIN_WINDOW = 0;
+    /** What the data of an intent that shows a window beside the main one is called. */
+    private static final String WINDOW_SCHEME = "beui-window";
 
     private static final int EDGE_TO_EDGE = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
 
     /**
-     * Set once a frame with something to see is on the window's surface (`BeuiView.reveal`).
-     * Static: a program runs once a process, so an activity made again (a configuration change)
-     * finds it set.
+     * What stays of a window while an activity that shows it is made again (a configuration change,
+     * or memory the system took back).
      */
-    static volatile boolean revealed;
+    static final class Kept {
+        /** Set once a frame with something to see is on the window's surface (`BeuiView.reveal`). */
+        volatile boolean revealed;
+        /** The view whose surface beui draws the window into. */
+        BeuiView drawn;
+        /** What the dialogs that are open in its task are for. */
+        private long picking;
+        private long saving;
+        private byte[] savingData;
+    }
 
+    /** The windows that are open, by their numbers. */
+    private static final Map<Long, Kept> WINDOWS = new ConcurrentHashMap<>();
+    /** Whether the program runs in this process. */
+    private static boolean runs;
+    /** How many activities there are, and how many of them show. */
+    private static int alive;
+    private static int showing;
+    private static ConnectivityManager.NetworkCallback networkCallback;
+
+    /** The window it shows. */
+    long window;
+    Kept kept;
+    /** Whether it shows nothing, as its window went with the process that had it. */
+    private boolean stale;
     private boolean backHandled;
     private Object backCallback;
     private boolean goingBack;
-    /**
-     * What the dialogs that are open are for. Static, as `revealed`: whichever activity is current
-     * as one closes hears of it, which another than the one that opened it may be.
-     */
-    private static long picking;
-    private static long saving;
-    private static byte[] savingData;
-    private ConnectivityManager.NetworkCallback networkCallback;
 
     protected void loadNativeLibrary() {
         try {
@@ -78,22 +106,163 @@ public class BeuiActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
-        loadNativeLibrary();
+        window = windowOf(getIntent());
+        stale = window != MAIN_WINDOW && !runs;
+        if (stale) {
+            super.onCreate(state);
+            startActivity(mainIntent());
+            finishAndRemoveTask();
+            return;
+        }
+        if (!runs) {
+            loadNativeLibrary();
+            removeStaleTasks();
+            runs = true;
+        }
+        kept = WINDOWS.computeIfAbsent(window, opened -> new Kept());
+        alive++;
         super.onCreate(state);
-        Window window = getWindow();
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        Window shown = getWindow();
+        shown.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false);
+            shown.setDecorFitsSystemWindows(false);
         } else {
-            window.getDecorView().setSystemUiVisibility(EDGE_TO_EDGE);
+            shown.getDecorView().setSystemUiVisibility(EDGE_TO_EDGE);
         }
         BeuiView view = new BeuiView(this);
         setContentView(new BeuiView.Host(this, view));
         keepUnseen();
         view.requestFocus();
-        BeuiView.nativeCreate(this, view, getAssets(), getFilesDir().getAbsolutePath());
+        BeuiView.nativeCreate(window, this, view, getAssets(), getFilesDir().getAbsolutePath());
         watchNetwork();
+    }
+
+    /**
+     * The window `intent` shows, which its data names: the system finds the task that shows a
+     * document by it.
+     */
+    private static long windowOf(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data == null || !WINDOW_SCHEME.equals(data.getScheme())) return MAIN_WINDOW;
+        return Long.parseLong(data.getSchemeSpecificPart());
+    }
+
+    private Intent mainIntent() {
+        return getPackageManager().getLaunchIntentForPackage(getPackageName());
+    }
+
+    private Iterable<ActivityManager.AppTask> tasks() {
+        return getSystemService(ActivityManager.class).getAppTasks();
+    }
+
+    /** The task that shows `window`, if there is one: a card among the recent apps, at least. */
+    private ActivityManager.AppTask taskOf(long window) {
+        for (ActivityManager.AppTask task : tasks()) {
+            if (windowOf(baseIntent(task)) == window) return task;
+        }
+        return null;
+    }
+
+    private static Intent baseIntent(ActivityManager.AppTask task) {
+        try {
+            return task.getTaskInfo().baseIntent;
+        } catch (RuntimeException gone) {
+            return null;
+        }
+    }
+
+    /** The cards of windows that went with the process that had them. */
+    private void removeStaleTasks() {
+        for (ActivityManager.AppTask task : tasks()) {
+            if (windowOf(baseIntent(task)) != MAIN_WINDOW) task.finishAndRemoveTask();
+        }
+    }
+
+    /**
+     * Brings `window` before the person, in the task it has or else in one of its own. Called by
+     * beui on its own thread, as `closeWindow`.
+     */
+    public void showWindow(long window) {
+        runOnUiThread(() -> {
+            ActivityManager.AppTask task = taskOf(window);
+            if (task != null) {
+                task.moveToFront();
+            } else if (window == MAIN_WINDOW) {
+                startActivity(mainIntent());
+            } else {
+                WINDOWS.computeIfAbsent(window, opened -> new Kept());
+                startActivity(new Intent(this, BeuiWindow.class)
+                        .setData(Uri.fromParts(WINDOW_SCHEME, Long.toString(window), null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT));
+            }
+        });
+    }
+
+    /** Takes `window`, which the program closed, away from the person. */
+    public void closeWindow(long window) {
+        runOnUiThread(() -> {
+            forget(window);
+            ActivityManager.AppTask task = taskOf(window);
+            if (task != null) task.finishAndRemoveTask();
+        });
+    }
+
+    /**
+     * Names its task as the window is called, with the glyph `coverage` draws, `side` by `side`, in
+     * the colour `glyph` on a `plate`. With no glyph it has the app's icon.
+     */
+    @SuppressWarnings("deprecation")
+    void describe(String title, int side, byte[] coverage, int plate, int glyph) {
+        Bitmap icon = side == 0 ? null : icon(side, coverage, plate, glyph);
+        setTaskDescription(new ActivityManager.TaskDescription(title.isEmpty() ? null : title, icon));
+    }
+
+    private static Bitmap icon(int side, byte[] coverage, int plate, int glyph) {
+        Bitmap mask = Bitmap.createBitmap(side, side, Bitmap.Config.ALPHA_8);
+        mask.copyPixelsFromBuffer(ByteBuffer.wrap(coverage));
+        int across = side * 2;
+        Bitmap icon = Bitmap.createBitmap(across, across, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(icon);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(plate);
+        canvas.drawCircle(side, side, side, paint);
+        paint.setColor(glyph);
+        canvas.drawBitmap(mask, side / 2f, side / 2f, paint);
+        return icon;
+    }
+
+    /** Ends what shows the window, as the program exited. */
+    void end() {
+        if (window == MAIN_WINDOW) {
+            finish();
+        } else {
+            finishAndRemoveTask();
+        }
+    }
+
+    /** Nothing answers a dialog of a window that closed. */
+    private static void forget(long window) {
+        Kept kept = WINDOWS.remove(window);
+        if (kept == null) return;
+        if (kept.picking != 0) BeuiView.nativeFilePicked(kept.picking, null, -1, null);
+        if (kept.saving != 0) BeuiView.nativeFileSaved(kept.saving, false, null);
+    }
+
+    private static void closed(long window) {
+        if (window == MAIN_WINDOW || !WINDOWS.containsKey(window)) return;
+        forget(window);
+        BeuiView.nativeClosed(window);
+    }
+
+    /**
+     * Finds the windows whose cards were swiped away while no activity showed them, of which the
+     * system tells nobody.
+     */
+    private void findClosed() {
+        for (long window : WINDOWS.keySet()) {
+            if (window != MAIN_WINDOW && taskOf(window) == null) closed(window);
+        }
     }
 
     /**
@@ -106,21 +275,22 @@ public class BeuiActivity extends Activity {
      * Android 14 on the system waits a second for it, then shows the surface with nothing on it.
      */
     private void keepUnseen() {
-        if (revealed) return;
+        if (kept.revealed) return;
         View content = findViewById(android.R.id.content);
         content.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                if (!revealed) return false;
+                if (!kept.revealed) return false;
                 content.getViewTreeObserver().removeOnPreDrawListener(this);
                 return true;
             }
         });
     }
 
+    /** One watch for all the activities there are. */
     private void watchNetwork() {
-        if (Build.VERSION.SDK_INT < 24) return;
-        ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        if (Build.VERSION.SDK_INT < 24 || networkCallback != null) return;
+        ConnectivityManager connectivity = connectivity();
         if (connectivity == null) return;
         ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
             @Override
@@ -136,6 +306,10 @@ public class BeuiActivity extends Activity {
         }
     }
 
+    private ConnectivityManager connectivity() {
+        return getApplicationContext().getSystemService(ConnectivityManager.class);
+    }
+
     @Override
     protected void onPause() {
         // What is under way is over, as it is for beui, whether Android says so or not.
@@ -145,14 +319,16 @@ public class BeuiActivity extends Activity {
 
     @Override
     protected void onStop() {
-        BeuiView.nativeLifecycle(LIFECYCLE_BACKGROUND);
+        if (!stale && --showing == 0) BeuiView.nativeLifecycle(LIFECYCLE_BACKGROUND);
         super.onStop();
     }
 
     @Override
     protected void onStart() {
         super.onStart();
-        BeuiView.nativeLifecycle(LIFECYCLE_FOREGROUND);
+        if (stale) return;
+        if (showing++ == 0) BeuiView.nativeLifecycle(LIFECYCLE_FOREGROUND);
+        findClosed();
     }
 
     void setLightBars(boolean light) {
@@ -196,7 +372,7 @@ public class BeuiActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && backHandled) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
+                BeuiView.nativeBack(window, BACK_INVOKED, 1f, 0);
             }
             return true;
         }
@@ -206,22 +382,26 @@ public class BeuiActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        BeuiView.nativeFocus(focused);
+        if (!stale) BeuiView.nativeFocus(window, this, focused);
     }
 
     @Override
     protected void onDestroy() {
-        if (networkCallback != null) {
-            ConnectivityManager connectivity = getSystemService(ConnectivityManager.class);
+        super.onDestroy();
+        if (stale) return;
+        if (--alive == 0 && networkCallback != null) {
+            ConnectivityManager connectivity = connectivity();
             if (connectivity != null) connectivity.unregisterNetworkCallback(networkCallback);
             networkCallback = null;
         }
-        super.onDestroy();
+        // One the system ends to save memory is not finishing: its window stays, and has another
+        // activity once it is shown again.
+        if (isFinishing()) closed(window);
     }
 
     void pickFile(long id, String mimeTypes) {
-        if (picking != 0) BeuiView.nativeFilePicked(picking, null, -1, null);
-        picking = id;
+        if (kept.picking != 0) BeuiView.nativeFilePicked(kept.picking, null, -1, null);
+        kept.picking = id;
         String[] types = mimeTypes.isEmpty() ? new String[0] : mimeTypes.split(",");
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -230,7 +410,7 @@ public class BeuiActivity extends Activity {
         try {
             startActivityForResult(intent, PICK_FILE_REQUEST);
         } catch (Exception error) {
-            picking = 0;
+            kept.picking = 0;
             BeuiView.nativeFilePicked(id, null, -1, "No app is available to choose a file");
         }
     }
@@ -256,9 +436,9 @@ public class BeuiActivity extends Activity {
     }
 
     void saveFile(long id, String name, String mimeType, byte[] data) {
-        if (saving != 0) BeuiView.nativeFileSaved(saving, false, null);
-        saving = id;
-        savingData = data;
+        if (kept.saving != 0) BeuiView.nativeFileSaved(kept.saving, false, null);
+        kept.saving = id;
+        kept.savingData = data;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType.isEmpty() ? "application/octet-stream" : mimeType);
@@ -266,17 +446,17 @@ public class BeuiActivity extends Activity {
         try {
             startActivityForResult(intent, SAVE_FILE_REQUEST);
         } catch (Exception error) {
-            saving = 0;
-            savingData = null;
+            kept.saving = 0;
+            kept.savingData = null;
             BeuiView.nativeFileSaved(id, false, "No app is available to save a file");
         }
     }
 
     private void finishSaving(int result, Intent data) {
-        long id = saving;
-        byte[] bytes = savingData;
-        saving = 0;
-        savingData = null;
+        long id = kept.saving;
+        byte[] bytes = kept.savingData;
+        kept.saving = 0;
+        kept.savingData = null;
         if (id == 0) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null || bytes == null) {
@@ -304,8 +484,8 @@ public class BeuiActivity extends Activity {
             super.onActivityResult(request, result, data);
             return;
         }
-        long id = picking;
-        picking = 0;
+        long id = kept.picking;
+        kept.picking = 0;
         if (id == 0) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null) {
@@ -379,7 +559,7 @@ public class BeuiActivity extends Activity {
         static Object register(BeuiActivity activity) {
             OnBackInvokedCallback callback = Build.VERSION.SDK_INT >= 34
                     ? new Animated(activity)
-                    : () -> BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
+                    : () -> BeuiView.nativeBack(activity.window, BACK_INVOKED, 1f, 0);
             activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
             return callback;
@@ -402,23 +582,23 @@ public class BeuiActivity extends Activity {
         @Override
         public void onBackStarted(BackEvent event) {
             activity.goingBack = true;
-            BeuiView.nativeBack(BACK_STARTED, event.getProgress(), event.getSwipeEdge());
+            BeuiView.nativeBack(activity.window, BACK_STARTED, event.getProgress(), event.getSwipeEdge());
         }
 
         @Override
         public void onBackProgressed(BackEvent event) {
-            BeuiView.nativeBack(BACK_PROGRESSED, event.getProgress(), event.getSwipeEdge());
+            BeuiView.nativeBack(activity.window, BACK_PROGRESSED, event.getProgress(), event.getSwipeEdge());
         }
 
         @Override
         public void onBackCancelled() {
-            BeuiView.nativeBack(BACK_CANCELLED, 0f, 0);
+            BeuiView.nativeBack(activity.window, BACK_CANCELLED, 0f, 0);
             activity.endBack();
         }
 
         @Override
         public void onBackInvoked() {
-            BeuiView.nativeBack(BACK_INVOKED, 1f, 0);
+            BeuiView.nativeBack(activity.window, BACK_INVOKED, 1f, 0);
             activity.endBack();
         }
     }
