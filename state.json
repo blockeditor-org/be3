@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 39,
+  "next_task": 41,
   "next_batch": 37,
   "inbox": 1048,
   "members": {
@@ -10,7 +10,7 @@
     },
     "canvas": {
       "session": "session_01UbiTXzs18dQxvKYYEqGS8Q",
-      "waiting": true
+      "waiting": false
     },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
@@ -254,6 +254,38 @@
       "hold": null,
       "stage": "working",
       "since": 1798789980,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 39,
+      "title": "Sheets on a canvas, step 1: one grid for both apps",
+      "body": "Step 1 of projects/be3/plans/sheets_in_the_canvas.md, without its **Styles** part (say in the plan that it is left): the table's grid moves out of be-app-database's spreadsheet.rs into a library crate that the database app uses now and the canvas uses in step 3. Move code, don't copy it.\n- Selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, undo; a click on a header selects the column, and sorting moves to its menu. Keyboard alone, touch, a screen reader; quick with thousands of rows.\n- Touch as elsewhere: a tap selects, a drag scrolls, handles widen the range; nothing that only a context menu offers, and none on touch. Nothing moves or resizes as something is selected.\n- The three points of the plan: widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone are shown as such.\n- Tables may be frozen soon: store nothing new beyond what is there (`DatabaseView::widths`). If something needs more, say so before you build it.\n- The grid looks as the rest of the look does (quiet fills, no lines but what tells cells apart, e-paper solid); the rest of the database's page is another task (39).\nHand in the move alone first if it is large; then the abilities. Measure scrolling and typing with 5,000 rows before and after, three runs each.",
+      "branch": "b/39-sheets-on-a-canvas-step",
+      "builder": "canvas",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798792685,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 40,
+      "title": "The look: what is left of the pages",
+      "body": "What projects/be3/plans/the_look.md leaves after task 35: a repository's page (version control), the database's page around its grid (views' tabs, filter and display, the board, lists, a row's page), chat's attached blocks (plain links now), the video's clips (outlined now), the calendar's week (ruled by lines now). The grid of a table itself belongs to task 'One grid for both apps': leave spreadsheet.rs alone.\nThe same rules as task 35: light, dark, e-paper, wide and phone, large text; no app sets a colour, radius or size of its own; what several do by hand becomes one styled component; nothing moves as something is chosen; no new settings or functions. The step goes from the plan, and the plan with it if nothing is left.",
+      "branch": "b/40-the-look-what-is-left",
+      "builder": "glass",
+      "after": [
+        35
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798792685,
       "review": null,
       "commit": null,
       "report": "",
