@@ -2,6 +2,7 @@ use super::*;
 use be_lib_motion::SpringMotion;
 use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
+use beui::ScrollPosition;
 use beui::TextAlign;
 use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
@@ -46,6 +47,10 @@ const STRIP_HEIGHT: f32 = 52.0;
 const STRIP_ITEM_WIDTH: f32 = 120.0;
 const FITTED_SCROLL_HEIGHT: Size = Size::Custom(200.0);
 const FITTED_SCROLL_ROWS: usize = 3;
+const JUMP_HEIGHT: Size = Size::Custom(240.0);
+const JUMP_SECTIONS: usize = 24;
+/// How much of what the scroll shows a step further goes.
+const JUMP_FURTHER: f32 = 0.6;
 const LOG_HEIGHT: Size = Size::Custom(200.0);
 const LOG_LINE_ESTIMATE: f32 = 20.0;
 const LOG_FIRST_LINES: usize = 12;
@@ -3682,6 +3687,9 @@ pub(crate) fn RowsPage() -> NodeId {
             <Sample title="A scroll that fits its rows" code={vec![FittedScroll::SOURCE]}>
                 <FittedScroll />
             </Sample>
+            <Sample title="A scroll that goes somewhere" code={vec![JumpingScroll::SOURCE]}>
+                <JumpingScroll />
+            </Sample>
             <Sample title="A log that follows its end" code={vec![FollowingLog::SOURCE]}>
                 <FollowingLog />
             </Sample>
@@ -3821,6 +3829,51 @@ fn FittedScroll() -> NodeId {
                             padding={Padding::symmetric(ROW_PADDING_HORIZONTAL, ROW_PADDING_VERTICAL)}
                         >
                             <Text>{format!("Row {}", index + 1)}</Text>
+                        </Frame>
+                    </ForEach>
+                </Scroll>
+            </Frame>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn JumpingScroll() -> NodeId {
+    let api = ComponentRef::<ScrollApi>::new();
+    let position = create_signal(ScrollPosition::default());
+    let further = move || {
+        let position = position.get_untracked();
+        api.get().scroll_to(position.offset + position.viewport * JUMP_FURTHER);
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION>
+                "What someone asks to see is there at once: only the picture moves, the whole way \
+                 where that is short, and else with a cut between the two places. A wheel or a \
+                 finger goes on from there meanwhile."
+            </Text>
+            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
+                <Button label="To the start" @test_id="demo.jump.start" on_click={move || api.get().scroll_to(0.0)} />
+                <Button label="Further" @test_id="demo.jump.further" on_click=further />
+                <Button label="To the end" @test_id="demo.jump.end" on_click={move || api.get().scroll_to_end()} />
+            </List>
+            <Frame
+                height=JUMP_HEIGHT
+                border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+                radius=Radius::Control
+                @test_id="demo.jump"
+            >
+                <Scroll api on_change={position}>
+                    <ForEach value={(0..JUMP_SECTIONS).collect::<Vec<_>>()}>|index: usize|
+                        <Frame
+                            padding={Padding::symmetric(ROW_PADDING_HORIZONTAL, ROW_PADDING_VERTICAL)}
+                            @test_id={format!("demo.jump.{index}")}
+                        >
+                            <List spacing=ROW_SPACING>
+                                <Text style=TextStyle::HEADING>{format!("Section {}", index + 1)}</Text>
+                                <Text>{log_line(index)}</Text>
+                            </List>
                         </Frame>
                     </ForEach>
                 </Scroll>

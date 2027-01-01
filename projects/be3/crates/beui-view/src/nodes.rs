@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use crate::contract::{Active, Backend};
 use crate::reactive::NodeId;
-use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
+use crate::types::{CaretHandle, Color, OffsetMove, Rect, ScrollPosition};
 
 /// Sorts `nodes` into document order, the order focus and a screen reader go through them:
 /// each before what it holds, and siblings in the order their parent places them, wherever
@@ -52,8 +52,10 @@ pub trait TreeNode {
     /// The `Offset`s around this node, not counting the node itself, innermost first: up to the
     /// overlay it is in, which does not scroll with what is around it, or a browser's own scroll.
     fn offsets_around(&self) -> Vec<NodeId>;
-    fn drive_offset(&self, value: f32, holds: bool);
-    fn offset_to_end(&self);
+    /// Moves this `Offset` to `value`, as `how` says.
+    fn drive_offset(&self, value: f32, how: OffsetMove);
+    /// Moves this `Offset` to its end, as `how` says.
+    fn offset_to_end(&self, how: OffsetMove);
     fn on_steer(&self, handler: impl FnMut(()) + 'static);
     fn row_offset<K: Clone + Hash + Eq + 'static>(&self, key: &K) -> Option<f32>;
     fn texts_within(&self) -> Vec<NodeId>;
@@ -139,12 +141,12 @@ impl TreeNode for NodeId {
         Active::node_offsets_around(*self)
     }
 
-    fn drive_offset(&self, value: f32, holds: bool) {
-        Active::node_drive_offset(*self, value, holds);
+    fn drive_offset(&self, value: f32, how: OffsetMove) {
+        Active::node_drive_offset(*self, value, how);
     }
 
-    fn offset_to_end(&self) {
-        Active::node_offset_to_end(*self);
+    fn offset_to_end(&self, how: OffsetMove) {
+        Active::node_offset_to_end(*self, how);
     }
 
     fn on_steer(&self, handler: impl FnMut(()) + 'static) {

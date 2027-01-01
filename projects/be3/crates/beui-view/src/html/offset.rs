@@ -13,6 +13,7 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         fit,
         follow_end,
         insets,
+        jumps: _,
         on_change,
         children,
     } = props;

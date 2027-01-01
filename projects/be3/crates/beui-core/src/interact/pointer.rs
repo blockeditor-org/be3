@@ -7,6 +7,7 @@ use crate::document::{Acted, Document};
 use crate::input::LONG_PRESS_DELAY;
 use crate::node::{NodeOf, Rects};
 use beui_types::Direction;
+use beui_types::KeepsUp;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::{
@@ -540,6 +541,11 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
         doc.pointers.route(None);
         return None;
     }
+    doc.input.keeps_up = match event.phase {
+        PointerPhase::Down(_) | PointerPhase::Up(_) => KeepsUp::No,
+        PointerPhase::Move if !event.rested && !doc.pointers.sessions.is_empty() => KeepsUp::Held,
+        _ => doc.input.keeps_up,
+    };
     match event.phase {
         PointerPhase::Down(button) => {
             if event.pointer == PointerId::Pen {

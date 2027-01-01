@@ -205,6 +205,8 @@ pub struct Cursors {
 pub(super) enum Reveal {
     /// The caret, as little as shows it.
     Caret,
+    /// The caret, which was in sight until there was less room, at once.
+    Kept,
     /// A place in the text, to the middle.
     Middle(Position),
 }
@@ -664,6 +666,12 @@ impl TextAreaState {
     pub fn reveal_cursor(&self) {
         let inner = self.0.value();
         inner.reveal.set(Some(Reveal::Caret));
+        self.request_reveal();
+    }
+
+    pub(super) fn keep_cursor(&self) {
+        let inner = self.0.value();
+        inner.reveal.set(Some(Reveal::Kept));
         self.request_reveal();
     }
 

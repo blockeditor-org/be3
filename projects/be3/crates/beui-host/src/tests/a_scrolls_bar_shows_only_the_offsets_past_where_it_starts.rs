@@ -48,7 +48,7 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
     let scroll_by = |harness: &mut Harness, offset: f32| {
         harness
             .document_mut()
-            .drive_offset(offset_node, offset, false);
+            .drive_offset(offset_node, offset, beui::OffsetMove::Puts);
         harness.frame(Vec::new());
     };
 

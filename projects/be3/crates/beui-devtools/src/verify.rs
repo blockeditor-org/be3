@@ -135,7 +135,7 @@ impl Walk {
                         node.shapes.push((index, placed));
                     }
                 }
-                Part::Child(_, translation, child) => {
+                Part::Child(_, translation, child) | Part::Picture(translation, child) => {
                     let key = self.node(child, at.within(*translation, 1.0), clip, fades);
                     node.children.push(key);
                 }

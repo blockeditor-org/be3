@@ -77,7 +77,7 @@ fn collect(parts: &[Part], fades: &mut Vec<[f32; 4]>) {
     for part in parts {
         match part {
             Part::Shapes { .. } => {}
-            Part::Child(_, _, child) => collect(&child.parts, fades),
+            Part::Child(_, _, child) | Part::Picture(_, child) => collect(&child.parts, fades),
             Part::Group(group, inner) => {
                 if let Group::Mask { fade, .. } = group
                     && !fade.is_none()

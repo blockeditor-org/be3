@@ -9,6 +9,7 @@ pub mod forward;
 pub mod image;
 pub mod input;
 pub mod insets;
+pub mod jump;
 pub mod keys;
 pub mod layer;
 pub mod layout;
@@ -59,6 +60,7 @@ pub use input::{
     PointerEvent, PointerPhase, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
 pub use insets::InsetSides;
+pub use jump::{JUMP_SETTLES, Jump, JumpFrame, KeepsUp, OffsetMove};
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};
 pub use layer::{
     AboveEmbeds, AnchorAlign, AnchorSide, Dismiss, EscapedLayer, HostTransform, InertBelow,
