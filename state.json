@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 76,
+  "next_task": 77,
   "next_batch": 60,
   "inbox": 1048,
   "members": {
@@ -593,6 +593,23 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798811995,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 76,
+      "title": "The factory: `submit` runs the fixes of the crates a task changed",
+      "body": "Twice on 1 January a batch failed on `:fix` alone (a missing `// unsafe(..)` tag; a function that must be a component), which takes CI a whole run and a builder a round, though protocol.md asks builders to build `:fix`. So `submit` does it: for the branch's commit it builds `:fix` of each crate changed since the merge base, in one buck2 invocation, and refuses with what it says when one fails; a fix that only rewrites files is no failure, as CI pushes those. From a checkout of main's tip it must still check the branch's own files and rules, so settle which checkout it runs in (a builder's, whose HEAD is the branch, is the likely one: refuse when it isn't). Take the sentence out of protocol.md. Measure what it adds to a `submit`; it should be seconds with the build server's cache.",
+      "plan": null,
+      "branch": "b/76-the-factory-submit-runs-the",
+      "builder": "glass",
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798815797,
       "review": null,
       "commit": null,
       "report": "",
