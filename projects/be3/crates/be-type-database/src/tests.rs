@@ -11,6 +11,7 @@ use crate::database_schema::{
     SchemaField, defaults,
 };
 use crate::database_view::{ColumnRef, DatabaseView, DatabaseViewContent};
+use crate::formula::{CellPlace, Formula, FormulaCell, FormulaPiece};
 
 mod a_block_only_damaged_cells_link_leaves_the_database;
 mod a_cell_set_while_someone_clears_the_last_one_in_its_row_is_kept;
@@ -21,12 +22,14 @@ mod a_database_and_its_views_reference_what_they_link_to;
 mod a_database_follows_the_pages_and_databases_its_rows_link_to;
 mod a_database_grows_rows_to_fill_a_cell_and_drops_trailing_empty_ones;
 mod a_database_is_described_by_its_prefix;
+mod a_field_worked_out_from_a_formula_has_nothing_else_in_it;
 mod a_filled_row_says_who_made_it_once_it_is_edited;
 mod a_formula_names_the_copy_of_a_table;
 mod a_later_field_of_a_row_a_link_or_a_view_is_kept;
 mod a_link_of_a_newer_version_locks_its_cell;
 mod a_link_set_twice_at_once_shows_the_first_and_drops_the_other_as_it_goes;
 mod a_new_row_has_what_its_fields_default_to;
+mod a_row_a_formula_names_stays_as_it_is_cleared;
 mod a_row_goes_on_being_named_by_its_title_as_fields_change_places;
 mod a_row_is_found_by_its_short_id_with_or_without_its_prefix;
 mod a_row_made_after_one_is_gone_never_takes_its_id;
@@ -55,6 +58,24 @@ mod two_people_who_style_one_cell_at_once_both_have_what_they_set;
 mod values_a_filter_takes_on_both_sides_are_all_asked_for;
 mod what_a_later_build_adds_to_a_field_locks_it_only_if_it_must;
 mod what_a_newer_version_sorts_by_or_filters_for_is_kept_as_others_are_chosen;
+
+/// A formula that is a cell of its own table.
+fn formula_of(column: Uuid, row: Uuid) -> Formula {
+    let at = CellPlace {
+        column: column.into(),
+        row,
+        column_fixed: false,
+        row_fixed: false,
+    };
+    Formula {
+        pieces: vec![FormulaPiece::Cell(FormulaCell {
+            table: None,
+            at,
+            named: false,
+        })],
+        ..Formula::default()
+    }
+}
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
     let mut content = start.clone();

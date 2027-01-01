@@ -399,7 +399,7 @@ impl TableView {
         // What a cell holds and how it looks are two edits, and one to undo.
         let alone = alone || !styles.is_empty();
         let step = alone.then(|| content.begin_gesture());
-        let edit = content.read(|content| Database::set_cells(content, self.made(), own));
+        let edit = content.read(|content| Database::set_cells(content, self.made(), own, false));
         if let Ok(edit) = edit
             && !edit.0.is_empty()
         {

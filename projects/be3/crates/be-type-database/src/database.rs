@@ -13,6 +13,7 @@ use crate::database_schema::{
     SchemaField, read_fields, title_field,
 };
 use crate::database_view::{ColumnRef, DatabaseView};
+use crate::formula::Formula;
 use crate::style::{CellAlign, CellStyle, NumberFormat, StylePart};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
@@ -49,6 +50,8 @@ pub enum DatabaseValue {
     /// The minutes since 1970-01-01 00:00 as the clock showed them where it was typed: it has no
     /// time zone, and reads the same in any.
     LocalDateTime(i64),
+    /// What the cell is worked out from, before its field's.
+    Formula(Formula),
 }
 
 impl DatabaseValue {
@@ -490,6 +493,7 @@ impl Inverse {
                 inverse: String::new(),
             },
             default: None,
+            formula: None,
             style: CellStyle::default(),
             misread: None,
         }
@@ -747,7 +751,42 @@ impl Database {
         edit
     }
 
-    /// The edit that sets `field` of the row at `row` (`set_cells`).
+    /// The edit that has each cell of `field` worked out from `formula`, or with none hold what is
+    /// put in it. What the cells held goes.
+    pub fn work_out_field(
+        content: &DatabaseContent,
+        field: Uuid,
+        formula: Option<Formula>,
+    ) -> Edit {
+        let mut edit = SchemaField::set_formula(field, formula);
+        for id in content.ids(ObjectId::ROOT, Self::ROWS) {
+            let values = content.field(id, DatabaseRow::VALUES);
+            if values.contains_key(&field) || values.misread(&field) == Some(Misread::Damaged) {
+                edit.0.extend(Self::set_value(id, field, None).0);
+            }
+        }
+        edit
+    }
+
+    /// Whether a formula of the table names `row`.
+    fn is_in_a_formula(content: &DatabaseContent, row: Uuid) -> bool {
+        let names = |formula: &Formula| formula.own_rows().any(|named| named == row);
+        let fields = content.fields_in(ObjectId::ROOT, Self::FIELDS);
+        let mut fields = fields.filter(|(_, held)| held.mention(row));
+        let rows = content.fields_in(ObjectId::ROOT, Self::ROWS);
+        let mut rows = rows.filter(|(_, held)| held.mention(row));
+        fields.any(|(id, _)| {
+            let formula = content.field(id, SchemaField::FORMULA);
+            formula.is_some_and(|formula| names(&formula))
+        }) || rows.any(|(id, _)| {
+            let values = content.field(id, DatabaseRow::VALUES);
+            values
+                .values()
+                .any(|value| matches!(value, DatabaseValue::Formula(formula) if names(formula)))
+        })
+    }
+
+    /// The edit that sets `field` of the row at `row` (`set_cells`), of a table no other names.
     pub fn set_cell(
         content: &DatabaseContent,
         made: Made,
@@ -755,16 +794,19 @@ impl Database {
         field: Uuid,
         cell: Option<CellValue>,
     ) -> Edit {
-        Self::set_cells(content, made, [(row, field, cell)])
+        Self::set_cells(content, made, [(row, field, cell)], false)
     }
 
     /// The edit that sets fields of the rows at these places: rows past the end are made as `made`
     /// says, with those before them blank, and cells emptied take the blank rows they leave at the
-    /// end with them, however those are styled.
+    /// end with them, however those are styled. A row that a formula of the table names stays, and
+    /// with `others_refer`, which is whether another table names this one, so does every row: its
+    /// formulas may, and are not at hand.
     pub fn set_cells(
         content: &DatabaseContent,
         made: Made,
         cells: impl IntoIterator<Item = (usize, Uuid, Option<CellValue>)>,
+        others_refer: bool,
     ) -> Edit {
         let rows = content.ids(ObjectId::ROOT, Self::ROWS);
         let mut set: BTreeMap<usize, BTreeMap<Uuid, Option<CellValue>>> = BTreeMap::new();
@@ -774,7 +816,8 @@ impl Database {
             }
         }
         let past = set.split_off(&rows.len());
-        let empties = past.is_empty()
+        let empties = !others_refer
+            && past.is_empty()
             && set
                 .values()
                 .any(|cells| cells.values().any(Option::is_none));
@@ -788,6 +831,7 @@ impl Database {
             let links = links.chain(row.links.unread().map(|(link, _)| &link.field));
             row.values.keys().chain(unread).chain(links).all(emptied)
                 && cells.is_none_or(|cells| cells.values().all(Option::is_none))
+                && !Self::is_in_a_formula(content, id.as_uuid())
         });
         let trailing: Vec<ObjectId> = trailing.map(|(_, id)| *id).collect();
 
@@ -881,6 +925,11 @@ impl Root for Database {
         };
         let replaced = |value: &DatabaseValue| match value {
             DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
+            // Of a table that is gone it goes on naming it, to be right again once that is back.
+            DatabaseValue::Formula(formula) => {
+                let formula = new.and_then(|new| formula.relinked(old, new))?;
+                Some(Some(DatabaseValue::Formula(formula)))
+            }
             _ => None,
         };
         let rest = new.map_or_else(Edit::default, |new| {
