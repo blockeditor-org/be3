@@ -5,8 +5,8 @@ load(":defs.bzl", "deploy")
 cargo_package()
 
 # What runs on this machine once a buck2 command has built what it needs,
-# built for this machine in that same command: `ci` for the paint previews
-# be-tool-verify makes after projects/monorepo/buck/dev/verify.bxl, `deploy` for ./scripts/deploy,
+# built for this machine in that same command: `ci` for the summary
+# be-tool-verify has made after projects/monorepo/buck/dev/verify.bxl, `deploy` for ./scripts/deploy,
 # and `fuzz` for a fuzz target and //:fuzz (cargo_fuzz in projects/monorepo/buck/rust/defs.bzl).
 
 cargo_library()
