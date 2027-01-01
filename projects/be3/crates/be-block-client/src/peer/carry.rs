@@ -87,6 +87,7 @@ impl<S: ObjectStore> Peer<S> {
                 .map(|summary| (summary.id, summary))
                 .collect();
             let mut scopes = Scopes::new();
+            let time = self.commit_time(None);
             for made in made {
                 if let Some(there) = there.get(&made.block.id) {
                     // What lies in it is read by whoever reads it.
@@ -96,7 +97,7 @@ impl<S: ObjectStore> Peer<S> {
                     carried.push(self.written_onto(made).await?);
                     continue;
                 }
-                let ready = self.prepare(&made.block, made.parent, &mut scopes, &async || {});
+                let ready = self.prepare(&made.block, made.parent, time, &mut scopes, &async || {});
                 prepared.push(ready.await?);
             }
             for (brings, parent) in blocks {
@@ -375,7 +376,13 @@ impl<S: ObjectStore> Peer<S> {
         let key = self.sealing_key(block).await?;
         let commits = match &made.block.content {
             Some(content) => {
-                let (pending, objects) = self.commit_of(&made.block, content, key, made.over)?;
+                let before = match made.over {
+                    Some(over) => self.commits.try_get(over)?,
+                    None => None,
+                };
+                let time = self.commit_time(before.as_ref());
+                let (pending, objects) =
+                    self.commit_of(&made.block, content, key, made.over, time)?;
                 self.commits.vault().store().sync(&objects)?;
                 vec![pending]
             }
