@@ -5,6 +5,9 @@ fn the_mode_dock_switches_the_profile() {
     let mut editor = editor(&[]).with_top_bar();
     let profile =
         |editor: &BeuiTest<CanvasRoot>| editor.content::<CanvasContent>(None).root().profile;
+    assert!(!editor.shown("infinite-canvas.mode"), "it starts hidden");
+    editor.pick_menu("dock.show.mode");
+    editor.run();
     let canvas = editor.rect_of("infinite-canvas.canvas");
     let mode = editor.rect_of("infinite-canvas.mode");
     assert!(
@@ -49,6 +52,8 @@ fn the_mode_dock_switches_the_profile() {
     );
 
     let mut phone = phone(&[]);
+    phone.run_action("dock.show.mode");
+    phone.run();
     let mode = phone.rect_of("infinite-canvas.mode");
     let zoom = phone.rect_of("editor.zoom_bar");
     assert!(

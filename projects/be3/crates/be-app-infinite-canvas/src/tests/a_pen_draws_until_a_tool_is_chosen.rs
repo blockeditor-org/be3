@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Pos2, TouchPhase};
+use be_sdk_beui::beui::{Key, Modifiers, Pos2, TouchPhase};
 
 const MOVE: Vec2 = Vec2::new(90.0, 40.0);
 
@@ -23,6 +23,8 @@ fn a_pen_draws_until_a_tool_is_chosen() {
         let mut canvas = Canvas::default();
         canvas.profile = profile;
         let mut editor = open(&canvas, false, &[]);
+        // Puts down the pencil an empty raster one opens with.
+        editor.key(Key::Escape, Modifiers::NONE);
         let middle = editor.rect_of("infinite-canvas.canvas").center();
         let above = middle - Vec2::new(0.0, 120.0);
         editor.hover(above);
