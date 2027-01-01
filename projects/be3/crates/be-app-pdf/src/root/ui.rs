@@ -191,7 +191,7 @@ fn DetailsPanel(details: Details) -> NodeId {
     } = details;
     view! {
         <List spacing=Space::Md>
-            <Text style=TextStyle::CAPTION @test_id={"pdf.name"}>{name}</Text>
+            <Text style=TextStyle::HEADING @test_id={"pdf.name"}>{name}</Text>
             <ContentFileReplace
                 editor
                 label="Replace PDF…"
