@@ -60,15 +60,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798842126,
+      "stage": "submitted",
+      "since": 1798843788,
       "review": {
         "commit": "948e0d59bfeab0db88a49006679a345fcc369369",
         "passed": true,
         "notes": "Pass, of 948e0d59bf. The new commit changes no picture, so the six from before still hold. BeuiView.java is right: before API 30 both what is covered and what is covered at rest count the cutout, so only a keyboard is left between them. The comment in be-sdk-beui-root, the decision and the guide say what the code does. Insets::keyboard staying where it is does not block. The rest is as reviewed at c11db246df. Read only: no builds or tests were run by this review. Nothing left to suggest."
       },
-      "commit": null,
-      "report": "",
+      "commit": "948e0d59bfeab0db88a49006679a345fcc369369",
+      "report": "A large embed (picture, canvas or any other, in lists too) is no higher than the page shows at once, less 24 points above and below: the distance over which a scroll fades at its edges, so nothing of a picture seen whole is dimmed. In a very low window it stays at least 120 points high, about five lines. A preview of a text has no limit.\n\nSo that the keyboard changes nothing, each platform now says how much of the room its on-screen keyboard takes, apart from the insets, and that goes the same way as the insets to the app (`EditorExt::keyboard_takes`).\n\nTests: the text app's for a phone, the keyboard, the find bar, a phone on its side, a wide window, lists, a canvas and a preview; one in be-host-tests with beui's own keyboard, which fails if the keyboard's height is not passed on; one in be-sdk-beui that a bar's view says nothing of the keyboard.\n\nRun: the whole of be-host-tests once, and the suites of the crates it changes. After the whole run one condition in be-sdk-beui's instance.rs changed (only the view with the editor's page says what the keyboard takes), and I ran be-sdk-beui, be-app-text and two of the host's phone tests again. The Android app and the web page are only compiled: how their keyboards report their height was not tried on a device or in a phone's browser.\n\nFor you to know:\n- In a pane that is half of a phone's screen, a text that is opened, or a phone that is turned, while the keyboard is up counts the whole keyboard, which takes less than that from the half. Its limit is too high until the keyboard goes.\n- As the keyboard opens, a caret it would partly cover is scrolled into sight, as before, so a picture may move a little. Its size doesn't change.\n- `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main (488 shapes, was 490), as said with task 88; I did not accept it.",
       "pictures": {
         "at": 1798843752,
         "shown": [
