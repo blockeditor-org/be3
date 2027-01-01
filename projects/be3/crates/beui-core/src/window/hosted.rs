@@ -19,7 +19,7 @@ use beui_types::NodeId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Vec2};
 
-use beui_types::{WindowId, WindowReport, WindowRequest};
+use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 
 pub(crate) type Painting = Vec<(Rc<Display>, Vec2)>;
 
@@ -36,9 +36,10 @@ pub struct DocumentWindows {
     nodes: Vec<(WindowId, NodeOf<OverlayNode>)>,
     opens: ::beui_reactive::OwnedSignal<bool>,
     placed: ::beui_reactive::OwnedSignal<bool>,
+    top_level: ::beui_reactive::OwnedSignal<Option<WindowPlacement>>,
     asked: Vec<WindowId>,
     wanted: HashMap<WindowId, Vec2>,
-    hung: HashMap<WindowId, beui_types::WindowPlacement>,
+    hung: HashMap<WindowId, WindowPlacement>,
     casts: HashMap<WindowId, (beui_types::WindowRole, beui_types::WindowLevel)>,
     closed_by_host: HashSet<WindowId>,
     requests: Vec<WindowRequest>,
@@ -68,6 +69,7 @@ impl Default for DocumentWindows {
             nodes: Vec::new(),
             opens: ::beui_reactive::OwnedSignal::new(false),
             placed: ::beui_reactive::OwnedSignal::new(false),
+            top_level: ::beui_reactive::OwnedSignal::new(None),
             asked: Vec::new(),
             wanted: HashMap::default(),
             hung: HashMap::default(),
@@ -101,6 +103,12 @@ impl DocumentWindows {
         self.placed.read_only()
     }
 
+    /// Where a window opens to be a top-level one beside the main one (`Windows::top_level`), as
+    /// that changes.
+    pub fn watch_top_level(&self) -> ::beui_reactive::ReadSignal<Option<WindowPlacement>> {
+        self.top_level.read_only()
+    }
+
     /// Whether its main window fills its screen, as that changes.
     pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.fullscreen.read_only()
@@ -121,7 +129,18 @@ impl Document {
     pub(crate) fn hosts_window(&self, spec: &beui_types::WindowSpec) -> bool {
         self.windows.opens.get_untracked()
             || (self.windows.placed.get_untracked()
-                && matches!(spec.placement, beui_types::WindowPlacement::Host(_)))
+                && matches!(spec.placement, WindowPlacement::Host(_)))
+    }
+
+    /// Whether `window` is a top-level one the platform opened beside the main one on request.
+    pub(crate) fn stands_alone(&self, window: WindowId) -> bool {
+        let top_level = self.windows.top_level.get_untracked();
+        self.windows.placed.get_untracked()
+            && top_level.is_some()
+            && self.window_node(window).is_some_and(|node| {
+                let spec = self.arena.get_as::<OverlayNode>(node).window.as_ref();
+                spec.map(|spec| &spec.placement) == top_level.as_ref()
+            })
     }
 
     /// The window of this document an overlay asked to be shown in `window` is shown in, where
@@ -160,7 +179,7 @@ impl Document {
                     .window
                     .as_ref()
                     .filter(|spec| self.hosts_window(spec))?;
-                let beui_types::WindowPlacement::Over { window: over, at } = spec.placement else {
+                let WindowPlacement::Over { window: over, at } = spec.placement else {
                     return None;
                 };
                 if over != window || !held.is_open() {
@@ -479,10 +498,15 @@ impl Document {
             return Some(*laying);
         }
         let rect = self.window_rect(window)?;
-        let rect = self
-            .context()
-            .map_or(rect, |ctx| ctx.keyboard_trimmed(window, rect));
-        Some((window, rect))
+        Some((window, self.clear_within(window, rect)))
+    }
+
+    /// What is clear of `window`, which fills `rect`: what its platform keeps clear and the
+    /// software keyboard leave of it.
+    pub(crate) fn clear_within(&self, window: WindowId, rect: Rect) -> Rect {
+        let clear = self.insets_of(window).inside(rect);
+        self.context()
+            .map_or(clear, |ctx| ctx.keyboard_trimmed(window, clear))
     }
 
     pub(crate) fn relayout_window(&mut self, window: WindowId) {
@@ -529,6 +553,10 @@ impl Document {
             self.windows.placed.set(placed);
             self.layers_changed();
             self.arena.invalidate();
+        }
+        let top_level = ctx.windows().top_level();
+        if top_level != self.windows.top_level.get_untracked() {
+            self.windows.top_level.set(top_level);
         }
         self.hear_window_reports(ctx);
     }
@@ -578,6 +606,13 @@ impl Document {
                     }
                 }
                 WindowReport::Placed { .. } | WindowReport::Moved { .. } => {}
+                WindowReport::Covered { window, .. } => {
+                    self.windows.focus_resized |= self
+                        .input
+                        .focused
+                        .is_some_and(|focused| self.window_of(focused) == *window);
+                    self.relayout_window(*window);
+                }
                 WindowReport::Focused { window, focused } => {
                     match focused {
                         true => self.windows.host_focused = Some(*window),
@@ -588,6 +623,10 @@ impl Document {
                     }
                     if self.input.keyboard_window.get_untracked() != self.windows.host_focused {
                         self.input.keyboard_window.set(self.windows.host_focused);
+                        // Back goes to what is in the top-level window the person is in.
+                        if self.windows.top_level.get_untracked().is_some() {
+                            self.layers_changed();
+                        }
                     }
                     if !self.window_focused(*window, *focused) {
                         unfocused.extend(node.map(|node| (*window, node)));
@@ -978,12 +1017,9 @@ impl Document {
                 .find(|(id, _)| *id == window)
                 .map(|(_, painting)| painting.clone())
                 .unwrap_or_default();
-            let (title, notice) = self
+            let spec = self
                 .window_node(window)
-                .and_then(|node| self.overlay_window(node))
-                .map_or((None, None), |spec| {
-                    (spec.title.clone(), spec.notice.clone())
-                });
+                .and_then(|node| self.overlay_window(node));
             let appearance = self.windows.appearances.get(&window);
             ctx.windows().show(
                 window,
@@ -991,8 +1027,7 @@ impl Document {
                 &painting,
                 damage,
                 moved,
-                title,
-                notice,
+                spec,
                 appearance,
             );
         }

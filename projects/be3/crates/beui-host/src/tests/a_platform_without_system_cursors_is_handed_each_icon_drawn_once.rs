@@ -2,7 +2,6 @@ use super::*;
 use std::cell::Cell;
 use std::sync::Arc;
 
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::window::{CursorPixels, WindowState};
 use beui_core::program::Program;
@@ -68,8 +67,8 @@ impl PlatformHandle for Displays {
         self.system
     }
 
-    fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
-        self.shown.clone_from(&window.cursor_image);
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, _shown: &WindowState) {
+        self.shown.clone_from(&state.cursor_image);
     }
 }
 
@@ -105,7 +104,7 @@ fn a_platform_without_system_cursors_is_handed_each_icon_drawn_once() {
         };
         let mut show = |shown: CursorIcon| {
             icon.set(shown);
-            runner.frame(&mut platform, SafeArea::default());
+            runner.frame(&mut platform);
             red(&platform.shown)
         };
 

@@ -1,6 +1,6 @@
 # beui on Android runs in its own view, not NativeActivity
 
-beui's Android runner (`projects/be3/crates/beui-platform-android`) has its own activity, `com.be3.beui.BeuiActivity`, whose `BeuiView` is the surface, takes touches, keys and the soft keyboard's input connection, and hosts AccessKit. The Rust side is entered through `android_main`, which beui calls on a thread of its own.
+beui's Android runner (`projects/be3/crates/beui-platform-android`) has its own activity, `com.be3.beui.BeuiActivity` (and `BeuiWindow` for each window beside the main one), whose `BeuiView` is the surface, takes touches, keys and the soft keyboard's input connection, and hosts AccessKit. The Rust side is entered through `android_main`, which beui calls on a thread of its own.
 
 ## Why
 

@@ -1234,7 +1234,7 @@ pub fn open_layer_facts() -> Vec<beui_types::OpenLayer> {
             beui_types::OpenLayer {
                 overlay: layer.parts.host,
                 parent,
-                window: beui_types::WindowId::MAIN,
+                reach: beui_types::BackReach::Within,
                 inert_below: layer.inert_below.get(),
                 takes_input: layer.takes_input(),
             }

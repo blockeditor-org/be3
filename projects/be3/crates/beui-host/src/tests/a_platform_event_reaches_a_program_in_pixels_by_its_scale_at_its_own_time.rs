@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use super::*;
-use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{App, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::PlatformHandle;
 use beui_runner::Runner;
@@ -59,7 +59,7 @@ fn a_platform_event_reaches_a_program_in_pixels_by_its_scale_at_its_own_time() {
             scale: 2.0,
         },
     );
-    runner.frame(&mut Window, SafeArea::default());
+    runner.frame(&mut Window);
     let heard: Vec<_> = heard
         .borrow()
         .iter()

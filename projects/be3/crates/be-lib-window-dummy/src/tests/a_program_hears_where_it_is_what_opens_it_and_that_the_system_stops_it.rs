@@ -20,6 +20,7 @@ fn a_program_hears_where_it_is_what_opens_it_and_that_the_system_stops_it() {
                 },
                 screen: None,
                 displays: Vec::new(),
+                top_levels: false,
                 epaper: false,
             };
             let run = Box::new(dummy).run(Box::new(Recorder::new(records)));
@@ -36,7 +37,7 @@ fn a_program_hears_where_it_is_what_opens_it_and_that_the_system_stops_it() {
                 let mut app = Recorder::new(record.clone());
                 let mut window = Simulation::new(size, None, app.windows()[0].reports.clone());
                 record.open_link();
-                app.frame(&mut window, SafeArea::default());
+                app.frame(&mut window);
                 window.opened.drain(..).for_each(|url| record.opened(url));
                 record.check(case).expect("the contract holds");
             }

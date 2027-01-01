@@ -1979,6 +1979,7 @@ impl State {
             WindowReport::Scaled { .. }
             | WindowReport::Rastered { .. }
             | WindowReport::Moved { .. }
+            | WindowReport::Covered { .. }
             | WindowReport::Focused { .. } => {}
             WindowReport::Closed(_) => {
                 for tab in self.state.get_untracked().surface_tabs(surface) {

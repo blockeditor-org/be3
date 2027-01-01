@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -47,7 +46,7 @@ fn the_window_is_asked_for_fullscreen_and_says_when_it_is() {
         .expect("the renderer loads");
     let mut window = Window(log);
     let mut frame = |runner: &mut Runner| {
-        runner.frame(&mut window, SafeArea::default());
+        runner.frame(&mut window);
     };
 
     asks.set(Some(true));

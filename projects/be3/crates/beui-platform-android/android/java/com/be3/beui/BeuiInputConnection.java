@@ -204,7 +204,7 @@ final class BeuiInputConnection extends BaseInputConnection {
         if (closed) {
             BeuiImages.say(view.getContext(), "The image wasn't pasted, as you had moved on");
         } else {
-            BeuiView.nativeImageRead(0, png);
+            BeuiView.nativeImageGiven(view.window, png);
         }
     }
 
@@ -218,7 +218,7 @@ final class BeuiInputConnection extends BaseInputConnection {
     }
 
     private void send(int kind, long first, long second, String text) {
-        BeuiView.nativeIme(kind, first, second, text, view.nextImeSerial());
+        BeuiView.nativeIme(view.window, kind, first, second, text, view.nextImeSerial());
     }
 
     private long offset(int index) {

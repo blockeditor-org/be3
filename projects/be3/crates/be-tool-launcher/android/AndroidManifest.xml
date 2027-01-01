@@ -13,6 +13,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name="com.be3.beui.BeuiWindow" android:autoRemoveFromRecents="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|fontScale" android:documentLaunchMode="intoExisting" android:exported="false" />
         <receiver android:name="com.be3.launcher.InstallerAnswer" android:exported="false" />
     </application>
 </manifest>

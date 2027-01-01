@@ -61,8 +61,8 @@ pub use input::{
 pub use insets::InsetSides;
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};
 pub use layer::{
-    AboveEmbeds, AnchorAlign, AnchorSide, Dismiss, EscapedLayer, HostTransform, InertBelow,
-    KeptClear, LayerEdge, LayerLevel, LayerPlacement, LayerReport, LayerSpace, MenuAlign,
+    AboveEmbeds, AnchorAlign, AnchorSide, BackReach, Dismiss, EscapedLayer, HostTransform,
+    InertBelow, KeptClear, LayerEdge, LayerLevel, LayerPlacement, LayerReport, LayerSpace, MenuAlign,
     OpenLayer, OverlayAnchor, Placement,
 };
 pub use layout::{

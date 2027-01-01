@@ -706,11 +706,12 @@ beui-view's `window` module: `WindowHandle` and `use_window` (the window somethi
   `FrameOutput`.
 - **Requests and reports**: the program asks with `WindowRequest`s (`Open` with a `WindowRole`,
   `Resize`, `Raise`, `BeginMove`, `Place`, `Close`), and the host answers with `WindowReport`s
-  (`Resized`, `Placed`, `Moved`, `Scaled`, `Rastered`, `Focused`, `Closed`) applied before the frame lays
+  (`Resized`, `Placed`, `Moved`, `Scaled`, `Rastered`, `Covered`, `Focused`, `Closed`) applied before the frame lays
   out. A `WindowPlacement::Host` is opaque to the program: store it from `Placed` and hand it back.
 - **Hosting** (`Context::windows().window_hosting()`): `None`, every `Window` is an overlay in the main window;
   `Any`, a layer opens every window (space; `Context::windows().opens_windows()` is true only here); `Placed`,
-  the platform opens only windows opened with a placement it handed out (an app's views), the rest
+  the platform opens only windows opened with a placement it handed out (an app's views, a display,
+  a top-level window on a phone: platforms.md), the rest
   are overlays inside their window. Hosting may change while running, and a `Window` follows. A
   platform with no main window of its own (an app's) calls `Context::windows().set_shows_main(false)`.
 
