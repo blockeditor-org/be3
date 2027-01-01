@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "next_task": 69,
+  "next_task": 74,
   "next_batch": 57,
   "inbox": 1048,
   "members": {
@@ -495,6 +495,94 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798811468,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 69,
+      "title": "An app's ⋯ menu turns its panes and tool bars on and off",
+      "body": "The user wants toggles for an app's panes and tool bars in its ⋯ menu. By one general means: what an editor declares as a pane or a bar (guides/apps/editor.md, guides/beui/docking.md) has a name, and the menu lists them in one group, ticked while shown, for every app that has any, with nothing to write in an app but the name and whether it starts shown. What is turned off is kept with the view's state, as where a bar was moved to is. A bar turned off gives its room back, and everything in it stays reachable: by this menu, the palette or a key. A pane or bar that only shows at times (a selection's bar, a find bar) isn't listed. On a phone's menu too. Remove what apps have of their own for it. No bar may be turned off so that there is no way back.",
+      "branch": "b/69-an-app-s-menu-turns",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811628,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 70,
+      "title": "The canvas: templates for what one makes, and no profile bar at first",
+      "body": "- The bar that switches the canvas's profile (Prototyping, Vector, Raster; root/mode.rs) starts hidden; the ⋯ menu turns it on, as any bar.\n- New offers the canvas as what one wants to make, each a template of the manifest that starts in its profile with what suits it: **Mockup** (Prototyping), **Vector drawing** and **Raster drawing**. A fourth, Sheet, comes with the task for spreadsheets. They stand under a heading Canvas in More kinds; the tile Canvas among the common kinds makes a mockup. A template gives an empty canvas that is ready (the profile, a raster one's size and layer, a sensible first tool), not one with example content.\n- decisions/canvas_profile_belongs_to_the_viewer.md stands: the template sets what the document remembers as last used.",
+      "branch": "b/70-the-canvas-templates-for-what",
+      "builder": "canvas",
+      "after": [
+        69
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811628,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 71,
+      "title": "New makes a calendar, a board or a list, not a \"database\"",
+      "body": "The user: setting up a database is confusing. In New, in place of the one entry Database, there is one for each way to see a table, named as what it is: **Spreadsheet, Calendar, Kanban, Database** (the list) and **Chart**. Each makes one block (decisions/a_table_is_one_block.md) whose own view is of that kind, with the few fields that kind needs so that one can start at once (a calendar's title and date, a board's status with three choices, a chart's two numbers), its own icon, and no set-up to go through. Spreadsheet makes the table's spreadsheet view for now; another task has it make a sheet on a canvas. Spreadsheet, Calendar and Kanban are among the common tiles, Database and Chart under More kinds, unless it looks wrong: the tiles stay whole rows.\n\nThen **Developer**: a last row of More kinds that opens a page of its own, as More kinds does from New. In it goes what a person who doesn't write apps has no use for: the bare database if it still differs from those above, Database Schema, beui demo, Triangle, Counter, Pan and Zoom, Debug view, Game Module, and whatever else fits by the same measure; say in the report what you moved and what you left. It takes the place of the category \"debug\". What is typed still finds them, below everything else. Linking a second view to a table that is there is done from the table, not from New: see that it can be.\nPaintings of New, More kinds and Developer, wide and on a phone.",
+      "branch": "b/71-new-makes-a-calendar-a",
+      "builder": "picker",
+      "after": [],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811628,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 72,
+      "title": "The database's views, designed anew: the design",
+      "body": "The user: \"we should redo designs for the database view and all of its kinds because it is so bad, the whole thing is a mess.\" This task is the design, no code: look at every state there is today (be-app-database's paintings, and the app itself with 0, 5 and 2,000 rows, 3 and 15 fields, wide and on a phone), write down what is wrong with each, and design the whole anew: the frame they share (the title, the views, search, filter, sort, grouping, New, the fields, a row's page) and each kind: spreadsheet, calendar (day, week, month), kanban, list, chart. What to start from: what one sees first is one's own rows, not controls; what every kind does the same stands at the same place; each is good at what it is for, as the best programs for that one thing are; an empty one says what to do. It uses the app's look (guides/beui/components.md), and the design of sheets (https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT) for the spreadsheet: decide whether the spreadsheet view stays a thing of its own beside a sheet on a canvas.\nHand it over as a claude.ai artifact, a page with working mock-ups at a desktop's and a phone's size, light and dark, with made-up rows, and its link in the report; and as projects/be3/plans/database_views.md, which says what is built in which steps and doesn't need the artifact to be understood. The orchestrator shows it to the user and makes the steps into tasks.",
+      "branch": "b/72-the-database-s-views-designed",
+      "builder": "canvas",
+      "after": [
+        42
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811628,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 73,
+      "title": "New's Spreadsheet makes a sheet on a canvas",
+      "body": "With the Sheets profile there, the canvas gets its fourth template, Sheet: a canvas in that profile with one empty table, its first cell ready to be typed in. New's Spreadsheet makes that, in place of a table's spreadsheet view (the user: \"this should actually make a canvas spreadsheet rather than a spreadsheet database view\"); there is one entry for it, not two. What opens a .csv or pastes a table as a new block follows, if it makes sense; say so in the report.",
+      "branch": "b/73-new-s-spreadsheet-makes-a",
+      "builder": "canvas",
+      "after": [
+        61,
+        70,
+        71
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811628,
       "review": null,
       "commit": null,
       "report": "",
