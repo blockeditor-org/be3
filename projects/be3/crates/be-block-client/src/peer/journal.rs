@@ -354,6 +354,19 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.open_edits(block)
     }
 
+    /// The run the entries of `journal` were numbered in: a merge starts a run on itself, where the
+    /// one before stood, and what that numbered past what the merge holds is kept as the new run's.
+    pub fn began(&self, journal: &Journal) -> Result<u64, ClientError> {
+        let commit = (journal.base.commit).map(|commit| self.refs.replaced(commit));
+        let counted = match commit {
+            Some(commit) => self.commits.counted(commit, journal.run.order)?,
+            None => None,
+        };
+        Ok(counted
+            .filter(|counted| counted.1 == journal.base.sequence)
+            .map_or(journal.run.number, |counted| counted.0))
+    }
+
     /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
     /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
     /// journal, or kept with its waiting commits as that moved on (`refs::InJournals::numbered`),
@@ -390,15 +403,7 @@ impl<S: ObjectStore> Peer<S> {
             if beside {
                 continue;
             }
-            // A merge starts a run on itself, where the one before stood, and what that numbered
-            // past what the merge holds is kept as the new run's.
-            let counted = match commit {
-                Some(commit) => self.commits.counted(commit, shared.order)?,
-                None => None,
-            };
-            let began = counted
-                .filter(|counted| counted.1 == journal.base.sequence)
-                .map_or(journal.run.number, |counted| counted.0);
+            let began = self.began(&journal)?;
             held.push((commit, journal, began));
         }
         let (run, mut through) = match shared.unanswered.is_empty() {

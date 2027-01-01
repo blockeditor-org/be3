@@ -1,5 +1,7 @@
 use be_block_commit::{CommitId, Run};
-use be_sdk_type_api::{Description, JournalStart, Merging, Recipients, ReplicaId, Status, Written};
+use be_sdk_type_api::{
+    Description, JournalStart, Merging, Recipients, Replaced, ReplicaId, Status, Written,
+};
 
 pub(crate) type Token = u64;
 
@@ -80,7 +82,7 @@ pub(crate) enum Effect {
         /// The commit the replica is on, which `local` is or was stashed on.
         on: Option<CommitId>,
         /// The commit of the last replacement `local` holds past `on`, and its number.
-        replaced: Option<(CommitId, u64)>,
+        replaced: Option<Replaced>,
         /// The last number `local` holds of the order.
         sealed: u64,
         run: Run,
