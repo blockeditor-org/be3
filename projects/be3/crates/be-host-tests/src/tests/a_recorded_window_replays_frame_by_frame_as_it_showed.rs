@@ -59,6 +59,15 @@ fn a_recorded_window_replays_frame_by_frame_as_it_showed() {
         .iter()
         .find(|guest| guest.guest == "be3.infinite-canvas");
     let canvas = canvas.expect("the app is in it").path[0];
+    // While its app drew late the window showed an older picture of it, and its latest in the end.
+    let held = frames.iter().filter_map(|frame| {
+        let mut layers = frame.layers.iter();
+        let shows = layers.find(|layer| layer.surface.instance() == Some(canvas));
+        shows.map(|layer| layer.held)
+    });
+    let held: Vec<bool> = held.collect();
+    assert!(held.contains(&true), "none shows an older one: {held:?}");
+    assert_eq!(held.last(), Some(&false), "it never caught up: {held:?}");
     let first = frames.iter().find(|frame| {
         let mut layers = frame.layers.iter();
         layers.any(|layer| layer.surface.instance() == Some(canvas))
