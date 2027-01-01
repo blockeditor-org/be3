@@ -347,7 +347,13 @@ pub(crate) fn FilesCollection(
                         })
                     }}
                     editing={renaming.editing()}
-                    drag={Func::new(move |keys: Vec<RowKey>| carried(tools, &keys))}
+                    drag={Func::new(move |keys: Vec<RowKey>| {
+                        carried(tools, &keys, move |carried| {
+                            view! {
+                                <CarriedNote tools carried />
+                            }
+                        })
+                    })}
                     drops={row_drops(tools)}
                     pastes={move |key: RowKey| {
                         match tree.find(&key).is_some_and(|row| row.can_add) {
@@ -421,8 +427,12 @@ fn open_row(tools: RowTools, open: CollectionOpen<RowKey>) {
     }
 }
 
-/// What carries the rows of `keys`, if any shows a block.
-fn carried(tools: RowTools, keys: &[RowKey]) -> Option<Carry> {
+/// What carries the rows of `keys`, if any shows a block, with `note` beneath them.
+fn carried(
+    tools: RowTools,
+    keys: &[RowKey],
+    note: impl Fn(Carried) -> NodeId + 'static,
+) -> Option<Carry> {
     let RowTools { editor, tree, .. } = tools;
     let rows = each_once(topmost(tree, keys));
     let named = match &rows[..] {
@@ -450,11 +460,7 @@ fn carried(tools: RowTools, keys: &[RowKey]) -> Option<Carry> {
         _ => None,
     };
     let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
-    let carry = Carry::new(carried.clone()).noted(move || {
-        view! {
-            <CarriedNote tools carried={carried.clone()} />
-        }
-    });
+    let carry = Carry::new(carried.clone()).noted(move || note(carried.clone()));
     let items = vec![blocks.to_item()];
     Some(match opens {
         Some(open) => {
