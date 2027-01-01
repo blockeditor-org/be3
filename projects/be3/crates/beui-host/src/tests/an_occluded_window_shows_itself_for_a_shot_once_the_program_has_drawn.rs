@@ -2,7 +2,6 @@ use super::*;
 use crate::native::Document;
 use crate::native::drive::{Drive, Reply, ask};
 use be_lib_window_dummy::Simulation;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::WindowSize;
@@ -118,7 +117,7 @@ fn an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn() {
         )
         .expect("the renderer loads");
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     runner.present();
     assert_eq!(seen.take(), [false], "nobody looks at an occluded window");
     assert_eq!(prepared.get(), 0, "an unseen frame is not drawn");
@@ -129,7 +128,7 @@ fn an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn() {
     let reply = loop {
         frames += 1;
         assert!(frames < 10, "the shot was never taken");
-        runner.frame(&mut window, SafeArea::default());
+        runner.frame(&mut window);
         runner.present();
         if let Poll::Ready(reply) = answered.as_mut().poll(&mut waiting) {
             break reply;
@@ -149,7 +148,7 @@ fn an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn() {
         "each frame the shot is looked at is drawn"
     );
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         seen.take(),
         [false],

@@ -10,7 +10,7 @@ use crate::native::testing::Showing;
 use crate::unstyled::Window;
 use crate::{WindowHandle, WindowId};
 use be_lib_window_dummy::{Simulation, side_by_side};
-use be_lib_window_system::app::{App, SafeArea};
+use be_lib_window_system::app::App;
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::WindowSize;
@@ -74,8 +74,8 @@ fn each_window_of_a_display_is_shot_and_paced_like_the_main_one() {
     let app = Rc::new(RefCell::new(app));
     let frame = || {
         let (mut app, mut platform) = (app.borrow_mut(), platform.borrow_mut());
-        app.frame(&mut *platform, SafeArea::default());
-        platform.place(app.windows());
+        app.frame(&mut *platform);
+        platform.place(&mut **app);
         app.present();
     };
     for _ in 0..3 {

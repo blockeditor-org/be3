@@ -607,7 +607,7 @@ impl InSpace {
             self.runner.push(input);
         }
         self.runner
-            .frame(&mut Nowhere, be_lib_window_system::app::SafeArea::default());
+            .frame(&mut Nowhere);
         ::beui_reactive::flush();
     }
 
@@ -623,7 +623,7 @@ impl InSpace {
             self.runner.push(controller);
         }
         self.runner
-            .frame(&mut Nowhere, be_lib_window_system::app::SafeArea::default());
+            .frame(&mut Nowhere);
         ::beui_reactive::flush();
     }
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
-use be_lib_window_system::app::{App, SafeArea, Waker};
+use be_lib_window_system::app::{App, Waker};
 use be_lib_window_system::platform::{PlatformHandle, Surface, SurfaceLease, WindowHandle};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
@@ -69,6 +69,6 @@ fn a_leased_surface_stays_leased_while_its_renderer_loads() {
 
     app.resumed(&mut platform).expect("the renderer loads");
     assert!(!lease.held(), "the OS may take it back once it loaded");
-    App::frame(&mut app, &mut platform, SafeArea::default())
+    App::frame(&mut app, &mut platform)
         .expect("a frame runs on the leased surface");
 }

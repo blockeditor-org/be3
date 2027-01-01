@@ -52,6 +52,8 @@ driven without code of its own:
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
 - `BEUI_HEADLESS_DISPLAYS=WxH[@SCALE],WxH[@SCALE]...`, headless only: displays side by side, the
   main window the first's (projects/be3/guides/beui/platforms.md, Windows).
+- `BEUI_HEADLESS_TOP_LEVELS=1`, headless only: opens top-level windows on request, as a phone
+  does (projects/be3/guides/beui/platforms.md, Top-level windows).
 - `BEUI_HEADLESS_EPAPER=1`, headless only: an e-paper tablet, as the PineNote is
   (projects/be3/guides/pinenote.md): no keyboard attached, a touchscreen, the E-paper theme and
   instant motion.

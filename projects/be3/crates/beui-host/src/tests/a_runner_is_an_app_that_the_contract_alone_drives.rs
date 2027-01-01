@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::*;
-use be_lib_window_system::app::{AccessibilityRequest, App, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{AccessibilityRequest, App, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{PlatformHandle, Surface, WindowHandle};
 use beui_runner::Runner;
@@ -107,7 +107,7 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
         provided: create_signal(false),
     };
     assert!(
-        app.frame(&mut platform, SafeArea::default()).is_none(),
+        app.frame(&mut platform).is_none(),
         "no frame runs before the window exists"
     );
 
@@ -122,7 +122,7 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
         Some(7),
         "the program finds what it provided"
     );
-    app.frame(&mut platform, SafeArea::default())
+    app.frame(&mut platform)
         .expect("a frame runs once the window exists");
     assert_eq!(frames.get_untracked(), 1);
 
@@ -133,17 +133,17 @@ fn a_runner_is_an_app_that_the_contract_alone_drives() {
         scale: 1.0,
     });
     assert!(app.has_events(), "an event waits for the next frame");
-    app.frame(&mut platform, SafeArea::default());
+    app.frame(&mut platform);
     assert_eq!(keys.get_untracked(), 1, "the program hears the event");
     assert!(!app.has_events());
 
-    app.accessibility(AccessibilityRequest::InitialTree);
-    app.accessibility(AccessibilityRequest::Deactivated);
+    app.accessibility(WindowId::MAIN, AccessibilityRequest::InitialTree);
+    app.accessibility(WindowId::MAIN, AccessibilityRequest::Deactivated);
     assert!(
         app.close_requested(),
         "a program that does not refuse closes"
     );
     assert!(app.exited());
-    assert!(app.frame(&mut platform, SafeArea::default()).is_none());
+    assert!(app.frame(&mut platform).is_none());
     assert_eq!(app.outcome(), Ok(()));
 }

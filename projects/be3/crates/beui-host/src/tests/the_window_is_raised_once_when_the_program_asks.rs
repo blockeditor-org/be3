@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -9,7 +8,7 @@ use beui_runner::renderer::Loaded;
 struct Window(Signal<usize>);
 
 impl PlatformHandle for Window {
-    fn raise_window(&mut self) {
+    fn raise_window(&mut self, _window: WindowId) {
         self.0.update(|raised| *raised += 1);
     }
 }
@@ -41,7 +40,7 @@ fn the_window_is_raised_once_when_the_program_asks() {
         .expect("the renderer loads");
     let mut window = Window(raised);
     let mut frame = |runner: &mut Runner| {
-        runner.frame(&mut window, SafeArea::default());
+        runner.frame(&mut window);
     };
 
     frame(&mut runner);

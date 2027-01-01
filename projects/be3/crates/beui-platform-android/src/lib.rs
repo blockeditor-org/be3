@@ -1,8 +1,10 @@
 #![cfg(target_os = "android")]
 
+mod activity;
 mod clipboard;
 mod hint_session;
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::ffi::CString;
 use std::fs::File;
@@ -15,8 +17,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryR
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
-use accesskit_android::InjectingAdapter;
+use accesskit::{ActionRequest, TreeUpdate};
 use jni::errors::{Error as JniError, LogErrorAndDefault};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::refs::Global;
@@ -29,15 +30,17 @@ use raw_window_handle as rwh;
 
 use be_lib_geometry::{Vec2, pos2, vec2};
 use be_lib_ui_types::WindowId;
-use be_lib_ui_types::clipboard::formats;
+use be_lib_ui_types::window::WindowReport;
 use be_lib_ui_types::{
-    BackEdge, BackGesture, ImeArea, ImeEvent, ImeText, Input, Key, Keystroke, Modifiers, Pen,
+    BackEdge, BackGesture, ImeEvent, Input, Key, Keystroke, Modifiers, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
 use be_lib_ui_types::{ClipItem, FileSave};
 use be_lib_ui_types::{DroppedFile, FilePick, FileSource};
 use be_lib_ui_types::{MainPointer, Motion, PreferenceLayer, TextScale, ThemeKind};
-use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Waker};
+use be_lib_window_system::app::{
+    AccessibilityRequest, App, AppWindow, Lifecycle, SafeArea, Setup, Waker,
+};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::Event;
@@ -47,7 +50,9 @@ use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
-use be_lib_window_system::window::{Readiness, Refreshed, SystemBars, WindowState};
+use be_lib_window_system::top_level::TopLevels;
+use be_lib_window_system::window::{Readiness, Refreshed, WindowState};
+use activity::Shown;
 use clipboard::Clipboard;
 
 const SURFACE_DETACH_WAIT: Duration = Duration::from_millis(100);
@@ -100,22 +105,33 @@ impl AndroidApp {
 }
 
 enum Message {
-    View(Arc<Global<JObject<'static>>>),
-    Surface {
-        window: NativeWindow,
-        lease: u64,
-        width: u32,
-        height: u32,
-        density: f32,
+    /// What happened in one of the windows.
+    In(WindowId, Happened),
+    Preferences(PreferenceLayer),
+    Lifecycle(Lifecycle),
+    /// What is held as the touch, pen or scroll after it happens.
+    Held(Modifiers),
+    /// The display refreshes, as `Runner::ask_refresh` asked to hear, at its time now, of which
+    /// Android's main thread told the program at `told`.
+    Refresh {
+        at: Instant,
+        told: Instant,
+        interval: Option<Duration>,
     },
+    Wake,
+}
+
+enum Happened {
+    View(Arc<Global<JObject<'static>>>),
+    /// The person closed it, its card or its activity, and nothing shows it.
+    Closed,
+    Surface(HandedSurface),
     SurfaceGone(SyncSender<()>),
     /// `surfaceRedrawNeededAsync`'s `drawingFinished`, run once a frame is on the
     /// surface.
     RedrawNeeded(Global<JObject<'static>>),
     Insets(SafeArea),
-    Preferences(PreferenceLayer),
     Focus(bool),
-    Lifecycle(Lifecycle),
     Touch {
         device: jint,
         id: jint,
@@ -133,8 +149,6 @@ enum Message {
         at: Instant,
     },
     Scroll(Vec2),
-    /// What is held as the touch, pen or scroll after it happens.
-    Held(Modifiers),
     Key {
         key: Option<Key>,
         pressed: bool,
@@ -152,22 +166,24 @@ enum Message {
     Back(BackGesture),
     InitialTreeRequested,
     Action(ActionRequest),
-    /// The display refreshes, as `Runner::ask_refresh` asked to hear, at its time now, of which
-    /// Android's main thread told the program at `told`.
-    Refresh {
-        at: Instant,
-        told: Instant,
-        interval: Option<Duration>,
-    },
-    Wake,
+}
+
+/// A window's surface, as Android handed it over.
+struct HandedSurface {
+    surface: NativeWindow,
+    /// Ended by `surfaceDestroyed`, which returns once the renderer has let the surface go.
+    lease: Arc<SurfaceLease>,
+    handed: u64,
+    width: u32,
+    height: u32,
+    density: f32,
 }
 
 struct Shared {
     sender: Sender<Message>,
     receiver: Mutex<Option<Receiver<Message>>>,
-    /// Ended by `surfaceDestroyed`, which returns once the renderer has let the
-    /// surface go.
-    lease: Arc<SurfaceLease>,
+    /// The lease of each window's surface.
+    leases: Mutex<HashMap<WindowId, Arc<SurfaceLease>>>,
     /// Set by the runner, under this lock, before its last look at the queue,
     /// so a message is either taken in or refused (`send`), never lost.
     stopped: Mutex<bool>,
@@ -175,7 +191,11 @@ struct Shared {
 
 static SHARED: OnceLock<Shared> = OnceLock::new();
 static STARTED: AtomicBool = AtomicBool::new(false);
-static ACTIVITY: Mutex<Option<Global<JObject<'static>>>> = Mutex::new(None);
+/// The activity that shows the main window, and the one the person was in last.
+static MAIN_ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
+static FRONT_ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
+
+type Activity = Arc<Global<JObject<'static>>>;
 static PICKS: Mutex<Vec<FilePickAnswer>> = Mutex::new(Vec::new());
 static SAVES: Mutex<Vec<FileSaveAnswer>> = Mutex::new(Vec::new());
 
@@ -187,29 +207,55 @@ pub fn java_failed(error: &JniError) {
 /// Calls accesskit's adapter in a frame of Java references of its own. The adapter makes one to the
 /// view each time and leaves it to its thread's return to Java, which the program's never does: the
 /// view, and its activity, would be held for ever.
-fn in_frame(vm: &JavaVM, call: impl FnOnce()) {
-    let called = vm.attach_current_thread(|_| -> Result<(), JniError> {
-        call();
-        Ok(())
+fn in_frame(call: impl FnOnce()) {
+    let called = JavaVM::singleton().and_then(|vm| {
+        vm.attach_current_thread(|_| -> Result<(), JniError> {
+            call();
+            Ok(())
+        })
     });
     if let Err(error) = called {
         java_failed(&error);
     }
 }
 
-/// Calls `call` with the program's activity, from any thread. What it holds is a reference of its
-/// own: `nativeCreate` lets go of the last activity as it is made again, on Android's thread.
+/// Calls `call` with the activity that shows the program's main window, whose class is the
+/// program's, from any thread: seen or not, for what is the program's as one.
 pub fn on_activity<T>(
     call: impl for<'local> FnOnce(&mut Env<'local>, &JObject<'local>) -> Result<T, JniError>,
 ) -> Result<T, JniError> {
+    with_activity(&MAIN_ACTIVITY, call)
+}
+
+/// Calls `call` with the activity the person was in last, from any thread: for what opens over it
+/// or beside it.
+pub fn on_front_activity<T>(
+    call: impl for<'local> FnOnce(&mut Env<'local>, &JObject<'local>) -> Result<T, JniError>,
+) -> Result<T, JniError> {
+    with_activity(&FRONT_ACTIVITY, call)
+}
+
+/// What it holds meanwhile is a reference of its own: Android's thread lets go of the last
+/// activity as another takes its place.
+fn with_activity<T>(
+    activity: &Mutex<Option<Activity>>,
+    call: impl for<'local> FnOnce(&mut Env<'local>, &JObject<'local>) -> Result<T, JniError>,
+) -> Result<T, JniError> {
+    let activity = lock(activity).clone();
+    let activity = activity.ok_or(JniError::NullPtr("the activity"))?;
     JavaVM::singleton()?.attach_current_thread_for_scope(|env| {
-        let activity = {
-            let current = ACTIVITY.lock().unwrap_or_else(PoisonError::into_inner);
-            let current = current.as_ref().ok_or(JniError::NullPtr("the activity"))?;
-            env.new_local_ref(current)?
-        };
+        let activity = env.new_local_ref(activity.as_obj())?;
         call(env, &activity)
     })
+}
+
+fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The lease of `window`'s surface, the same as long as the window is open.
+fn lease(window: WindowId) -> Arc<SurfaceLease> {
+    Arc::clone(lock(&shared().leases).entry(window).or_default())
 }
 
 fn shared() -> &'static Shared {
@@ -218,7 +264,7 @@ fn shared() -> &'static Shared {
         Shared {
             sender,
             receiver: Mutex::new(Some(receiver)),
-            lease: SurfaceLease::new(),
+            leases: Mutex::default(),
             stopped: Mutex::new(false),
         }
     })
@@ -235,7 +281,8 @@ fn send(message: Message) -> bool {
     !*stopped && shared.sender.send(message).is_ok()
 }
 
-/// Android's window system: the activity's one surface, which the OS takes back as it pleases
+/// Android's window system: an activity for each of the program's windows (`Shown`), the main one's
+/// and a task for each other it opens (`TopLevels`), whose surface the OS takes back as it pleases
 /// (`Surface::Leased`).
 pub struct Android;
 
@@ -259,22 +306,12 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     let mut runner = Runner {
         app,
         platform: AndroidPlatform {
-            vm: JavaVM::singleton()?,
-            view: None,
-            accessibility: None,
             clipboard: Clipboard::new(),
-            ime_serial: 0,
-            sent_ime: None,
-            keyboard_shown: std::cell::Cell::new(false),
-            revealed: false,
-            light_bars: None,
-            redraws: Vec::new(),
-            surface: None,
+            windows: vec![Shown::new(WindowId::MAIN)],
+            front: WindowId::MAIN,
             hints: hint_session::Hints::default(),
         },
-        window: None,
-        density: 1.0,
-        safe_area: SafeArea::default(),
+        focused: None,
         next_update: None,
         redraw: false,
         refreshes: Refreshes::default(),
@@ -291,11 +328,8 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
 struct Runner {
     app: Box<dyn App>,
     platform: AndroidPlatform,
-    /// The surface the app draws into, and its lease.
-    window: Option<(NativeWindow, u64)>,
-    /// The surface's pixels per logical pixel, which its input is at.
-    density: f32,
-    safe_area: SafeArea,
+    /// The window that has the keyboard, which none has while another app does.
+    focused: Option<WindowId>,
     next_update: Option<Instant>,
     redraw: bool,
     refreshes: Refreshes,
@@ -318,21 +352,69 @@ struct Refreshes {
 }
 
 struct AndroidPlatform {
-    vm: JavaVM,
-    view: Option<Arc<Global<JObject<'static>>>>,
-    accessibility: Option<InjectingAdapter>,
     clipboard: Clipboard,
-    ime_serial: u64,
-    sent_ime: Option<(Option<ImeText>, u64)>,
-    keyboard_shown: std::cell::Cell<bool>,
-    /// Whether the activity was told that its window has something to show (`reveal`).
-    revealed: bool,
-    light_bars: Option<bool>,
-    /// What Android waits on before it shows the surface (`Message::RedrawNeeded`).
-    redraws: Vec<Global<JObject<'static>>>,
-    /// The surface it was handed last, its lease and its size in pixels, while it lasts.
-    surface: Option<(NativeWindow, u64, u32, u32)>,
+    /// The app's windows that Android was asked to show: the main one first.
+    windows: Vec<Shown>,
+    /// The one the person was in last, which what opens over the program opens over.
+    front: WindowId,
     hints: hint_session::Hints,
+}
+
+impl AndroidPlatform {
+    fn shown(&self, window: WindowId) -> Option<&Shown> {
+        self.windows.iter().find(|shown| shown.window == window)
+    }
+
+    fn shown_mut(&mut self, window: WindowId) -> Option<&mut Shown> {
+        self.windows.iter_mut().find(|shown| shown.window == window)
+    }
+
+    fn front(&self) -> &Shown {
+        self.shown(self.front).unwrap_or(&self.windows[0])
+    }
+
+    /// Opens a task for each window of `app`'s that is to be a top-level one, and closes those of
+    /// the ones it no longer has.
+    fn follow(&mut self, app: &dyn App) {
+        let wanted = |window: &AppWindow| {
+            window.id.is_main() || window.placement == TopLevels::placement()
+        };
+        let windows = app.windows();
+        let gone = self.windows.extract_if(.., |shown| {
+            let mut windows = windows.iter();
+            !windows.any(|window| window.id == shown.window && wanted(window))
+        });
+        for shown in gone.collect::<Vec<_>>() {
+            activity::close(shown.window);
+            self.forget(shown);
+        }
+        for window in windows.iter().filter(|window| wanted(window)) {
+            if self.shown(window.id).is_none() {
+                self.windows.push(Shown::new(window.id));
+                activity::show(window.id);
+            }
+        }
+    }
+
+    /// Lets go of what showed a window that is gone.
+    fn forget(&mut self, shown: Shown) {
+        lock(&shared().leases).remove(&shown.window);
+        if self.front == shown.window {
+            self.front = WindowId::MAIN;
+        }
+        shown.end();
+    }
+
+    /// Whether any window has a surface to draw into.
+    fn seen(&self) -> bool {
+        self.windows.iter().any(|shown| shown.surface.is_some())
+    }
+
+    fn drawn(&mut self) {
+        for shown in &mut self.windows {
+            shown.drawn();
+        }
+    }
 }
 
 impl PlatformHandle for AndroidPlatform {
@@ -344,17 +426,25 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn surface(&self, window: WindowId) -> Option<Surface> {
-        let (surface, handed, _, _) = self.surface.as_ref().filter(|_| window == WindowId::MAIN)?;
+        let handed = self.shown(window)?.surface.as_ref()?;
         Some(Surface::Leased {
-            window: Arc::new(SurfaceWindow(surface.clone())) as Arc<dyn WindowHandle>,
-            lease: Arc::clone(&shared().lease),
-            handed: *handed,
+            window: Arc::new(SurfaceWindow(handed.surface.clone())) as Arc<dyn WindowHandle>,
+            lease: Arc::clone(&handed.lease),
+            handed: handed.handed,
         })
     }
 
     fn window_size(&self, window: WindowId) -> Option<(u32, u32)> {
-        let (_, _, width, height) = self.surface.as_ref().filter(|_| window == WindowId::MAIN)?;
-        Some((*width, *height))
+        let handed = self.shown(window)?.surface.as_ref()?;
+        Some((handed.width, handed.height))
+    }
+
+    fn provide(&self, setup: &mut Setup) {
+        setup.provide(TopLevels);
+    }
+
+    fn raise_window(&mut self, window: WindowId) {
+        activity::show(window);
     }
 
     fn copy(&mut self, clip: Clip) {
@@ -366,7 +456,7 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn share(&mut self, clip: Clip) {
-        AndroidPlatform::share(self, &clip);
+        self.front().share(&clip);
     }
 
     fn frame_worked(&mut self, threads: &[i32], worked: Duration, refresh: Duration) -> bool {
@@ -374,20 +464,7 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
-        let failed = |why: &str| Unopened::Failed(format!("Could not open a browser: {why}."));
-        let view = self.view.as_ref().ok_or_else(|| failed("no window"))?;
-        self.vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                let url = env.new_string(url)?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("openLink"),
-                    jni_sig!("(Ljava/lang/String;)V"),
-                    &[JValue::Object(&url)],
-                )?;
-                Ok(())
-            })
-            .map_err(|error| failed(&error.to_string()))
+        self.front().open_link(url)
     }
 
     fn has_share_sheet(&self) -> bool {
@@ -395,30 +472,16 @@ impl PlatformHandle for AndroidPlatform {
     }
 
     fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
-        AndroidPlatform::pick_file(self, request, answer);
+        self.front().pick_file(request, answer);
     }
 
     fn save_file(&mut self, request: FileSaveRequest, answer: FileSaveAnswer) {
-        AndroidPlatform::save_file(self, request, answer);
+        self.front().save_file(request, answer);
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        if window.requests.handles_back != shown.requests.handles_back {
-            self.set_back_handled(window.requests.handles_back);
-        }
-        self.sync_ime(window.requests.ime.as_ref());
-        // What it is asked for: again once another field, or the same one unmasked, asks.
-        let asks = |window: &WindowState| {
-            let ime = window.requests.ime.as_ref();
-            ime.filter(|area| area.keyboard.shown())
-                .map(|area| (area.keyboard, area.masked, takes_images(window)))
-        };
-        let (wanted, asked) = (asks(window), asks(shown));
-        if wanted != asked {
-            self.set_keyboard(wanted.is_some(), window);
-        }
-        if window.requests.keyboard_toggles != shown.requests.keyboard_toggles {
-            self.set_keyboard(!self.keyboard_shown.get(), window);
+    fn show_window(&mut self, window: WindowId, state: &WindowState, last: &WindowState) {
+        if let Some(shown) = self.shown_mut(window) {
+            shown.show(state, last);
         }
     }
 
@@ -426,297 +489,9 @@ impl PlatformHandle for AndroidPlatform {
         true
     }
 
-    fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
-        let Some(accessibility) = &mut self.accessibility else {
-            return;
-        };
-        in_frame(&self.vm, || {
-            accessibility.update_if_active(|| {
-                let update = tree();
-                // accesskit panics on a duplicate child without saying whose: name both parents.
-                debug_assert!(
-                    be_lib_window_system::accessibility::duplicate_child(&update).is_none(),
-                    "the tree update lists a child twice (child, first parent, second parent): {:?}",
-                    be_lib_window_system::accessibility::duplicate_child(&update)
-                );
-                update
-            });
-        });
-    }
-}
-
-/// Whether an image can be pasted where the focus is.
-fn takes_images(window: &WindowState) -> bool {
-    let mut pastes = window.requests.pastes.iter();
-    pastes.any(|format| format == formats::PNG)
-}
-
-// unsafe(ffi)
-impl AndroidPlatform {
-    /// Calls into Java where nothing waits on what comes of it, and says whether that went.
-    fn tell_java(&self, call: impl FnOnce(&mut Env) -> Result<(), JniError>) -> bool {
-        let told = self.vm.attach_current_thread(call);
-        if let Err(error) = &told {
-            java_failed(error);
-        }
-        told.is_ok()
-    }
-
-    fn sync_ime(&mut self, ime: Option<&ImeArea>) {
-        let sent = (ime.and_then(|area| area.text.clone()), self.ime_serial);
-        if self.sent_ime.as_ref() != Some(&sent) {
-            self.set_ime_text(sent.0.as_ref(), sent.1);
-            self.sent_ime = Some(sent);
-        }
-    }
-
-    /// Tells Android the surface has a frame on it, or that none is coming.
-    fn drawn(&mut self) {
-        if self.redraws.is_empty() {
-            return;
-        }
-        let redraws = std::mem::take(&mut self.redraws);
-        self.tell_java(|env| {
-            for finished in &redraws {
-                env.call_method(finished.as_obj(), jni_str!("run"), jni_sig!("()V"), &[])?;
-            }
-            Ok(())
-        });
-    }
-
-    /// Lets the activity's window be drawn, over the system's splash screen, now that there is
-    /// something in it (`BeuiActivity.keepUnseen`).
-    fn reveal(&mut self) {
-        if self.revealed {
-            return;
-        }
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.revealed = self.tell_java(|env| {
-            env.call_method(view.as_obj(), jni_str!("reveal"), jni_sig!("()V"), &[])?;
-            Ok(())
-        });
-    }
-
-    /// Shows the keyboard for what has the focus of `window`, or puts it away. It offers images
-    /// (stickers, screenshots) where they can be pasted.
-    fn set_keyboard(&self, shown: bool, window: &WindowState) {
-        let ime = window.requests.ime.as_ref();
-        self.keyboard_shown.set(shown);
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.tell_java(|env| {
-            env.call_method(
-                view.as_obj(),
-                jni_str!("setKeyboard"),
-                jni_sig!("(ZZZ)V"),
-                &[
-                    JValue::Bool(shown),
-                    JValue::Bool(ime.is_some_and(|area| area.masked)),
-                    JValue::Bool(takes_images(window)),
-                ],
-            )?;
-            Ok(())
-        });
-    }
-
-    fn set_ime_text(&self, text: Option<&ImeText>, serial: u64) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        let offset = |index: usize| jlong::try_from(index).unwrap_or(jlong::MAX);
-        self.tell_java(|env| {
-            let (start, value, selection, composing) = match text {
-                Some(text) => (
-                    offset(text.start),
-                    env.new_string(&text.text)?,
-                    (offset(text.selection.start), offset(text.selection.end)),
-                    text.composing
-                        .as_ref()
-                        .map_or((-1, -1), |range| (offset(range.start), offset(range.end))),
-                ),
-                None => (0, env.new_string("")?, (0, 0), (-1, -1)),
-            };
-            env.call_method(
-                view.as_obj(),
-                jni_str!("setImeText"),
-                jni_sig!("(JLjava/lang/String;JJJJJ)V"),
-                &[
-                    JValue::Long(start),
-                    JValue::Object(&value),
-                    JValue::Long(selection.0),
-                    JValue::Long(selection.1),
-                    JValue::Long(composing.0),
-                    JValue::Long(composing.1),
-                    JValue::Long(jlong::try_from(serial).unwrap_or(jlong::MAX)),
-                ],
-            )?;
-            Ok(())
-        });
-    }
-
-    fn sync_bars(&mut self, bars: SystemBars) {
-        let light = bars == SystemBars::Light;
-        if self.light_bars == Some(light) {
-            return;
-        }
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.light_bars = Some(light);
-        self.tell_java(|env| {
-            env.call_method(
-                view.as_obj(),
-                jni_str!("setLightBars"),
-                jni_sig!("(Z)V"),
-                &[JValue::Bool(light)],
-            )?;
-            Ok(())
-        });
-    }
-
-    fn set_back_handled(&self, handled: bool) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.tell_java(|env| {
-            env.call_method(
-                view.as_obj(),
-                jni_str!("setBackHandled"),
-                jni_sig!("(Z)V"),
-                &[JValue::Bool(handled)],
-            )?;
-            Ok(())
-        });
-    }
-
-    /// Sends the clip's plain text with an `ACTION_SEND` intent, through the system's chooser.
-    fn share(&self, clip: &Clip) {
-        let (Some(view), Some(text)) = (&self.view, clip.plain_text()) else {
-            return;
-        };
-        self.tell_java(|env| {
-            let text = env.new_string(&text)?;
-            env.call_method(
-                view.as_obj(),
-                jni_str!("share"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&text)],
-            )?;
-            Ok(())
-        });
-    }
-
-    fn finish_activity(&self) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        self.tell_java(|env| {
-            env.call_method(
-                view.as_obj(),
-                jni_str!("finishActivity"),
-                jni_sig!("()V"),
-                &[],
-            )?;
-            Ok(())
-        });
-    }
-
-    fn pick_file(&self, request: FilePickRequest, answer: FilePickAnswer) {
-        let Some(view) = &self.view else {
-            answer.send(Err("Choosing a file is unavailable right now".into()));
-            return;
-        };
-        let id = request.id;
-        PICKS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(answer);
-        let started = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                let mime_types = env.new_string(request.filter.mime_types.join(","))?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("pickFile"),
-                    jni_sig!("(JLjava/lang/String;)V"),
-                    &[
-                        JValue::Long(id.0.cast_signed()),
-                        JValue::Object(&mime_types),
-                    ],
-                )?;
-                Ok(())
-            });
-        if let Err(error) = started
-            && let Some(answer) = take_pick(id)
-        {
-            answer.send(Err(format!("Could not open a file picker: {error}")));
-        }
-    }
-
-    fn save_file(&self, request: FileSaveRequest, answer: FileSaveAnswer) {
-        let Some(view) = &self.view else {
-            answer.send(FileSave::Failed(
-                "Saving a file is unavailable right now".into(),
-            ));
-            return;
-        };
-        let id = request.id;
-        SAVES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(answer);
-        let file = request.file;
-        let started = self
-            .vm
-            .attach_current_thread(|env| -> Result<(), JniError> {
-                let name = env.new_string(&file.name)?;
-                let mime_type = env.new_string(&file.mime_type)?;
-                let data = env.byte_array_from_slice(&file.data)?;
-                env.call_method(
-                    view.as_obj(),
-                    jni_str!("saveFile"),
-                    jni_sig!("(JLjava/lang/String;Ljava/lang/String;[B)V"),
-                    &[
-                        JValue::Long(id.0.cast_signed()),
-                        JValue::Object(&name),
-                        JValue::Object(&mime_type),
-                        JValue::Object(&data),
-                    ],
-                )?;
-                Ok(())
-            });
-        if let Err(error) = started
-            && let Some(answer) = take_save(id)
-        {
-            answer.send(FileSave::Failed(format!(
-                "Could not open a save dialog: {error}"
-            )));
-        }
-    }
-
-    fn attach_accessibility(&mut self) {
-        let Some(view) = &self.view else {
-            return;
-        };
-        let sender = shared().sender.clone();
-        let adapter = self.vm.attach_current_thread(|env| -> Result<_, JniError> {
-            let mut env = unsafe { accesskit_android::jni::JNIEnv::from_raw(env.get_raw().cast()) }
-                .map_err(|_| JniError::NullPtr("JNIEnv"))?;
-            let host =
-                unsafe { accesskit_android::jni::objects::JObject::from_raw(view.as_raw().cast()) };
-            Ok(InjectingAdapter::new(
-                &mut env,
-                &host,
-                Activation(sender.clone()),
-                Actions(sender),
-            ))
-        });
-        match adapter {
-            Ok(adapter) => self.accessibility = Some(adapter),
-            Err(error) => eprintln!("beui: accessibility is unavailable: {error}"),
+    fn publish_accessibility(&mut self, window: WindowId, tree: &mut dyn FnMut() -> TreeUpdate) {
+        if let Some(shown) = self.shown_mut(window) {
+            shown.describe(tree);
         }
     }
 }
@@ -765,8 +540,13 @@ impl Runner {
             .unwrap_or_else(PoisonError::into_inner) = true;
         while let Ok(message) = receiver.try_recv() {
             match message {
-                Message::RedrawNeeded(finished) => self.platform.redraws.push(finished),
-                Message::SurfaceGone(detached) => {
+                Message::In(window, Happened::RedrawNeeded(finished)) => {
+                    match self.platform.shown_mut(window) {
+                        Some(shown) => shown.redraws.push(finished),
+                        None => activity::finished(&[finished]),
+                    }
+                }
+                Message::In(_, Happened::SurfaceGone(detached)) => {
                     let _ = detached.send(());
                 }
                 _ => {}
@@ -779,18 +559,20 @@ impl Runner {
         self.platform.drawn();
     }
 
-    /// Hands the app `input`, in the surface's pixels, as it happens now.
-    fn push(&mut self, input: Input) {
-        self.push_at(input, Instant::now());
+    /// Hands the app `input` in `window`, in its surface's pixels, as it happens now.
+    fn push(&mut self, window: WindowId, input: Input) {
+        self.push_at(window, input, Instant::now());
     }
 
-    /// Hands the app `input`, in the surface's pixels at its density, as it happened at `at`.
-    fn push_at(&mut self, input: Input, at: Instant) {
+    /// Hands the app `input` in `window`, in its surface's pixels at its density, as it happened
+    /// at `at`.
+    fn push_at(&mut self, window: WindowId, input: Input, at: Instant) {
+        let scale = self.platform.shown(window).map_or(1.0, |shown| shown.density);
         self.app.event(Event::Input {
-            window: WindowId::MAIN,
+            window,
             input,
             at,
-            scale: self.density,
+            scale,
         });
     }
 
@@ -799,7 +581,7 @@ impl Runner {
     fn hold(&mut self, modifiers: Modifiers) {
         if modifiers != self.held {
             self.held = modifiers;
-            self.push(Input::Modifiers(modifiers));
+            self.push(self.platform.front, Input::Modifiers(modifiers));
         }
     }
 
@@ -810,64 +592,12 @@ impl Runner {
 
     fn handle(&mut self, message: Message) {
         match message {
-            Message::View(view) => {
-                let platform = &mut self.platform;
-                if let Some(accessibility) = platform.accessibility.take() {
-                    in_frame(&platform.vm, || drop(accessibility));
-                }
-                platform.view = Some(view);
-                platform.attach_accessibility();
-                platform.ime_serial = 0;
-                platform.sent_ime = None;
-                platform.light_bars = None;
-                let window = &self.app.windows()[0].state;
-                let ime = window.requests.ime.as_ref();
-                platform.sync_ime(ime);
-                if ime.is_some_and(|area| area.keyboard.shown()) {
-                    platform.set_keyboard(true, window);
-                }
-                if window.requests.handles_back {
-                    platform.set_back_handled(true);
-                }
-            }
-            Message::Surface {
-                window,
-                lease,
-                width,
-                height,
-                density,
-            } => self.surface(window, lease, width, height, density),
-            Message::SurfaceGone(detached) => {
-                self.last_frame();
-                self.app.suspended();
-                self.platform.surface = None;
-                self.window = None;
-                self.refreshes.awaited = false;
-                let _ = detached.send(());
-                self.platform.drawn();
-            }
-            Message::RedrawNeeded(finished) => {
-                self.platform.redraws.push(finished);
-                self.redraw = true;
-            }
-            Message::Insets(area) => {
-                self.safe_area = area;
-                self.redraw = true;
-            }
+            Message::In(window, happened) => self.happened(window, happened),
             Message::Preferences(preferences) => {
                 self.app.windows()[0]
                     .reports
                     .system_preferences(preferences);
                 self.redraw = true;
-            }
-            Message::Focus(focused) => {
-                self.push(Input::Focus(focused));
-                if !focused {
-                    self.held = Modifiers::NONE;
-                }
-                if focused {
-                    self.app.lifecycle(Lifecycle::Focused);
-                }
             }
             Message::Lifecycle(change) => {
                 if let Lifecycle::Background { .. } = change {
@@ -879,86 +609,16 @@ impl Runner {
                 self.app.lifecycle(change);
                 self.redraw = true;
             }
-            Message::Touch {
-                device,
-                id,
-                phase,
-                x,
-                y,
-                force,
-                at,
-            } => {
-                let pos = pos2(x, y);
-                self.push_at(
-                    Input::Touch {
-                        id: TouchId {
-                            device: u64::from(device.cast_unsigned()),
-                            finger: u64::from(id.cast_unsigned()),
-                        },
-                        phase,
-                        pos,
-                        force: Some(force),
-                    },
-                    at,
-                );
-            }
-            Message::Pen {
-                phase,
-                x,
-                y,
-                pen,
-                at,
-            } => {
-                self.push_at(
-                    Input::Pen {
-                        phase,
-                        pos: pos2(x, y),
-                        pen,
-                    },
-                    at,
-                );
-            }
             // A soft keyboard may send Shift with a key and nothing once it lets go of it.
             Message::Held(modifiers) => self.hold(modifiers),
-            Message::Scroll(delta) => self.push(Input::Scroll(ScrollDelta::Lines(delta))),
-            Message::Key {
-                key,
-                pressed,
-                repeat,
-                evdev,
-                modifiers,
-                text,
-            } => {
-                self.hold(modifiers);
-                self.push(Input::Key(Keystroke {
-                    key,
-                    pressed,
-                    repeat,
-                    evdev,
-                    text,
-                }));
-            }
-            Message::Ime { event, serial } => {
-                self.platform.ime_serial = self.platform.ime_serial.max(serial);
-                self.push(Input::Ime(event));
-            }
-            Message::Pasted(image) => self.push(Input::Paste(image)),
-            Message::Back(gesture) => self.push(Input::Back(gesture)),
-            Message::InitialTreeRequested => {
-                self.app.accessibility(AccessibilityRequest::InitialTree);
-                self.redraw = true;
-            }
-            Message::Action(request) => {
-                self.app
-                    .accessibility(AccessibilityRequest::Action(request));
-                self.redraw = true;
-            }
             Message::Refresh { at, told, interval } => {
                 self.refreshes.asked = false;
                 if let Some(interval) = interval
                     && self.refreshes.interval.replace(interval) != Some(interval)
                 {
-                    self.app.windows()[0].reports.refreshes_every(interval);
+                    for window in self.app.windows() {
+                        window.reports.refreshes_every(interval);
+                    }
                 }
                 self.refreshes.awaited = false;
                 if self.due() {
@@ -973,22 +633,193 @@ impl Runner {
         }
     }
 
-    fn surface(&mut self, window: NativeWindow, lease: u64, width: u32, height: u32, density: f32) {
-        self.density = density;
-        self.app.windows()[0].reports.scaled(density);
-        self.app.windows()[0].reports.resized(width, height);
+    fn happened(&mut self, window: WindowId, happened: Happened) {
+        let Some(shown) = self.platform.shown_mut(window) else {
+            // The app closed it meanwhile, which takes the activity away.
+            match happened {
+                Happened::SurfaceGone(detached) => {
+                    let _ = detached.send(());
+                }
+                Happened::RedrawNeeded(finished) => activity::finished(&[finished]),
+                _ => {}
+            }
+            return;
+        };
+        match happened {
+            Happened::View(view) => {
+                let app = self.app.windows();
+                let state = app.iter().find(|open| open.id == window);
+                shown.shown_by(view, &state.map(|open| open.state.clone()).unwrap_or_default());
+            }
+            Happened::Closed => {
+                self.let_go(window);
+                let mut shown = self.platform.windows.iter();
+                let index = shown.position(|shown| shown.window == window);
+                if let Some(index) = index.filter(|_| !window.is_main()) {
+                    let shown = self.platform.windows.remove(index);
+                    self.platform.forget(shown);
+                    self.app.event(WindowReport::Closed(window).into());
+                    self.redraw = true;
+                }
+            }
+            Happened::Surface(handed) => self.surface(window, handed),
+            Happened::SurfaceGone(detached) => {
+                self.last_frame();
+                self.let_go(window);
+                self.refreshes.awaited = false;
+                let _ = detached.send(());
+                if let Some(shown) = self.platform.shown_mut(window) {
+                    shown.drawn();
+                }
+            }
+            Happened::RedrawNeeded(finished) => {
+                shown.redraws.push(finished);
+                self.redraw = true;
+            }
+            Happened::Insets(area) => {
+                let app = self.app.windows();
+                if let Some(open) = app.iter().find(|open| open.id == window) {
+                    open.reports.covered(area);
+                }
+                self.redraw = true;
+            }
+            Happened::Focus(focused) => self.focus(window, focused),
+            Happened::Touch {
+                device,
+                id,
+                phase,
+                x,
+                y,
+                force,
+                at,
+            } => {
+                let pos = pos2(x, y);
+                self.push_at(
+                    window,
+                    Input::Touch {
+                        id: TouchId {
+                            device: u64::from(device.cast_unsigned()),
+                            finger: u64::from(id.cast_unsigned()),
+                        },
+                        phase,
+                        pos,
+                        force: Some(force),
+                    },
+                    at,
+                );
+            }
+            Happened::Pen {
+                phase,
+                x,
+                y,
+                pen,
+                at,
+            } => {
+                self.push_at(
+                    window,
+                    Input::Pen {
+                        phase,
+                        pos: pos2(x, y),
+                        pen,
+                    },
+                    at,
+                );
+            }
+            Happened::Scroll(delta) => {
+                self.push(window, Input::Scroll(ScrollDelta::Lines(delta)));
+            }
+            Happened::Key {
+                key,
+                pressed,
+                repeat,
+                evdev,
+                modifiers,
+                text,
+            } => {
+                self.hold(modifiers);
+                self.push(window, Input::Key(Keystroke {
+                    key,
+                    pressed,
+                    repeat,
+                    evdev,
+                    text,
+                }));
+            }
+            Happened::Ime { event, serial } => {
+                shown.ime_serial = shown.ime_serial.max(serial);
+                self.push(window, Input::Ime(event));
+            }
+            Happened::Pasted(image) => self.push(window, Input::Paste(image)),
+            Happened::Back(gesture) => self.push(window, Input::Back(gesture)),
+            Happened::InitialTreeRequested => {
+                self.app
+                    .accessibility(window, AccessibilityRequest::InitialTree);
+                self.redraw = true;
+            }
+            Happened::Action(request) => {
+                self.app
+                    .accessibility(window, AccessibilityRequest::Action(request));
+                self.redraw = true;
+            }
+        }
+    }
+
+    /// Tells the app which of its windows has the keyboard, and that it has it or not. Android may
+    /// give it to one before it takes it from another.
+    fn focus(&mut self, window: WindowId, focused: bool) {
+        let lost = match focused {
+            true => self.focused.replace(window).filter(|last| *last != window),
+            false => self.focused.take_if(|last| *last == window),
+        };
+        if let Some(window) = lost {
+            self.push(window, Input::Focus(false));
+            self.held = Modifiers::NONE;
+            let focused = false;
+            self.app
+                .event(WindowReport::Focused { window, focused }.into());
+        }
+        if focused {
+            self.platform.front = window;
+            self.app
+                .event(WindowReport::Focused { window, focused }.into());
+            self.push(window, Input::Focus(true));
+            self.app.lifecycle(Lifecycle::Focused);
+        }
+    }
+
+    fn surface(&mut self, window: WindowId, handed: HandedSurface) {
+        let app = self.app.windows();
+        if let Some(open) = app.iter().find(|open| open.id == window) {
+            open.reports.scaled(handed.density);
+            open.reports.resized(handed.width, handed.height);
+        }
         self.redraw = true;
-        if self.window.as_ref() == Some(&(window.clone(), lease)) {
+        let Some(shown) = self.platform.shown_mut(window) else {
+            return;
+        };
+        shown.density = handed.density;
+        let last = shown.surface.as_mut();
+        if let Some(last) = last.filter(|last| last.is(&handed)) {
+            *last = handed;
             return;
         }
-        if self.window.take().is_some() {
-            self.app.suspended();
+        self.let_go(window);
+        if let Some(shown) = self.platform.shown_mut(window) {
+            shown.surface = Some(handed);
         }
-        self.platform.surface = Some((window.clone(), lease, width, height));
-        if let Err(error) = self.app.resumed(&mut self.platform) {
-            return self.fail(error);
+        if window.is_main()
+            && let Err(error) = self.app.resumed(&mut self.platform)
+        {
+            self.fail(error);
         }
-        self.window = Some((window, lease));
+    }
+
+    /// Has the app draw no more into the surface `window` had, if it had one.
+    fn let_go(&mut self, window: WindowId) {
+        let shown = self.platform.shown_mut(window);
+        if shown.and_then(|shown| shown.surface.take()).is_some() {
+            self.app.suspended(window);
+        }
     }
 
     fn frame(&mut self) {
@@ -999,26 +830,29 @@ impl Runner {
         if pending || redraw {
             match self.app.present() {
                 true => self.redraw = true,
-                // Android waits on while the window has nothing to show.
-                false if self.window.is_some() && self.has_something_to_show() => {
-                    self.platform.drawn();
-                    self.platform.reveal();
+                // Android waits on while a window has nothing to show.
+                false => {
+                    for window in self.app.windows() {
+                        let ready = window.state.appearance.readiness != Readiness::Nothing;
+                        if let Some(shown) = self.platform.shown_mut(window.id)
+                            && shown.surface.is_some()
+                            && ready
+                        {
+                            shown.drawn();
+                            shown.reveal();
+                        }
+                    }
                 }
-                false => {}
             }
         }
-        self.refreshes.awaited = self.window.is_some() && self.refreshes.asked;
-    }
-
-    fn has_something_to_show(&mut self) -> bool {
-        self.app.windows()[0].state.appearance.readiness != Readiness::Nothing
+        self.refreshes.awaited = self.platform.seen() && self.refreshes.asked;
     }
 
     /// Runs the frame that is due before no more come: it hands the program what was typed as the
     /// app was left, which is dropped once there is no surface. Android takes the surface before it
     /// stops the activity, and waits for that.
     fn last_frame(&mut self) {
-        if self.window.is_some() && self.due() {
+        if self.platform.seen() && self.due() {
             self.frame();
         }
     }
@@ -1035,36 +869,37 @@ impl Runner {
     /// Asks to hear as the display next refreshes (`Message::Refresh`). Where Java can't be asked,
     /// no frame waits for it.
     fn ask_refresh(&mut self) {
-        let Some(view) = self
-            .platform
-            .view
-            .as_ref()
-            .filter(|_| self.window.is_some() && !self.refreshes.asked)
-        else {
+        if self.refreshes.asked {
             return;
-        };
-        self.refreshes.asked = self.platform.tell_java(|env| {
-            env.call_method(view.as_obj(), jni_str!("askRefresh"), jni_sig!("()V"), &[])?;
-            Ok(())
-        });
+        }
+        let mut windows = self.platform.windows.iter();
+        if let Some(shown) = windows.find(|shown| shown.surface.is_some()) {
+            self.refreshes.asked = shown.ask_refresh();
+        }
     }
 
     fn update(&mut self) -> bool {
         self.app.windows()[0]
             .reports
             .utc_offset(be_lib_window_services::time_zone::utc_offset());
-        let Some(frame) = self.app.frame(&mut self.platform, self.safe_area) else {
+        let Some(frame) = self.app.frame(&mut self.platform) else {
             self.next_update = None;
             if self.app.exited() {
-                self.platform.finish_activity();
+                for shown in &self.platform.windows {
+                    shown.finish_activity();
+                }
             }
             return false;
         };
+        self.platform.follow(&*self.app);
         self.next_update = frame
             .wait()
             .and_then(|wait| Instant::now().checked_add(wait));
-        self.platform
-            .sync_bars(self.app.windows()[0].state.appearance.system_bars);
+        for window in self.app.windows() {
+            if let Some(shown) = self.platform.shown_mut(window.id) {
+                shown.sync_appearance(&window.state.appearance);
+            }
+        }
         frame.pending
     }
 }
@@ -1082,23 +917,6 @@ impl rwh::HasWindowHandle for SurfaceWindow {
 impl rwh::HasDisplayHandle for SurfaceWindow {
     fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
         Ok(rwh::DisplayHandle::android())
-    }
-}
-
-struct Activation(Sender<Message>);
-
-impl ActivationHandler for Activation {
-    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        let _ = self.0.send(Message::InitialTreeRequested);
-        None
-    }
-}
-
-struct Actions(Sender<Message>);
-
-impl ActionHandler for Actions {
-    fn do_action(&mut self, request: ActionRequest) {
-        let _ = self.0.send(Message::Action(request));
     }
 }
 
@@ -1285,17 +1103,20 @@ fn count(value: jint) -> u32 {
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     activity: JObject<'local>,
     view: JObject<'local>,
     assets: JObject<'local>,
     files: JString<'local>,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     env.with_env(|env| -> Result<(), JniError> {
         let vm = env.get_java_vm()?;
-        let activity = env.new_global_ref(&activity)?;
+        let activity = Arc::new(env.new_global_ref(&activity)?);
         let view = Arc::new(env.new_global_ref(&view)?);
-        {
-            let mut current = ACTIVITY.lock().unwrap_or_else(PoisonError::into_inner);
+        *lock(&FRONT_ACTIVITY) = Some(Arc::clone(&activity));
+        if window.is_main() {
+            let mut current = lock(&MAIN_ACTIVITY);
             unsafe {
                 if current.is_some() {
                     ndk_context::release_android_context();
@@ -1307,7 +1128,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
             }
             *current = Some(activity);
         }
-        send(Message::View(view));
+        send(Message::In(window, Happened::View(view)));
         if STARTED.swap(true, Ordering::SeqCst) {
             return Ok(());
         }
@@ -1331,6 +1152,17 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
 
 // unsafe(ffi)
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeClosed<'local>(
+    _env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    window: jlong,
+) {
+    let window = WindowId::from_raw(window.cast_unsigned());
+    send(Message::In(window, Happened::Closed));
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeLifecycle<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
@@ -1347,11 +1179,20 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeLifecycle<'local>(
 // unsafe(ffi)
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeFocus<'local>(
-    _env: EnvUnowned<'local>,
+    mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
+    activity: JObject<'local>,
     focused: jboolean,
 ) {
-    send(Message::Focus(focused));
+    let window = WindowId::from_raw(window.cast_unsigned());
+    if focused {
+        let held = env
+            .with_env(|env| env.new_global_ref(&activity).map(Some))
+            .resolve::<LogErrorAndDefault>();
+        *lock(&FRONT_ACTIVITY) = held.map(Arc::new);
+    }
+    send(Message::In(window, Happened::Focus(focused)));
 }
 
 // unsafe(ffi)
@@ -1376,12 +1217,14 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeRefresh<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeBack<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     phase: jint,
     progress: jfloat,
     edge: jint,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     if let Some(gesture) = back_gesture(phase, progress, edge) {
-        send(Message::Back(gesture));
+        send(Message::In(window, Happened::Back(gesture)));
     }
 }
 
@@ -1390,22 +1233,27 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeBack<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeSurfaceChanged<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     surface: JObject<'local>,
     width: jint,
     height: jint,
     density: jfloat,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     env.with_env(|env| -> Result<(), JniError> {
-        let window =
+        let surface =
             unsafe { NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast()) };
-        if let Some(window) = window {
-            send(Message::Surface {
-                window,
-                lease: shared().lease.current(),
+        if let Some(surface) = surface {
+            let lease = lease(window);
+            let handed = HandedSurface {
+                surface,
+                handed: lease.current(),
+                lease,
                 width: count(width),
                 height: count(height),
                 density,
-            });
+            };
+            send(Message::In(window, Happened::Surface(handed)));
         }
         Ok(())
     })
@@ -1417,15 +1265,20 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeSurfaceChanged<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeSurfaceDestroyed<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     // The runner detaches between frames, which destroys the swapchain before the
     // surface goes, as EGL wants. A long frame cannot hold Android up for it: the
     // lease then keeps the renderer off the surface from here on.
+    let lease = lock(&shared().leases).get(&window).cloned();
     let (detached, released) = mpsc::sync_channel(1);
-    if send(Message::SurfaceGone(detached)) {
+    if send(Message::In(window, Happened::SurfaceGone(detached))) {
         let _ = released.recv_timeout(SURFACE_DETACH_WAIT);
     }
-    shared().lease.revoke();
+    if let Some(lease) = lease {
+        lease.revoke();
+    }
 }
 
 // unsafe(ffi)
@@ -1433,11 +1286,13 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeSurfaceDestroyed<'local>
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeRedrawNeeded<'local>(
     mut env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     finished: JObject<'local>,
 ) -> jboolean {
+    let window = WindowId::from_raw(window.cast_unsigned());
     env.with_env(|env| -> Result<bool, JniError> {
         let finished = env.new_global_ref(&finished)?;
-        Ok(send(Message::RedrawNeeded(finished)))
+        Ok(send(Message::In(window, Happened::RedrawNeeded(finished))))
     })
     .resolve::<LogErrorAndDefault>()
 }
@@ -1447,17 +1302,20 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeRedrawNeeded<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeInsets<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     left: jint,
     top: jint,
     right: jint,
     bottom: jint,
 ) {
-    send(Message::Insets(SafeArea {
+    let window = WindowId::from_raw(window.cast_unsigned());
+    let area = SafeArea {
         left: left as f32,
         top: top as f32,
         right: right as f32,
         bottom: bottom as f32,
-    }));
+    };
+    send(Message::In(window, Happened::Insets(area)));
 }
 
 // unsafe(ffi)
@@ -1498,6 +1356,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeHeld<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeTouch<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     device: jint,
     id: jint,
     phase: jint,
@@ -1506,8 +1365,9 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeTouch<'local>(
     pressure: jfloat,
     ago_nanos: jlong,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     if let Some(phase) = touch_phase(phase) {
-        send(Message::Touch {
+        send(Message::In(window, Happened::Touch {
             device,
             id,
             phase,
@@ -1515,7 +1375,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeTouch<'local>(
             y,
             force: pressure,
             at: monotonic(ago_nanos),
-        });
+        }));
     }
 }
 
@@ -1530,6 +1390,7 @@ fn monotonic(ago_nanos: jlong) -> Instant {
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     phase: jint,
     button: jint,
     x: jfloat,
@@ -1540,6 +1401,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
     eraser: jboolean,
     ago_nanos: jlong,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     let button = match button {
         1 => PointerButton::Secondary,
         _ => PointerButton::Primary,
@@ -1551,7 +1413,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
         3 => PenPhase::Gone,
         _ => return,
     };
-    send(Message::Pen {
+    send(Message::In(window, Happened::Pen {
         phase,
         x,
         y,
@@ -1561,7 +1423,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
             eraser,
         },
         at: monotonic(ago_nanos),
-    });
+    }));
 }
 
 // unsafe(ffi)
@@ -1569,10 +1431,12 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePen<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeScroll<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     x: jfloat,
     y: jfloat,
 ) {
-    send(Message::Scroll(vec2(x, y)));
+    let window = WindowId::from_raw(window.cast_unsigned());
+    send(Message::In(window, Happened::Scroll(vec2(x, y))));
 }
 
 // unsafe(ffi)
@@ -1580,6 +1444,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeScroll<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeKey<'local>(
     _env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     code: jint,
     scan_code: jint,
     pressed: jboolean,
@@ -1588,20 +1453,21 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeKey<'local>(
     character: jint,
     layout_character: jint,
 ) -> jboolean {
+    let window = WindowId::from_raw(window.cast_unsigned());
     let character = unicode(character);
     let key = Key::from_typed(unicode(layout_character), key(code));
     let types = character.is_some_and(|character| !character.is_control());
     let handled = key.is_some() || types || is_modifier(code);
     let text = character.map(String::from);
     if handled {
-        send(Message::Key {
+        send(Message::In(window, Happened::Key {
             key,
             pressed,
             repeat: repeat > 0,
             evdev: u32::try_from(scan_code).ok().filter(|evdev| *evdev > 0),
             modifiers: modifiers(meta),
             text,
-        });
+        }));
     }
     handled
 }
@@ -1611,12 +1477,14 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeKey<'local>(
 pub extern "system" fn Java_com_be3_beui_BeuiView_nativeIme<'local>(
     env: EnvUnowned<'local>,
     _: JClass<'local>,
+    window: jlong,
     kind: jint,
     first: jlong,
     second: jlong,
     text: JString<'local>,
     serial: jlong,
 ) {
+    let window = WindowId::from_raw(window.cast_unsigned());
     let index = |value: jlong| usize::try_from(value).unwrap_or(0);
     let string = || match text.is_null() {
         true => String::new(),
@@ -1641,10 +1509,10 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeIme<'local>(
         },
         _ => return,
     };
-    send(Message::Ime {
+    send(Message::In(window, Happened::Ime {
         event,
         serial: u64::try_from(serial).unwrap_or(0),
-    });
+    }));
 }
 
 // unsafe(ffi)
@@ -1718,8 +1586,7 @@ fn read_image(image: &Global<JObject<'static>>, answer: PasteAnswer) {
     }
 }
 
-/// Hands on the PNG that the image `id` was read as, if it was: to the paste it is for, or, one the
-/// keyboard gave, to the focus.
+/// Hands on the PNG that the image `id` was read as, if it was, to the paste it is for.
 fn image_read(id: jlong, png: Option<Vec<u8>>) {
     let image = png.map(ClipItem::png);
     let answer = {
@@ -1727,12 +1594,8 @@ fn image_read(id: jlong, png: Option<Vec<u8>>) {
         let index = images.1.iter().position(|(waiting, _)| *waiting == id);
         index.map(|index| images.1.swap_remove(index).1)
     };
-    match (answer, image) {
-        (Some(answer), image) => answer.send(image),
-        (None, Some(image)) => {
-            send(Message::Pasted(image));
-        }
-        (None, None) => {}
+    if let Some(answer) = answer {
+        answer.send(image);
     }
 }
 
@@ -1750,6 +1613,23 @@ fn notice(text: &str) {
     });
     if let Err(error) = &told {
         java_failed(error);
+    }
+}
+
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeImageGiven<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    window: jlong,
+    png: JByteArray<'local>,
+) {
+    let png = env
+        .with_env(|env| env.convert_byte_array(&png).map(Some))
+        .resolve::<LogErrorAndDefault>();
+    if let Some(png) = png {
+        let window = WindowId::from_raw(window.cast_unsigned());
+        send(Message::In(window, Happened::Pasted(ClipItem::png(png))));
     }
 }
 

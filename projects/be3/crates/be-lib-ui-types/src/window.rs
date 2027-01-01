@@ -123,6 +123,7 @@ impl WindowReport {
             | Self::Scaled { window, .. }
             | Self::Rastered { window, .. }
             | Self::Moved { window, .. }
+            | Self::Covered { window, .. }
             | Self::Focused { window, .. } => *window,
             Self::Closed(window) => *window,
         }

@@ -5,8 +5,7 @@ mod bench {
     use std::time::{Duration, Instant};
 
     use be_lib_window_system::app::MainWindow;
-    use be_lib_window_system::app::SafeArea;
-    use be_lib_window_system::app::{Setup, Waker};
+        use be_lib_window_system::app::{Setup, Waker};
     use be_lib_window_system::platform::PlatformHandle;
     use beui::WindowEdge;
     use beui::native::Context;
@@ -97,7 +96,7 @@ mod bench {
                 self.runner.push(Incoming::from(input));
             }
             let started = Instant::now();
-            self.runner.frame(&mut Bare, SafeArea::default());
+            self.runner.frame(&mut Bare);
             let frame = started.elapsed();
             if let Some(failure) = self.runner.failure() {
                 panic!("the demo panicked: {failure}");

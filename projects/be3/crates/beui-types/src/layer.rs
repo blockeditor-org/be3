@@ -95,6 +95,21 @@ pub enum LayerReport {
     Back(crate::input::BackGesture),
 }
 
+/// How a layer stands to the top-level window the person is in, whose back goes to what is in it
+/// alone: a program with one window has every layer `Within` it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum BackReach {
+    /// In the window.
+    #[default]
+    Within,
+    /// The window itself, opened beside the main one: what is built in it hears back as the
+    /// document's own content does, and back that nothing in it takes is the platform's, which
+    /// closes the window.
+    Window,
+    /// In another top-level window.
+    Elsewhere,
+}
+
 /// One open layer as a core reports its stack (`open_layers`), bottom to top: the overlay that
 /// is the layer, the layer it hangs from (`None` for the document's own content), and the
 /// mechanisms it was given, so a listener knows what a layer no component of its own owns
@@ -103,7 +118,7 @@ pub enum LayerReport {
 pub struct OpenLayer {
     pub overlay: crate::NodeId,
     pub parent: Option<crate::NodeId>,
-    pub window: WindowId,
+    pub reach: BackReach,
     pub inert_below: InertBelow,
     pub takes_input: bool,
 }

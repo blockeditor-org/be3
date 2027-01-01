@@ -106,7 +106,7 @@ fn a_surface_that_panics_as_it_comes_back_ends_the_program() {
     }));
     let mut platform = Platform(SurfaceLease::new());
     app.resumed(&mut platform).expect("the first surface");
-    App::suspended(&mut app);
+    App::suspended(&mut app, WindowId::MAIN);
 
     let refused = app.resumed(&mut platform);
     assert_eq!(refused, Err("the surface was refused".to_owned()));

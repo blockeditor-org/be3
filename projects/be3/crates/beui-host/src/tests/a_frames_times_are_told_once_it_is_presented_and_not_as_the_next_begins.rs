@@ -1,5 +1,5 @@
 use super::*;
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::platform::PlatformHandle;
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
@@ -60,7 +60,7 @@ fn a_frames_times_are_told_once_it_is_presented_and_not_as_the_next_begins() {
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
     let frame = |runner: &mut Runner| {
-        runner.frame(&mut Nowhere, SafeArea::default());
+        runner.frame(&mut Nowhere);
     };
 
     frame(&mut runner);

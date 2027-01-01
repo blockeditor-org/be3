@@ -46,7 +46,8 @@ pub trait Renderer {
     fn detach(&mut self) {}
 
     /// A renderer on this one's device, sharing what it uploaded, that draws another window of
-    /// the program into `surface`, `width` by `height` pixels. It never recovers: once this
+    /// the program into `surface`, `width` by `height` pixels, whatever becomes of the window this
+    /// one draws. It never recovers: once this
     /// one's device is lost and replaced, the runner makes another.
     fn beside(
         &self,
@@ -285,6 +286,15 @@ impl Leased {
         (leased, Attaching(attaching))
     }
 
+    /// `inner`, which already draws to the surface `handed` with `lease`.
+    pub fn over(inner: Box<dyn Renderer>, lease: Arc<SurfaceLease>, handed: u64) -> Self {
+        let (leased, _) = Self::new(inner, lease);
+        Self {
+            held: Some(handed),
+            ..leased
+        }
+    }
+
     /// Runs `draw` with the surface while its lease lasts.
     fn with_surface<R>(&mut self, gone: R, draw: impl FnOnce(&mut dyn Renderer) -> R) -> R {
         let lease = Arc::clone(&self.lease);
@@ -313,10 +323,26 @@ impl Renderer for Leased {
         self.inner.provide(setup);
     }
 
-    /// Recovering may make a surface from the window, so it waits for a surface
-    /// to be attached.
+    /// Recovering makes a surface from the window while one is attached, and so holds it. With
+    /// none, it recovers for the program's other windows, which draw on the same device.
     fn recover(&mut self) -> Result<bool, Box<dyn Error>> {
-        self.with_surface(Ok(false), |inner| inner.recover())
+        match self.held {
+            Some(_) => self.with_surface(Ok(false), |inner| inner.recover()),
+            None => self.inner.recover(),
+        }
+    }
+
+    fn lose_device(&mut self) -> bool {
+        self.inner.lose_device()
+    }
+
+    fn beside(
+        &self,
+        surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        self.inner.beside(surface, width, height)
     }
 
     fn attach(

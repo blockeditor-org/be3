@@ -577,13 +577,13 @@ impl PlatformHandle for WebPlatform {
         crate::file_saver::open(request, answer);
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        CLIPBOARD_KEYS.set(window.requests.clipboard_keys);
-        if window.requests.pastes != shown.requests.pastes {
-            PASTE_FORMATS.with(|pastes| pastes.borrow_mut().clone_from(&window.requests.pastes));
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, shown: &WindowState) {
+        CLIPBOARD_KEYS.set(state.requests.clipboard_keys);
+        if state.requests.pastes != shown.requests.pastes {
+            PASTE_FORMATS.with(|pastes| pastes.borrow_mut().clone_from(&state.requests.pastes));
         }
-        if window.requests.cursor != shown.requests.cursor {
-            let cursor = match window.requests.cursor {
+        if state.requests.cursor != shown.requests.cursor {
+            let cursor = match state.requests.cursor {
                 CursorIcon::Touch => {
                     be_lib_window_system::touch_cursor::css(CursorIcon::Touch.css())
                 }
@@ -591,9 +591,9 @@ impl PlatformHandle for WebPlatform {
             };
             let _ = self.surface.style().set_property("cursor", &cursor);
         }
-        if window.requests.pointer_locked != shown.requests.pointer_locked {
-            LOCK.with(|lock| lock.borrow_mut().want(window.requests.pointer_locked));
-            match window.requests.pointer_locked {
+        if state.requests.pointer_locked != shown.requests.pointer_locked {
+            LOCK.with(|lock| lock.borrow_mut().want(state.requests.pointer_locked));
+            match state.requests.pointer_locked {
                 true => self.surface.request_pointer_lock(),
                 false => {
                     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
@@ -602,15 +602,15 @@ impl PlatformHandle for WebPlatform {
                 }
             }
         }
-        self.mirror(window.requests.ime.as_ref());
-        if window.requests.ime != shown.requests.ime {
-            self.show_ime(window.requests.ime.as_ref());
+        self.mirror(state.requests.ime.as_ref());
+        if state.requests.ime != shown.requests.ime {
+            self.show_ime(state.requests.ime.as_ref());
         }
-        if window.requests.keyboard_toggles != shown.requests.keyboard_toggles {
+        if state.requests.keyboard_toggles != shown.requests.keyboard_toggles {
             self.toggle_keyboard();
         }
-        if window.appearance != shown.appearance {
-            show_appearance(&window.appearance);
+        if state.appearance != shown.appearance {
+            show_appearance(&state.appearance);
         }
     }
 
@@ -704,7 +704,8 @@ impl Runner {
             // What covered the bottom edge is under the keyboard.
             insets.bottom = 0.0;
         }
-        let frame = self.app.frame(&mut self.platform, insets);
+        self.app.windows()[0].reports.covered(insets);
+        let frame = self.app.frame(&mut self.platform);
         if returned {
             let waiting = AWAY.with_borrow_mut(|away| {
                 away.since_blur = false;

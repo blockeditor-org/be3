@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -77,7 +76,7 @@ fn an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there() {
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
     runner
-        .frame(&mut Nowhere, SafeArea::default())
+        .frame(&mut Nowhere)
         .expect("a loaded runner draws");
     runner.present();
 
@@ -92,7 +91,7 @@ fn an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there() {
         "an exited runner presents nothing more"
     );
     assert!(
-        runner.frame(&mut Nowhere, SafeArea::default()).is_none(),
+        runner.frame(&mut Nowhere).is_none(),
         "an exited runner draws nothing more"
     );
     runner.exit();
