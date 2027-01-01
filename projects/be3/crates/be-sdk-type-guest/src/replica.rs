@@ -3441,7 +3441,7 @@ where
         self.sealed_at(sequence);
         self.base = Some(head);
         self.ordered = None;
-        self.replaced_by = None;
+        self.replaced_by = self.replaced_by.filter(|(_, at)| *at > sequence);
         self.boundaries
             .retain(|boundary| boundary.through > sequence);
         while self
@@ -4658,7 +4658,7 @@ where
 
     /// The commits the reloads in the journal opened on name that are not read yet: its base,
     /// which a restart on it names, is the content opened on (`loaded`), and a restart from
-    /// before it is superseded (`sealed_past`).
+    /// before it is superseded (`superseded`).
     fn journal_reload_commits(&self) -> Vec<CommitId> {
         let mut commits: Vec<CommitId> = self
             .opened_journal
@@ -5026,7 +5026,7 @@ where
     /// seal, `through`, carries from the commit it names under the state it carries onto that
     /// commit afresh, whatever seal the journal starts from.
     fn replay_restart(&mut self, commit: CommitId, state: Payload, through: u64, sequence: u64) {
-        if self.sealed_past(commit, through) {
+        if self.superseded(commit, through) {
             // As `restart_superseded`.
             self.restarted();
             self.replaced_at = sequence;
@@ -5302,7 +5302,7 @@ where
                 replaced,
                 state,
             } => {
-                if replaced.is_none() && self.sealed_past(commit, op.base) {
+                if replaced.is_none() && self.superseded(commit, op.base) {
                     return self.restart_superseded(&op);
                 }
                 // Read before the entry was let through (`missing_parts`). One longer than
@@ -5339,14 +5339,16 @@ where
         }
     }
 
-    /// Whether this replica is on a seal that came after `commit`, one that holds the order
-    /// through `through`.
-    fn sealed_past(&self, commit: CommitId, through: u64) -> bool {
+    /// Whether what came after `commit`, which holds the order through `through`, leaves a restart
+    /// from it nothing to start over: this replica is on a later seal, or the order took a
+    /// replacement since, which starting over from before it would take back.
+    fn superseded(&self, commit: CommitId, through: u64) -> bool {
         self.base != Some(commit) && self.sealed >= through
+            || self.replaced_by.is_some_and(|(_, at)| at > through)
     }
 
     /// `op` restarts the session from a seal another came after before the order had it (its
-    /// holder lost the lease): starting over from that one would drop what came between, so the
+    /// holder lost the lease), or a replacement did: starting over from that one would drop what came between, so the
     /// content stays, and only what every replica counts of a restart is done. Edits on their
     /// way were made before it and are passed over, so each goes again.
     fn restart_superseded(&mut self, op: &SessionOp) {
@@ -8153,6 +8155,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 commits: &commits,
                 parts: &parts,
                 log: Vec::new(),
+                replaced: 0,
             };
             let state = crate::wire::BaseState::decode(&base.state);
             let mut origins: BTreeMap<u64, (u64, Count)> = state
@@ -8227,11 +8230,13 @@ struct Replaying<'a, C: LiveEdit> {
     parts: &'a be_block_content::PartReader,
     /// The operations applied, by their numbers, which a restart carries over.
     log: Vec<(u64, C::Op)>,
+    /// The number of the last replacement applied, which a restart from before it leaves.
+    replaced: u64,
 }
 
 impl<C: LiveEdit + Clone> Replaying<'_, C> {
     /// The commit `entry` reloads; none for a restart the journal's base came after
-    /// (`Replica::sealed_past`), which changes nothing of the content.
+    /// (`Replica::superseded`), which changes nothing of the content.
     fn reloads(&self, entry: &be_sdk_type_api::JournalEntry, ordered: &Entry) -> Option<CommitId> {
         match ordered {
             Entry::Reload {
@@ -8294,14 +8299,15 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                 Entry::Reload {
                     replaced, state, ..
                 } => {
-                    let Some(commit) = reloads else {
+                    let restart = replaced.is_none();
+                    let Some(commit) = reloads.filter(|_| !restart || self.replaced <= entry.base)
+                    else {
                         continue;
                     };
                     let fresh = &self.commits[&commit];
                     let mut at_seal = fresh.clone();
                     let state = self.read(state).await?.unwrap_or_default();
                     self.adopt(&mut at_seal, &state).await?;
-                    let restart = replaced.is_none();
                     *content = match restart {
                         true => {
                             let numbered = self
@@ -8313,8 +8319,9 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                         }
                         false => at_seal,
                     };
-                    if restart {
-                        self.log.clear();
+                    match restart {
+                        true => self.log.clear(),
+                        false => self.replaced = entry.sequence,
                     }
                 }
                 Entry::Keep { .. } => {}

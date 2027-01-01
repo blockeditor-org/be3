@@ -494,8 +494,14 @@ impl<S: ObjectStore> CommitStore<S> {
             if !sides.any(|((_, taken), (below, held))| below < taken && below < held) {
                 continue;
             }
+            // A stash a seal keeps adds nothing to what that holds.
+            let kept = match commit.sealed_through {
+                Some(_) => 1,
+                None => usize::MAX,
+            };
+            let on_what: Vec<_> = commit.parents.iter().copied().take(kept).collect();
             let mut before = below.clone();
-            for parent in commit.parents.iter().filter(|parent| **parent != on) {
+            for parent in on_what.iter().filter(|parent| **parent != on) {
                 let Some(parent) = self.known(*parent)? else {
                     return Ok(None);
                 };
@@ -508,13 +514,13 @@ impl<S: ObjectStore> CommitStore<S> {
                     return Ok(None);
                 }
                 if before < held && held <= taken {
-                    if commit.sealed_through.is_none() || commit.parents.len() != 1 {
+                    if commit.sealed_through.is_none() {
                         return Ok(None);
                     }
                     stack.push((id, true));
                 }
             }
-            stack.extend(commit.parents.iter().map(|parent| (*parent, false)));
+            stack.extend(on_what.into_iter().map(|parent| (parent, false)));
         }
         Ok(Some(found))
     }

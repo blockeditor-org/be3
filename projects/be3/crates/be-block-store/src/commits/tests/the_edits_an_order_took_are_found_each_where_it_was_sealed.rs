@@ -60,6 +60,12 @@ fn the_edits_an_order_took_are_found_each_where_it_was_sealed() {
         assert_eq!(found(head, 6), None);
     }
     assert_eq!(found(last, 9), None);
+    // One kept as a stash beside a seal of the same edit is that edit again.
+    let stash = holding(first, 6, false);
+    let mut keeping = store.get(second).unwrap();
+    keeping.parents.push(stash);
+    let keeping = store.put(KEY, &keeping).unwrap();
+    assert_eq!(found(keeping, 6), Some(vec![first, keeping]));
     // Those that go on from a commit both sides hold, or from an older one, merged into it.
     let later = sealed(&store, 2, &[commit(&store, "base\n", 1_000, Some(on))]);
     let both = merged(&store, &[later, second]);

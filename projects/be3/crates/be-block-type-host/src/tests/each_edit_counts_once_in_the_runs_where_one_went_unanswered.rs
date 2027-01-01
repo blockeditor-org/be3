@@ -1,7 +1,7 @@
 use super::fleet::{
     Carries::Next,
     Step::*,
-    Told::{Claim, Head, Seal},
+    Told::{Claim, Grow, Head, Seal},
     *,
 };
 
@@ -10,7 +10,7 @@ use super::fleet::{
 /// (`each_edit_counts_once_wherever_a_network_or_a_process_stops`).
 #[test]
 fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
-    let runs: [(&str, &[Step]); 37] = [
+    let runs: [(&str, &[Step]); 45] = [
         (
             "a replacement made offline, then a crash",
             &[Away(0, true), Replace(0), Crash(0)],
@@ -159,10 +159,40 @@ fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
             "a replacement made while an edit before it was on its way",
             &[Away(0, true), Settle, Away(0, false), Settle, Add(0), Settle, Away(1, true), Finish(2), Add(0), Settle, Carries(0, Next(1), Next(0)), Carries(2, Next(0), Next(0)), Finish(2), Crash(2), Tell(0, Head), Replace(0), Add(0), Away(1, false), Finish(0)],
         ),
+        (
+            "a replacement or a restart offline, one",
+            &[Add(2), Add(2), Carries(2, Next(2), Next(1)), Settle, Away(2, true), Replace(2), Settle],
+        ),
+        (
+            "a replacement or a restart offline, two",
+            &[Carries(1, Next(3), Next(3)), Stop(0), Settle, Add(1), Settle, Add(2), Settle, Tell(1, Grow), Replace(1), Stop(1)],
+        ),
+        (
+            "a replacement or a restart offline, three",
+            &[Add(2), Settle, Add(2), Tell(0, Seal), Add(2), Settle, Add(1), Away(1, true), Tell(2, Grow), Carries(0, Next(1), Next(0)), Settle, PublishElsewhere, Add(1), Replace(2), PublishElsewhere],
+        ),
+        (
+            "a replacement or a restart offline, four",
+            &[Tell(0, Grow), Replace(0), Add(1), Settle, Carries(2, Next(0), Next(2)), Replace(2), Stop(2)],
+        ),
+        (
+            "a replacement or a restart offline, five",
+            &[Carries(1, Next(2), Next(1)), PublishElsewhere, Tell(1, Grow), Replace(1), Stop(1)],
+        ),
+        (
+            "a replacement or a restart offline, six",
+            &[Tell(2, Grow), Replace(1), Carries(1, Next(1), Next(0)), Away(1, true)],
+        ),
+        (
+            "a replacement or a restart offline, seven",
+            &[Carries(0, Next(0), Next(3)), Keep(0), Replace(0), Carries(0, Next(3), Next(0)), Settle, Away(0, true)],
+        ),
+        (
+            "a replacement or a restart offline, eight",
+            &[Add(2), Settle, Stop(1), Crash(0), PublishElsewhere, Finish(2), Add(2), Start(0), Settle, Tell(0, Grow), Away(2, true), Add(2), Stop(0), Keep(2)],
+        ),
     ];
-    for (what, steps) in runs {
-        if let Err(why) = run(steps) {
-            panic!("{what}:\n{why}");
-        }
-    }
+    let failed = |(what, steps): (&str, &[Step])| Some(format!("{what}:\n{}", run(steps).err()?));
+    let failed: Vec<_> = runs.into_iter().filter_map(failed).collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
