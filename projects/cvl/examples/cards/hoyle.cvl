@@ -2,9 +2,9 @@
 
 (List, Text, file) := #import("std")
 (File, Folder) := #import("std/target")
-(CardGame) := #import("./cards")
-javascript := #import("./cards-js")
-rulebook := #import("./cards-rules")
+(gamePage, html, shared) := #import("../table/page")
+(CardGame, compile) := #import("./cards")
+rulebook := #import("./rulebook")
 (topCard) := #import("./games/top-card")
 (crazyEights) := #import("./games/crazy-eights")
 (palace) := #import("./games/palace")
@@ -22,23 +22,17 @@ rulebook := #import("./cards-rules")
 
 games: List(CardGame) = (topCard, crazyEights, palace, lastCard, hearts, rummy, goFish, fiveCardDraw, blackjack, golfSolitaire, ohHell, goofspiel, oldMaid, war)
 
-build := (arguments: List(Text)) Folder :: {
-  shared := Folder((File("index.html", index()), File("runtime.js", file("./runtime.js")), File("table.js", file("./table.js")), File("table.css", file("./table.css"))))
-  games.map(folder).fold(shared, (all, each) all + each)
-}
+build := (arguments: List(Text)) Folder :: games.map(folder).fold(shared + Folder((File("index.html", index()))), (all, each) all + each)
 
 folder := (game: CardGame) Folder :: {
   rules := rulebook.compile(game)
-  Folder((File("index.html", page(game, rules)), File("play.js", javascript.compile(game)), File("rules.md", rules))).inside(folderName(game))
+  module := compile(game, rules)
+  Folder((File("index.html", gamePage(game.title, module, "../")), File("game.wasm", module), File("rules.md", rules))).inside(folderName(game))
 }
 
 // "Five-Card Draw" -> "five-card-draw"
 folderName := (game: CardGame) Text :: game.title.lower().replace(" ", "-")
 
-page := (game: CardGame, rules: Text) Text :: html(game.title, "../", "<main id=\"table\"></main>\n<script src=\"../runtime.js\"></script>\n<script src=\"play.js\"></script>\n<script src=\"../table.js\"></script>\n<script>const table = Table.mount(document.getElementById(\"table\"), \(rules.quoted()))</script>")
-
 index := () Text :: html("Card games", "", "<main class=\"games\">\n<h1>Card games</h1>\n<ul>\n\(games.map(entry).join(""))</ul>\n</main>")
 
 entry := (game: CardGame) Text :: "<li><a href=\"\(folderName(game))/index.html\"><b>\(game.title)</b>\(game.goal)</a></li>\n"
-
-html := (title: Text, up: Text, body: Text) Text :: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>\(title)</title>\n<link rel=\"stylesheet\" href=\"\(up)table.css\">\n</head>\n<body>\n\(body)\n</body>\n</html>\n"

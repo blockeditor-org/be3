@@ -1,51 +1,60 @@
 // Nobody takes turns here: everyone bids at the same moment.
-(deck, eachNumber, eachPile, eachSlot, given, pile, players, shuffle, times, CardGame, PlayerCount) := #import("../cards")
+(Integer, Mut, context, match, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, number, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
 
 goofspiel := CardGame(
   title: "Goofspiel"
   goal: "Win the most valuable prizes by spending your bid cards well."
   notes: ("If the highest bid is tied, the prize stays on offer and goes with the next one. If the last bid is tied, nobody wins it.")
-  players: PlayerCount(3, .some(3), 3)
-  each: (hand.place, bid.place, wonPile.place, score.place)
-  shared: (prizePile.place, prizesOnOffer.place, spentBids.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  bid: Pile = slot("bid", .faceUp)
+  wonPile: Pile = pile("won pile", .faceUp, spread: .true)
+  score: Mut(Integer) = number("score", 0)
+)
 
-bid := eachSlot("bid", .faceUp)
+Table := struct(
+  prizePile: Pile = pile("prize pile", .faceDown)
+  prizesOnOffer: Pile = pile("prizes on offer", .faceUp, spread: .true)
+  spentBids: Pile = pile("spent bids", .faceDown)
+)
 
-wonPile := eachPile("won pile", .faceUp, spread: .true)
+players := context(Seats(Player))
 
-score := eachNumber("score", 0)
-
-prizePile := pile("prize pile", .faceDown)
-
-prizesOnOffer := pile("prizes on offer", .faceUp, spread: .true)
-
-spentBids := pile("spent bids", .faceDown)
+table := context(Table)
 
 play "play the game" := () {
-  deck().where((card) card.suit() == .diamonds).moveTo(prizePile)
-  shuffle(prizePile)
-  players().each((p "the player": _) {
-    suit "the player's suit" := deck().card().suit()
-    deck().where((card) card.suit() == suit).moveTo(hand.of(p))
-  })
-  times(13) {
-    auctionPrize()
-  }
-  players().withMost((p) score.of(p).*).win()
+  with(players, seats(least: 3, most: .some(3), best: 3) { Player() }) { with(table, Table()) {
+    (prizePile, spentBids) := (table.*.prizePile, table.*.spentBids)
+    spentBids.fill(standardDeck)
+    spentBids.where((card) card.suit() == .diamonds).moveTo(prizePile)
+    shuffle(prizePile)
+    players.*.each((p "the player": _) {
+      suit "the player's suit" := spentBids.card().suit()
+      spentBids.where((card) card.suit() == suit).moveTo(p.state.hand)
+    })
+    times(13) {
+      auctionPrize()
+    }
+    players.*.withMost((p) p.state.score.*).win()
+  } }
 }
 
 auctionPrize "auction a prize" := () {
-  prizePile.card().moveTo(prizesOnOffer)
-  players().atOnce((you) {
-    you.pick(hand.of(you)).surely().moveTo(bid.of(you))
+  prizesOnOffer := table.*.prizesOnOffer
+  table.*.prizePile.card().moveTo(prizesOnOffer)
+  players.*.atOnce((you) {
+    you.pick(you.state.hand, "choose your bid").moveTo(you.state.bid)
   })
-  given(players().withMost((p) bid.of(p).card().value()).only(), (bidWinner) {
-    score.of(bidWinner) += prizesOnOffer.sum((card) card.value())
-    prizesOnOffer.moveTo(wonPile.of(bidWinner))
-  })
-  bid.all().cards().moveTo(spentBids)
+  match(players.*.withMost((p) p.state.bid.card().rank().asNumber()).onlyOrNone()
+    (.some(bidWinner)) {
+      bidWinner.state.score += prizesOnOffer.sum((card) card.rank().asNumber())
+      prizesOnOffer.moveTo(bidWinner.state.wonPile)
+    }
+    (.none) ()
+  )
+  players.*.piles((p) p.state.bid).cards().moveTo(table.*.spentBids)
 }

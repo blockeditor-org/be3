@@ -1,42 +1,50 @@
-(deck, dealOut, eachPile, eachSlot, given, option, pile, players, shuffle, times, CardGame, PlayerCount) := #import("../cards")
+(context, match, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, acesHigh, dealOut, option, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
 
 war := CardGame(
   title: "War"
   goal: "Win the most cards."
   notes: ("If the last battle is a tie, nobody wins the spoils.")
-  players: PlayerCount(2, .some(2), 2)
-  acesHigh: .true
-  each: (stock.place, flippedCard.place, wonPile.place)
-  shared: (spoils.place)
   play: play
 )
 
-stock := eachPile("stock", .faceDown)
+Player := struct(
+  stock: Pile = pile("stock", .faceDown)
+  flippedCard: Pile = slot("flipped card", .faceUp)
+  wonPile: Pile = pile("won pile", .faceDown)
+)
 
-flippedCard := eachSlot("flipped card", .faceUp)
+Table := struct(
+  spoils: Pile = pile("spoils", .faceUp)
+)
 
-wonPile := eachPile("won pile", .faceDown)
+players := context(Seats(Player))
 
-spoils := pile("spoils", .faceUp)
+table := context(Table)
 
 play "play the game" := () {
-  deck().moveTo(spoils)
-  shuffle(spoils)
-  dealOut(spoils, stock.all())
-  times(26) {
-    fightBattle()
-  }
-  players().withMost((p) wonPile.of(p).count()).win()
+  with(players, seats(least: 2, most: .some(2), best: 2) { Player() }) { with(table, Table()) {
+    spoils := table.*.spoils
+    spoils.fill(standardDeck)
+    shuffle(spoils)
+    dealOut(spoils, players.*.piles((p) p.state.stock))
+    times(26) {
+      fightBattle()
+    }
+    players.*.withMost((p) p.state.wonPile.count()).win()
+  } }
 }
 
 fightBattle "fight a battle" := () {
-  players().atOnce((you) {
-    you.choose((option("flip a card") { stock.of(you).card().moveTo(flippedCard.of(you)) }))
+  spoils := table.*.spoils
+  players.*.atOnce((you) {
+    you.choose((option("flip a card", at: you.state.stock) { you.state.stock.card().moveTo(you.state.flippedCard) }))
   })
-  given(players().withMost((p) flippedCard.of(p).card().value()).only(), (battleWinner) {
-    flippedCard.all().cards().moveTo(wonPile.of(battleWinner))
-    spoils.moveTo(wonPile.of(battleWinner))
-  }) else {
-    flippedCard.all().cards().moveTo(spoils)
-  }
+  match(players.*.highest((p) p.state.flippedCard.card().rank(), by: acesHigh).onlyOrNone()
+    (.some(battleWinner)) {
+      players.*.piles((p) p.state.flippedCard).cards().moveTo(battleWinner.state.wonPile)
+      spoils.moveTo(battleWinner.state.wonPile)
+    }
+    (.none) players.*.piles((p) p.state.flippedCard).cards().moveTo(spoils)
+  )
 }

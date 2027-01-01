@@ -16,6 +16,7 @@ h2 { font-size: 17px }
 
 #table { min-height: 100vh; display: grid; grid-template-rows: auto 1fr }
 header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 16px; background: var(--dark) }
+header label { white-space: nowrap }
 header h1 { flex: 1 1 170px }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 230px }
 .felt { display: grid; grid-template-rows: auto 1fr auto auto; gap: 14px; padding: 14px 16px 20px }
@@ -62,11 +63,12 @@ i { font-style: normal }
 .card.can:hover { transform: translateY(-6px) }
 .card.chosen { transform: translateY(-12px) !important; box-shadow: 0 0 0 3px var(--yellow) !important }
 .take { display: block; min-height: 0; padding: 0; background: none; border-radius: calc(var(--w) * .1); box-shadow: 0 0 0 3px var(--yellow); max-width: 100% }
-.tip { box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--red) !important }
+.grid { display: grid; grid-template-columns: repeat(3, auto); gap: 6px }
+.tile { display: grid; place-items: center; width: calc(var(--w) * 1.3); height: calc(var(--w) * 1.3); min-height: 0; padding: 0; border-radius: 8px; background: #ffffff24; color: #fff; font-size: calc(var(--w) * .9); line-height: 1 }
+.tile.can:hover { background: var(--yellow) }
 
 aside { background: var(--dark); padding: 12px 14px; font-size: 14px; line-height: 1.4; max-height: calc(100vh - 64px); overflow: auto }
 aside ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 5px }
-aside .round { font-weight: 700; color: var(--yellow) }
 dialog { max-width: min(720px, 94vw); width: 100%; max-height: 86vh; overflow: auto; border: 0; border-radius: 12px; padding: 20px 24px; color: #15171c; background: #fff }
 dialog::backdrop { background: #0a1536b0 }
 dialog > button { background: var(--navy); color: #fff; position: sticky; top: 0; float: right }

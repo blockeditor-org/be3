@@ -1,25 +1,66 @@
-// The words of a card game. Each one is an instruction, and the two compilers decide what it means: cards-js.cvl makes a
-// game to play and cards-rules.cvl a rulebook.
+// The words of a card game. Each one is an instruction, and the rulebook (rulebook.cvl) has a phrase for it. What it means is
+// written below it on the words of a table (projects/cvl/examples/table/table.cvl), so a game can be played too.
 //
 // Cards, players, suits, ranks, numbers and piles all come in groups, which work the same way whatever is in them.
 
-(Bool, Integer, List, Never, Option, Text, Type, emit, enum, struct, type) := #import("std")
+(Bool, Integer, List, Mut, Never, Option, Text, Type, emit, enum, exit, fail, for, match, mut, range, struct, type) := #import("std")
+(I32, address, at, forgetting, i32, narrow, owner, together) := #import("std/wasm")
+(Look, Offer, Target, area, ask, picture, random, record, refuse, shown, value, waitForPlayers) := #import("../table/table")
+std := #import("std")
+table := #import("../table/table")
+wasm := #import("std/wasm")
 
-// What to compile. `each` has the places that every player has and `shared` those in the middle of the table.
+// What to compile. `play` calls `seats` itself, once.
 CardGame := struct(
   title: Text
   goal: Text
   notes: List(Text) = ()
-  players: PlayerCount
-  deck: Deck = .standard
-  acesHigh: Bool = .false
-  each: List(Place) = ()
-  shared: List(Place) = ()
   play: () ()
 )
 
-// `most` is .none if any number can play.
-PlayerCount := struct(least: Integer, most: Option(Integer), best: Integer)
+// ---------------------------------------------------------------- cards
+
+Rank := type(
+  enum(
+    number: (Integer) Rank
+    .ace
+    .jack
+    .queen
+    .king
+    named: (Text) Rank
+  )
+  // For counting points, which has nothing to do with which card is higher.
+  asNumber "the number of [rank]": (rank: Rank) Integer :: match(rank
+    (.ace) 1
+    (.jack) 11
+    (.queen) 12
+    (.king) 13
+    (.named(_)) fail("only the cards of a standard deck have a number")
+    (.number(n "the number on it": _)) n
+  )
+)
+
+Suit := enum(
+  // A wild card has none, and a suit that was never decided is this one.
+  .none
+  .clubs
+  .diamonds
+  .hearts
+  .spades
+  named: (Text) Suit
+)
+
+Card := type(
+  struct(id: Integer, itsRank: Rank, itsSuit: Suit)
+  rank: (card: Card) Rank :: emit(Op.rank, (card)) { card.itsRank }
+  suit: (card: Card) Suit :: emit(Op.suit, (card)) { card.itsSuit }
+  // One exact card.
+  is: (card: Card, rank: Rank, suit: Suit) Bool :: emit(Op.is, (card, rank, suit)) { card.itsRank == rank && card.itsSuit == suit }
+  isFace: (card: Card) Bool :: emit(Op.isFace, (card)) { match(card.itsRank, (.jack | .queen | .king) Bool.true, (_) Bool.false) }
+  moveTo: (card: Card, pile: Pile) () :: emit(Op.move, (card, pile)) { move((card), pile) }
+  // Turns it face up, until it is moved.
+  reveal: (card: Card) () :: emit(Op.reveal, (card)) { show((card)) }
+)
 
 Deck := type(
   enum(
@@ -28,14 +69,42 @@ Deck := type(
     plain: (ranks: List(Rank)) Deck
     both: (a: Deck, b: Deck) Deck
     copies: (deck: Deck, count: Integer) Deck
-    forEvery: (deck: Deck, players: Integer) Deck
     without: (deck: Deck, rank: Rank, suit: Suit) Deck
   )
   add: (a: Deck, b: Deck) Deck :: .both(a, b)
   multiply: (deck: Deck, count: Integer) Deck :: .copies(deck, count)
 )
 
-// The places on the table
+standardDeck := Deck.standard
+
+// Which comes before which, from low to high. Nothing is higher than something else unless an order says so.
+Order := (T: Type) Type :: type(
+  struct(items: List(T))
+  compare: (order: Order(T), a: T, b: T) Comparison :: emit(Op.compare, (order, a, b)) {
+    (x, y) := (order.position(a), order.position(b))
+    std.if(x < y) { Comparison.less } else { std.if(x == y) { Comparison.equal } else { Comparison.greater } }
+  }
+  atLeast: (order: Order(T), a: T, b: T) Bool :: emit(Op.atLeast, (order, a, b)) { order.position(a) >= order.position(b) }
+  // Are they next to each other?
+  adjacent: (order: Order(T), a: T, b: T) Bool :: emit(Op.adjacent, (order, a, b)) {
+    by := order.position(a) - order.position(b)
+    by == 1 || by == -1
+  }
+  position: (order: Order(T), item: T) Integer :: {
+    at := place(order.items, item)
+    std.if(at < 0) { fail("this isn't in the order that it is compared with") } else { at }
+  }
+)
+
+Comparison := enum(.less, .equal, .greater)
+
+order := (T: Type = _, items: List(T)) Order(T) :: emit(Op.order, (items)) { Order(T)(items) }
+
+acesLow "the order of the ranks" := order(T: Rank, (.ace, 2, 3, 4, 5, 6, 7, 8, 9, 10, .jack, .queen, .king))
+
+acesHigh "the order of the ranks" := order(T: Rank, (2, 3, 4, 5, 6, 7, 8, 9, 10, .jack, .queen, .king, .ace))
+
+// ---------------------------------------------------------------- places
 
 Facing := enum(
   .faceUp
@@ -56,74 +125,61 @@ Holds := enum(
   .player
 )
 
+// Something that is on the table from when it is made. What `seats` makes belongs to a player, and everything else is shared.
 Place := struct(name: Text, holds: Holds)
 
-pile := (name: Text, facing: Facing, spread: Bool = .false) Pile :: Group(Card, .pile)(Place(name, .pile(facing, spread)))
+pile := (name: Text, facing: Facing, spread: Bool = .false) Pile :: emit(Op.place(Place(name, .pile(facing, spread)))) { newPile(name, facing, std.if(spread || facing == .private) { Look.row } else { Look.stack }) }
 
-eachPile := (name: Text, facing: Facing, spread: Bool = .false) Each(Pile) :: Each(Pile)(Place(name, .pile(facing, spread)))
+slot := (name: Text, facing: Facing) Pile :: emit(Op.place(Place(name, .slot(facing)))) { newPile(name, facing, .stack) }
 
-slot := (name: Text, facing: Facing) Pile :: Group(Card, .pile)(Place(name, .slot(facing)))
+piles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Piles :: emit(Op.place(Place(name, .piles(facing, spread, count)))) { groupOf(range(0, count).map((_) newPile(name, facing, std.if(spread) { Look.column } else { Look.stack }))) }
 
-eachSlot := (name: Text, facing: Facing) Each(Pile) :: Each(Pile)(Place(name, .slot(facing)))
+number := (name: Text, start: Integer) Mut(Integer) :: emit(Op.place(Place(name, .number(start)))) {
+  it := mut(start)
+  add(Shown.number(name, it))
+  it
+}
 
-piles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Piles :: Group(Pile, .loose)(Place(name, .piles(facing, spread, count)))
+flag := (name: Text, start: Bool) Mut(Bool) :: emit(Op.place(Place(name, .flag(start)))) {
+  it := mut(start)
+  add(Shown.flag(name, it))
+  it
+}
 
-eachPiles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Each(Piles) :: Each(Piles)(Place(name, .piles(facing, spread, count)))
+suit := (name: Text) Mut(Suit) :: emit(Op.place(Place(name, .suit))) {
+  it := mut(Suit.none)
+  add(Shown.suit(name, it))
+  it
+}
 
-number := (name: Text, start: Integer) State(Number) :: State(Number)(Place(name, .number(start)))
+// It is nobody until it changes.
+player := (P: Type = _, name: Text) Mut(Seat(P)) :: emit(Op.place(Place(name, .player))) {
+  it := mut(nobody(P))
+  add(Shown.player(name, at(Mut(Seat(())), address(it))))
+  it
+}
 
-eachNumber := (name: Text, start: Integer) Each(State(Number)) :: Each(State(Number))(Place(name, .number(start)))
-
-flag := (name: Text, start: Bool) State(Logic) :: State(Logic)(Place(name, .flag(start)))
-
-eachFlag := (name: Text, start: Bool) Each(State(Logic)) :: Each(State(Logic))(Place(name, .flag(start)))
-
-suit := (name: Text) State(Suit) :: State(Suit)(Place(name, .suit))
-
-player := (name: Text) State(Player) :: State(Player)(Place(name, .player))
-
-// Something that changes during the game.
-State := (T: Type) Type :: type(
-  struct(place: Place)
-  read: (state: State(T)) T :: emit(Op.read, (state))
-  assign: (state: State(T), value: T) () :: emit(Op.assign, (state, value))
-)
-
-// Something every player has their own of.
-Each := (T: Type) Type :: type(
-  struct(place: Place)
-  of: (each: Each(T), player: Player) T :: emit(Op.of, (each, player))
-  // Everyone's piles.
-  all: (each: Each(Pile)) Piles :: emit(Op.all, (each, players()))
-  among: (each: Each(Pile), owners: Players) Piles :: emit(Op.all, (each, owners))
-)
-
-// Values
+// ---------------------------------------------------------------- instructions
 
 Op := enum(
-  number: (Integer) Op
-  .yes
-  .no
-  .add
-  .subtract
-  .divide
-  .lower
+  place: (Place) Op
+  .seats
+  .fill
+  .cases
+  .order
+  .compare
+  .atLeast
+  .adjacent
+  .min
+  .divideUp
   .equal
-  .less
-  .and
-  .or
-  .not
   .rank
   .suit
-  .value
   .is
   .isFace
   .next
   .previous
-  .read
-  .of
   .all
-  .deck
   .players
   .suits
   .numbers
@@ -135,6 +191,7 @@ Op := enum(
   .sum
   .withMost
   .withLeast
+  .highest
   .only
   .first
   .random
@@ -153,10 +210,6 @@ Op := enum(
   .pokerValue
   .pick
   .pickSome
-  .surely
-  .orElse
-  .cases
-  .given
   .each
   .around
   .atOnce
@@ -166,6 +219,7 @@ Op := enum(
   .choose
   .option
   .using
+  .usingSome
   .move
   .shuffle
   .gather
@@ -173,188 +227,562 @@ Op := enum(
   .dealOut
   .reveal
   .say
-  .assign
   .win
 )
 
-Logic := type(
-  and: (a: Logic, b: Logic) Logic :: emit(Op.and, (a, b))
-  or: (a: Logic, b: Logic) Logic :: emit(Op.or, (a, b))
-  not: (a: Logic) Logic :: emit(Op.not, (a))
-)
+min "the lower of [a] and [b]" := (a: Integer, b: Integer) Integer :: emit(Op.min, (a, b)) { std.if(a < b) { a } else { b } }
 
-Number := type(
-  number: (n: Integer) Number :: emit(Op.number(n))
-  add: (a: Number, b: Number) Number :: emit(Op.add, (a, b))
-  subtract: (a: Number, b: Number) Number :: emit(Op.subtract, (a, b))
-  // Rounds down.
-  divide: (a: Number, b: Number) Number :: emit(Op.divide, (a, b))
-  equal: (a: Number, b: Number) Logic :: emit(Op.equal, (a, b))
-  less: (a: Number, b: Number) Logic :: emit(Op.less, (a, b))
-  orLower: (a: Number, b: Number) Number :: emit(Op.lower, (a, b))
-)
+divideUp := (a: Integer, b: Integer) Integer :: emit(Op.divideUp, (a, b)) { (a + b - 1) / b }
 
-Rank := type(
-  enum(
-    number: (Integer) Rank
-    .ace
-    .jack
-    .queen
-    .king
-    named: (Text) Rank
-  )
-  equal: (a: Rank, b: Rank) Logic :: emit(Op.equal, (a, b))
-)
+// ---------------------------------------------------------------- players
 
-Suit := type(
-  enum(
-    .clubs
-    .diamonds
-    .hearts
-    .spades
-    named: (Text) Suit
-  )
-  equal: (a: Suit, b: Suit) Logic :: emit(Op.equal, (a, b))
-)
-
-Card := type(
-  rank: (card: Card) Rank :: emit(Op.rank, (card))
-  suit: (card: Card) Suit :: emit(Op.suit, (card))
-  // The number on it. Jacks, queens and kings go on from there, and an ace is 1, or 14 if aces are high.
-  value: (card: Card) Number :: emit(Op.value, (card))
-  // One exact card.
-  is: (card: Card, rank: Rank, suit: Suit) Logic :: emit(Op.is, (card, rank, suit))
-  isFace: (card: Card) Logic :: emit(Op.isFace, (card))
-  moveTo: (card: Card, pile: Pile) () :: emit(Op.move, (card, pile))
-  // Turns it face up, until it is moved.
-  reveal: (card: Card) () :: emit(Op.reveal, (card))
-)
-
-Player := type(
-  equal: (a: Player, b: Player) Logic :: emit(Op.equal, (a, b))
-  next: (player: Player) Player :: emit(Op.next, (player))
-  previous: (player: Player) Player :: emit(Op.previous, (player))
-  // The player chooses one. There is none if there is nothing to choose from.
-  pick: (T: Type = _, K: Kind = _, player: Player, from: Group(T, K)) Maybe(T) :: emit(Op.pick, (player, from))
+// Someone at the table. `state` is what the game says that each player has.
+Seat := (P: Type) Type :: type(
+  struct(number: Integer, state: P)
+  equal: (a: Seat(P), b: Seat(P)) Bool :: emit(Op.equal, (a, b)) { a.number == b.number }
+  // The player chooses one. There has to be one.
+  pick: (T: Type = _, K: Kind = _, seat: Seat(P), from: Group(T, K), label: Text = "") T :: emit(Op.pick, (seat, from)) { chooseOne(seat.number, from.items.*, std.if(label == "") { "choose a \(nameOf(K))" } else { label }, K) }
+  // .none if there is nothing to choose from.
+  pickOrNone: (T: Type = _, K: Kind = _, seat: Seat(P), from: Group(T, K), label: Text = "") Option(T) :: emit(Op.pick, (seat, from)) { std.if(from.items.*.length() == 0) { .none } else { .some(chooseOne(seat.number, from.items.*, std.if(label == "") { "choose a \(nameOf(K))" } else { label }, K)) } }
   // The player chooses several that pass a test together.
-  pickSome: (K: Kind = _, player: Player, from: Group(Card, K), least: Number, most: Number = from.count(), together: (Cards) Logic = (_) yes()) Maybe(Cards) :: emit(Op.pickSome, (player, from, least, most, together))
-  choose: (player: Player, options: List(Choice), or: () ()) () :: emit(Op.choose, (player, options, or))
-  say: (player: Player, text: Text) () :: emit(Op.say, (player, text))
-  win: (player: Player) Never :: emit(Op.win, (player))
+  pickSome: (K: Kind = _, seat: Seat(P), from: Group(Card, K), least: Integer, most: Integer = from.count(), label: Text = "choose cards", test: (Cards) Bool = anything) Cards :: emit(Op.pickSome, (seat, from, least, most, test)) {
+    from := from.items.*
+    offer := Offer(label, least, std.if(most < from.length()) { most } else { from.length() }, from.map(cardTarget))
+    std.if(offer.most < least) {
+      fail("there are too few cards to choose from")
+    }
+    exit((done) {
+      std.loop {
+        picked := groupOf(chosenOf(ask(seat.number, (offer)), from))
+        std.if(test(picked)) { done(picked) }
+        refuse(seat.number)
+      }
+    })
+  }
+  // The player does one of several things, or something else if none of them are possible.
+  choose: (seat: Seat(P), options: List(Choice), or: () () = nothing) () :: emit(Op.choose, (seat, options, or)) { chooseOption(seat.number, options, or) }
+  say: (seat: Seat(P), text: Text) () :: emit(Op.say, (seat, text)) { tell("{\(seat.number)}: \u{201c}\(text)\u{201d}") }
+  win: (seat: Seat(P)) Never :: emit(Op.win, (seat)) { table.win((seat.number)) }
 )
 
-yes := () Logic :: emit(Op.yes)
+anything := (_: Cards) Bool :: .true
 
-no := () Logic :: emit(Op.no)
+nothing := () { }
 
-// Something that may not be there, such as the top card of a pile.
-Maybe := (T: Type) Type :: type(
-  // What to do instead if it isn't there. It has to leave.
-  or: (maybe: Maybe(T), other: () Never) T :: emit(Op.orElse, (maybe, other))
-  // A claim that it is always there. The game stops with a mistake if it isn't.
-  surely: (maybe: Maybe(T)) T :: emit(Op.surely, (maybe))
+// Waits until there are enough players and one of them starts. `each` makes what every player has. The rulebook takes the numbers of
+// players and what they have from here, so this has to be directly in `play`, once.
+seats := (P: Type = _, least: Integer, most: Option(Integer), best: Integer, each: () P) Seats(P) :: emit(Op.seats, (least, most, best, each)) {
+  n := waitForPlayers(least, most, best)
+  shelves = range(0, n + 1).map((_) List(Shown) :: ())
+  groupOf(range(0, n).map((i) wasm.as(i) { Seat(P)(i, each()) }))
+}
+
+// One of the things a player can choose to do.
+Choice := struct(offer: Option(Offer), test: (List(Integer)) Bool, then: (List(Integer)) ())
+
+// `at` is the pile to click for it.
+option := (label: Text, then: () (), when: Bool = .true, at: Pile = nowhere) Choice :: emit(Op.option, (label, when, then)) {
+  Choice(std.if(when) { .some(Offer(label, targets: std.if(address(at.items) == address(nowhere.items)) { () } else { (.thing(placeId(at), -1)) })) } else { .none }, (_) Bool.true, (_) then())
+}
+
+// An option that starts with a choice, such as the card to play. It is only there if there is something to choose.
+using := (T: Type = _, K: Kind = _, label: Text, from: Group(T, K), then: (T) ()) Choice :: emit(Op.using, (label, from, then)) {
+  from := from.items.*
+  Choice(std.if(from.length() == 0) { .none } else { .some(Offer(label, 1, 1, targets(from, K))) }, (_) Bool.true, (choice) then(from.get(choice.get(1))))
+}
+
+// The same for several cards that pass a test together.
+usingSome := (K: Kind = _, label: Text, from: Group(Card, K), least: Integer, then: (Cards) (), most: Integer = from.count(), test: (Cards) Bool = anything) Choice :: emit(Op.usingSome, (label, from, least, most, test, then)) {
+  from := from.items.*
+  most := std.if(most < from.length()) { most } else { from.length() }
+  Choice(std.if(possible(cards: from, least: least, most: most, test: test)) { .some(Offer(label, least, most, from.map(cardTarget))) } else { .none }, (choice) test(groupOf(chosenOf(choice, from))), (choice) then(groupOf(chosenOf(choice, from))))
+}
+
+// ---------------------------------------------------------------- groups
+
+Kind := type(
+  enum(.cards, .pile, .piles, .players, .suits, .ranks, .numbers)
+  // What is left when only some of it is taken. Cards out of a pile aren't a pile.
+  some: (kind: Kind) Kind :: match(kind, (.pile) Kind.cards, (_) kind)
 )
 
-Kind := enum(.loose, .pile)
-
-// Several things of one type. A pile is a place for cards and can have cards moved to it; any other group is loose.
+// Several things of one type. Only a pile changes, when cards are moved.
 Group := (T: Type, K: Kind) Type :: type(
-  struct(place: Place)
-  count: (group: Group(T, K)) Number :: emit(Op.count, (group))
-  isEmpty: (group: Group(T, K)) Logic :: emit(Op.isEmpty, (group))
-  where: (group: Group(T, K), test: (T) Logic) Group(T, .loose) :: emit(Op.where, (group, test))
-  any: (group: Group(T, K), test: (T) Logic) Logic :: emit(Op.any, (group, test))
-  every: (group: Group(T, K), test: (T) Logic) Logic :: emit(Op.every, (group, test))
-  sum: (group: Group(T, K), of: (T) Number) Number :: emit(Op.sum, (group, of))
+  struct(items: Mut(List(T)))
+  count: (group: Group(T, K)) Integer :: emit(Op.count, (group)) { group.items.*.length() }
+  isEmpty: (group: Group(T, K)) Bool :: emit(Op.isEmpty, (group)) { group.items.*.length() == 0 }
+  where: (group: Group(T, K), test: (T) Bool) Group(T, K.some()) :: emit(Op.where, (group, test)) { groupOf(where(group.items.*, test)) }
+  any: (group: Group(T, K), test: (T) Bool) Bool :: emit(Op.any, (group, test)) { any(group.items.*, test) }
+  every: (group: Group(T, K), test: (T) Bool) Bool :: emit(Op.every, (group, test)) { !any(group.items.*, (each) !test(each)) }
+  sum: (group: Group(T, K), of: (T) Integer) Integer :: emit(Op.sum, (group, of)) { group.items.*.fold(0, (sum, each) sum + of(each)) }
   // Those with the highest number, more than one if they tie.
-  withMost: (group: Group(T, K), of: (T) Number) Group(T, .loose) :: emit(Op.withMost, (group, of))
-  withLeast: (group: Group(T, K), of: (T) Number) Group(T, .loose) :: emit(Op.withLeast, (group, of))
-  // The one in it, if there is exactly one.
-  only: (group: Group(T, K)) Maybe(T) :: emit(Op.only, (group))
-  first: (group: Group(T, K)) Maybe(T) :: emit(Op.first, (group))
-  random: (group: Group(T, K)) Maybe(T) :: emit(Op.random, (group))
-  each: (group: Group(T, K), do: (T) ()) () :: emit(Op.each, (group, do))
+  withMost: (group: Group(T, K), of: (T) Integer) Group(T, K.some()) :: emit(Op.withMost, (group, of)) { groupOf(best(group.items.*, of)) }
+  withLeast: (group: Group(T, K), of: (T) Integer) Group(T, K.some()) :: emit(Op.withLeast, (group, of)) { groupOf(best(group.items.*, (each) 0 - of(each))) }
+  // The same with something that isn't a number, by an order of it.
+  highest: (A: Type = _, group: Group(T, K), of: (T) A, by: Order(A)) Group(T, K.some()) :: emit(Op.highest, (group, of, by)) { groupOf(best(group.items.*, (each) by.position(of(each)))) }
+  // The one in it. There has to be exactly one.
+  only: (group: Group(T, K)) T :: emit(Op.only, (group)) { std.if(group.items.*.length() == 1) { group.items.*.get(0) } else { fail("there isn't exactly one \(nameOf(K)) here") } }
+  onlyOrNone: (group: Group(T, K)) Option(T) :: emit(Op.only, (group)) { std.if(group.items.*.length() == 1) { .some(group.items.*.get(0)) } else { .none } }
+  first: (group: Group(T, K)) T :: emit(Op.first, (group)) { group.items.*.get(0) }
+  firstOrNone: (group: Group(T, K)) Option(T) :: emit(Op.first, (group)) { std.if(group.items.*.length() == 0) { .none } else { .some(group.items.*.get(0)) } }
+  random: (group: Group(T, K)) T :: emit(Op.random, (group)) { group.items.*.get(random(group.items.*.length())) }
+  each: (group: Group(T, K), do: (T) ()) () :: emit(Op.each, (group, do)) { for(group.items.*, do) }
   // Groups of cards
-  top: (cards: Group(Card, K)) Maybe(Card) :: emit(Op.top, (cards))
+  top: (cards: Group(Card, K)) Option(Card) :: emit(Op.top, (cards)) { std.if(cards.items.*.length() == 0) { .none } else { .some(last(cards.items.*)) } }
   // The top card of a pile that always has one.
-  card: (cards: Group(Card, K)) Card :: emit(Op.card, (cards))
-  except: (cards: Group(Card, K), card: Card) Cards :: emit(Op.except, (cards, card))
-  with: (cards: Group(Card, K), card: Card) Cards :: emit(Op.with, (cards, card))
+  card: (cards: Group(Card, K)) Card :: emit(Op.card, (cards)) { std.if(cards.items.*.length() == 0) { fail("there is no card here") } else { last(cards.items.*) } }
+  except: (cards: Group(Card, K), card: Card) Cards :: emit(Op.except, (cards, card)) { groupOf(where(cards.items.*, (each) each.id != card.id)) }
+  with: (cards: Group(Card, K), card: Card) Cards :: emit(Op.with, (cards, card)) { groupOf(cards.items.* + (card)) }
   // That many of them from the top, or all of them if there are fewer.
-  take: (cards: Group(Card, K), count: Number) Cards :: emit(Op.take, (cards, count))
-  sameRank: (cards: Group(Card, K)) Logic :: emit(Op.sameRank, (cards))
-  sameSuit: (cards: Group(Card, K)) Logic :: emit(Op.sameSuit, (cards))
-  inOrder: (cards: Group(Card, K)) Logic :: emit(Op.inOrder, (cards))
-  ranks: (cards: Group(Card, K)) Group(Rank, .loose) :: emit(Op.ranks, (cards))
+  take: (cards: Group(Card, K), count: Integer) Cards :: emit(Op.take, (cards, count)) { groupOf(lastOf(cards.items.*, count)) }
+  sameRank: (cards: Group(Card, K)) Bool :: emit(Op.sameRank, (cards)) { !any(cards.items.*, (card) card.itsRank != cards.items.*.get(0).itsRank) }
+  sameSuit: (cards: Group(Card, K)) Bool :: emit(Op.sameSuit, (cards)) { !any(cards.items.*, (card) card.itsSuit != cards.items.*.get(0).itsSuit) }
+  // Do their ranks follow each other, whichever way the cards lie?
+  inOrder: (cards: Group(Card, K), by: Order(Rank)) Bool :: emit(Op.inOrder, (cards, by)) { follow(sorted(cards.items.*.map((card) by.position(card.itsRank)))) }
+  ranks: (cards: Group(Card, K)) Group(Rank, .ranks) :: emit(Op.ranks, (cards)) { groupOf(ranksOf(cards.items.*)) }
   // How good the best five cards are as a poker hand.
-  pokerValue: (cards: Group(Card, K)) Number :: emit(Op.pokerValue, (cards))
-  moveTo: (cards: Group(Card, K), pile: Pile) () :: emit(Op.move, (cards, pile))
-  reveal: (cards: Group(Card, K)) () :: emit(Op.reveal, (cards))
+  pokerValue: (cards: Group(Card, K), by: Order(Rank)) Integer :: emit(Op.pokerValue, (cards, by)) { poker(cards.items.*, by) }
+  moveTo: (cards: Group(Card, K), pile: Pile) () :: emit(Op.move, (cards, pile)) { move(cards.items.*, pile) }
+  reveal: (cards: Group(Card, K)) () :: emit(Op.reveal, (cards)) { show(cards.items.*) }
+  // Puts the cards of a deck there, which are new.
+  fill: (pile: Group(Card, K), deck: Deck) () :: emit(Op.fill, (pile, deck)) { pile.items = pile.items.* + made(faces(deck)) }
   // Groups of piles
-  cards: (piles: Group(Pile, K)) Cards :: emit(Op.cards, (piles))
-  tops: (piles: Group(Pile, K)) Cards :: emit(Op.tops, (piles))
+  cards: (piles: Group(Pile, K)) Cards :: emit(Op.cards, (piles)) { groupOf(cardsIn(piles.items.*)) }
+  tops: (piles: Group(Pile, K)) Cards :: emit(Op.tops, (piles)) { groupOf(cardsIn(piles.items.*.map((pile) groupOf(lastOf(pile.items.*, 1))))) }
   // Groups of players
-  from: (players: Group(Player, K), starter: Player) Players :: emit(Op.from, (players, starter))
+  // Going around the table, the player after this one.
+  after: (P: Type = _, players: Group(Seat(P), K), seat: Seat(P)) Seat(P) :: emit(Op.next, (seat)) { neighbor(players.items.*, seat, 1) }
+  before: (P: Type = _, players: Group(Seat(P), K), seat: Seat(P)) Seat(P) :: emit(Op.previous, (seat)) { neighbor(players.items.*, seat, -1) }
+  from: (P: Type = _, players: Group(Seat(P), K), starter: Seat(P)) Seats(P) :: emit(Op.from, (players, starter)) { groupOf(where(players.items.*, (seat) seat.number >= starter.number) + where(players.items.*, (seat) seat.number < starter.number)) }
+  // A pile of each of them.
+  piles: (P: Type = _, players: Group(Seat(P), K), of: (Seat(P)) Pile) Piles :: emit(Op.all, (players, of)) { groupOf(players.items.*.map(of)) }
   // Keeps going around the table.
-  around: (players: Group(Player, K), turn: (Player) ()) Never :: emit(Op.around, (players, turn))
-  // All of them choose without seeing what the others do.
-  atOnce: (players: Group(Player, K), do: (Player) ()) () :: emit(Op.atOnce, (players, do))
-  win: (players: Group(Player, K)) Never :: emit(Op.win, (players))
+  around: (P: Type = _, players: Group(Seat(P), K), turn: (Seat(P)) ()) Never :: emit(Op.around, (players, turn)) { std.loop { for(players.items.*, turn) } }
+  // All of them choose without seeing what the others do. Each may only change what is theirs.
+  atOnce: (P: Type = _, players: Group(Seat(P), K), do: (Seat(P)) ()) () :: emit(Op.atOnce, (players, do)) {
+    all := players.items.*
+    together(all.map((seat) seat.number), (i) do(seated(all, i)))
+  }
+  win: (P: Type = _, players: Group(Seat(P), K)) Never :: emit(Op.win, (players)) { table.win(players.items.*.map((seat) seat.number)) }
 )
 
-Cards := Group(Card, .loose)
+Cards := Group(Card, .cards)
 
 Pile := Group(Card, .pile)
 
-Piles := Group(Pile, .loose)
+Piles := Group(Pile, .piles)
 
-Players := Group(Player, .loose)
+Seats := (P: Type) Type :: Group(Seat(P), .players)
 
-// Every card that hasn't been put anywhere yet.
-deck := () Cards :: emit(Op.deck)
+groupOf := (T: Type = _, K: Kind = _, items: List(T)) Group(T, K) :: Group(T, K)(mut(items))
 
-players := () Players :: emit(Op.players)
+// The suits of the cards in the game.
+suits := () Group(Suit, .suits) :: emit(Op.suits) { groupOf(everyCard().fold((), (all, card) std.if(card.itsSuit == .none || place(all, card.itsSuit) >= 0) { all } else { all + (card.itsSuit) })) }
 
-// The suits in the deck.
-suits := () Group(Suit, .loose) :: emit(Op.suits)
+numbers := (from: Integer, to: Integer) Group(Integer, .numbers) :: emit(Op.numbers, (from, to)) { groupOf(range(from, to + 1)) }
 
-numbers := (from: Number, to: Number) Group(Number, .loose) :: emit(Op.numbers, (from, to))
+// ---------------------------------------------------------------- steps
 
-// Steps
+// The first of several things whose condition is true: `case(a) { ... }`.
+Case := (T: Type) Type :: struct(when: Bool, then: () T)
 
-Case := (T: Type) Type :: struct(when: Logic, then: () T)
+case := (T: Type = _, when: Bool, then: () T) Case(T) :: Case(T)(when, then)
 
-case := (T: Type = _, when: Logic, then: () T) Case(T) :: Case(T)(when, then)
+cases := (T: Type = _, list: List(Case(T)), else: () T) T :: emit(Op.cases, (list, else)) { list.fold(Otherwise(T)((other) other()), (before, each) Otherwise(T)((other) before.do(() std.if(each.when, each.then, other)))).do(else) }
 
-// The first case whose condition is true.
-cases := (T: Type = _, list: List(Case(T)), else: () T) T :: emit(Op.cases, (list, else))
+Otherwise := (T: Type) Type :: struct(do: (() T) T)
 
-if := (T: Type = _, condition: Logic, then: () T, else: () T) T :: cases((case(condition, then)), else)
+repeat := (do: () ()) Never :: emit(Op.repeat, (do)) { std.loop(do) }
 
-// Goes on with the value, if it is there.
-given := (T: Type = _, maybe: Maybe(T), then: (T) (), else: () ()) () :: emit(Op.given, (maybe, then, else))
+until := (done: () Bool, do: () ()) () :: emit(Op.until, (done, do)) { std.until(done, do) }
 
-repeat := (do: () ()) Never :: emit(Op.repeat, (do))
+times := (count: Integer, do: () ()) () :: emit(Op.times, (count, do)) { for(range(0, count), (_) do()) }
 
-until := (done: Logic, do: () ()) () :: emit(Op.until, (done, do))
-
-times := (count: Number, do: () ()) () :: emit(Op.times, (count, do))
-
-// One of the things a player can choose to do.
-Choice := type()
-
-option := (label: Text, then: () (), when: Logic = yes()) Choice :: emit(Op.option, (label, then, when))
-
-// An option that needs something, such as a card that can be played. It is only there if that is.
-using := (T: Type = _, label: Text, thing: Maybe(T), then: (T) ()) Choice :: emit(Op.using, (label, thing, then))
-
-shuffle := (pile: Pile) () :: emit(Op.shuffle, (pile))
+shuffle := (pile: Pile) () :: emit(Op.shuffle, (pile)) { pile.items = shuffled(pile.items.*) }
 
 // Puts every card in the game into one pile.
-gather := (to: Pile) () :: emit(Op.gather, (to))
+gather := (to: Pile) () :: emit(Op.gather, (to)) { move(everyCard(), to) }
 
 // That many cards for each pile, one at a time.
-deal := (K: Kind = _, from: Group(Card, K), to: Piles, count: Number) () :: emit(Op.deal, (from, to, count))
+deal := (K: Kind = _, from: Group(Card, K), to: Piles, count: Integer) () :: emit(Op.deal, (from, to, count)) { dealt(from.items.*, to.items.*, count * to.items.*.length()) }
 
 // Deals until there are none left.
-dealOut := (K: Kind = _, from: Group(Card, K), to: Piles) () :: emit(Op.dealOut, (from, to))
+dealOut := (K: Kind = _, from: Group(Card, K), to: Piles) () :: emit(Op.dealOut, (from, to)) { dealt(from.items.*, to.items.*, from.items.*.length()) }
+
+// ---------------------------------------------------------------- what is below the words: lists
+
+where := (T: Type = _, list: List(T), test: (T) Bool) List(T) :: list.fold((), (all, each) std.if(test(each)) { all + (each) } else { all })
+
+any := (T: Type = _, list: List(T), test: (T) Bool) Bool :: exit((found) {
+  for(list, (each) std.if(test(each)) { found(Bool.true) })
+  Bool.false
+})
+
+// Where something is in a list, or -1.
+place := (T: Type = _, list: List(T), item: T) Integer :: exit((found) {
+  for(range(0, list.length()), (i) std.if(#equal(list.get(i), item)) { found(i) })
+  -1
+})
+
+last := (T: Type = _, list: List(T)) T :: list.get(list.length() - 1)
+
+lastOf := (T: Type = _, list: List(T), count: Integer) List(T) :: range(std.if(count < list.length()) { list.length() - count } else { 0 }, list.length()).map((i) list.get(i))
+
+best := (T: Type = _, list: List(T), of: (T) Integer) List(T) :: {
+  values := list.map(of)
+  most := values.fold(-9000000000000000000, (most, n) std.if(n > most) { n } else { most })
+  range(0, list.length()).fold((), (all, i) std.if(values.get(i) == most) { all + (list.get(i)) } else { all })
+}
+
+// From low to high.
+sorted := (list: List(Integer)) List(Integer) :: list.fold((), (all, n) where(all, (each) each <= n) + (n) + where(all, (each) each > n))
+
+follow := (list: List(Integer)) Bool :: !any(range(1, list.length()), (i) list.get(i) != list.get(i - 1) + 1)
+
+shuffled := (T: Type = _, list: List(T)) List(T) :: {
+  // Where each one comes from. Swapping the numbers in place is quicker than making a list for every card.
+  from := range(0, list.length()).map((i) mut(i))
+  for(range(1, list.length()), (i) {
+    j := random(i + 1)
+    was := from.get(i).*
+    from.get(i) = from.get(j).*
+    from.get(j) = was
+  })
+  from.map((i) list.get(i.*))
+}
+
+// ---------------------------------------------------------------- the table
+
+Shown := enum(
+  pile: (name: Text, facing: Facing, look: Look, pile: Pile, turned: Mut(List(Integer))) Shown
+  number: (name: Text, Mut(Integer)) Shown
+  flag: (name: Text, Mut(Bool)) Shown
+  suit: (name: Text, Mut(Suit)) Shown
+  player: (name: Text, Mut(Seat(()))) Shown
+)
+
+// What is on the table: what everyone shares, and then what each player has.
+shelves: Mut(List(List(Shown))) = mut((()))
+
+// How many cards were made.
+cardsMade: Mut(Integer) = mut(0)
+
+nowhere: Pile = groupOf(())
+
+add := (it: Shown) {
+  // A player's things are made in their name, which can't change the table.
+  who := owner()
+  wasm.as(-1) { shelves = shelves.*.numbered((shelf, i) std.if(i == who.integer()) { shelf + (it) } else { shelf }) }
+}
+
+newPile := (name: Text, facing: Facing, look: Look) Pile :: {
+  it := Pile(mut(()))
+  add(Shown.pile(name, facing, look, it, mut(())))
+  it
+}
+
+placeId := (pile: Pile) Integer :: address(pile.items).integer()
+
+// Reading what it has stops the game.
+nobody := (P: Type) Seat(P) :: Seat(P)(-1, at(P, i32(-16)))
+
+everywhere := () List(Shown) :: shelves.*.fold((), (all, shelf) all + shelf)
+
+cardsIn := (piles: List(Pile)) List(Card) :: piles.fold((), (all, pile) all + pile.items.*)
+
+everyCard := () List(Card) :: everywhere().fold((), (all, it) match(it, (.pile(_, _, _, pile, _)) all + pile.items.*, (_) all))
+
+made := (faces: List(Face)) List(Card) :: {
+  first := cardsMade.*
+  cardsMade += faces.length()
+  faces.numbered((face, i) Card(first + i + 1, face.rank, face.suit))
+}
+
+Face := struct(rank: Rank, suit: Suit)
+
+faces := (deck: Deck) List(Face) :: match(deck
+  (.standard) suited(acesLow.items, (.clubs, .diamonds, .hearts, .spades))
+  (.suited(ranks, suits)) suited(ranks, suits)
+  (.plain(ranks)) ranks.map((rank) Face(rank, .none))
+  (.both(a, b)) faces(a) + faces(b)
+  (.copies(deck, n)) {
+    one := faces(deck)
+    range(0, n).fold((), (all, _) all + one)
+  }
+  (.without(deck, rank, suit)) {
+    all := faces(deck)
+    gone := place(all, Face(rank, suit))
+    range(0, all.length()).fold((), (left, i) std.if(i == gone) { left } else { left + (all.get(i)) })
+  }
+)
+
+suited := (ranks: List(Rank), suits: List(Suit)) List(Face) :: suits.fold((), (all, suit) all + ranks.map((rank) Face(rank, suit)))
+
+move := (cards: List(Card), to: Pile) {
+  note(cards, to)
+  // In a pile that isn't this player's nothing is found, so it isn't changed either.
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, pile, turned)) {
+      left := where(pile.items.*, (card) !any(cards, (moved) moved.id == card.id))
+      std.if(left.length() < pile.items.*.length()) {
+        pile.items = left
+        std.if(turned.*.length() > 0) {
+          turned = where(turned.*, (id) !any(cards, (moved) moved.id == id))
+        }
+      }
+    }
+    (_) ()
+  ))
+  to.items = to.items.* + cards
+}
+
+show := (cards: List(Card)) {
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, pile, turned)) {
+      here := where(pile.items.*, (card) any(cards, (shown) shown.id == card.id))
+      std.if(here.length() > 0) {
+        turned = turned.* + here.map((card) card.id)
+      }
+    }
+    (_) ()
+  ))
+  tell("shown: \(cards.map(cardText).join(", "))")
+}
+
+dealt := (cards: List(Card), to: List(Pile), count: Integer) {
+  std.if(cards.length() < count) {
+    fail("there are too few cards to deal")
+  }
+  // The top card goes first.
+  for(range(0, to.length()), (i) move(range(0, count).fold((), (all, n) std.if(n % to.length() == i) { all + (cards.get(cards.length() - 1 - n)) } else { all }), to.get(i)))
+}
+
+ranksOf := (cards: List(Card)) List(Rank) :: {
+  found: List(Rank) = cards.fold((), (all, card) std.if(place(all, card.itsRank) >= 0) { all } else { all + (card.itsRank) })
+  where(acesLow.items, (rank) place(found, rank) >= 0) + where(found, (rank) place(acesLow.items, rank) < 0)
+}
+
+// ---------------------------------------------------------------- choosing
+
+seated := (P: Type = _, seats: List(Seat(P)), number: Integer) Seat(P) :: where(seats, (seat) seat.number == number).get(0)
+
+neighbor := (P: Type = _, seats: List(Seat(P)), seat: Seat(P), by: Integer) Seat(P) :: {
+  n := seats.length()
+  i := place(seats.map((each) each.number), seat.number)
+  seats.get((i + by + n) % n)
+}
+
+nameOf := (kind: Kind) Text :: match(kind, (.cards | .pile) "card", (.piles) "pile", (.players) "player", (.suits) "suit", (.ranks) "rank", (.numbers) "number")
+
+// The same value, where it is known that two types are one.
+same := (A: Type = _, B: Type, value: A) B :: emit(wasm.Op.code(""), (value))
+
+targets := (T: Type = _, things: List(T), K: Kind) List(Target) :: match(K
+  (.cards | .pile) same(List(Card), things).map(cardTarget)
+  (.piles) same(List(Pile), things).map((pile) Target.thing(placeId(pile), -1))
+  (.players) same(List(Seat(())), things).map((seat) Target.words("{\(seat.number)}"))
+  (.suits) same(List(Suit), things).map((suit) Target.words(suitText(suit)))
+  (.ranks) same(List(Rank), things).map((rank) Target.words(rankText(rank)))
+  (.numbers) same(List(Integer), things).map((n) Target.words("\(n)"))
+)
+
+cardTarget := (card: Card) Target :: exit((found) {
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, pile, _)) {
+      i := place(pile.items.*.map((each) each.id), card.id)
+      std.if(i >= 0) { found(Target.thing(placeId(pile), i)) }
+    }
+    (_) ()
+  ))
+  fail("this card isn't on the table")
+})
+
+chosenOf := (T: Type = _, choice: List(Integer), from: List(T)) List(T) :: range(1, choice.length()).map((i) from.get(choice.get(i)))
+
+// If there is only one thing that isn't a card, there is nothing to ask.
+chooseOne := (T: Type = _, player: Integer, from: List(T), label: Text, K: Kind) T :: {
+  cards := match(K, (.cards | .pile | .piles) Bool.true, (_) Bool.false)
+  all := targets(from, K)
+  i := std.if(all.length() == 1 && !cards) { 0 } else { ask(player, (Offer(label, 1, 1, all))).get(1) }
+  match(all.get(i)
+    (.words(text)) std.if(all.length() > 1) { tell("{\(player)} chooses \(text)") }
+    (_) ()
+  )
+  from.get(i)
+}
+
+chooseOption := (player: Integer, options: List(Choice), or: () ()) {
+  // For each offer, which option it is.
+  offers := mut(List(Offer) :: ())
+  which := mut(List(Integer) :: ())
+  _ := options.fold(0, (i, option) {
+    match(option.offer
+      (.some(offer)) {
+        offers += (offer)
+        which += (i)
+      }
+      (.none) ()
+    )
+    i + 1
+  })
+  std.if(offers.*.length() == 0) { or() } else {
+    choice := exit((done) {
+      std.loop {
+        choice := ask(player, offers.*)
+        option := which.*.get(choice.get(0))
+        good := mut(Bool.true)
+        _ := options.fold(0, (i, each) {
+          std.if(i == option) {
+            good = each.test(choice)
+          }
+          i + 1
+        })
+        std.if(good.*) { done(choice) }
+        refuse(player)
+      }
+    })
+    option := which.*.get(choice.get(0))
+    tell("{\(player)}: \(offers.*.get(choice.get(0)).label)")
+    _ := options.fold(0, (i, each) {
+      std.if(i == option) { each.then(choice) }
+      i + 1
+    })
+  }
+}
+
+// Is there a choice of `least` to `most` of these cards that passes? With more than 14 cards there are too many to try, and the
+// player has to find out.
+possible := (cards: List(Card), least: Integer, most: Integer, test: (Cards) Bool) Bool :: {
+  n := cards.length()
+  std.if(n < least || most < least) { Bool.false } else { std.if(least == 0 || n > 14) { Bool.true } else {
+    found := mut(Bool.false)
+    set := mut(0)
+    last := range(0, n).fold(1, (all, _) all * 2)
+    std.until({ found.* || set.* == last }) {
+      size := range(0, n).fold((rest: set.*, size: 0), (all, _) (rest: all.rest / 2, size: all.size + all.rest % 2)).size
+      std.if(size >= least && size <= most) {
+        passes := mut(Bool.false)
+        forgetting({
+          these := range(0, n).fold((rest: set.*, these: List(Card) :: ()), (all, i) (rest: all.rest / 2, these: std.if(all.rest % 2 == 1) { all.these + (cards.get(i)) } else { all.these })).these
+          passes = test(groupOf(these))
+        })
+        found = passes.*
+      }
+      set += 1
+    }
+    found.*
+  } }
+}
+
+// ---------------------------------------------------------------- poker
+
+// How good the best five of these cards are, as one number.
+poker := (cards: List(Card), by: Order(Rank)) Integer :: std.if(cards.length() > 5) {
+  cards.map((out) poker(where(cards, (card) card.id != out.id), by)).fold(0, (most, n) std.if(n > most) { n } else { most })
+} else {
+  // The order says which card is high. An ace can also be the lowest card of a straight.
+  top := by.items.length() - 1
+  values := sorted(cards.map((card) by.position(card.itsRank) + 1))
+  count := (n: Integer) Integer :: where(values, (each) each == n).length()
+  // The values that there are, those that there are most of first, and then the highest first.
+  kinds := sorted(values.numbered((n, i) std.if(i > 0 && values.get(i - 1) == n) { 0 } else { count(n) * 100 + n }))
+  kind := (i: Integer) Integer :: std.if(kinds.length() > i) { kinds.get(kinds.length() - 1 - i) } else { 0 }
+  flush := cards.length() == 5 && !any(cards, (card) card.itsSuit != cards.get(0).itsSuit)
+  low := cards.length() == 5 && last(values) == top + 1 && follow(sorted(values.map((n) std.if(n == top + 1) { 0 } else { n })))
+  straight := low || cards.length() == 5 && follow(values)
+  (most, next) := (kind(0) / 100, kind(1) / 100)
+  hand := cases((
+    case(straight && flush) { 8 }
+    case(most == 4) { 7 }
+    case(most == 3 && next == 2) { 6 }
+    case(flush) { 5 }
+    case(straight) { 4 }
+    case(most == 3) { 3 }
+    case(most == 2 && next == 2) { 2 }
+    case(most == 2) { 1 }
+  )) else { 0 }
+  std.if(straight) { range(0, 4).fold(hand * 15 + (std.if(low) { 4 } else { values.get(4) }), (all, _) all * 15) } else { range(0, 5).fold(hand, (all, i) all * 15 + kind(i) % 100) }
+}
+
+// ---------------------------------------------------------------- the screen
+
+tell := (text: Text) {
+  // While several choose at once, what they do isn't for others to know.
+  std.if(owner() == i32(0)) {
+    record(text)
+  }
+}
+
+// Cards that everyone can see where they go, or could see where they were.
+note := (cards: List(Card), to: Pile) {
+  seen := (pile: Pile, id: Integer) Bool :: any(everywhere(), (it) match(it
+    (.pile(_, facing, _, at, turned)) placeId(at) == placeId(pile) && (facing == .faceUp || place(turned.*, id) >= 0)
+    (_) .false
+  ))
+  std.if(cards.length() > 0 && cards.length() < 7 && !any(cards, (card) !seen(to, 0) && !any(everywhere(), (it) match(it
+    (.pile(_, facing, _, pile, turned)) any(pile.items.*, (each) each.id == card.id) && (facing == .faceUp || place(turned.*, card.id) >= 0)
+    (_) .false
+  )))) {
+    _ := shelves.*.numbered((shelf, i) {
+      for(shelf, (it) match(it
+        (.pile(name, _, _, pile, _)) std.if(placeId(pile) == placeId(to)) { tell("\(cards.map(cardText).join(", ")) \u{2192} \(std.if(i == 0) { "the" } else { "{\(i - 1)}'s" }) \(name)") }
+        (_) ()
+      ))
+      i
+    })
+  }
+}
+
+rankText := (rank: Rank) Text :: match(rank
+  (.number(n)) n.text()
+  (.named(name)) name
+  (.ace) "ace"
+  (.jack) "jack"
+  (.queen) "queen"
+  (.king) "king"
+)
+
+suitText := (suit: Suit) Text :: match(suit
+  (.none) ""
+  (.named(name)) name
+  (.clubs) "clubs"
+  (.diamonds) "diamonds"
+  (.hearts) "hearts"
+  (.spades) "spades"
+)
+
+cardText := (card: Card) Text :: match(card.itsSuit
+  (.none) rankText(card.itsRank)
+  (.named(name)) "\(name) \(rankText(card.itsRank))"
+  (_) "\(rankText(card.itsRank)) of \(suitText(card.itsSuit))"
+)
+
+// The module calls this to describe the screen of a player.
+screen := (viewer: I32) { shown(viewer, draw) }
+
+draw := (viewer: Integer) {
+  _ := shelves.*.numbered((shelf, i) {
+    for(shelf, (it) drawPlace(it, std.if(i == 0) { .none } else { .some(i - 1) }, viewer))
+    i
+  })
+}
+
+drawPlace := (it: Shown, who: Option(Integer), viewer: Integer) () :: match(it
+  (.pile(name, facing, look, pile, turned)) {
+    area(placeId(pile), who, look, name)
+    cards := pile.items.*
+    _ := cards.numbered((card, i) {
+      open := match(facing, (.faceUp) Bool.true, (.faceDown) Bool.false, (.private) who == .some(viewer)) || place(turned.*, card.id) >= 0
+      // What is under the top card of a pile is only for those who remember.
+      std.if(open && (look != .stack || i == cards.length() - 1)) { picture(card.id, "card/\(rankText(card.itsRank))/\(suitText(card.itsSuit))") } else { picture(0, "card/back") }
+      i
+    })
+  }
+  (.number(name, it)) value(who, name, "\(it.*)")
+  (.flag(name, it)) std.if(it.*) { value(who, name, "") }
+  (.suit(name, it)) value(who, name, std.if(it.* == .none) { "\u{2013}" } else { suitText(it.*) })
+  (.player(name, it)) value(who, name, std.if(it.*.number < 0) { "\u{2013}" } else { "{\(it.*.number)}" })
+)
+
+// The module of a game, with its rulebook in it.
+compile := (game: CardGame, rulebook: Text) Text :: table.compile(game.play, screen, rulebook)

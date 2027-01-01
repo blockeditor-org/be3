@@ -1,57 +1,62 @@
-(case, cases, deal, deck, eachNumber, eachPile, gather, if, option, pile, player, players, shuffle, suit, suits, until, using, Card, CardGame, Logic, Number, Player, PlayerCount) := #import("../cards")
-(exit) := #import("std")
+(Bool, Integer, Mut, context, exit, if, struct, with) := #import("std")
+(Card, CardGame, Pile, Seat, Seats, Suit, acesLow, case, cases, deal, gather, number, option, pile, player, seats, shuffle, standardDeck, suit, suits, until, using) := #import("../cards")
 
 crazyEights := CardGame(
   title: "Crazy Eights"
   goal: "Get rid of your cards before anyone else, and be ahead on points when someone reaches 100."
-  players: PlayerCount(2, .some(5), 4)
-  each: (hand.place, score.place)
-  shared: (drawPile.place, discardPile.place, currentSuit.place, starter.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  score: Mut(Integer) = number("score", 0)
+)
 
-score := eachNumber("score", 0)
+Table := struct(
+  drawPile: Pile = pile("draw pile", .faceDown)
+  discardPile: Pile = pile("discard pile", .faceUp)
+  currentSuit: Mut(Suit) = suit("current suit")
+  starter: Mut(Seat(Player)) = player("starter")
+)
 
-drawPile := pile("draw pile", .faceDown)
+players := context(Seats(Player))
 
-discardPile := pile("discard pile", .faceUp)
-
-currentSuit := suit("current suit")
-
-starter := player("starter")
+table := context(Table)
 
 play "play the game" := () {
-  starter = players().random().surely()
-  until(players().any((p) score.of(p).* >= 100)) {
-    playRound()
-    starter = starter.*.next()
-  }
-  players().withMost((p) score.of(p).*).win()
+  with(players, seats(least: 2, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
+    table.*.drawPile.fill(standardDeck)
+    table.*.starter = players.*.random()
+    until({ players.*.any((p) p.state.score.* >= 100) }) {
+      playRound()
+      table.*.starter = players.*.after(table.*.starter.*)
+    }
+    players.*.withMost((p) p.state.score.*).win()
+  } }
 }
 
 playRound "play a round" := () {
+  (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
   gather(drawPile)
   shuffle(drawPile)
-  deal(drawPile, hand.all(), if(players().count() == 2) { 7 } else { 5 })
+  deal(drawPile, players.*.piles((p) p.state.hand), if(players.*.count() == 2) { 7 } else { 5 })
   drawPile.card().moveTo(discardPile)
-  currentSuit = discardPile.card().suit()
+  table.*.currentSuit = discardPile.card().suit()
   exit((endRound "end the round": _) {
-    players().from(starter.*).around((you) {
+    players.*.from(table.*.starter.*).around((you) {
       takeTurn(you)
-      if(hand.of(you).isEmpty()) {
-        score.of(you) += hand.all().cards().sum(points)
+      if(you.state.hand.isEmpty()) {
+        you.state.score += players.*.piles((p) p.state.hand).cards().sum(points)
         endRound()
       }
     })
   })
 }
 
-takeTurn "take a turn" := (you: Player) {
+takeTurn "take a turn" := (you: Seat(Player)) {
   you.choose((
-    using("play a card", you.pick(hand.of(you).where(playable)), (card) { playCard(you, card) })
-    option("draw a card", when: !drawPile.isEmpty() || discardPile.count() > 1) {
+    using("play a card", you.state.hand.where(playable), (card) { playCard(you, card) })
+    option("draw a card", at: table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
       drawn "the card you drew" := drawCard(you)
       if(playable(drawn)) {
         you.choose((
@@ -62,28 +67,29 @@ takeTurn "take a turn" := (you: Player) {
     }
   )) or {
     // Prove that you can't play. Someone else always can: all the other cards are in players' hands.
-    hand.of(you).reveal()
+    you.state.hand.reveal()
   }
 }
 
-drawCard "draw a card" := (you: Player) Card :: {
+drawCard "draw a card" := (you: Seat(Player)) Card :: {
+  (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
   if(drawPile.isEmpty()) {
     discardPile.except(discardPile.card()).moveTo(drawPile)
     shuffle(drawPile)
   }
   drawn "the card you drew" := drawPile.card()
-  drawn.moveTo(hand.of(you))
+  drawn.moveTo(you.state.hand)
   drawn
 }
 
-playCard "play [card]" := (you: Player, card: Card) {
-  card.moveTo(discardPile)
-  currentSuit = if(card.rank() == 8) { you.pick(suits()).surely() } else { card.suit() }
+playCard "play [card]" := (you: Seat(Player), card: Card) {
+  card.moveTo(table.*.discardPile)
+  table.*.currentSuit = if(card.rank() == 8) { you.pick(suits(), "choose the current suit") } else { card.suit() }
 }
 
-playable "[card] is playable" := (card: Card) Logic :: card.rank() == 8 || card.suit() == currentSuit.* || card.rank() == discardPile.card().rank()
+playable "[card] is playable" := (card: Card) Bool :: card.rank() == 8 || card.suit() == table.*.currentSuit.* || card.rank() == table.*.discardPile.card().rank()
 
-points "the points for [card]" := (card: Card) Number :: cases((
+points "the points for [card]" := (card: Card) Integer :: cases((
   case(card.rank() == 8) { 50 }
   case(card.isFace()) { 10 }
-)) else { card.value() }
+)) else { card.rank().asNumber() }

@@ -1,0 +1,231 @@
+// The words of a game that people play at a table, for any kind of game. They only work in WebAssembly, where the program around
+// them (host.js) answers them. Players are numbers from 0, in the order in which they joined.
+//
+// The game runs until it has to know something from a player. It then waits, and is only memory, which can be copied.
+
+(Bool, Integer, List, Mut, Never, Option, Text, Type, emit, enum, exit, for, if, loop, match, mut, range, struct, until) := #import("std")
+(reference) := #import("std/target")
+(Export, Host, I32, Op, as, attached, forgetting, i32, narrow, owner, pause, program, stop) := #import("std/wasm")
+wasm := #import("std/wasm")
+
+// What a player may do. A choice is the number of the offer, and then those of `least` to `most` of its targets.
+Offer := struct(label: Text, least: Integer = 0, most: Integer = 0, targets: List(Target) = ())
+
+// Something to choose: what is in an area of the screen, by its place there, or the area itself if that is -1. Or some words.
+Target := enum(
+  thing: (area: Integer, index: Integer) Target
+  words: (Text) Target
+)
+
+Look := enum(
+  // On top of each other, so that only the last one shows.
+  .stack
+  // Beside each other.
+  .row
+  // Below each other.
+  .column
+  // Rows of three.
+  .grid
+)
+
+// ---------------------------------------------------------------- what happens
+
+// A number from 0 up to, but not including, `below`.
+random := (below: Integer) Integer :: {
+  if(owner() != i32(0)) {
+    stop("while several choose at once, nothing can be left to chance")
+  }
+  number(emit(Op.host("random"), (narrow(below))))
+}
+
+number := (n: I32) Integer :: if(n.less(i32(2147483647))) { n.integer() } else { -1 }
+
+// Waits for enough players, and for one of them to start. Gives how many there are. `most` is .none if there is no limit.
+waitForPlayers := (least: Integer, most: Option(Integer), best: Integer) Integer :: {
+  seating = .some(Seating(least, most.or(99), best))
+  until({ seating.* == .none }) {
+    pause()
+    if(playing.* == seats.*.length()) {
+      seats += (wasm.as(playing.*) { Seat(mut(()), mut(Bool.false)) })
+      if(seats.*.length() == most.or(99)) {
+        seating = .none
+      }
+    } else {
+      seating = .none
+    }
+  }
+  seats.*.length()
+}
+
+// Waits until a player has chosen from some offers. The first number is that of the offer.
+ask := (player: Integer, offers: List(Offer)) List(Integer) :: {
+  seat := seats.*.get(player)
+  seat.offers = offers
+  exit((done) {
+    loop {
+      pause()
+      if(playing.* == player) {
+        seat.offers = ()
+        done(chosen())
+      }
+    }
+  })
+}
+
+// Asks again, because what a player chose doesn't go together. Nothing may have changed since.
+refuse := (player: Integer) {
+  seats.*.get(player).refused = .true
+}
+
+// Adds a line to what happened. In any text, {0} stands for the name of player 0.
+record := (text: Text) () :: emit(Op.host("record"), (text))
+
+// Ends the game.
+win := (winners: List(Integer)) Never :: {
+  over = .some(winners)
+  loop {
+    pause()
+  }
+}
+
+// ---------------------------------------------------------------- what is on the screen
+
+// Everything that is drawn after this, up to the next area, is in it. `owner` is .none for what everyone shares. An `id` is any
+// number above 0 that stays the same.
+area := (id: Integer, owner: Option(Integer), look: Look, name: Text) () :: emit(Op.host("area"), (narrow(id), narrow(owner.or(-1)), narrow(match(look, (.stack) 0, (.row) 1, (.column) 2, (.grid) 3)), name))
+
+// A picture, by its name. What has the same `id` in the next screen is the same thing, which may have moved. One that the viewer
+// can't tell apart from others has the id 0.
+picture := (id: Integer, name: Text) () :: emit(Op.host("picture"), (narrow(id), name))
+
+// Something to know, such as a score.
+value := (owner: Option(Integer), name: Text, text: Text) () :: emit(Op.host("value"), (narrow(owner.or(-1)), name, text))
+
+// ---------------------------------------------------------------- what the host calls
+
+Seat := struct(offers: Mut(List(Offer)), refused: Mut(Bool))
+
+Seating := struct(least: Integer, most: Integer, best: Integer)
+
+seats: Mut(List(Seat)) = mut(())
+
+seating: Mut(Option(Seating)) = mut(.none)
+
+over: Mut(Option(List(Integer))) = mut(.none)
+
+playing: Mut(Integer) = mut(-1)
+
+waiting: Mut(I32) = mut(i32(0))
+
+start := () {
+  waiting = program(i32(0))
+}
+
+// Gives 1, or 0 if this player can't choose that now.
+play := (player: I32) I32 :: {
+  who := number(player)
+  if(!mayChoose(who)) { i32(0) } else {
+    playing = who
+    waiting = program(waiting.*)
+    playing = -1
+    if(who < seats.*.length() && seats.*.get(who).refused.*) {
+      seats.*.get(who).refused = .false
+      i32(0)
+    } else { i32(1) }
+  }
+}
+
+mayChoose := (player: Integer) Bool :: if(ended()) { Bool.false } else {
+  match(seating.*
+    (.some(s)) player == seats.*.length() || player >= 0 && player < seats.*.length() && seats.*.length() >= s.least
+    (.none) player >= 0 && player < seats.*.length() && fits(seats.*.get(player).offers.*, chosen())
+  )
+}
+
+ended := () Bool :: waiting.* == i32(0) || over.* != .none
+
+fits := (offers: List(Offer), choice: List(Integer)) Bool :: if(choice.length() == 0 || choice.get(0) < 0 || choice.get(0) >= offers.length()) { Bool.false } else {
+  offer := offers.get(choice.get(0))
+  n := choice.length() - 1
+  // They count up, so none is chosen twice.
+  n >= offer.least && n <= offer.most && range(1, choice.length()).fold(Bool.true, (all, i) all && choice.get(i) >= 0 && choice.get(i) < offer.targets.length() && (i == 1 || choice.get(i) > choice.get(i - 1)))
+}
+
+// What was chosen. After the last number the host gives -1.
+chosen := () List(Integer) :: {
+  all := mut(List(Integer) :: ())
+  next := () Integer :: number(emit(Op.host("chosen"), (narrow(all.*.length()))))
+  until({ next() < 0 }) {
+    all += (next())
+  }
+  all.*
+}
+
+// Describes the screen of one player, or of someone who only watches if there is no such player. `draw` draws what is on the
+// table. Those who choose at once see what the others had before.
+shown := (viewer: I32, draw: (Integer) ()) {
+  forgetting({
+    who := number(viewer)
+    plays := who >= 0 && who < seats.*.length()
+    match(seating.*
+      (.some(s)) {
+        emit(Op.host("seating"), (narrow(s.least), narrow(s.most), narrow(s.best)))
+        if(who == seats.*.length()) {
+          offered(Offer("join"))
+        }
+        if(plays && seats.*.length() >= s.least) {
+          offered(Offer("start the game"))
+        }
+      }
+      (.none) for(seats.*.numbered((seat, i) if(seat.offers.*.length() > 0) { i } else { -1 }), (i) if(i >= 0 && !ended()) { emit(Op.host("choosing"), (narrow(i))) })
+    )
+    if(ended()) {
+      emit(Op.host("over"))
+      for(over.*.or(()), (i) emit(Op.host("winner"), (narrow(i))))
+    }
+    wasm.as(if(plays) { who } else { seats.*.length() }) {
+      draw(who)
+      if(plays && !ended()) {
+        for(seats.*.get(who).offers.*, offered)
+      }
+    }
+  })
+}
+
+offered := (offer: Offer) {
+  emit(Op.host("offer"), (narrow(offer.least), narrow(offer.most), offer.label))
+  for(offer.targets, (target) match(target
+    (.thing(area, index)) emit(Op.host("target"), (narrow(area), narrow(index)))
+    (.words(text)) emit(Op.host("words"), (text))
+  ))
+}
+
+// Gives the rulebook.
+rules := () {
+  emit(Op.host("say"), (attached()))
+}
+
+hosts: List(Host) = (
+  Host("random", 1, .true)
+  Host("chosen", 1, .true)
+  Host("record", 1, .false)
+  Host("area", 4, .false)
+  Host("picture", 2, .false)
+  Host("value", 3, .false)
+  Host("seating", 3, .false)
+  Host("choosing", 1, .false)
+  Host("offer", 3, .false)
+  Host("target", 2, .false)
+  Host("words", 1, .false)
+  Host("over", 0, .false)
+  Host("winner", 1, .false)
+  Host("say", 1, .false)
+)
+
+// A game as a WebAssembly module. `show` is a function at the top of a file that only calls `shown`.
+compile := (A: Type = _, main: A, show: (I32) (), rulebook: Text) Text :: wasm.compile(
+  main
+  hosts: hosts
+  exports: (Export("start", reference(start)), Export("play", reference(play)), Export("show", reference(show)), Export("rules", reference(rules)))
+  attached: rulebook
+)

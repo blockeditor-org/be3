@@ -4,10 +4,10 @@
 // Anything is said by way of its `Said`: what to call it, and which words go with it. A test such as "its rank is 8" gets a
 // subject put into it, so that the same test reads "the card is an 8", "any card in your hand is an 8" or "a card that is an 8".
 
-(Bool, Integer, List, Option, Text, if, enum, match, show, struct, type) := #import("std")
-(Chunk, Function, Layout, Local, Node, Part, Reference, compiled, error, ref) := #import("std/target")
-(any, body, flat, isValue, part, parts, where) := #import("./trees")
-(CardGame, Deck, Facing, Holds, Op, Place, PlayerCount, Rank, Suit) := #import("./cards")
+(Bool, Integer, List, Option, Text, if, enum, match, struct, type) := #import("std")
+(Case, Chunk, Function, Layout, Local, Node, Part, Reference, Test, children, compiled, error, ref) := #import("std/target")
+(any, behind, body, caseFor, equality, flat, fork, found, isValue, logic, meaning, ownerOf, parts, placeOf, where) := #import("./trees")
+(CardGame, Facing, Op, Place) := #import("./cards")
 
 // `own` is for what belongs to it: "the starter's" or "whose". It is .none if that takes more words: "the suit of the top card
 // of the discard pile". `their` is the same after it was mentioned: "who has the 8 in their hand".
@@ -91,7 +91,11 @@ position := (names: List(Text), name: Text) Integer :: names.numbered((each, i) 
 
 // What the title doesn't mention is said after it: "make the next player draw cards (see 9), where the number of cards is 2".
 call := (function: Reference, arguments: List(Node(Op)), scope: Scope, yes: Bool = .true, title: Text = titled(function)) Chunk :: {
-  find := (name: Text) Said :: say(arguments.get(position(function.parameters, name)), scope)
+  // A rank goes by its card: "the number of the card".
+  find := (name: Text) Said :: match(arguments.get(position(function.parameters, name))
+    (.emit(.rank, xs)) say(xs.get(0), scope)
+    (it) say(it, scope)
+  )
   left := where(function.parameters, (name) name != "you" && titled(function).split("[\(name)]").length() == 1 && find(name).text.parts != Chunk.text("the \(name.words())").parts)
   more := left.map((name) Chunk :: "the \(name.words()) is \(find(name).text)")
   "\(fill(title, find, yes)) (see \(ref(function)))\(if(left.length() == 0) { Chunk.text("") } else { ", where \(Chunk.between(more, " and "))" })"
@@ -102,60 +106,77 @@ call := (function: Reference, arguments: List(Node(Op)), scope: Scope, yes: Bool
 value := (node: Node(Op), scope: Scope) Chunk :: say(node, scope).text
 
 say := (node: Node(Op), scope: Scope) Said :: match(node
-  (.local(local)) find(scope, local)
+  (.local(local)) if(placeOf(node) != .none) { place(node, scope) } else { if(local.name == "") { say(behind(node), scope) } else { find(scope, local) } }
   (.integer(n)) thing("\(n)", n != 1)
-  (.data(_, _, _)) data(node, scope)
+  (.data(_, _, _) | .use(_)) data(node, scope)
+  (.within(_, body)) say(body, scope)
+  (.context(_)) phrase(group(node, "the", .true, scope), .true)
   (.call(function, arguments)) phrase(call(function, arguments, scope), titled(function).split("players").length() > 1)
+  (.match(_, _) | .emit(.cases, _)) phrase(either(node, scope))
+  // What a `match` has found goes by the name it got there, or else by what it is.
+  (.field(it, _, name, title)) if(placeOf(node) != .none) { place(node, scope) } else {
+    match((behind(it), title)
+      (.emit(.top, _), "") say(it, scope)
+      (_, _) named(Local(name, title, 0))
+    )
+  }
+  (.primitive("read", xs)) say(xs.get(0), scope)
+  (.primitive("add", xs)) phrase("\(value(xs.get(0), scope)) plus \(value(xs.get(1), scope))")
+  (.primitive("subtract", xs)) phrase("\(value(xs.get(0), scope)) minus \(value(xs.get(1), scope))")
+  (.primitive("divide", xs)) phrase("\(value(xs.get(0), scope)) divided by \(value(xs.get(1), scope)), rounded down")
   (.emit(op, xs)) match(op
-    (.number(n)) thing("\(n)", n != 1)
-    (.add) phrase("\(value(xs.get(0), scope)) plus \(value(xs.get(1), scope))")
-    (.subtract) phrase("\(value(xs.get(0), scope)) minus \(value(xs.get(1), scope))")
-    (.divide) phrase("\(value(xs.get(0), scope)) divided by \(value(xs.get(1), scope)), rounded down")
-    (.lower) phrase("the lower of \(value(xs.get(0), scope)) and \(value(xs.get(1), scope))")
-    (.read | .surely) say(xs.get(0), scope)
-    (.of) place(node, scope)
+    (.min) phrase("the lower of \(value(xs.get(0), scope)) and \(value(xs.get(1), scope))")
+    (.divideUp) phrase("\(value(xs.get(0), scope)) divided by \(value(xs.get(1), scope)), rounded up")
     (.rank) phrase(say(xs.get(0), scope).of("rank"))
     (.suit) phrase(say(xs.get(0), scope).of("suit"))
-    (.value) phrase(say(xs.get(0), scope).of("value"))
     (.next) phrase("the player to the left of \(value(xs.get(0), scope))")
     (.previous) phrase("the player to the right of \(value(xs.get(0), scope))")
-    (.card | .top) if(isSlot(xs.get(0))) { place(xs.get(0), scope) } else { phrase("the top card of \(whole(xs.get(0), scope))") }
+    (.card | .top) if(isSlot(xs.get(0))) { place(xs.get(0), scope) } else { phrase("the top card of \(place(xs.get(0), scope).text)") }
     (.only) phrase(group(xs.get(0), "the", .false, scope))
     (.first) phrase(group(xs.get(0), "the first", .false, scope))
     (.random) phrase(group(xs.get(0), "a random", .false, scope))
     (.count) phrase("the number of \(group(xs.get(0), "", .true, scope))")
     (.sum) total(xs.get(0), xs.get(1), scope)
-    (.pokerValue) phrase("how good \(whole(xs.get(0), scope)) is as a poker hand")
-    (.cases) phrase(either(node, scope))
+    (.pokerValue) phrase("how good \(place(xs.get(0), scope).text) is as a poker hand\(by(xs.get(1)))")
+    (.order) phrase("from low to high: \(Chunk.joined(parts(xs.get(0)).numbered((item, i) Chunk :: "\(if(i == 0) { "" } else { ", " })\(value(item, scope))")))")
     (.pick) phrase(group(xs.get(1), "a", .false, scope))
-    (.players | .suits | .numbers | .ranks | .deck | .where | .from | .withMost | .withLeast | .tops | .cards | .all | .except | .with | .take) phrase(group(node, "the", .true, scope), .true)
+    (.suits | .numbers | .ranks | .where | .from | .withMost | .withLeast | .highest | .tops | .cards | .all | .except | .with | .take) phrase(group(node, "the", .true, scope), .true)
     (_) error(node, "I don't know how to say this as a value")
   )
   (_) error(node, "I don't know how to say this as a value")
 )
 
-// "7 if there are 2 players, or 5 otherwise"
-either := (node: Node(Op), scope: Scope) Chunk :: match(node
-  (.emit(.cases, xs)) "\(Chunk.joined(parts(xs.get(0)).map((case) Chunk :: "\(value(body(part(case, 1)), scope)) if \(test(part(case, 0), scope)), or ")))\(value(body(xs.get(1)), scope)) otherwise"
-  (_) value(node, scope)
+// Where the order of something is written down.
+by := (order: Node(Op)) Chunk :: match(order
+  (.use(it)) " (see \(ref(it)))"
+  (_) error(order, "give this order a name at the top of the file, so that the rulebook has a place for it")
 )
 
+// "7 if there are 2 players, or 5 otherwise"
+either := (node: Node(Op), scope: Scope) Chunk :: Chunk.between(ways(node, scope).map((way) Chunk :: match(way.when
+  (.some(when)) "\(value(way.body, scope)) if \(when)"
+  (.none) "\(value(way.body, scope)) otherwise"
+)), ", or ")
+
 data := (node: Node(Op), scope: Scope) Said :: match(node
-  (.data("Rank", kind, parts)) Said.text(if(kind == "number" || kind == "named") { plain(parts.get(0)) } else { kind })
-  (.data("Suit", kind, parts)) Said.text(if(kind == "named") { plain(parts.get(0)) } else { kind })
-  (_) place(node, scope)
+  (.data("Rank" | "Suit", _, _)) Said.text(wordFor(node))
+  (.use(function)) Said.text(titled(function))
+  (_) error(node, "I don't know how to say this as a value")
+)
+
+// A rank or a suit, or what a program calls one.
+wordFor := (node: Node(Op)) Text :: match(node
+  (.data(_, "number" | "named", parts)) plain(parts.get(0))
+  (.data("Suit", "none", _)) "no suit"
+  (.data(_, kind, _)) kind
+  (.use(function)) titled(function)
+  (_) ""
 )
 
 plain := (node: Node(Op)) Text :: match(node
   (.integer(n)) n.text()
   (.text(text)) text
   (_) error(node, "this has to be known while compiling")
-)
-
-// Where cards are: "the draw pile"
-whole := (node: Node(Op), scope: Scope) Chunk :: match(node
-  (.emit(.deck, _)) "the deck"
-  (_) place(node, scope).text
 )
 
 total := (group: Node(Op), of: Node(Op), scope: Scope) Said :: match(of
@@ -168,31 +189,29 @@ each := (node: Node(Op), scope: Scope) Chunk :: group(node, "each", .false, scop
 
 // Places: "the draw pile", "your hand", "the starter's score"
 
-placeName := (node: Node(Op)) Text :: match(node
-  (.emit(.of, xs)) placeName(xs.get(0))
-  (.emit(.read, xs)) placeName(xs.get(0))
-  (.data("Group" | "Each" | "State", _, xs)) plain(part(xs.get(0), 0))
-  (_) ""
+placeName := (node: Node(Op)) Text :: match(placeOf(node), (.some(place)) place.name, (.none) "")
+
+isSlot := (node: Node(Op)) Bool :: match(placeOf(node)
+  (.some(place)) match(place.holds, (.slot(_)) Bool.true, (_) Bool.false)
+  (.none) .false
 )
 
-// Which kind of place it is, such as "slot".
-placeKind := (node: Node(Op)) Text :: match(node
-  (.emit(.of, xs)) placeKind(xs.get(0))
-  (.emit(.read, xs)) placeKind(xs.get(0))
-  (.data("Group" | "Each" | "State", _, xs)) match(part(xs.get(0), 1)
-    (.data(_, kind, _)) kind
-    (_) ""
+isPiles := (node: Node(Op)) Bool :: match(placeOf(node)
+  (.some(place)) match(place.holds, (.piles(_, _, _)) Bool.true, (_) Bool.false)
+  (.none) .false
+)
+
+isFlag := (node: Node(Op)) Bool :: match(placeOf(node)
+  (.some(place)) match(place.holds, (.flag(_)) Bool.true, (_) Bool.false)
+  (.none) .false
+)
+
+place := (node: Node(Op), scope: Scope) Said :: if(placeOf(node) == .none) { say(node, scope) } else {
+  match(ownerOf(node)
+    (.some(seat)) thing(say(seat, scope).of(placeName(node)), isMany(placeName(node)))
+    (.none) thing("the \(placeName(node))", isMany(placeName(node)))
   )
-  (_) ""
-)
-
-isSlot := (node: Node(Op)) Bool :: placeKind(node) == "slot"
-
-place := (node: Node(Op), scope: Scope) Said :: match(node
-  (.emit(.of, xs)) thing(say(xs.get(1), scope).of(placeName(node)), isMany(placeName(node)))
-  (.data(_, _, _)) thing("the \(placeName(node))", isMany(placeName(node)))
-  (_) say(node, scope)
-)
+}
 
 // "into your hand", "onto the discard pile", "as your played card"
 onto := (node: Node(Op), scope: Scope) Chunk :: "\(if(isSlot(node)) { "as" } else { if(placeName(node).split("hand").length() > 1) { "into" } else { "onto" } }) \(place(node, scope).text)"
@@ -201,32 +220,31 @@ onto := (node: Node(Op), scope: Scope) Chunk :: "\(if(isSlot(node)) { "as" } els
 // `which` is a word such as "the", "any", "each", "a" or "at least 3".
 
 group := (node: Node(Op), which: Text, many: Bool, scope: Scope) Chunk :: match(node
+  (.context(_)) some(which, "player", many)
   (.emit(op, xs)) match(op
-    (.players) some(which, "player", many)
     (.suits) some(which, "suit", many)
     (.numbers) "\(some(which, "number", many)) from \(value(xs.get(0), scope)) to \(value(xs.get(1), scope))"
     (.ranks) "\(some(which, "rank", many)) in \(place(xs.get(0), scope).text)"
-    (.deck) "\(some(which, "card", many)) in the deck"
     (.where) "\(group(xs.get(0), which, many, scope))\(clause(xs.get(1), isPlayers(xs.get(0)), many, scope))"
     (.from) group(xs.get(0), which, many, scope)
     (.withMost) best(xs.get(0), which, many, most(xs.get(1), "highest", "most", "best", scope), scope)
     (.withLeast) best(xs.get(0), which, many, most(xs.get(1), "lowest", "fewest", "worst", scope), scope)
+    (.highest) best(xs.get(0), which, many, "\(most(xs.get(1), "highest", "most", "best", scope))\(by(xs.get(2)))", scope)
     (.tops) "\(some(which, "top card", many)) of \(place(xs.get(0), scope).text)"
     (.cards) "\(some(which, "card", many)) in \(if(any(("any", "no", "a"), (word) word == which)) { group(xs.get(0), "any", .false, scope) } else { group(xs.get(0), "the", .true, scope) })"
-    (.all) match(xs.get(1)
-      (.emit(.players, _)) "\(if(many) { "all the players'" } else { "\(which) player's" }) \(plural(placeName(xs.get(0)), many && !isMany(placeName(xs.get(0)))))"
-      (_) "the \(plural(placeName(xs.get(0)), !isMany(placeName(xs.get(0))))) of \(group(xs.get(1), "the", .true, scope))"
+    (.all) match(xs.get(0)
+      (.context(_)) "\(if(many) { "all the players'" } else { "\(which) player's" }) \(plural(placeName(node), many && !isMany(placeName(node))))"
+      (_) "the \(plural(placeName(node), !isMany(placeName(node)))) of \(group(xs.get(0), "the", .true, scope))"
     )
     (.except) "\(group(xs.get(0), which, many, scope)) except \(if(isTop(xs.get(1))) { Chunk.text("the top one") } else { value(xs.get(1), scope) })"
     (.with) "\(group(xs.get(0), which, many, scope)) together with \(value(xs.get(1), scope))"
     (.take) match(xs.get(1)
-      (.emit(.number(n), _)) "\(n) of \(group(xs.get(0), "the", .true, scope))"
+      (.integer(n)) "\(n) of \(group(xs.get(0), "the", .true, scope))"
       (_) "as many of \(group(xs.get(0), "the", .true, scope)) as \(value(xs.get(1), scope))"
     )
-    (.of | .read) inPlace(node, which, many, scope)
     (_) known(node, which, many, scope)
   )
-  (.data(_, _, _)) inPlace(node, which, many, scope)
+  (.field(_, _, _, _) | .local(_)) if(placeOf(node) == .none) { known(node, which, many, scope) } else { inPlace(node, which, many, scope) }
   (_) known(node, which, many, scope)
 )
 
@@ -238,10 +256,10 @@ best := (node: Node(Op), which: Text, many: Bool, with: Chunk, scope: Scope) Chu
   (_) "\(group(node, which, many, scope)) with the \(with)"
 )
 
-inPlace := (node: Node(Op), which: Text, many: Bool, scope: Scope) Chunk :: if(placeKind(node) == "piles") {
-  if(many) { place(node, scope).text } else { match(node
-    (.emit(.of, _)) "\(which) of \(place(node, scope).text)"
-    (_) some(which, singular(placeName(node)), .false)
+inPlace := (node: Node(Op), which: Text, many: Bool, scope: Scope) Chunk :: if(isPiles(node)) {
+  if(many) { place(node, scope).text } else { match(ownerOf(node)
+    (.some(_)) "\(which) of \(place(node, scope).text)"
+    (.none) some(which, singular(placeName(node)), .false)
   ) }
 } else { "\(some(which, "card", many)) in \(place(node, scope).text)" }
 
@@ -269,8 +287,8 @@ isTop := (node: Node(Op)) Bool :: match(node
 )
 
 isPlayers := (node: Node(Op)) Bool :: match(node
-  (.emit(.players, _)) .true
-  (.emit(.where | .from | .withMost | .withLeast, xs)) isPlayers(xs.get(0))
+  (.context(_)) .true
+  (.emit(.where | .from | .withMost | .withLeast | .highest, xs)) isPlayers(xs.get(0))
   (_) .false
 )
 
@@ -278,14 +296,17 @@ isPlayers := (node: Node(Op)) Bool :: match(node
 clause := (node: Node(Op), people: Bool, many: Bool, scope: Scope) Chunk :: {
   subject := Said(if(people) { "who" } else { "that" }, .some("whose"), "their", many)
   match(body(node)
-    (.emit(.not, xs)) match(xs.get(0)
-      (.emit(.equal, sides)) if(isLocal(sides.get(0))) { " other than \(value(sides.get(1), scope))" } else { " \(about(node, subject, scope))" }
+    (.match(_, _)) match(logic(body(node))
+      (.not(same)) match(equality(same)
+        (.some((.local(one), other))) if(isSubject(node, .local(one)) && people) { " other than \(value(other, scope))" } else { " \(about(node, subject, scope))" }
+        (_) " \(about(node, subject, scope))"
+      )
       (_) " \(about(node, subject, scope))"
     )
     (.call(function, arguments)) {
       name := where(function.parameters, (name) isSubject(node, arguments.get(position(function.parameters, name)))).join("")
       // "a meld that the card fits"
-      if(titled(function).split(" [\(name)]").length() > 1) { " that \(call(function, arguments, scope, title: titled(function).replace(" [\(name)]", "")))" } else { " \(about(node, subject, scope))" }
+      if(equality(body(node)) == .none && titled(function).split(" [\(name)]").length() > 1) { " that \(call(function, arguments, scope, title: titled(function).replace(" [\(name)]", "")))" } else { " \(about(node, subject, scope))" }
     }
     (_) " \(about(node, subject, scope))"
   )
@@ -294,11 +315,6 @@ clause := (node: Node(Op), people: Bool, many: Bool, scope: Scope) Chunk :: {
 isSubject := (test: Node(Op), node: Node(Op)) Bool :: match((test, node)
   (.block(parameters, _), .local(local)) parameters.get(0).id == local.id
   (_, _) .false
-)
-
-isLocal := (node: Node(Op)) Bool :: match(node
-  (.local(_)) .true
-  (_) .false
 )
 
 // Says a test about something.
@@ -311,12 +327,14 @@ about := (node: Node(Op), subject: Said, scope: Scope, yes: Bool = .true) Chunk 
 // What decides who is best: "highest score", "most cards in their hand"
 most := (node: Node(Op), highest: Text, count: Text, hand: Text, scope: Scope) Chunk :: match(node
   (.block(parameters, body)) match(body
-    (.emit(.read, xs)) "\(Chunk.text(if(isMany(placeName(body))) { count } else { highest })) \(placeName(body))"
+    (.primitive("read", xs)) "\(Chunk.text(if(isMany(placeName(body))) { count } else { highest })) \(placeName(body))"
     (.emit(.count, xs)) "\(count) cards in their \(placeName(xs.get(0)))"
-    (.emit(.pokerValue, xs)) "\(hand) poker \(placeName(xs.get(0)))"
-    (.emit(.value, xs)) match(xs.get(0)
-      (.emit(.card, pile)) "\(highest) \(placeName(pile.get(0)))"
-      (_) "\(highest) value"
+    (.emit(.pokerValue, xs)) "\(hand) poker \(placeName(xs.get(0)))\(by(xs.get(1)))"
+    // The rank or the number of a card goes by its place.
+    (.emit(.rank, xs)) "\(highest) \(cardPlace(xs.get(0)))"
+    (.call(function, xs)) match(xs.get(0)
+      (.emit(.rank, card)) "\(highest) \(cardPlace(card.get(0))) (see \(ref(function)))"
+      (_) "\(highest) \(titled(function)) (see \(ref(function)))"
     )
     (_) error(body, "I don't know how to say that this is the highest")
   )
@@ -324,39 +342,57 @@ most := (node: Node(Op), highest: Text, count: Text, hand: Text, scope: Scope) C
   (_) error(node, "I don't know how to say that this is the highest")
 )
 
+cardPlace := (card: Node(Op)) Text :: match(card
+  (.emit(.card, xs)) placeName(xs.get(0))
+  (_) error(card, "I only know how to say this for the card in a place")
+)
+
 // Tests
 
-test := (node: Node(Op), scope: Scope, yes: Bool = .true) Chunk :: match(node
+test := (node: Node(Op), scope: Scope, yes: Bool = .true) Chunk :: match(logic(node)
+  (.always) if(yes) { "always" } else { "never" }
+  (.never) if(yes) { "never" } else { "always" }
+  (.not(it)) test(it, scope, !yes)
+  (.and(a, b)) "\(within(a, .true, scope, yes)) \(if(yes) { "and" } else { "or" }) \(within(b, .true, scope, yes))"
+  (.or(a, b)) "\(within(a, .false, scope, yes)) \(if(yes) { "or" } else { "and" }) \(within(b, .false, scope, yes))"
+  (.if(_)) error(node, "I don't know how to say this inside a test. Give it a function of its own")
+  (.other(it)) match(equality(it)
+    (.some((a, b))) equal(a, b, scope, yes)
+    (.none) simple(it, scope, yes)
+  )
+)
+
+simple := (node: Node(Op), scope: Scope, yes: Bool) Chunk :: match(node
   (.call(function, arguments)) call(function, arguments, scope, yes)
+  (.primitive("less", xs)) less(xs.get(0), xs.get(1), scope, yes)
+  (.primitive("read", xs)) flag(xs.get(0), scope, yes)
   (.steps(_)) error(node, "I don't know how to say steps as a test")
   (.emit(op, xs)) match(op
-    (.yes) if(yes) { "always" } else { "never" }
-    (.no) if(yes) { "never" } else { "always" }
-    (.not) test(xs.get(0), scope, !yes)
-    (.and) joined(xs, if(yes) { "and" } else { "or" }, scope, yes)
-    (.or) joined(xs, if(yes) { "or" } else { "and" }, scope, yes)
-    (.equal) equal(xs.get(0), xs.get(1), scope, yes)
-    (.less) less(xs.get(0), xs.get(1), scope, yes)
     (.is) is(say(xs.get(0), scope), yes, exactly(xs))
     (.isFace) is(say(xs.get(0), scope), yes, "a jack, queen or king")
     (.sameRank) "\(has(say(xs.get(0), scope))) the same rank"
     (.sameSuit) "\(has(say(xs.get(0), scope))) the same suit"
-    (.inOrder) is(say(xs.get(0), scope), yes, "in rank order without gaps")
+    (.inOrder) is(say(xs.get(0), scope), yes, "in rank order without gaps\(by(xs.get(1)))")
+    (.atLeast) is(say(carrier(xs.get(1)), scope), yes, "at least as high as \(value(carrier(xs.get(2)), scope))\(by(xs.get(0)))")
+    (.adjacent) is(say(carrier(xs.get(1)), scope), yes, "just above or below \(value(carrier(xs.get(2)), scope)) in rank\(by(xs.get(0)))")
     (.isEmpty) if(yes) { holds(xs.get(0), "no", .true, scope) } else { holds(xs.get(0), "at least 1", .false, scope) }
     (.any) anySuch(xs.get(0), xs.get(1), scope, yes)
     (.every) if(yes) { about(xs.get(1), phrase(group(xs.get(0), "every", .false, scope)), scope) } else { "not \(about(xs.get(1), phrase(group(xs.get(0), "every", .false, scope)), scope))" }
-    (.read) flag(node, scope, yes)
     (_) error(node, "I don't know how to say this test")
   )
   (_) error(node, "I don't know how to say this test")
 )
 
-// "A and either B or C"
-joined := (xs: List(Node(Op)), word: Text, scope: Scope, yes: Bool) Chunk :: "\(within(xs.get(0), word, scope, yes)) \(word) \(within(xs.get(1), word, scope, yes))"
+// The card itself, where its rank is meant.
+carrier := (node: Node(Op)) Node(Op) :: match(node
+  (.emit(.rank, xs)) xs.get(0)
+  (_) node
+)
 
-within := (node: Node(Op), word: Text, scope: Scope, yes: Bool) Chunk :: match(node
-  (.emit(.or, _)) if((word == "and") == yes) { "either \(test(node, scope, yes))" } else { test(node, scope, yes) }
-  (.emit(.and, _)) if((word == "or") == yes) { "both \(test(node, scope, yes))" } else { test(node, scope, yes) }
+// "A and either B or C". `all` is for what is said around it: if both have to be true.
+within := (node: Node(Op), all: Bool, scope: Scope, yes: Bool) Chunk :: match(logic(node)
+  (.or(_, _)) if(all) { "\(if(yes) { "either" } else { "both" }) \(test(node, scope, yes))" } else { test(node, scope, yes) }
+  (.and(_, _)) if(all) { test(node, scope, yes) } else { "\(if(yes) { "both" } else { "either" }) \(test(node, scope, yes))" }
   (_) test(node, scope, yes)
 )
 
@@ -364,7 +400,7 @@ exactly := (xs: List(Node(Op))) Chunk :: "the \(value(xs.get(1), nowhere)) of \(
 
 equal := (left: Node(Op), right: Node(Op), scope: Scope, yes: Bool) Chunk :: match(left
   (.emit(.rank, xs)) match(right
-    (.data(_, _, _)) is(say(xs.get(0), scope), yes, Chunk.text(a(rankWord(right))))
+    (.data(_, _, _) | .use(_)) is(say(xs.get(0), scope), yes, Chunk.text(a(wordFor(right))))
     (.emit(.rank, other)) "\(has(say(xs.get(0), scope), yes)) the same rank as \(value(other.get(0), scope))"
     (_) "\(has(say(xs.get(0), scope), yes)) \(value(right, scope))"
   )
@@ -372,38 +408,25 @@ equal := (left: Node(Op), right: Node(Op), scope: Scope, yes: Bool) Chunk :: mat
     (.data(_, _, _)) is(say(xs.get(0), scope), yes, suitWord(right, say(xs.get(0), scope).many))
     (_) matches(say(xs.get(0), scope), yes, value(right, scope))
   )
+  (.emit(.compare, xs)) is(say(carrier(xs.get(1)), scope), yes, "\(match(right
+    (.data(_, "less", _)) "lower than"
+    (.data(_, "greater", _)) "higher than"
+    (.data(_, _, _)) "as high as"
+    (_) error(right, "I don't know how to say this comparison")
+  )) \(value(carrier(xs.get(2)), scope))\(by(xs.get(0)))")
   (.emit(.count, xs)) counted(xs.get(0), right, if(yes) { "exactly" } else { "anything but" }, scope)
-  (.emit(.value, a)) match(right
-    (.emit(.add, xs)) is(say(a.get(0), scope), yes, "\(value(xs.get(1), scope)) higher than \(valued(xs.get(0), scope))")
-    (.emit(.subtract, xs)) is(say(a.get(0), scope), yes, "\(value(xs.get(1), scope)) lower than \(valued(xs.get(0), scope))")
-    (_) is(say(left, scope), yes, value(right, scope.again()))
-  )
   (_) is(say(left, scope), yes, value(right, scope.again()))
 )
 
-// The card itself, where its value is meant.
-valued := (node: Node(Op), scope: Scope) Chunk :: match(node
-  (.emit(.value, xs)) value(xs.get(0), scope)
-  (_) value(node, scope)
-)
-
-rankWord := (node: Node(Op)) Text :: match(node
-  (.data(_, "number" | "named", parts)) plain(parts.get(0))
-  (.data(_, kind, _)) kind
-  (_) ""
-)
-
 suitWord := (node: Node(Op), many: Bool) Chunk :: match(node
-  (.data(_, "named", parts)) Chunk.text(plain(parts.get(0)))
-  (.data(_, kind, _)) Chunk.text(if(many) { kind } else { a(singular(kind)) })
-  (_) ""
+  (.data(_, "named" | "none", _)) Chunk.text(wordFor(node))
+  (_) Chunk.text(if(many) { wordFor(node) } else { a(singular(wordFor(node))) })
 )
 
 // Both `a < b` and `a >= b`. What is counted comes first, so `20 < n` is "n is more than 20".
-less := (left: Node(Op), right: Node(Op), scope: Scope, yes: Bool) Chunk :: match((left, right)
-  (.emit(.number(_), _), _) compare(right, left, if(yes) { "more than" } else { "at most" }, scope)
-  (.emit(.value, a), .emit(.value, b)) is(say(a.get(0), scope), .true, "\(if(yes) { "lower than" } else { "at least as high as" }) \(value(b.get(0), scope))")
-  (_, _) compare(left, right, if(yes) { "less than" } else { "at least" }, scope)
+less := (left: Node(Op), right: Node(Op), scope: Scope, yes: Bool) Chunk :: match(left
+  (.integer(_)) compare(right, left, if(yes) { "more than" } else { "at most" }, scope)
+  (_) compare(left, right, if(yes) { "less than" } else { "at least" }, scope)
 )
 
 compare := (it: Node(Op), than: Node(Op), how: Text, scope: Scope) Chunk :: match(it
@@ -412,27 +435,29 @@ compare := (it: Node(Op), than: Node(Op), how: Text, scope: Scope) Chunk :: matc
 )
 
 counted := (cards: Node(Op), count: Node(Op), how: Text, scope: Scope) Chunk :: match(count
-  (.emit(.number(n), _)) holds(cards, "\(if(how == "less than") { "fewer than" } else { how }) \(n)", n != 1, scope)
+  (.integer(n)) holds(cards, "\(if(how == "less than") { "fewer than" } else { how }) \(n)", n != 1, scope)
   (_) is(thing("the number of \(group(cards, "", .true, scope))"), .true, "\(how) \(value(count, scope))")
 )
 
 // That there are some: "you have no cards in your hand", "there is a card in the draw pile"
 holds := (node: Node(Op), which: Text, many: Bool, scope: Scope, more: Chunk = "") Chunk :: match(node
-  (.emit(.of, xs)) "\(has(say(xs.get(1), scope))) \(some(which, "card", many)) in \(say(xs.get(1), scope).their) \(placeName(node))\(more)"
   (.emit(.where, xs)) holds(xs.get(0), which, many, scope, "\(clause(xs.get(1), isPlayers(xs.get(0)), many, scope))\(more)")
-  (.local(local)) if(find(scope, local).many) { "there are \(known(node, which, many, scope))" } else { "\(has(find(scope, local))) \(some(which, "card", many))\(more)" }
-  (_) "there \(if(many) { "are" } else { "is" }) \(group(node, which, many, scope))\(more)"
+  (.local(local)) if(placeOf(node) != .none) { "there \(if(many) { "are" } else { "is" }) \(group(node, which, many, scope))\(more)" } else { if(find(scope, local).many) { "there are \(known(node, which, many, scope))" } else { "\(has(find(scope, local))) \(some(which, "card", many))\(more)" } }
+  (_) match(ownerOf(node)
+    (.some(seat)) "\(has(say(seat, scope))) \(some(which, "card", many)) in \(say(seat, scope).their) \(placeName(node))\(more)"
+    (.none) "there \(if(many) { "are" } else { "is" }) \(group(node, which, many, scope))\(more)"
+  )
 )
 
 // "any player", and "any player's score"
 whoever := (node: Node(Op), which: Text, scope: Scope) Said :: match(node
-  (.emit(.players, _)) thing(group(node, which, .false, scope))
+  (.context(_)) thing(group(node, which, .false, scope))
   (_) phrase(group(node, which, .false, scope))
 )
 
-anySuch := (node: Node(Op), such: Node(Op), scope: Scope, yes: Bool) Chunk :: match((node, body(such))
-  (.emit(.of, xs), .emit(.is, card)) "\(has(say(xs.get(1), scope), yes)) \(exactly(card)) in \(say(xs.get(1), scope).their) \(placeName(node))"
-  (.emit(.of, _), _) holds(node, if(yes) { "a" } else { "no" }, !yes, scope, clause(such, .false, !yes, scope))
+anySuch := (node: Node(Op), such: Node(Op), scope: Scope, yes: Bool) Chunk :: match((ownerOf(node), body(such))
+  (.some(seat), .emit(.is, card)) "\(has(say(seat, scope), yes)) \(exactly(card)) in \(say(seat, scope).their) \(placeName(node))"
+  (.some(_), _) holds(node, if(yes) { "a" } else { "no" }, !yes, scope, clause(such, .false, !yes, scope))
   (_, _) about(such, whoever(node, if(yes) { "any" } else { "no" }, scope), scope)
 )
 
@@ -453,45 +478,45 @@ before := (text: Chunk, items: List(Item)) List(Item) :: items.numbered((each, i
   (.item(more, below)) if(i == 0) { Item.item("\(text) \(more)", below) } else { each }
 ))
 
-Walk := struct(items: List(Item), scope: Scope)
-
 steps := (node: Node(Op), scope: Scope) List(Item) :: match(node
-  (.steps(list)) list.fold(Walk((), scope), (walk, each) Walk(walk.items + step(each, walk.scope), after(each, walk.scope))).items
+  (.steps(list)) flat(list.map((each) step(each, scope)))
   (.block(_, body)) steps(body, scope)
+  (.provide(_, _, _, body)) steps(body, scope)
+  (.within(_, body)) steps(body, scope)
   (.unit) ()
+  (.use(_)) steps(meaning(node), scope)
   (_) step(node, scope)
 )
 
-// A name for a place that only the compiler gave, by writing `a += b`, is never said.
-after := (node: Node(Op), scope: Scope) Scope :: match(node
-  (.let(local, it)) if(local.name == "") { scope.with(local, place(it, scope)) } else { scope }
-  (_) scope
-)
-
 step := (node: Node(Op), scope: Scope) List(Item) :: match(node
-  (.let(local, it)) if(local.name == "" || local.name == "you") { () } else { naming(local, it, scope) }
+  (.let(local, it)) if(local.name == "" || local.name == "you" || placeOf(it) != .none) { () } else { naming(local, it, scope) }
   (.call(function, arguments)) line("\(who(function, arguments, scope))\(call(function, arguments, scope))")
   (.exit(label, body)) steps(body, scope.until(titled(Reference(label.name, label.title, "", ()))))
   (.leave(label, _)) line(Chunk.text(titled(Reference(label.name, label.title, "", ()))))
   // What the function gives.
   (.local(_)) ()
+  (.match(it, cases)) match(fork(node)
+    (.some(_)) branches(node, "if", scope)
+    (.none) given(behind(it), cases, scope)
+  )
+  (.emit(.cases, _)) branches(node, "if", scope)
+  (.provide(_, _, _, _) | .steps(_)) steps(node, scope)
+  (.primitive("assign", xs)) onCases(xs.get(1), scope, (new) line(assign(xs.get(0), new, scope)))
   (.emit(op, xs)) match(op
-    (.cases) branches(parts(xs.get(0)), xs.get(1), "if", scope)
-    (.given) given(xs.get(0), xs.get(1), xs.get(2), scope)
+    (.fill) line("put all the cards in the deck \(onto(xs.get(0), scope))")
     (.each) everyOne(xs.get(0), xs.get(1), scope)
     (.around) everyTurn("\(start(xs.get(0), scope))keep going around the table\(stop(scope)). In turn, \(each(xs.get(0), scope)) does this", xs.get(1), scope)
     (.atOnce) everyTurn("at the same time, without seeing what the others choose, \(each(xs.get(0), scope)) does this", xs.get(1), scope)
     (.repeat) lead("keep doing this\(stop(scope))", steps(xs.get(0), scope.until("")), ":")
-    (.until) lead("until \(test(xs.get(0), scope))\(if(scope.stop == "") { "" } else { " or you are told to \(scope.stop)" }), keep doing this", steps(xs.get(1), scope.until("")), ":")
+    (.until) lead("until \(test(body(xs.get(0)), scope))\(if(scope.stop == "") { "" } else { " or you are told to \(scope.stop)" }), keep doing this", steps(xs.get(1), scope.until("")), ":")
     (.times) lead(match(xs.get(0)
-      (.emit(.number(n), _)) "do this \(n) times"
+      (.integer(n)) "do this \(n) times"
       (_) "do this as many times as \(value(xs.get(0), scope))"
     ), steps(xs.get(1), scope.until("")), ":")
     (.choose) choose(parts(xs.get(1)), xs.get(2), scope)
-    (.move) onCases(node, 0, scope, () move(xs.get(0), xs.get(1), scope))
-    (.assign) onCases(node, 1, scope, () line(assign(xs.get(0), xs.get(1), scope)))
-    (.deal) onCases(node, 2, scope, () line(deal(xs.get(0), xs.get(1), xs.get(2), scope)))
-    (.dealOut) line("deal all the cards from \(whole(xs.get(0), scope)) \(target(xs.get(1), scope)), one at a time, until none are left")
+    (.move) onCases(xs.get(0), scope, (what) move(what, xs.get(1), scope))
+    (.deal) onCases(xs.get(2), scope, (count) line(deal(xs.get(0), xs.get(1), count, scope)))
+    (.dealOut) line("deal all the cards from \(place(xs.get(0), scope).text) \(target(xs.get(1), scope)), one at a time, until none are left")
     (.shuffle) line("shuffle \(place(xs.get(0), scope).text)")
     (.gather) line("gather all the cards \(onto(xs.get(0), scope))")
     (.reveal) line("turn \(value(xs.get(0), scope)) face up for everyone to see")
@@ -539,81 +564,89 @@ isNumber := (group: Node(Op), local: Local, scope: Scope) Chunk :: match(group
 )
 
 // "If ...", and "otherwise ..."
-branches := (cases: List(Node(Op)), else: Node(Op), word: Text, scope: Scope) List(Item) :: {
-  first := cases.numbered((case, i) lead("\(Chunk.text(if(i == 0) { word } else { "otherwise, if" })) \(test(part(case, 0), scope))", steps(part(case, 1), scope)))
-  flat(first) + otherwise(else, scope)
-}
+branches := (node: Node(Op), word: Text, scope: Scope) List(Item) :: flat(ways(node, scope).numbered((way, i) match(way.when
+  (.some(when)) lead("\(Chunk.text(if(i == 0) { word } else { "otherwise, if" })) \(when)", steps(way.body, scope))
+  (.none) instead("otherwise", steps(way.body, scope))
+)))
 
-otherwise := (node: Node(Op), scope: Scope) List(Item) :: match(body(node)
-  (.emit(.cases, xs)) branches(parts(xs.get(0)), xs.get(1), "otherwise, if", scope)
-  (.unit) ()
-  (_) instead("otherwise", steps(node, scope))
+// What applies in which case. The last has no condition.
+Way := struct(when: Option(Chunk), body: Node(Op))
+
+ways := (node: Node(Op), scope: Scope) List(Way) :: match(node
+  (.within(_, body)) ways(body, scope)
+  (.match(_, _) | .emit(.cases, _)) match(logic(node)
+    (.if(fork)) (List(Way) :: (Way(.some(test(fork.test, scope)), fork.yes))) + ways(fork.no, scope)
+    (.other(.match(it, cases))) cases.numbered((case, i) Way(if(i == cases.length() - 1) { .none } else { .some("\(value(it, scope)) is \(listed(case.tests.map(testWord), "or"))") }, case.body))
+    (_) (Way(.none, node))
+  )
+  (_) (Way(.none, node))
+)
+
+// "a jack", "a number"
+testWord := (test: Test) Text :: match(test
+  (.case(name, _)) a(name)
+  (.integer(n)) n.text()
+  (.text(text)) text
+  (.any) "anything else"
 )
 
 instead := (text: Chunk, items: List(Item)) List(Item) :: if(items.length() == 0) { items } else { lead(text, items) }
 
 // "Deal 7 cards if ..., or 5 otherwise" is easier to follow as two steps.
-onCases := (node: Node(Op), at: Integer, scope: Scope, plain: () List(Item)) List(Item) :: match(node
-  (.emit(op, xs)) match(xs.get(at)
-    (.emit(.cases, parts)) {
-      changed := (value: Node(Op)) Node(Op) :: .emit(op, xs.numbered((x, i) if(i == at) { body(value) } else { x }))
-      branches(cases(parts.get(0), changed), changed(parts.get(1)), "if", scope)
-    }
-    (_) plain()
-  )
-  (_) plain()
-)
-
-cases := (list: Node(Op), changed: (Node(Op)) Node(Op)) List(Node(Op)) :: parts(list).map((case) Node(Op).data("Case", "", (part(case, 0), changed(part(case, 1)))))
+onCases := (it: Node(Op), scope: Scope, do: (Node(Op)) List(Item)) List(Item) :: {
+  all := ways(it, scope)
+  flat(all.numbered((way, i) match(way.when
+    (.some(when)) lead("\(Chunk.text(if(i == 0) { "if" } else { "otherwise, if" })) \(when)", do(way.body))
+    (.none) if(all.length() == 1) { do(way.body) } else { lead("otherwise", do(way.body)) }
+  )))
+}
 
 // Names
 
 naming := (local: Local, it: Node(Op), scope: Scope) List(Item) :: match(it
-  (.emit(.surely, xs)) if(isPick(xs.get(0))) { line("\(picking(xs.get(0), scope))\(if(local.title == "") { "" } else { " to be \(local.title)" })") } else { line(is(find(scope, local), .true, value(it, scope))) }
+  (.emit(.pick | .pickSome, _)) line("\(picking(it, scope))\(if(local.title == "") { "" } else { " to be \(local.title)" })")
   (.call(function, arguments)) if(titled(function).split("the ").get(0) == "") { line(is(find(scope, local), .true, value(it, scope))) } else { line("\(call(function, arguments, scope)), which gives \(find(scope, local).text)") }
   (_) line(is(find(scope, local), .true, value(it, scope)))
 )
 
 isPick := (node: Node(Op)) Bool :: match(node
   (.emit(.pick | .pickSome, _)) .true
-  (.emit(.surely, xs)) isPick(xs.get(0))
   (_) .false
 )
 
 picking := (node: Node(Op), scope: Scope) Chunk :: match(node
-  (.emit(.surely, xs)) picking(xs.get(0), scope)
   (.emit(.pick, xs)) "choose \(group(xs.get(1), "a", .false, scope))"
-  (.emit(.pickSome, xs)) "choose \(group(xs.get(1), amount(xs.get(2), xs.get(3)), .true, scope))\(match(body(xs.get(4))
-    (.emit(.yes, _)) Chunk.text("")
+  (.emit(.pickSome | .usingSome, xs)) "choose \(group(xs.get(1), amount(xs.get(2), xs.get(3)), .true, scope))\(match(logic(body(meaning(xs.get(4))))
+    (.always) Chunk.text("")
     (_) " that \(about(xs.get(4), thing("together", .true), scope))"
   ))"
   (_) error(node, "I don't know how to say this choice")
 )
 
 amount := (least: Node(Op), most: Node(Op)) Text :: match((least, most)
-  (.emit(.number(0), _), .emit(.number(n), _)) "up to \(n)"
-  (.emit(.number(a), _), .emit(.number(b), _)) if(a == b) { a.text() } else { "\(a) to \(b)" }
-  (.emit(.number(a), _), _) "at least \(a)"
+  (.integer(0), .integer(n)) "up to \(n)"
+  (.integer(a), .integer(b)) if(a == b) { a.text() } else { "\(a) to \(b)" }
+  (.integer(a), _) "at least \(a)"
   (_, _) "some"
 )
 
 // What to do with something that may not be there.
-given := (maybe: Node(Op), then: Node(Op), else: Node(Op), scope: Scope) List(Item) :: {
-  local := match(then
-    (.block(parameters, _)) parameters.get(0)
-    (_) error(then, "write the steps out here")
-  )
-  name := find(scope, local)
+given := (maybe: Node(Op), cases: List(Case(Op)), scope: Scope) List(Item) :: {
+  there := caseFor(cases, "some")
+  // What the program calls it, if it calls it anything.
+  local := there.parameters.fold(Local("", "", 0), (_, each) each)
+  name := Chunk :: if(local.name == "") { "it" } else { named(local).text }
+  then := steps(there.body, scope)
   first := match(maybe
-    (.emit(.pick | .pickSome, _)) lead("if you can, \(picking(maybe, scope)), then", steps(then, scope), "")
-    (.emit(.top, xs)) if(local.title == "") { lead("if \(holds(xs.get(0), "a", .false, scope))", steps(then, scope.with(local, say(maybe, scope)))) } else {
-      lead("if \(holds(xs.get(0), "a", .false, scope)), the top one is \(name.text). Then", steps(then, scope), "")
+    (.emit(.pick | .pickSome, _)) lead("if you can, \(picking(maybe, scope)), then", then, "")
+    (.emit(.top, xs)) if(local.title == "") { lead("if \(holds(xs.get(0), "a", .false, scope))", then) } else {
+      lead("if \(holds(xs.get(0), "a", .false, scope)), the top one is \(name). Then", then, "")
     }
-    (.emit(.only, xs)) lead("if there is only \(group(xs.get(0), "one", .false, scope)), that is \(name.text). Then", steps(then, scope), "")
-    (.emit(.first, xs)) lead("if there is \(group(xs.get(0), "a", .false, scope)), the first one\(from(xs.get(0), scope)) is \(name.text). Then", steps(then, scope), "")
+    (.emit(.only, xs)) lead("if there is only \(group(xs.get(0), "one", .false, scope)), that is \(name). Then", then, "")
+    (.emit(.first, xs)) lead("if there is \(group(xs.get(0), "a", .false, scope)), the first one\(from(xs.get(0), scope)) is \(name). Then", then, "")
     (_) error(maybe, "I don't know how to say that this may not be there")
   )
-  first + otherwise(else, scope)
+  first + instead("otherwise", steps(caseFor(cases, "none").body, scope))
 }
 
 // " going around from you"
@@ -630,15 +663,13 @@ choose := (options: List(Node(Op)), or: Node(Op), scope: Scope) List(Item) :: {
 }
 
 option := (node: Node(Op), scope: Scope) List(Item) :: match(node
-  (.emit(.option, xs)) labelled(plain(xs.get(0)), match(xs.get(2)
-    (.emit(.yes, _)) Chunk.text("")
-    (_) " (only if \(test(xs.get(2), scope)))"
-  ), steps(xs.get(1), scope))
-  (.emit(.using, xs)) match((xs.get(1), xs.get(2))
-    (.emit(.top, pile), .block(parameters, _)) labelled(plain(xs.get(0)), " (only if \(holds(pile.get(0), "a", .false, scope)))", steps(xs.get(2), scope.with(parameters.get(0), say(xs.get(1), scope))))
-    (_, _) labelled(plain(xs.get(0)), "", lead("\(picking(xs.get(1), scope)), then", steps(xs.get(2), scope), ""))
-  )
-  (_) error(node, "an option is made with `option` or `using`")
+  (.emit(.option, xs)) labelled(plain(xs.get(0)), match(logic(xs.get(1))
+    (.always) Chunk.text("")
+    (_) " (only if \(test(xs.get(1), scope)))"
+  ), steps(xs.get(2), scope))
+  (.emit(.using, xs)) labelled(plain(xs.get(0)), "", lead("choose \(group(xs.get(1), "a", .false, scope)), then", steps(xs.get(2), scope), ""))
+  (.emit(.usingSome, xs)) labelled(plain(xs.get(0)), "", lead("\(picking(node, scope)), then", steps(xs.get(5), scope), ""))
+  (_) error(node, "an option is made with `option`, `using` or `usingSome`")
 )
 
 labelled := (label: Text, when: Chunk, items: List(Item)) List(Item) :: {
@@ -658,70 +689,61 @@ move := (what: Node(Op), to: Node(Op), scope: Scope) List(Item) :: line(if(isPic
 } else { "\(if(isSlot(to)) { "use" } else { "put" }) \(if(isGroup(what)) { group(what, "all the", .true, scope) } else { value(what, scope) }) \(onto(to, scope))" })
 
 isSome := (node: Node(Op)) Bool :: match(node
-  (.emit(.surely, xs)) isSome(xs.get(0))
   (.emit(.pickSome, _)) .true
   (_) .false
 )
 
 isGroup := (node: Node(Op)) Bool :: match(node
-  (.emit(.card | .top | .take | .surely, _)) .false
-  (.local(_)) .false
+  (.emit(.card | .top | .take, _)) .false
+  (.field(_, _, _, _) | .local(_)) placeOf(node) != .none
   (_) .true
 )
 
 deal := (from: Node(Op), to: Node(Op), count: Node(Op), scope: Scope) Chunk :: match(count
-  (.emit(.number(n), _)) "deal \(n) \(plural("card", n != 1)) from \(whole(from, scope)) \(target(to, scope))"
-  (_) "deal cards from \(whole(from, scope)) \(target(to, scope)), as many as \(value(count, scope))"
+  (.integer(n)) "deal \(n) \(plural("card", n != 1)) from \(place(from, scope).text) \(target(to, scope))"
+  (_) "deal cards from \(place(from, scope).text) \(target(to, scope)), as many as \(value(count, scope))"
 )
 
 target := (to: Node(Op), scope: Scope) Chunk :: match(to
-  (.emit(.all, xs)) if(placeName(xs.get(0)) == "hand") { "to \(each(xs.get(1), scope))" } else { "onto \(each(to, scope))" }
+  (.emit(.all, xs)) if(placeName(to) == "hand") { "to \(each(xs.get(0), scope))" } else { "onto \(each(to, scope))" }
   (_) "onto each of \(place(to, scope).text)"
 )
 
 win := (winners: Node(Op), scope: Scope) Chunk :: match(winners
-  (.emit(.withMost | .withLeast, _)) "\(group(winners, "the", .false, scope)) wins the game. If players tie for that, they share the win"
+  (.emit(.withMost | .withLeast | .highest, _)) "\(group(winners, "the", .false, scope)) wins the game. If players tie for that, they share the win"
   (.local(_)) "\(value(winners, scope)) \(if(say(winners, scope).many) { "win" } else { "wins" }) the game"
   (_) "\(value(winners, scope)) win the game"
 )
 
-assign := (to: Node(Op), new: Node(Op), scope: Scope) Chunk :: if(placeKind(to) == "flag") { raise(to, new, scope) } else {
+assign := (to: Node(Op), new: Node(Op), scope: Scope) Chunk :: if(isFlag(to)) { raise(to, new, scope) } else {
   it := place(to, scope)
   match(new
-    (.emit(.add, xs)) if(isReading(xs.get(0), to)) { "add \(value(xs.get(1), scope)) to \(it.text)" } else { becomes(it, new, scope) }
-    (.emit(.subtract, xs)) if(isReading(xs.get(0), to)) { "take \(value(xs.get(1), scope)) away from \(it.text)" } else { becomes(it, new, scope) }
-    (.emit(.surely, xs)) match(xs.get(0)
-      (.emit(.random, from)) "pick \(group(from.get(0), "a random", .false, scope)) to be \(it.text)"
-      (.emit(.pick, _)) "\(picking(new, scope)) as \(it.text)"
-      (_) becomes(it, new, scope)
-    )
+    (.primitive("add", xs)) if(isReading(xs.get(0), to, scope)) { "add \(value(xs.get(1), scope)) to \(it.text)" } else { becomes(it, new, scope) }
+    (.primitive("subtract", xs)) if(isReading(xs.get(0), to, scope)) { "take \(value(xs.get(1), scope)) away from \(it.text)" } else { becomes(it, new, scope) }
+    (.emit(.random, from)) "pick \(group(from.get(0), "a random", .false, scope)) to be \(it.text)"
+    (.emit(.pick, _)) "\(picking(new, scope)) as \(it.text)"
     (_) becomes(it, new, scope)
   )
 }
 
 becomes := (it: Said, new: Node(Op), scope: Scope) Chunk :: "\(it.text) \(if(it.many) { "become" } else { "becomes" }) \(value(new, scope))"
 
-isReading := (node: Node(Op), it: Node(Op)) Bool :: match((node, it)
-  (.emit(.read, _), .data(_, _, _)) placeName(node) == placeName(it)
-  (.emit(.read, xs), .local(b)) match(xs.get(0)
-    (.local(a)) a.id == b.id
-    (_) .false
-  )
-  (_, _) .false
+isReading := (node: Node(Op), it: Node(Op), scope: Scope) Bool :: match(node
+  (.primitive("read", xs)) value(xs.get(0), scope).parts == value(it, scope).parts
+  (_) .false
 )
 
 // Flags: "play is clockwise", "you are folded"
 
-flag := (node: Node(Op), scope: Scope, yes: Bool) Chunk :: match(node
-  (.emit(.of, xs)) is(say(xs.get(1), scope), yes, Chunk.text(placeName(node)))
-  (.emit(.read, xs)) flag(xs.get(0), scope, yes)
-  (_) Chunk.text(agree(placeName(node), .false, yes))
+flag := (node: Node(Op), scope: Scope, yes: Bool) Chunk :: match(ownerOf(node)
+  (.some(seat)) is(say(seat, scope), yes, Chunk.text(placeName(node)))
+  (.none) Chunk.text(agree(placeName(node), .false, yes))
 )
 
-raise := (to: Node(Op), new: Node(Op), scope: Scope) Chunk :: match(new
-  (.emit(.yes, _)) "from now on, \(flag(to, scope, .true))"
-  (.emit(.no, _)) "from now on, \(flag(to, scope, .false))"
-  (.emit(.not, xs)) if(placeName(xs.get(0)) == placeName(to)) { "change whether \(flag(to, scope, .true))" } else { decides(to, new, scope) }
+raise := (to: Node(Op), new: Node(Op), scope: Scope) Chunk :: match(logic(new)
+  (.always) "from now on, \(flag(to, scope, .true))"
+  (.never) "from now on, \(flag(to, scope, .false))"
+  (.not(was)) if(isReading(was, to, scope)) { "change whether \(flag(to, scope, .true))" } else { decides(to, new, scope) }
   (_) decides(to, new, scope)
 )
 
@@ -731,26 +753,31 @@ decides := (to: Node(Op), new: Node(Op), scope: Scope) Chunk :: "from now on, \(
 
 answers := (node: Node(Op), scope: Scope) List(Item) :: match(node
   (.steps(list)) flat(list.numbered((each, i) if(i == list.length() - 1) { answers(each, scope) } else { step(each, scope) }))
-  (.emit(.cases, xs)) {
-    first := parts(xs.get(0)).numbered((case, i) line("\(if(i == 0) { "if" } else { "otherwise, if" }) \(test(part(case, 0), scope)): \(value(body(part(case, 1)), scope))"))
-    flat(first) + line("otherwise: \(value(body(xs.get(1)), scope))")
-  }
+  (.match(_, _) | .emit(.cases, _)) flat(where(ways(node, scope), (way) !isFailure(way.body)).numbered((way, i) line("\(ifSo(way, i)): \(value(way.body, scope))")))
   (_) line(value(node, scope))
 )
 
-conditions := (node: Node(Op), scope: Scope, word: Text) List(Item) :: match(node
-  (.emit(.cases, xs)) {
-    first := parts(xs.get(0)).numbered((case, i) before("\(if(i == 0) { "if" } else { "otherwise, if" }) \(test(part(case, 0), scope)):", conditions(body(part(case, 1)), scope, "only if")))
-    flat(first) + before("otherwise:", conditions(body(xs.get(1)), scope, "only if"))
-  }
-  (.emit(.or, _)) (.item("\(word) at least one of these is true:", sides(node, "or", scope)))
-  (.emit(.and, _)) (.item("\(word) all of these are true:", sides(node, "and", scope)))
+// Nobody has to be told about what never happens.
+isFailure := (node: Node(Op)) Bool :: match(node
+  (.primitive("fail", _)) .true
+  (_) .false
+)
+
+ifSo := (way: Way, i: Integer) Chunk :: match(way.when
+  (.some(when)) "\(if(i == 0) { "if" } else { "otherwise, if" }) \(when)"
+  (.none) "otherwise"
+)
+
+conditions := (node: Node(Op), scope: Scope, word: Text) List(Item) :: match(logic(node)
+  (.if(_)) flat(ways(node, scope).numbered((way, i) before("\(ifSo(way, i)):", conditions(way.body, scope, "only if"))))
+  (.or(_, _)) (.item("\(word) at least one of these is true:", sides(node, .false, scope)))
+  (.and(_, _)) (.item("\(word) all of these are true:", sides(node, .true, scope)))
   (_) line("\(word) \(test(node, scope))")
 )
 
-sides := (node: Node(Op), word: Text, scope: Scope) List(Item) :: match(node
-  (.emit(.or, xs)) if(word == "or") { sides(xs.get(0), word, scope) + sides(xs.get(1), word, scope) } else { line(test(node, scope)) }
-  (.emit(.and, xs)) if(word == "and") { sides(xs.get(0), word, scope) + sides(xs.get(1), word, scope) } else { line(test(node, scope)) }
+sides := (node: Node(Op), all: Bool, scope: Scope) List(Item) :: match(logic(node)
+  (.or(a, b)) if(all) { line(test(node, scope)) } else { sides(a, all, scope) + sides(b, all, scope) }
+  (.and(a, b)) if(all) { sides(a, all, scope) + sides(b, all, scope) } else { line(test(node, scope)) }
   (_) line(test(node, scope))
 )
 
@@ -776,55 +803,70 @@ written := (items: List(Item), number: Chunk, indent: Text) Chunk :: Chunk.joine
 
 unit := (f: Function(Op)) Chunk :: {
   title := unfilled(titled(f.self))
-  (heading, items) := if(f.returns == .other("Logic")) { (Chunk :: "When \(title)", conditions(f.body, nowhere, "if")) } else {
-    if(f.returns != .unit && f.returns != .never && isValue(f.body)) { (capitalized(title), answers(f.body, nowhere)) } else { (Chunk :: "How to \(title)", steps(f.body, nowhere)) }
-  }
-  "## \(ref(f.self)). \(heading)\n\n\(written(items, ref(f.self), ""))\n"
+  (heading, items) := match(f.returns
+    (.cases("Bool", _, _)) (Chunk :: "When \(title)", conditions(f.body, nowhere, "if"))
+    (.unit | .never) (Chunk :: "How to \(title)", steps(f.body, nowhere))
+    (_) if(isValue(f.body)) { (capitalized(title), answers(f.body, nowhere)) } else { (Chunk :: "How to \(title)", steps(f.body, nowhere)) }
+  )
+  "\(found(f.body, (node) needs(node, f.body)).join(""))## \(ref(f.self)). \(heading)\n\n\(written(items, ref(f.self), ""))\n"
 }
 
-// What you need
+// What you need. It goes before the function that calls `seats`, which says most of it.
 
-count := (players: PlayerCount) Text :: match(players.most
-  (.some(most)) if(most == players.least) { "\(most) \(plural("player", most != 1))" } else { "\(players.least) to \(most) players, best with \(players.best)" }
-  (.none) "\(players.least) or more players, best with \(players.best)"
+needs := (node: Node(Op), all: Node(Op)) List(Text) :: match(node
+  (.emit(.seats, xs)) {
+    counts: List(Text) = (players(xs.get(0), xs.get(1), xs.get(2)))
+    decks := found(all, (node) match(node
+      (.emit(.fill, xs)) decks(xs.get(1))
+      (_) ()
+    ))
+    each := bullets(places(xs.get(3)).map((it) placeText(it, .true)))
+    shared := bullets(places(all).map((it) placeText(it, .false)))
+    tables := "\(if(each == "") { "" } else { "Each player has their own:\n\n\(each)\n" })\(if(shared == "") { "" } else { "Everyone shares these:\n\n\(shared)\n" })"
+    ("## What you need\n\n\(bullets(counts + decks))\n## The table\n\n\(tables)“See 2” means: do what section 2 says, then go on where you were. Keep track of scores and the like on paper.\n\n")
+  }
+  (_) ()
 )
 
-decks := (deck: Deck) List(Text) :: match(deck
-  (.standard) ("a standard deck of 52 cards, without jokers")
-  (.copies(.standard, n)) ("\(n) standard decks of 52 cards, without jokers")
-  (.forEvery(.standard, n)) ("one standard deck of 52 cards for every \(n) players, rounded up, without jokers")
-  (.without(.standard, rank, suit)) ("a standard deck of 52 cards, without jokers and without the \(rankText(rank)) of \(suitText(suit))")
-  (.both(a, b)) decks(a) + decks(b)
-  (.copies(deck, n)) special(deck, n)
-  (_) special(deck, 1)
+// The places that are made in it, apart from those of the players.
+places := (node: Node(Op)) List(Place) :: match(node
+  (.emit(.place(place), _)) (place)
+  (.emit(.seats, _)) ()
+  (_) flat(children(node).map(places))
 )
 
-special := (deck: Deck, n: Integer) List(Text) :: match(deck
-  (.suited(ranks, suits)) ("\(if(n == 1) { "one card" } else { "\(n) cards" }) of each of these in \(listed(suits.map(suitText))): \(listed(ranks.map(rankText)))")
-  (.plain(ranks)) ("\(if(n == 1) { "one card" } else { "\(n) cards" }) of each of these: \(listed(ranks.map(rankText)))")
-  (_) ("\(n) of this deck: \(listed(decks(deck)))")
+players := (least: Node(Op), most: Node(Op), best: Node(Op)) Text :: match(most
+  (.data(_, "some", most)) if(plain(most.get(0)) == plain(least)) { "\(plain(least)) \(plural("player", plain(least) != "1"))" } else { "\(plain(least)) to \(plain(most.get(0))) players, best with \(plain(best))" }
+  (_) "\(plain(least)) or more players, best with \(plain(best))"
 )
 
-rankText := (rank: Rank) Text :: match(rank
-  (.number(n)) n.text()
-  (.named(name)) name
-  (_) show(rank).replace(".", "")
+decks := (deck: Node(Op)) List(Text) :: match(deck
+  (.use(_)) decks(meaning(deck))
+  (.data(_, "standard", _)) ("a standard deck of 52 cards, without jokers")
+  (.data(_, "copies", xs)) match((xs.get(0), xs.get(1))
+    (.data(_, "standard", _), .emit(.divideUp, by)) ("one standard deck of 52 cards for every \(plain(by.get(1))) players, rounded up, without jokers")
+    (.data(_, "standard", _), n) ("\(plain(n)) standard decks of 52 cards, without jokers")
+    (deck, n) special(deck, n)
+  )
+  (.data(_, "without", xs)) match(xs.get(0)
+    (.data(_, "standard", _)) ("a standard deck of 52 cards, without jokers and without the \(wordFor(xs.get(1))) of \(wordFor(xs.get(2)))")
+    (_) error(deck, "I can only say what is missing from a standard deck")
+  )
+  (.data(_, "both", xs)) decks(xs.get(0)) + decks(xs.get(1))
+  (_) special(deck, .integer(1))
 )
 
-suitText := (suit: Suit) Text :: match(suit
-  (.named(name)) name
-  (_) show(suit).replace(".", "")
-)
+special := (deck: Node(Op), n: Node(Op)) List(Text) :: {
+  many := if(plain(n) == "1") { "one card" } else { "\(plain(n)) cards" }
+  words := (list: Node(Op)) Text :: listed(parts(list).map(wordFor), "and")
+  match(deck
+    (.data(_, "suited", xs)) ("\(many) of each of these in \(words(xs.get(1))): \(words(xs.get(0)))")
+    (.data(_, "plain", xs)) ("\(many) of each of these: \(words(xs.get(0)))")
+    (_) error(deck, "I don't know how to say this deck")
+  )
+}
 
-listed := (words: List(Text)) Text :: words.numbered((word, i) "\(if(i == 0) { "" } else { if(i == words.length() - 1) { " and " } else { ", " } })\(word)").join("")
-
-isStandard := (deck: Deck) Bool :: match(deck
-  (.standard) .true
-  (.copies(deck, _)) isStandard(deck)
-  (.forEvery(deck, _)) isStandard(deck)
-  (.without(deck, _, _)) isStandard(deck)
-  (_) .false
-)
+listed := (words: List(Text), last: Text) Text :: words.numbered((word, i) "\(if(i == 0) { "" } else { if(i == words.length() - 1) { " \(last) " } else { ", " } })\(word)").join("")
 
 placeText := (place: Place, each: Bool) Text :: match(place.holds
   (.pile(facing, spread)) "\(article(place.name, each)), \(faces(facing))\(if(spread) { ", spread out so that every card shows" } else { "" })"
@@ -845,16 +887,7 @@ faces := (facing: Facing) Text :: match(facing
 
 bullets := (lines: List(Text)) Text :: lines.map((line) "- \(line.capitalize()).\n").join("")
 
-introduction := (game: CardGame) Text :: {
-  ace := if(game.acesHigh) { "jack, queen, king and ace count as 11, 12, 13 and 14" } else { "ace counts as 1, and jack, queen and king as 11, 12 and 13" }
-  values: List(Text) = ("the value of a card is the number on it. \(ace.capitalize())")
-  counts: List(Text) = (count(game.players))
-  needs := counts + decks(game.deck) + where(values, (_) isStandard(game.deck))
-  each := if(game.each.length() == 0) { "" } else { "Each player has their own:\n\n\(bullets(game.each.map((it) placeText(it, .true))))\n" }
-  shared := if(game.shared.length() == 0) { "" } else { "Everyone shares these:\n\n\(bullets(game.shared.map((it) placeText(it, .false))))\n" }
-  notes := if(game.notes.length() == 0) { "" } else { "\(game.notes.join(" "))\n\n" }
-  "# \(game.title)\n\n\(game.goal)\n\n\(notes)## What you need\n\n\(bullets(needs))\n## The table\n\n\(each)\(shared)“See 2” means: do what section 2 says, then go on where you were. Keep track of scores and the like on paper.\n\n"
-}
+introduction := (game: CardGame) Text :: "# \(game.title)\n\n\(game.goal)\n\n\(if(game.notes.length() == 0) { "" } else { "\(game.notes.join(" "))\n\n" })"
 
 compile := (game: CardGame, layout: Layout = .patched) Text :: compiled(
   game.play
@@ -862,5 +895,6 @@ compile := (game: CardGame, layout: Layout = .patched) Text :: compiled(
   padding: "\n"
   order: .fixed
   layout: layout
+  primitives: ("add", "subtract", "multiply", "divide", "remainder", "less", "equal", "read", "assign", "mut", "fail")
   first: Chunk.text(introduction(game))
 )
