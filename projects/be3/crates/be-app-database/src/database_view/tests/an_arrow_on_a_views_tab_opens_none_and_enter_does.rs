@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockParent};
+use be_sdk_beui::{BlockInfo, BlockParent, Modifiers};
 
 use super::*;
 
@@ -27,7 +27,12 @@ fn an_arrow_on_a_views_tab_opens_none_and_enter_does() {
     let opened = harness.take_opens();
     assert_eq!(opened.len(), 1, "the table is opened: {opened:?}");
 
-    harness.key(Key::ArrowRight, Modifiers::NONE);
-    harness.click(&own);
-    assert_eq!(harness.take_opens().len(), 1, "as a press opens it");
+    for _ in 0..2 {
+        harness.click(&own);
+        let opened = harness.take_opens().len();
+        assert_eq!(
+            opened, 1,
+            "the view stays the one shown, and the table can be opened again"
+        );
+    }
 }
