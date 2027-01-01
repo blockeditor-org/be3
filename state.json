@@ -645,7 +645,64 @@
       },
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798840836,
+        "shown": [
+          {
+            "says": "More kinds in New lists the canvas's templates under the heading Canvas",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/7e076375f87a0aea002596bdf67fdd299dd35df6bce35c2aff995408290c1d7a.webp",
+              "width": 400,
+              "height": 520
+            }
+          },
+          {
+            "says": "a new Raster drawing opens on its layer, as large as fits, with the pencil in hand",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f749d67ee951e1dbcd655b030b5aa594ed0584d412ab97a6b38f27f50e4ba1f8.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a new Vector drawing on a phone, the pen in hand",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/17e52e695e4a6afa139dab02b2e64abdb64b1f65795a62766dd8ead831fe1543.webp",
+              "width": 390,
+              "height": 760
+            }
+          },
+          {
+            "says": "the Mode bar starts hidden; the menu turns it on",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/f17dc44f39d24c445bc783bd9e2f0e410a76fa8761ed58a4688c235eb2d3634f.webp",
+              "width": 1100,
+              "height": 720
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/d2465049afa3b527f0f8a127ec921df7bc2d51cc17a8586d21e95f9f233c45c4.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a canvas on a phone in the light theme, without the Mode bar",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/c8dfa2564b2b01d7ed00e6259a25f8dd9faa599d525c454a56ab71be7c9bf2be.webp",
+              "width": 390,
+              "height": 500
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/225f520ef7d0fc25d0017cf1e6a64a3939966f1e0efcf60856251234b2a6bffc.webp",
+              "width": 390,
+              "height": 500
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
