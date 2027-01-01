@@ -9,10 +9,11 @@ fn a_scroll_goes_a_long_way_by_a_cut_and_on_with_a_finger() {
     reveal(&mut test, "demo.jump");
     test.click("demo.jump.end");
     let step = |test: &mut DocumentTest| {
-        test.advance(Duration::from_millis(40));
+        test.advance(Duration::from_millis(16));
         test.frame(Vec::new());
         test.record();
     };
+    step(&mut test);
     step(&mut test);
     let rested = test.rect_of("demo.jump.23").top();
     let start = test.rect_of("demo.jump").center();
