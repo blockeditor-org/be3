@@ -58,6 +58,7 @@ comm := (a: Nat, b: Nat) Equal(add(a, b), add(b, a)) :: match(a
   ['an operator at the start of a line', 'f := 1\n  + 2', /expected a value/],
   ['a field that is missing', 'P := struct(x: Integer, y: Integer)\np := P(x: 1)', /`y` is missing/],
   ['taking apart something with no parts', 'f := (n: Nat) Nat :: match(n, ((a, b)) a)', /has no parts/],
+  ['text for a type that has no `joined`', 'T := type(struct(n: Text), text: (t: Text) T :: T(t))\nx: T = "a\\(1 + 1)"', null],
   ['importing a folder', '(x) := #import("./")\ny := x', /no file/],
   ['a function that returns two things', 'pair := (n: Integer) (Integer, Text) :: (n, "a")\n(a, b) := pair(3)\nc: Integer = a\nd: Text = b', null],
 ]

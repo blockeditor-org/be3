@@ -95,8 +95,8 @@ starting := (node: Node(Op)) Chunk :: match(node
   (_) error(node, "I don't know how to explain this")
 )
 
-rulebook := Target(Op)(
+rulebook := (title: Text) Target(Op) :: Target(Op)(
   unit: unit
   layout: slots(padding: "\n", order: .fixed)
-  first: "# Rules\n\n"
+  first: "# \(title)\n\n"
 )
