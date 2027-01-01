@@ -231,7 +231,8 @@ fn ViewTabs(data: Data) -> NodeId {
         data.views
             .with(|views| views.iter().map(|(id, _)| *id).collect::<Vec<Uuid>>())
     });
-    let own = data.editor().block_id();
+    // Never the one pressed, which opens beside or in place of this one.
+    let shown = create_memo(move || data.editor().block_id());
     let create = move || data.new_view();
     let read_only = create_memo(move || !data.editor().editable().get());
     view! {
@@ -255,7 +256,7 @@ fn ViewTabs(data: Data) -> NodeId {
                         }
                     }</ForEach>
                 }}
-                selected={Binding::new(own, move |view: Uuid| data.open_view(view))}
+                selected={Binding::new(shown, move |view: Uuid| data.open_view(view))}
             />
             <Toolbar>||
                 <Button

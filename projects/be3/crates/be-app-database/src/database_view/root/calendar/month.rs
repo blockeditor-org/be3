@@ -5,7 +5,9 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{CELL_SPACING, DayFace, Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today};
+use super::{
+    CELL_SPACING, DayFace, Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today,
+};
 use beui::{Direction, Overflow};
 
 const MAX_VISIBLE: usize = 3;
