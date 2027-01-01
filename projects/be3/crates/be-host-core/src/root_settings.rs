@@ -9,8 +9,8 @@ use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
     DeviceClass, DisplaySettingsContent, FilesSection, OfflineSettings, OfflineSettingsContent,
-    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent,
-    WORKSPACE_TYPE, organization_settings,
+    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, WORKSPACE_TYPE,
+    organization_settings,
 };
 use be_block_content::{
     BlockContent, BlockMetadata, LiveEdit, NAME, Root, SettingsLayer, VIEW_EDITOR, VIEW_TYPE,

@@ -1,6 +1,7 @@
 //! What the dock's bar and its More offer of a page of the files, and what the page starts with: the
 //! filter and, at the top of the files, the account.
 
+use be_sdk_beui::be_block::{self, FilesSection};
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_FOLDER_INPUT,
     ICON_PENCIL_LINE, ICON_SETTINGS, ICON_SHARE_2, ICON_TRASH,
@@ -11,7 +12,6 @@ use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
 use be_sdk_beui::block_menu::{
     CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
 };
-use be_sdk_beui::be_block::{self, FilesSection};
 use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt};
 use beui::{Align, Overflow};
 use uuid::Uuid;
