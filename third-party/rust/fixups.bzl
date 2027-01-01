@@ -172,14 +172,14 @@ FIXUPS = {
             "src/util/device.rs": "overlays/wgpu/util/device.rs",
         }
     },
-    # wgpu-core refuses to configure a surface ("Failed to wait for GPU to come
-    # idle"), which beui's handler panics on, when another thread submits between
-    # its wait for the GPU and its look at whether anything is left. The overlay
-    # configures then too, as what the surface was drawn with is done, and keeps
-    # other threads' submits out of the configure itself. Drop it once wgpu has it.
+    # Backported from wgpu 31 (gfx-rs/wgpu #10675), and dropped with the upgrade to
+    # it. wgpu-core 30 refuses to configure a surface ("Failed to wait for GPU to
+    # come idle"), which beui's handler panics on, when another thread submitted
+    # since its wait for the GPU, and configures and drops one while others submit.
     "wgpu-core": {
         "overlay": {
             "src/device/resource.rs": "overlays/wgpu-core/device/resource.rs",
+            "src/instance.rs": "overlays/wgpu-core/instance.rs",
         }
     },
     # Windows API imports as raw-dylib, which rustc turns into import stubs
