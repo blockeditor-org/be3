@@ -103,7 +103,13 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 
 - Land only through `factory`. main's history is linear, and it is deployed twice a day
   (projects/be3/guides/hosting.md, Deploying), so it is fit to deploy at every push. A push to main by hand is
-  harmless, but the batch under way is made and verified again.
+  verified only with the next batch or deployment, and the batch under way is made and verified again.
+- One verify runs at a time. CI verifies (the `ci` job of .github/workflows/ci.yml) a batch's pull request, and
+  a new batch's run cancels what still runs for the one before it. A push to main is not verified again: what a
+  batch lands is the commit that passed. There only the
+  Android and Firefox jobs run, which batches leave out. Nothing runs for a task's branch or the inbox. Two
+  verifies can still run beside a batch's: that of a pull request from outside the factory, at each push to it,
+  and the Deploy workflow's, of main's head before it is deployed.
 - CI publishes a bootstrap on pull requests alone, and batches are pull requests, so a change to
   projects/monorepo/crates/be-tool-bootstrap lands as any other (projects/monorepo/guides/bootstrap.md).
 - Conflicts in what `./scripts/buckify` writes are settled by running it, and in the accepted snapshots of a

@@ -65,7 +65,7 @@ opens the page in the Firefox the pinned Playwright drives, on a display of its 
 where Mesa draws its WebGL, makes an account on the device, and types in a text
 (projects/be3/buck/program/web-firefox-test.mjs). It fails naming the step that took too long, with
 what the host shows, and leaves the page's console and a screenshot in the directory it names
-(`-- --out=DIR`). No other test runs Firefox. CI runs it on each pull request and on main (`run-firefox` in
+(`-- --out=DIR`). No other test runs Firefox. CI runs it on each pull request but the factory's, and on main (`run-firefox` in
 `.github/workflows/ci.yml`), but it is not part of `./scripts/verify` or the gate, so run it after a
 change to how the page starts or to what its workers send each other.
 
