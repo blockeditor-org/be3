@@ -13,6 +13,8 @@ fn a_run_its_system_closes_ended_by_no_fault() {
     reports.in_front(Some(&moment(0, None).device));
     reports.finish();
     assert_eq!(runs(), 1, "it would be a report");
-    keeper::closes();
+    // As the host does once it hears that it is stopped (`Program::stopped`).
+    reports.in_front(None);
+    reports.finish();
     assert_eq!(runs(), 0, "at once");
 }

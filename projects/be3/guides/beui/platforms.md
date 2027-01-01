@@ -377,9 +377,11 @@ when a test sets `share_sheet`, and keeps what was shared in `shared`.
 
 `reactive::open_link(url)` has the platform open a web page where the person browses
 (`PlatformHandle::open_link`), and a `Link` with an `href` does as it is pressed. Only `http` and
-`https` addresses are opened: the runner refuses any other. It answers what kept the page from
-opening, `Unopened::Blocked` where the browser kept a tab from it, which a click of the person's own
-opens, or `Unopened::Failed` with why. Call it from the press, as the share sheet. The headless
+`https` addresses are opened: the runner refuses any other. Call it from the press, as the share sheet.
+It says nothing back, but logs what kept the page from opening. A host that tells the person asks the
+native core with a `LinkOpen` of its own (`Requests::open_link`), whose answer is `Unopened::Blocked`
+where the browser kept a tab from it, which a click of the person's own opens, or
+`Unopened::Failed` with why. The headless
 `Simulation` keeps what was opened in `opened`, and answers what a test sets in `unopened`.
 
 ## Files

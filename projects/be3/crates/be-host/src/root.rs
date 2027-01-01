@@ -2627,7 +2627,8 @@ impl beui::native::Program for RootShell {
     /// The root, told so, closes the window once everything is saved (`host-command.close`).
     #[cfg(not(target_arch = "wasm32"))]
     fn stopped(&mut self, _left: Duration) -> bool {
-        // Whatever becomes of its window, no fault ends it from here on.
+        // No fault ends it from here on. A host that hangs never hears that it is stopped: its run is
+        // a report at the next start, as the hang is a fault.
         if let Some(reports) = &mut self.reports {
             reports.leave();
         }

@@ -1,10 +1,12 @@
 //! The steps every platform on a Unix desktop hears from the system alike, whichever draws its
 //! window: what opens links, the time zone and the signal that stops the program.
 
+use std::ffi::CString;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
 
 use crate::{PATIENCE, Record, Step};
 
@@ -36,10 +38,16 @@ impl System {
         let dir = std::env::temp_dir().join(format!("be-conformance-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a directory");
         let opener = dir.join("xdg-open");
-        let script = "#!/bin/sh\nprintf %s \"$1\" > \"$0.part\"\nmv \"$0.part\" \"$0.opened\"\n";
+        let script = "#!/bin/sh\nprintf %s \"$1\" > \"$0.opened\"\n";
         std::fs::write(&opener, script).expect("the program that opens links");
         let executable = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(&opener, executable).expect("it may run");
+        let pipe = dir.join("xdg-open.opened");
+        let path = CString::new(pipe.as_os_str().as_bytes()).expect("a path");
+        // SAFETY: `path` is a C string that outlives the call.
+        // unsafe(ffi)
+        let made = unsafe { libc::mkfifo(path.as_ptr(), 0o600) };
+        assert_eq!(made, 0, "the pipe it says so through");
         let path = std::env::var("PATH").unwrap_or_default();
         // unsafe(env)
         unsafe {
@@ -81,15 +89,13 @@ impl System {
     /// The link that was opened last.
     fn opened(&self) -> String {
         let opened = self.dir.join("xdg-open.opened");
-        let until = Instant::now() + PATIENCE;
-        while Instant::now() < until {
-            if let Ok(url) = std::fs::read_to_string(&opened) {
-                let _ = std::fs::remove_file(&opened);
-                return url;
-            }
-            std::thread::sleep(Duration::from_millis(5));
+        let (sender, url) = mpsc::channel();
+        // Reading waits for the program to write, which it never does where no link opens.
+        std::thread::spawn(move || sender.send(std::fs::read_to_string(opened)));
+        match url.recv_timeout(PATIENCE) {
+            Ok(url) => url.expect("the program writes which"),
+            Err(_) => "nothing".to_owned(),
         }
-        "nothing".to_owned()
     }
 }
 
