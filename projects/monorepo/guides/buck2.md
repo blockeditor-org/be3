@@ -406,7 +406,8 @@ as unused. They are:
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//projects/be3/crates/beui-demo:web-html-test` and
   `//projects/be3/crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component
-  layers and the dock again: about 430 CPU seconds after an edit beneath them.
+  layers and the dock again: about 430 CPU seconds after an edit beneath them. The three that run on
+  the host take 3 CPU seconds together; what costs is compiling for them, 210 seconds of it.
 
 The check pass is rustc's `[check]` over the first-party `rust_library` and `rust_binary`
 targets on `linux_x86_64` that nothing else verify builds compiles, found in the configured

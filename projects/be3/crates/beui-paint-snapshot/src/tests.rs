@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::{Content, Fade, Frame, Primitive, Snapshot, Texture, Triangle, Vertex};
 
+mod a_browser_painting_holds_only_the_rules_and_colours_its_page_uses;
 mod a_browser_painting_is_described_by_its_first_changed_line;
 mod a_browser_painting_is_drawn_by_the_renderer_it_is_given;
 mod a_frame_that_changed_is_named_by_its_number;

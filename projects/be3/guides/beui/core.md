@@ -820,7 +820,9 @@ Chromium (testing_a_gui.md, 7). Browser paintings come from `render_to_string`
 on `linux_x86_64_html`: `./scripts/test //projects/be3/crates/beui-view:html-test` for
 primitives, `//projects/be3/crates/beui:html-test` for components, and
 `//projects/be3/crates/be-server-portal-ui:test` for the portal's pages; build the page's
-style from `stylesheet("/")` so text uses the bundled fonts. They show layout,
+style from `stylesheet("/")` so text uses the bundled fonts. A painting holds of its page's
+styles only the rules and the colours that the page uses (`BrowserSnapshot::new`), so a
+change to others leaves it as it was. They show layout,
 colour and text, not what needs browser layout (marks, carets). These and the
 Chromium tests are thorough tests, which `./scripts/verify` leaves out: run
 `./scripts/verify --thorough` after a change to the HTML core
