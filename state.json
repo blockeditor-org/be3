@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -327,27 +327,6 @@
       "returned": null
     },
     {
-      "id": 55,
-      "title": "Plan: apps provide their `be` subcommands",
-      "body": "The user asks that apps provide the subcommands of `be` that work on their blocks, in place of be-tool-cli having a number of block types built in (projects/be3/VISION.md, section 4: \"commands, offered as subcommands of the `be` tool\"). Write projects/be3/plans/app_commands.md, and hand it in alone; the steps become tasks once it is approved. Docs only.\n\nWhat it has to answer:\n- Where an app's commands live. The type module is the likely place (a pure guest that `be` already runs, projects/be3/guides/type_modules.md), unless there is a reason for another module; what the manifest says of them, so that `be help` and `be TARGET` list them without running anything; how arguments, standard input, output (text, and `--json`) and a failure's exit code go across. In the repository's own way of writing a protocol (`#[interface]`), naming no GUI framework.\n- What a command may reach: **the whole block stack, through a regular instance of it, as the app's editors do** (the user, after the first version). Not an interface made for commands, with calls of its own for reading, writing, creating and trashing, and no limit to the block named or to the app's own types: a command edits whatever it likes that the account may. `edits` in the manifest stays as a hint, for `be help` and so that a command without it gets its access read-only. tracker.rs (2,000 lines) is the measure: rows, relations, pages, short ids, prefixes and CSV all have to be the database app's, and a row's page is a text block whose own commands it should reach rather than copy.\n- **As little new protocol as can be** (the user: simple protocols leave the app more freedom, and leave less surface for the security work to come). Start from none: what an app's instance already has, and standard input, output, arguments and an exit code as any wasm program has them. For each call or type that is added beyond that, the plan says what can't be done without it; what only saves the app some lines isn't added. List the whole added surface in one place.\n- What stays in `be` and why: signing in, ls, finding a target, upload and download of any block, sync. terminal-host stays in `be`, and the plan doesn't design for it: it would need native plugins outside the sandbox, which aren't supported yet (the user). Write that down as deferred in projects/be3/plans/deferred/, with what it waits for.\n- That be-tool-cli then depends on no be-type-* crate but those of the block stack itself and, for terminal-host, be-type-terminal, and that an app added later needs no change to `be`.\n- `be` from a release with the apps of another: what `be` does with commands it was not built with.\nCount the lines that go and come. Look in projects/be3/decisions/ first. Steps small enough to land one at a time, with the text block's commands first and the database's after.",
-      "plan": null,
-      "branch": "b/55-plan-apps-provide-their-be",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798816320,
-      "review": {
-        "commit": "361edc9af3c990d7d25cd784816cd64ef78859b3",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "361edc9af3c990d7d25cd784816cd64ef78859b3",
-      "report": "projects/be3/plans/app_commands.md is rewritten as the user asked: a command runs on a regular block stack instance and reaches all of it, as the app's editors do. Docs only, so no tests belong to it. For the start times I added timing prints to be-tool-cli's `be_hosts_a_block_while_no_other_device_does`, ran it in a dev and a release build, and took them out again.\n\nWhat it settles\n- A command is an ordinary wasm program (arguments, standard input and output, an exit code, through WASI) that the stack opens as an editor with no screen. Nothing is added to the app protocol. The whole added surface is in one table: `commands` in the manifest, one sandbox grant (the process's arguments and streams), and the task and role by which `be` has its root run one.\n- It lives in a module of its own that only `be` downloads, so be-host's page does not grow.\n- Without `edits`, the stack itself refuses every change.\n- Where a proxy refuses websockets, `be` carries the instance's connection over HTTP posts. That needs the server to hold an empty post until it has something to say, which is step 1.\n- Start: about 1.1 s beside the network, in a release build with the server on the same machine. First use of a release downloads 112 MB (36 MB with gzip) and the app's two modules. Step 2 measures both from a cloud environment; a root without beui, which would save 63 MB, is the way out if it is too slow.\n- `be`'s own verbs keep their own connection. `edit` becomes one of them for any block whose plain file is text.\n- A command whose edits did not reach the server fails, and they are never sent later, so running it again makes nothing twice.\n\nWhat people type changes in more places than in the first version\n- `be Issues import < issues.csv`, as a command opens no files; `pull-request` likewise.\n- A row's page is edited with `be $(be BE-7K3Q2M page id) edit`; `info` and `download` alike. `page cat`, `write` and `append` stay.\n- `be new database NAME`, as before.\n\nLines, estimated from reading: about 2,050 go and 3,000 come. be-tool-cli goes from 6,030 to about 4,350.\n\nSix steps: 1 the held post; 2 commands, and the text block's; 3 `be`'s own verbs know no type; 4 the database's fields; 5 its rows; 6 pull requests, `be new` and the dependencies. 2 needs 1, 4 needs 2, 5 needs 3 and 4, 6 needs 5. Steps 1 and 3 can start at once.\n\nFor step 6's task: the tracker workflow fails from when that step's pull request opens until the deploy, and failed runs need a rerun.\n\nFor the backlog: `./scripts/buck test ... --test-arg NAME` shows no output of a test that passes, so there is no easy way to read a timing from a release build's test.",
-      "returned": null
-    },
-    {
       "id": 58,
       "title": "Sheets: styles of cells and columns",
       "body": "Step 1's **Styles** of projects/be3/plans/sheets_in_the_canvas.md: bold, italic, alignment, colours by name and number formats, stored as the plan says, in the grid both apps share, with the controls for them. Take it out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
@@ -364,27 +343,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 59,
-      "title": "Sheets: the formula engine, a crate without a UI",
-      "body": "The first half of step 2 of projects/be3/plans/sheets_in_the_canvas.md: the grammar with its recorded texts and the result of each, how a formula is stored, parsing and printing it with names and with A1, working out results and only what depends on a change, cycles and what is gone as errors that say so. Settle what the plan says to settle and write it there. No app uses it yet; nothing of it is frozen.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
-      "plan": "sheets_in_the_canvas",
-      "branch": "b/59-sheets-the-formula-engine-a",
-      "builder": "one",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798817442,
-      "review": {
-        "commit": "5d60fb2a43ce5b2a751e5cd4f7047f52c0f85086",
-        "passed": true,
-        "notes": "-"
-      },
-      "commit": "5d60fb2a43ce5b2a751e5cd4f7047f52c0f85086",
-      "report": "The formula engine is there: a new crate without a UI, be-sdk-formula, and how a formula is stored, `be_type_database::formula` (unfrozen). No table holds a formula yet and no app uses the engine.\n\n- The grammar is recorded in the test `the_grammar_is_as_recorded`, about 190 texts with the result of each. guides/formulas.md says what a text means.\n- `Book` reads what is typed, as names or as A1, shows it with today's names, copies it (A1 moves, names and `$` stay), moves a range's corner inwards when it is deleted, and works results out. `set_table`, `set_row` and `set_today` return the cells whose result no longer holds.\n- Everything the plan said to settle is settled there, and what this finished is out of it.\n\nIt differs from the design in these, each written down in the plan or the guide:\n- A formula this build can't read (an unknown word or function, a syntax error) is not caught by IFERROR, also through another cell, as a later build would come to something else.\n- A loop is one whichever branch of an IF is taken.\n- MIN and MAX of dates give a date, where the design gives 0.\n- A test that is a text, as in IF(\"a\", 1, 2), is an error, where the design takes it as true.\n- Text less than or more than a number is an error, and a blank meets no \">5\" or \"<5\" of SUMIF and its like.\n- Two tables or columns of one name are told apart as `Costs (2)`.\n\nTests: be-sdk-formula 18 of 18 passed and, before the last commit, which doesn't touch it, be-type-database 37 of 37. The `:fix` of both was built and applied. Nothing else was run: no other crate uses what changed.\n\nLeft for the second half of step 2, in the plan: storing formulas in cells and fields, keeping the blank rows a formula names when a cell is cleared, and everything shown.\n\nKnown limits, small: an A1 shown in a table that has since got a column of that very name reads as the column if it is typed again; a formula that names a deleted thing and is then edited as text keeps only `#REF` of it.",
       "returned": null
     },
     {
@@ -769,20 +727,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 61,
-    "pull": 1110,
-    "branch": "factory/batch/61",
-    "base": "5b4dc7736cf798ec185ef3514e129279ad7aa8fe",
-    "built": "36ad768ed99d5c089743dad8012914bea5dd23d5",
-    "tasks": [
-      55,
-      59
-    ],
-    "approved": null,
-    "since": 1798817775,
-    "looked": 1798817775
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1092,6 +1037,20 @@
       "batch": 60,
       "commit": "5b4dc7736cf798ec185ef3514e129279ad7aa8fe",
       "at": 1798817775
+    },
+    {
+      "id": 55,
+      "title": "Plan: apps provide their `be` subcommands",
+      "batch": 61,
+      "commit": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
+      "at": 1798819318
+    },
+    {
+      "id": 59,
+      "title": "Sheets: the formula engine, a crate without a UI",
+      "batch": 61,
+      "commit": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
+      "at": 1798819318
     }
   ]
 }
