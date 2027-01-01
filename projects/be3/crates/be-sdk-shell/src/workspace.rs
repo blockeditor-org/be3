@@ -20,6 +20,7 @@ use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::rename_block;
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildId, ChildState, Editor, EditorExt, FailedChild,
     Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
@@ -769,7 +770,10 @@ impl Workspace {
         };
         let mut above: Vec<BlockInfo> = Vec::new();
         let mut at = item.id;
-        while above.len() < MAX_PLACES_ABOVE
+        // A section of the files is kept in the account's settings, which is no place of theirs.
+        let section = files_section(self.editor, item.id);
+        while section.is_none()
+            && above.len() < MAX_PLACES_ABOVE
             && let Some(BlockParent::Block(parent)) =
                 self.editor.info(at).get().and_then(|info| info.parent)
             && let Some(info) = self.editor.info(parent).get()

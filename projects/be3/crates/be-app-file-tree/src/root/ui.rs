@@ -5,7 +5,7 @@ use std::rc::Rc;
 use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
-use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
+use be_sdk_beui::be_block::{FilesSection, WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, ListedIn, formats};
@@ -29,10 +29,11 @@ use super::bar::{PageHead, SidebarHead, page_menu};
 use super::history::History;
 use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
-use super::menu::{RowMenu, RowTools, has_menu, open_page, paste_into, tab_of};
+use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, nothing_in,
+    size_label,
 };
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;
@@ -204,11 +205,18 @@ fn FilesPage(
             editor.share(id);
             return;
         }
+        let place = match beside {
+            true => PagePlace::Tab,
+            false => PagePlace::Over,
+        };
+        // One click folds a section, as it does any heading.
+        if let RowKey::Section(section) = key
+            && (beside || clicks >= 2)
+        {
+            open_section(editor, section, place, beside && clicks >= 2);
+            return;
+        }
         if row.is_container() && !matches!(key, RowKey::RecentTab(_)) {
-            let place = match beside {
-                true => PagePlace::Tab,
-                false => PagePlace::Over,
-            };
             open_page(editor, &row, place, beside && clicks >= 2);
             return;
         }
@@ -358,6 +366,11 @@ fn FilesPage(
                     </Frame>
                     <ContentHits editor hits={content} />
                 </Show>
+                {tree.section().map(|section| view! {
+                    <Show value={tree.empty()}>
+                        <EmptySection section />
+                    </Show>
+                })}
             </List>
         }
     });
@@ -441,6 +454,19 @@ fn FilesPage(
                 </PointerOver>
             </Frame>
         </SearchResults>
+    }
+}
+
+/// What the page of a section that lists nothing says in the place of its rows.
+#[component]
+fn EmptySection(section: FilesSection) -> NodeId {
+    let message = match section {
+        FilesSection::Unfiled => "What is made without a place chosen for it is listed here.",
+        FilesSection::Shared => "What others share with you is listed here.",
+        FilesSection::Deleted => "What you delete is listed here, and can be restored.",
+    };
+    view! {
+        <EmptyState title={nothing_in(section)} message @test_id={"file-tree.empty"} />
     }
 }
 
@@ -582,16 +608,20 @@ fn ancestors(key: &RowKey) -> Vec<RowKey> {
         | RowKey::RecentMore
         | RowKey::Offered
         | RowKey::Offer(_)
-        | RowKey::Shared
-        | RowKey::Orphans
+        | RowKey::Section(_)
         | RowKey::System
-        | RowKey::Unfiled
         | RowKey::Note(_)
-        | RowKey::SharedNote
-        | RowKey::OrphansNote
+        | RowKey::SectionNote(_)
         | RowKey::SystemNote
-        | RowKey::UnfiledNote
         | RowKey::Pinned(_) => Vec::new(),
+    }
+}
+
+fn section_named(section: FilesSection) -> &'static str {
+    match section {
+        FilesSection::Unfiled => "unfiled",
+        FilesSection::Shared => "shared",
+        FilesSection::Deleted => "deleted",
     }
 }
 
@@ -605,15 +635,11 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
         RowKey::RecentMore => "recent.more".to_owned(),
         RowKey::Offered => "offered".to_owned(),
         RowKey::Offer(id) => format!("offer.{id}"),
-        RowKey::Shared => "shared".to_owned(),
-        RowKey::Orphans => "orphans".to_owned(),
+        RowKey::Section(section) => section_named(*section).to_owned(),
         RowKey::System => "system".to_owned(),
-        RowKey::Unfiled => "unfiled".to_owned(),
         RowKey::Note(path) => format!("note.{}", path.len()),
-        RowKey::SharedNote => "note.shared".to_owned(),
-        RowKey::OrphansNote => "note.orphans".to_owned(),
+        RowKey::SectionNote(section) => format!("note.{}", section_named(*section)),
         RowKey::SystemNote => "note.system".to_owned(),
-        RowKey::UnfiledNote => "note.unfiled".to_owned(),
         RowKey::Pinned(path) => match path.get(1) {
             Some(id) => format!("pinned.{id}"),
             None => "pinned".to_owned(),
@@ -1225,15 +1251,11 @@ fn holds(key: &RowKey, id: Uuid) -> bool {
         | RowKey::RecentTab(_)
         | RowKey::RecentMore
         | RowKey::Offered
-        | RowKey::Shared
-        | RowKey::Orphans
+        | RowKey::Section(_)
         | RowKey::System
-        | RowKey::Unfiled
         | RowKey::Note(_)
-        | RowKey::SharedNote
-        | RowKey::OrphansNote
-        | RowKey::SystemNote
-        | RowKey::UnfiledNote => false,
+        | RowKey::SectionNote(_)
+        | RowKey::SystemNote => false,
     }
 }
 
@@ -1284,7 +1306,7 @@ fn places(
     move |drop| {
         let action = action();
         let folder = tree.find(&parent_of(tree, drop)?)?;
-        let id = folder.id?;
+        let (id, place) = folder.id.zip(folder.as_place())?;
         let lists = |block: Uuid| {
             let holds = editor.info(id).get();
             holds.is_some_and(|holds| holds.references.contains(&block))
@@ -1292,7 +1314,7 @@ fn places(
         let there = |row: &CarriedRow| match action {
             DropAction::Copy => false,
             DropAction::Reference => lists(row.id),
-            DropAction::Move => row.source == BlockParent::Block(id),
+            DropAction::Move => row.source == place,
         };
         // Not into itself, nor a block into what is in it, where a link to it may lie.
         let may = |row: &CarriedRow| {
@@ -1303,7 +1325,9 @@ fn places(
             };
             let within =
                 || holds(&folder.key, row.id) || above.with(|above| above.contains(&row.id));
-            folder.can_add && row.id != id && (links || !within()) && !there(row)
+            // Unfiled lists nothing, so a block only moves there.
+            let takes = place != BlockParent::Unfiled || (action == DropAction::Move && !links);
+            folder.can_add && takes && row.id != id && (links || !within()) && !there(row)
         };
         let after = match drop {
             RowDrop::Among { after, .. }
@@ -1373,6 +1397,8 @@ fn parent_of(tree: FileTree, drop: &RowDrop<RowKey>) -> Option<RowKey> {
 struct Landing {
     parent: RowKey,
     folder: Uuid,
+    /// The folder, as the place of what it holds.
+    place: BlockParent,
     /// The block it goes after, or first, among the folder's children; none for one just put into it.
     among: Option<Option<Uuid>>,
 }
@@ -1382,6 +1408,7 @@ impl Landing {
         let row = tree.find(&parent_of(tree, &drop)?)?;
         Some(Self {
             folder: row.id?,
+            place: row.as_place()?,
             parent: row.key,
             among: match drop {
                 RowDrop::Into(_) => None,
@@ -1410,6 +1437,7 @@ fn land(
     let Landing {
         parent,
         folder,
+        place,
         among,
     } = landing;
     let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
@@ -1421,7 +1449,7 @@ fn land(
     let among = among.filter(shows);
     let mut after = among.and_then(|after| place_after(&listed, &moved, after));
     let mut changes = Vec::new();
-    let leaves = |row: &&CarriedRow| row.source != BlockParent::Block(folder);
+    let leaves = |row: &&CarriedRow| row.source != place;
     let left: Vec<&String> = carried
         .iter()
         .filter(leaves)
@@ -1434,7 +1462,7 @@ fn land(
             DropAction::Copy => false,
             DropAction::Reference => listed.contains(&row.id),
             DropAction::Move if among.is_some() => row.is_child_of(&parent),
-            DropAction::Move => row.source == BlockParent::Block(folder),
+            DropAction::Move => row.source == place,
         };
         if !there {
             changes.push(put(row, folder));
@@ -1475,8 +1503,8 @@ fn CarriedNote(tools: RowTools, carried: Carried) -> NodeId {
     // By the folder alone: the places among its children are all the same to it.
     let place = create_memo(move || {
         let into = tree.find(&parent_of(tree, &collection.get().over()?)?)?;
-        let folder = into.id?;
-        let leaves = |row: &CarriedRow| row.source != BlockParent::Block(folder);
+        let (folder, place) = into.id.zip(into.as_place())?;
+        let leaves = |row: &CarriedRow| row.source != place;
         let moves = carried.with(|carried| carried.iter().any(leaves));
         moves.then_some((folder, into.label))
     });
