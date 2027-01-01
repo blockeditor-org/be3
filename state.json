@@ -138,7 +138,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798761814,
-      "review": null,
+      "review": {
+        "commit": "4adb704c1e77c44099b97fd71958515aca59ebbe",
+        "passed": false,
+        "notes": "Reviewed b/look-3b at 4adb704c1e, by reading only. Steps 1 and 2 and the four small things are there and sound, apart from these.\n\nMust be fixed:\n1. On e-paper a button with a fill of its own no longer shows that the pointer is on it. Secondary buttons and unpressed ToggleButtons on a page, and NumberInput, had Border::DEFAULT, which `marked` (beui-components-styled/src/frame.rs) widens to Stroke::Focus while the fill is State(Hover). With no border, `marked` gives the hairline ControlOutline both at rest (Control is now in `marks`) and hovered, and both fills are white, so the two look the same. Draw the theme's own outline wider on a control that is pointed at, and test that rest, hover and pressed differ in Theme::EPAPER: a_control_on_another_is_seen_and_what_is_written_on_it_can_be_read leaves that theme out. components.md says a frame \"draws its own border wider while it is pointed at\", so bring it in line.\n2. In the colour themes a disabled field looks like an enabled one. `field_fill` (text_input.rs) gives Control for both, where a disabled one was Surface. TextInputFrame uses `disabled` for nothing else, so a disabled TextInput differs only by not answering the pointer; a disabled Select or date field lost the same sign, and a Select with nothing chosen has only its arrow's colour left. Make it look unavailable, as buttons and NumberInput do with `unavailable`, and test it.\n3. guides/beui/text.md says semibold is \"for headings and what is chosen\". plans/the_look.md, as this branch rewrites it, says that what is chosen shows by its fill and not its weight, which is what the code does (SegmentFace is Medium either way). Correct the guide.\n\nSuggestions, which don't block:\n- Place::radius (button.rs): the `Place::Bar(_) => Radius::Control` arm now equals the `_` arm; drop it.\n- ColorRole::holds_controls and palette_on (frame.rs) list the same roles twice; one could be derived from the other."
+      },
       "commit": null,
       "report": "",
       "returned": null
