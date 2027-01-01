@@ -158,6 +158,7 @@ fn choose_platform(
             window,
             screen,
             displays,
+            top_levels,
             epaper,
             pinned_clock,
         } => {
@@ -173,6 +174,7 @@ fn choose_platform(
                     window,
                     screen,
                     displays: be_lib_window_dummy::side_by_side(&displays),
+                    top_levels,
                     epaper,
                 }),
                 load: Box::new(move |surface: Surface| -> Loading {

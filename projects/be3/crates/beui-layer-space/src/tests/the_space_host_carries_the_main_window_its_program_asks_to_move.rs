@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use beui_host::window::{WindowId, WindowRequest};
 use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
@@ -63,7 +62,7 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
             Setup::new(Waker::new(|| {})),
         )
         .expect("the renderer loads");
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     assert_eq!(
         context.windows().size(WindowId::MAIN),
         Some(vec2(400.0, 300.0)),
@@ -79,7 +78,7 @@ fn the_space_host_carries_the_main_window_its_program_asks_to_move() {
             button: PointerButton::Primary,
             pressed,
         });
-        runner.frame(&mut Nowhere, SafeArea::default());
+        runner.frame(&mut Nowhere);
     }
 
     let placement = context

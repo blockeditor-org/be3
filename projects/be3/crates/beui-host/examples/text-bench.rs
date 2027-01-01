@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use be_lib_window_system::app::MainWindow;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::platform::PlatformHandle;
 use beui::primitives::{Span, Text};
@@ -64,7 +63,7 @@ impl Bench {
             self.runner.push(Incoming::points(input));
         }
         let started = Instant::now();
-        self.runner.frame(&mut Bare, SafeArea::default());
+        self.runner.frame(&mut Bare);
         let took = started.elapsed();
         if let Some(failure) = self.runner.failure() {
             panic!("the bench panicked: {failure}");

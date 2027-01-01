@@ -11,7 +11,9 @@ use beui_types::{Pos2, Rect};
 use crate::node::ANCESTOR_LIMIT;
 
 use beui_types::layer::{StackKey, stack_key};
-use beui_types::{AboveEmbeds, InertBelow, KeptClear, LayerLevel, LayerReport, OpenLayer};
+use beui_types::{
+    AboveEmbeds, BackReach, InertBelow, KeptClear, LayerLevel, LayerReport, OpenLayer,
+};
 
 #[derive(Default)]
 pub struct OpenLayers {
@@ -670,6 +672,12 @@ impl Document {
     /// The open layers, bottom to top, as facts a listener decides over.
     pub fn open_layers(&self) -> Vec<OpenLayer> {
         let layers = self.layers();
+        let top_level = |window| match self.stands_alone(window) {
+            true => window,
+            false => WindowId::MAIN,
+        };
+        let front = self.context().map(|ctx| ctx.windows().front());
+        let front = front.map_or(WindowId::MAIN, top_level);
         layers
             .iter()
             .filter_map(|layer| {
@@ -682,7 +690,17 @@ impl Document {
                 Some(OpenLayer {
                     overlay: overlay.id(),
                     parent,
-                    window: layer.window,
+                    reach: match top_level(layer.window) == front {
+                        false => BackReach::Elsewhere,
+                        true if node
+                            .window
+                            .as_ref()
+                            .is_some_and(|window| window.id == front) =>
+                        {
+                            BackReach::Window
+                        }
+                        true => BackReach::Within,
+                    },
                     inert_below: node.inert_below,
                     takes_input: node.takes_input(),
                 })

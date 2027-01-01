@@ -5,7 +5,7 @@
 //! keeps the mechanisms (stacking, inertness, focus containment), reports what happened and
 //! never calls this.
 
-use beui_view::types::InertBelow;
+use beui_view::types::{BackReach, InertBelow};
 
 /// How an open layer treats input around it, and so what closes it: the policy word unstyled's
 /// layers take, which sets the mechanisms a core keeps (`InertBelow`, whether the layer takes
@@ -71,6 +71,8 @@ pub struct LayerFacts {
     /// The innermost of `on_back` alone, which a dismissal reaches before the layer itself: it
     /// passes the steps within the layer.
     pub dismiss_handler: Option<u64>,
+    /// How back reaches it from the top-level window the person is in.
+    pub reach: BackReach,
 }
 
 /// What happened, from a core report (or, for `Asked`, from `dismiss_layer`).
@@ -135,16 +137,19 @@ fn escape(from: usize, layers: &[LayerFacts]) -> Option<Target> {
     None
 }
 
-/// Back goes to the topmost layer that takes input: its back handler, or the layer if it may
-/// close. A layer that blocks everything beneath stops it there; the base layer's back
-/// handlers hear what reaches it.
+/// Back goes to the topmost layer that takes input in the window the person is in: its back
+/// handler, or the layer if it may close. A layer that blocks everything beneath stops it there;
+/// the base layer's back handlers hear what reaches it.
 fn back(layers: &[LayerFacts]) -> Option<Target> {
     for (index, layer) in layers.iter().enumerate().rev() {
-        if layer.policy == LayerPolicy::Inert {
+        if layer.policy == LayerPolicy::Inert || layer.reach == BackReach::Elsewhere {
             continue;
         }
         if let Some(handler) = layer.back_handler {
             return Some(Target::Handler(handler));
+        }
+        if layer.reach == BackReach::Window {
+            return None;
         }
         if index > 0 && layer.dismissable {
             return Some(Target::Layer(index));

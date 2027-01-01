@@ -15,6 +15,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name="com.be3.beui.BeuiWindow" android:autoRemoveFromRecents="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|fontScale" android:documentLaunchMode="intoExisting" android:exported="false" />
         <activity-alias android:name="com.be3.beui.OpenNotification" android:exported="false" android:targetActivity="com.be3.host.MainActivity" />
         <receiver android:name="com.be3.host.PushReceiver" android:enabled="true" android:exported="true">
             <intent-filter>

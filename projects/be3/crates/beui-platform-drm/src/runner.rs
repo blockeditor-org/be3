@@ -13,7 +13,7 @@ use be_lib_ui_types::{
     TouchPhase, WindowId,
 };
 use be_lib_window_services::stopping::Stopping;
-use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
+use be_lib_window_system::app::{App, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
@@ -204,8 +204,10 @@ impl PlatformHandle for Seat {
         Some(outputs.showing(window)?.screen.picture())
     }
 
-    fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
-        self.locked = window.requests.pointer_locked;
+    fn show_window(&mut self, window: WindowId, state: &WindowState, _shown: &WindowState) {
+        if window.is_main() {
+            self.locked = state.requests.pointer_locked;
+        }
     }
 
     fn provide(&self, setup: &mut Setup) {
@@ -654,7 +656,7 @@ impl Session {
         self.app.windows()[0]
             .reports
             .utc_offset(be_lib_window_services::time_zone::utc_offset());
-        let Some(frame) = self.app.frame(&mut self.seat, SafeArea::default()) else {
+        let Some(frame) = self.app.frame(&mut self.seat) else {
             self.pacer.ran(now, false, None);
             if self.app.exited() {
                 self.signal.stop();

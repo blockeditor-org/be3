@@ -4,14 +4,14 @@ use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
-use be_lib_ui_types::{BackGesture, Input, Modifiers};
+use be_lib_ui_types::{BackGesture, Input, Modifiers, WindowId};
 
 use crate::event::Event;
 use crate::platform::PlatformHandle;
 use crate::window::{WindowReports, WindowState};
 
-/// How far the screen's edges are covered (a notch, rounded corners, the system's bars), in
-/// pixels from each side.
+/// How far a window's edges are covered (a notch, rounded corners, the system's bars, a soft
+/// keyboard), in pixels from each side (`WindowReports::covered`).
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct SafeArea {
     pub left: f32,
@@ -131,9 +131,9 @@ impl Frame {
     }
 }
 
-/// What an assistive technology asks of the app's accessibility tree.
+/// What an assistive technology asks of a window's accessibility tree.
 pub enum AccessibilityRequest {
-    /// It started listening: the app publishes its whole tree from now on.
+    /// It started listening: the app publishes the window's whole tree, and then what changes.
     InitialTree,
     Action(accesskit::ActionRequest),
     /// It stopped listening: the app stops publishing.
@@ -162,10 +162,11 @@ impl Default for MainWindow {
 #[derive(Clone)]
 pub struct AppWindow {
     /// The window: `WindowId::MAIN` for the main window, which every app has.
-    pub id: be_lib_ui_types::WindowId,
+    pub id: WindowId,
     /// Where it opens: the main window where the platform opens its own, another at its
-    /// placement, such as a display's (`display::Displays::placement`). A platform that cannot
-    /// show it there shows it nowhere.
+    /// placement: a display's (`display::Displays::placement`), or as a top-level window of its
+    /// own (`top_level::TopLevels::placement`). A platform that cannot show it there shows it
+    /// nowhere.
     pub placement: be_lib_ui_types::window::WindowPlacement,
     /// The size it opens at, in logical pixels.
     pub size: be_lib_geometry::Vec2,
@@ -178,7 +179,7 @@ pub struct AppWindow {
 impl AppWindow {
     /// A window `id` opening at `placement`, `size` logical pixels across, wanting nothing yet.
     pub fn new(
-        id: be_lib_ui_types::WindowId,
+        id: WindowId,
         placement: be_lib_ui_types::window::WindowPlacement,
         size: be_lib_geometry::Vec2,
     ) -> Self {
@@ -207,23 +208,28 @@ pub trait App {
     /// The main window exists: the app loads what it draws with on `platform`'s window handle.
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String>;
 
-    /// The window went away (Android's surface destroyed): the app lets go of drawing into it.
-    fn suspended(&mut self);
+    /// What `window` draws into went away (Android's surface destroyed, as it is covered): the app
+    /// lets go of drawing into it, and goes on drawing its others. The window stays open, unseen.
+    /// The main one draws again once it is `resumed`, another once `PlatformHandle::surface` has
+    /// something for it.
+    fn suspended(&mut self, window: WindowId);
 
     fn event(&mut self, event: Event);
 
     /// Whether events wait for a frame.
     fn has_events(&self) -> bool;
 
-    /// Runs a frame, if the app has one to run; `None` once it exited or before it resumed.
-    fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame>;
+    /// Runs a frame, if the app has one to run; `None` once it exited, before it resumed or while
+    /// none of its windows has anything to draw into.
+    fn frame(&mut self, platform: &mut dyn PlatformHandle) -> Option<Frame>;
 
     /// Presents what the last frame drew: whether it presents again.
     fn present(&mut self) -> bool;
 
     fn lifecycle(&mut self, change: Lifecycle);
 
-    /// The window was asked to close from outside: whether the app agreed, and exited.
+    /// The main window was asked to close from outside: whether the app agreed, and exited.
+    /// Another that closed is reported (`WindowReport::Closed`).
     fn close_requested(&mut self) -> bool;
 
     /// The system stops the program (a shutdown, a service manager, its terminal closing), which
@@ -235,7 +241,8 @@ pub trait App {
         self.exit();
     }
 
-    fn accessibility(&mut self, request: AccessibilityRequest);
+    /// What an assistive technology asks of `window`'s tree.
+    fn accessibility(&mut self, window: WindowId, request: AccessibilityRequest);
 
     /// How often the display refreshes, as the app paces to it, once known.
     fn refresh_interval(&self) -> Option<Duration>;

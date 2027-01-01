@@ -4,7 +4,7 @@
 use be_lib_stable_hash::HashMap;
 use beui_tree::callback::Callback;
 use beui_types::insets::{InsetTree, Offers};
-use beui_types::{InsetSides, Sides};
+use beui_types::{InsetSides, Sides, WindowId};
 
 use super::*;
 use crate::base::frame::FrameNode;
@@ -58,13 +58,19 @@ impl Document {
         }
     }
 
-    pub(crate) fn offered_insets(&self) -> Sides {
-        self.insets.offered
+    /// What `window` keeps clear beside what is laid out in it, which that is offered.
+    pub(crate) fn insets_of(&self, window: WindowId) -> Sides {
+        match window.is_main() {
+            true => self.insets.offered,
+            false => self
+                .context()
+                .map_or(Sides::ZERO, |ctx| ctx.windows().covered(window)),
+        }
     }
 
-    /// `rect`, what the document lays its root out in, and what its window keeps clear beside it.
-    pub(crate) fn with_insets(&self, rect: Rect) -> Rect {
-        self.insets.offered.around(rect)
+    /// `rect`, what the document lays out in `window`, and what the window keeps clear beside it.
+    pub(crate) fn with_insets(&self, window: WindowId, rect: Rect) -> Rect {
+        self.insets_of(window).around(rect)
     }
 
     pub(crate) fn cover_offset(&mut self, offset: NodeId, insets: Sides) {
