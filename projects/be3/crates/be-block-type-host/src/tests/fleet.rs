@@ -1116,17 +1116,19 @@ impl Edits {
         });
     }
 
-    /// The commit `device` holds once it sealed what it showed, `shown`, holds all of it, with the
-    /// server away. In the server's session another device may be the one that seals.
-    fn finished(&mut self, fleet: &Fleet, device: usize, shown: i64) {
-        let held = &fleet.devices[device];
-        if !held.wire.away.load(Ordering::SeqCst) {
+    /// The commit `device` holds once it sealed what it showed, `shown`, holds all of it but what
+    /// the server's head does, with the server away: that may be another's seal it has not fetched.
+    /// In the server's session another device may be the one that seals.
+    fn finished(&mut self, fleet: &mut Fleet, device: usize, shown: i64) {
+        if !fleet.devices[device].wire.away.load(Ordering::SeqCst) {
             return;
         }
-        let now = held.shown.lock().unwrap();
+        let server = times(fleet.on_the_server(), self.made);
+        let now = fleet.devices[device].shown.lock().unwrap();
         let sealed = now.sealed.unwrap_or_default();
         let (sealed, shown) = (times(sealed, self.made), times(shown, self.made));
-        if sealed.iter().zip(&shown).any(|(sealed, shown)| sealed < shown) {
+        let held = sealed.iter().zip(&server).map(|(ours, theirs)| ours.max(theirs));
+        if held.zip(&shown).any(|(held, shown)| held < shown) {
             self.lacked.push(format!(
                 "device {device}, offline, showed {shown:?} and its commit holds {sealed:?}\n{}",
                 now.status

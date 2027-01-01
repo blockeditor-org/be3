@@ -1388,9 +1388,11 @@ where
                 if let Some(head) = self.head_kept.take_if(|head| commits.contains(head))
                     && !refused
                     && self.base == Some(head)
-                    && self.is_holder()
                 {
-                    self.rebase_journal();
+                    self.boundaries.clear();
+                    if self.is_holder() {
+                        self.rebase_journal();
+                    }
                 }
             }
             Input::Head(
@@ -1635,7 +1637,8 @@ where
         let journal = opened.journal.as_ref();
         let run = journal.map_or(opened.first_run, |journal| journal.run);
         let kept = opened.commits_kept == be_sdk_type_api::KeptCommits::Outbox;
-        let head_kept = opened.head.filter(|_| kept && journal.is_none());
+        let on_head = journal.is_none_or(|journal| journal.base.commit == opened.head);
+        let head_kept = opened.head.filter(|_| kept && on_head);
         Self {
             id: opened.replica,
             content_type: opened.content_type,
@@ -3323,6 +3326,18 @@ where
         }
     }
 
+    /// What `op` holds. One the server numbered while the head here waits in the outbox is in an
+    /// order that lacks the head: sealed on that before it is sent, it is marked as what the
+    /// server was sent is, and sealed by itself.
+    fn submitted(&self, op: &SessionOp) -> Option<Submitted> {
+        let submitted = Submitted::decode(&op.payload)?;
+        let beside = op.received.is_some() && self.head_kept.is_some();
+        Some(Submitted {
+            unanswered: submitted.unanswered.or(beside.then_some(self.run)),
+            ..submitted
+        })
+    }
+
     /// Notes who numbered `op`, about to be applied, and keeps what the server's order left when
     /// this device's own begins after it (`Boundary`).
     fn note_numbering(&mut self, op: &SessionOp, unanswered: bool) {
@@ -4274,7 +4289,11 @@ where
                 retry,
                 reply,
                 ..
-            } if self.applied > self.sealed => self.seal_applied(None, retry, reply),
+            } if self.applied > self.sealed => match self.boundaries.is_empty() {
+                true => self.seal_applied(None, retry, reply),
+                // Edited since, it has more to seal first.
+                false => self.seal(if retry { Sealing::Due } else { Sealing::Once }, reply),
+            },
             AfterPublish::Seal { reply, .. } => {
                 self.sealing = false;
                 self.seal_failed();
@@ -4826,7 +4845,7 @@ where
     /// stash to keep. A reload in it was made of commits this replica would read; it opens on
     /// the head the journal's holder sealed instead, and the next seal holds it.
     fn replay_entry(&mut self, op: SessionOp) {
-        let submitted = Submitted::decode(&op.payload);
+        let submitted = self.submitted(&op);
         let alone = submitted.as_ref().and_then(|sent| sent.unanswered);
         self.note_numbering(&op, alone.is_some());
         let sequence = op.sequence;
@@ -5133,7 +5152,7 @@ where
     }
 
     fn apply_entry(&mut self, op: SessionOp) {
-        let submitted = Submitted::decode(&op.payload);
+        let submitted = self.submitted(&op);
         let alone = submitted.as_ref().and_then(|sent| sent.unanswered);
         self.note_numbering(&op, alone.is_some());
         let mine = op.id.origin == self.origin;

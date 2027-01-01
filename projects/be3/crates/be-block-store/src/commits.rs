@@ -356,8 +356,8 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     /// The seal of the order `order` a device numbered offline that `head`'s history holds the
-    /// most of, among those made on `base` itself that `wanted` takes. What lies past
-    /// `base` is not walked.
+    /// most of, among those made on `base` itself that `wanted` takes, or on a later head the
+    /// device had heard of and lacks. What lies past `base` is not walked.
     pub fn sealed_offline_on(
         &self,
         head: CommitId,
@@ -379,7 +379,11 @@ impl<S: ObjectStore> CommitStore<S> {
             if let Some(sealed) = commit.sealed_through
                 && sealed.offline
                 && sealed.run.order == order
-                && commit.parents.first().copied() == base
+                && match commit.parents.first().copied() {
+                    on if on == base => true,
+                    Some(on) => self.known(on)?.is_none(),
+                    None => false,
+                }
                 && wanted(&sealed)
                 && found.is_none_or(|(_, held)| held.sequence < sealed.sequence)
             {
