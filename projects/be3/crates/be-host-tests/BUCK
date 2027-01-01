@@ -89,6 +89,7 @@ APPS = {
     "a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online": ["infinite-canvas"],
     "a_folder_open_in_a_tab_of_its_own_follows_its_folder": [],
     "a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page": [],
+    "a_folders_page_behind_a_document_is_there_after_each_restart": ["text"],
     "a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on": ["settings", "text"],
     "a_host_panel_over_a_canvas_draws_and_takes_its_presses": ["infinite-canvas"],
     "a_host_whose_frame_panics_ended_by_itself_at_the_next_start": [],
