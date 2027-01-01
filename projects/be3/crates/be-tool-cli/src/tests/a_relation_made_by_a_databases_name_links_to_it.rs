@@ -27,6 +27,17 @@ async fn a_relation_made_by_a_databases_name_links_to_it() {
         ..DatabaseView::default()
     });
     peer.save(view, &shown, None).await.unwrap();
+    // One of a database's name that shows none is passed over.
+    let empty = Uuid::now_v7();
+    peer.create_block(
+        empty,
+        DatabaseViewContent::CONTENT_TYPE,
+        BlockParent::Block(workspace),
+        &BlockMetadata::named("Open projects"),
+        false,
+    )
+    .await
+    .unwrap();
     let settings = an_agent_given(&harness, &tracker, workspace).await;
     let be = deployed::Deployed::start(&harness, &settings).await;
     let issues = format!("Issues ({})", crate::blocks::short_of(board.database));
@@ -64,7 +75,9 @@ async fn a_relation_made_by_a_databases_name_links_to_it() {
     let fields = be.run(&roadmap, "").await.printed();
     let line = format!("Roadmap\trows of {projects}, shown there as Planned");
     assert!(fields.lines().any(|said| said == line), "{fields}");
-    for target in ["Projects", "Open projects"] {
+    let view = view.to_string();
+    let view = view.as_str();
+    for target in ["Projects", view] {
         assert_eq!(
             be.run(&[target, "fields"], "").await.printed(),
             format!("Name\ttext, the title\nPlanned\trows of {issues} whose Roadmap links here\n"),
@@ -80,10 +93,33 @@ async fn a_relation_made_by_a_databases_name_links_to_it() {
         "{refused:?}"
     );
 
-    for alone in [&["Open projects"][..], &["Open projects", "--json"]] {
+    let unlinked = ["Issues", "add-column", "Elsewhere", "relation"];
+    let unknown = ["Issues", "add-column", "Elsewhere", "picture"];
+    for (wrong, why) in [
+        (unlinked, "needs --links DATABASE"),
+        (unknown, "picture is not a column type"),
+    ] {
+        let refused = be.run(&wrong, "").await;
+        assert_eq!(refused.code, Some(1), "{refused:?}");
+        assert!(refused.complained.contains(why), "{refused:?}");
+    }
+    let size = ["Issues", "add-column", "Size", "enum", "--options", "S, M,"];
+    be.run(&size, "").await.printed();
+    let notes = ["Issues", "add-column", "Notes", "text"];
+    let fields = be.run(&notes, "").await.printed();
+    for line in ["Size\tone of S (gray), M (gray)", "Notes\ttext"] {
+        assert!(fields.lines().any(|said| said == line), "{line}: {fields}");
+    }
+    assert!(!fields.contains("Elsewhere"), "{fields}");
+
+    for alone in [&[view][..], &[view, "--json"]] {
         let rows = be.run(alone, "").await.printed();
         assert!(rows.contains("Launch"), "{rows}");
         assert_eq!(rows.starts_with('['), alone.len() == 2, "{rows}");
     }
+    assert_eq!(
+        be.run(&[&empty.to_string()], "").await.printed().trim(),
+        "nothing here"
+    );
     harness.stop().await;
 }

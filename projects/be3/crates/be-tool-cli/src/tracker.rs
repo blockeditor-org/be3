@@ -30,6 +30,15 @@ mod prefixes;
 
 const CLIENT: u64 = 0x6265_2d63_6c69;
 
+/// Whether blocks of `block_type` are databases, or views of one.
+pub fn is_table(block_type: Uuid) -> bool {
+    [
+        DatabaseContent::CONTENT_TYPE,
+        DatabaseViewContent::CONTENT_TYPE,
+    ]
+    .contains(&block_type)
+}
+
 /// An error of `Tracker::edit`'s `make` or of the update around it, as the CLI tells it.
 struct Failed(String);
 
@@ -750,10 +759,7 @@ impl<S: ObjectStore> Tracker<S> {
 
     pub async fn find_database(&self, wanted: &str) -> Result<Uuid, String> {
         let entry = self
-            .find(wanted, |entry| {
-                entry.block_type == DatabaseContent::CONTENT_TYPE
-                    || entry.block_type == DatabaseViewContent::CONTENT_TYPE
-            })
+            .find(wanted, |entry| is_table(entry.block_type))
             .await?;
         self.database_of(&entry).await
     }
