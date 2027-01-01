@@ -2165,7 +2165,8 @@ impl Session<'_> {
             return;
         }
         let opened = (self.sealing.iter())
-            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block));
+            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block))
+            .filter(|it| !self.replicas.seals_nothing(it.block));
         let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(opened))
             .map(|unsealed| unsealed.block)
             .collect();
@@ -5455,8 +5456,8 @@ impl Tasks {
 
     /// Waits until nothing this device made waits to be sent, and the edits of `blocks`, each with
     /// its type, are in a commit, whoever made them: each that holds any is opened for it, and one
-    /// that does not open is not waited for. It waits
-    /// for a connection too. Whether they are: not where the stack stops first.
+    /// that does not open, or takes none into a commit (`Replicas::seals_nothing`), is not waited
+    /// for. It waits for a connection too. Whether they are: not where the stack stops first.
     pub(crate) async fn settled(&self, blocks: Vec<(Uuid, Uuid)>) -> bool {
         let (settled, answer) = tokio::sync::oneshot::channel();
         self.settling
