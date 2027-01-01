@@ -7,6 +7,8 @@ mod book;
 mod compile;
 mod evaluate;
 mod function;
+mod going;
+mod suggest;
 mod text;
 mod token;
 mod value;
@@ -14,7 +16,9 @@ mod value;
 pub use book::{Book, Cell, Column, Place, Row, Source, Table};
 pub use compile::{MAX_DEPTH, MAX_LENGTH};
 pub use function::Function;
-pub use text::{Going, MAX_ROWS_MADE, Shown, Span, SpanKind, Typed};
+pub use going::close_ranges;
+pub use suggest::{MAX_SUGGESTED, Suggested, Suggestion, SuggestionKind, closed, mentioned};
+pub use text::{Going, MAX_ROWS_MADE, Shown, Span, SpanKind, Typed, letters};
 pub use value::{Error, Gone, Value};
 
 #[cfg(test)]
