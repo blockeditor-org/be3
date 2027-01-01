@@ -636,15 +636,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798836031,
+      "stage": "submitted",
+      "since": 1798840886,
       "review": {
         "commit": "4dfef8e7d07ce115ebccae6566eb5fb88ccf9534",
         "passed": true,
         "notes": "Reviewed 4dfef8e7d0 by reading; I ran no builds and did not look at the paintings as pictures.\n\nAll three things are fixed: canvas.md, the doc of `CanvasState::chosen` and plans/deferred/canvas.md say what happens now, and the template test zooms a raster drawing away and checks that Fit all shows it as it opened, at both sizes. Both suggestions are taken too: opening and Fit all share `around_raster`, and a preview no longer reads the entities.\nNothing left to fix, and no further suggestions."
       },
-      "commit": null,
-      "report": "",
+      "commit": "4dfef8e7d07ce115ebccae6566eb5fb88ccf9534",
+      "report": "Task 70: New makes a mockup, a vector drawing or a raster drawing, and the canvas's Mode bar starts hidden.\n\nWhat changed\n- The Mode bar starts turned off; the ⋯ menu's Panes and tool bars turns it on, and the layout keeps that. For this `DockBar` takes `starts_shown=false`, as `DockTab` does, and a declared bar says to the root that it starts hidden (be-sdk-api `DockBar.hidden`). The Profile submenu still switches without the bar.\n- The canvas has three templates: Mockup (`main`), Vector drawing (`vector`), Raster drawing (`raster`, with a layer of 32 by 32, the size a stroke on the empty canvas makes).\n- They stand under a heading Canvas in More kinds. That is a new template category, `beginning`: the ways a block of one type begins, under the type's name; the tile of the common one is called what the type is, in New and on the files' page. Sheet only needs its entry in the manifest. Typed in Search, \"canvas\" offers Canvas (a mockup), \"vec\" the Vector drawing. The workspace's own templates of a canvas follow under the same heading.\n- The first tool: an empty canvas opens with the pen in Vector, the pencil in Raster, the cursor in Prototyping. One with something in it opens with the cursor as before, so a finger doesn't draw on it by accident.\n\nWhat I decided beyond the words of the task\n- A canvas last used in Raster opens with its raster layers fitted, as a layer is 32 points wide at 100%. Fit all zooms in on them too (it stopped at 100%). One that was panned or zoomed opens where it was left, as before.\n- The profile is still only what the document remembers as last used (decisions/canvas_profile_belongs_to_the_viewer.md); nothing new is stored in it.\n\nTests run\n- be-app-infinite-canvas whole; of be-app-workspace the picker, new, kind and presentation tests and the new one; of be-app-file-tree kinds and page; be-sdk-beui-dock and be-sdk-manifest whole; the bar tests of be-sdk-api, be-sdk-app-host and be-sdk-beui; the test of the frame's menu in be-sdk-test.\n- After the review's fixes and the rebase on main, only the canvas's tests named raster, fit_all and the templates' own ran again.\n- Host tests: every one I found with a painting that shows a canvas or the add menu (about 80, accepted with --update), accessibility and the restart of a canvas's bars among them, and a new one that makes a Raster drawing from New, paints on it and opens it again. Not run: the web tests.\n\nSmall things seen\n- The pencil's first colour is black, which hardly shows on the dark theme's canvas.\n- The empty canvas's hint says \"Pick a tool to draw\" also where a vector drawing opens with the pen in hand.\n- Every canvas is called \"Canvas\" when made, whichever template it came from.\n- I edited two canvas test files while a build ran, and killed that build as soon as I saw it; it had compiled only dependencies by then, none of them edited.",
       "pictures": {
         "at": 1798840836,
         "shown": [
