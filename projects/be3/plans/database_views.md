@@ -13,8 +13,7 @@ works, and each puts its own controls in its own places before the first row. Th
 - **An empty one says what to do**, and has the button for it.
 
 The design was made as working mock-ups: https://claude.ai/artifact/LkJekvLu5NAQjFtWfUQvEW, private to the user, so it opens
-only for a session on their account. Nothing below needs it. The formats named here aren't frozen
-(projects/be3/plans/freezing_block_types.md, step 4, freezes them, so what is stored here comes first).
+only for a session on their account. Nothing below needs it.
 
 ## What is wrong now
 
@@ -40,8 +39,9 @@ Seen in paintings of each kind with 0, 5 and 2,000 rows and 3 and 15 fields, 128
 **The line**, from the left: the views as tabs, each with the icon of its kind and its name, then `+`. At the right: search, filter, how it is
 shown, and New. Search is an icon that opens into a field in its place. The title is gone: the tab has it. Nothing counts the rows while all are shown.
 
-- The tab of the view one is on opens the view's menu: its name, Duplicate, Delete. The table's own view has no Delete.
-- `+` asks for a kind and makes the view at once, called after its kind ("Calendar", then "Calendar 2"). The table's own, now "All", goes by its kind until it is named.
+- The tab of the view one is on opens the view's menu: its name, Duplicate, Delete. The table's own view, now "All", goes by its
+  kind and has only Duplicate: a view's name is its block's, and this one's block is the table.
+- `+` asks for a kind and makes the view at once, called after its kind ("Calendar", then "Calendar 2").
 - **Views change in place.** They stay blocks of their own (projects/be3/decisions/a_table_is_one_block.md); the editor of a table or of a view
   shows whichever of the table's views is picked, by reading that block. Which one is the tab's own state, as where it is scrolled to. Opening
   a view's block from the files or a link shows the same frame with that view picked.
@@ -51,23 +51,29 @@ shown, and New. Search is an icon that opens into a field in its place. The titl
 **What is left out or reordered is said**, in one line below that is not there otherwise: a chip for each filter and for the order, each with an x, and "13 of 240
 rows". A search counts as a filter here.
 
-**Filter** is a panel with each choice, person and check box as buttons that are on or off. Its last line adds a condition on any other field, as today's
+**Filter** is a panel with each choice and check box as buttons that are on or off. Its last line adds a condition on any other field, as today's
 filters are. **How it is shown** is a panel too: the kind (five tiles), then only what that kind has, then the fields shown, one line each with an eye, and
-Change the fields. Panels are popovers wide and sheets on touch, as all are.
+Change the fields. A list and a board have what they are grouped and ordered by, a table its order, a calendar the field a row starts by and the one it ends by, and
+a chart nothing, as it says it above itself. Panels are popovers wide and sheets on touch, as all are.
 
 **New** makes the row, filled in as the filters ask, and opens its page with its name to be typed. Each kind has a New of its own where the row
 will stand: at the end of a group or a column, on a day, on the last line of the sheet.
+
+What the app says now of a view it can't show whole stays: one from a newer version, a damaged one and one whose table is out of reach have their words in the place of
+the rows, under the line, and where one may only look, New and what else would change something is left out.
 
 ## Values
 
 One function in `be-sdk-ui-database` writes each kind of value, for every view.
 
 - A date within a day of today is Yesterday, Today or Tomorrow; in this year "16 Mar", else "16 Mar 2027"; its time after it. What is typed and searched for stays as it is.
-- A date before today is in the danger colour while the row is open. A row is open while none of its choices is `closed`.
+- A date that has passed is in the danger colour only in a table that has a closed choice, in a row that is in none, and only the date a calendar starts
+  rows by (`calendar_start`, else the first date field). It has passed when the row's end has, where the view has a `calendar_end` and the row a value there.
 - A new choice takes the first colour that none of its field has, grey last.
 - The choice that says how far a row is (the field that has a closed choice) has a ring in front: empty for the first, filled for a closed one, half for those
   between. So it can be told without its colour, and on e-paper. Other choices are chips.
-- A row's id shows only in a table with a prefix, small, after the name.
+- A row's id shows only in a table with a prefix, small, after the name. The prefix is set at the foot of the fields, as is said there which other
+  databases of the workspace have the same.
 
 ## The fields a view shows
 
@@ -86,8 +92,8 @@ Groups with their rows, for reading many at a time. Wide, a row is 36 high: the 
 right, numbers at their end. Where they don't all fit, the last fields go, and the name keeps at least 300. On a phone a row is two lines of 58 together:
 the name, then up to three values in one muted line.
 
-The heading of the group one is in stays at the top. Closed groups are folded at first. Empty groups are left out but for the first, so
-`list_shows_empty_groups` goes. The last line of each group is New; Enter in a new row's name goes on to the next. Rows are dragged within and between groups.
+The heading of the group one is in stays at the top. Closed groups are folded at first. Empty groups are left out but for the first
+(`list_shows_empty_groups` goes). The last line of each group is New; Enter in a new row's name goes on to the next. Rows are dragged within and between groups.
 
 ### Board
 
@@ -97,9 +103,9 @@ a closed choice is a strip 42 wide with its count, which takes dropped cards, an
 ### Calendar
 
 Five views, a step apart: **day, week, month, year, years**. One line of its own: what is shown ("March 2026"), before and after, Today; at the right "No date 2" and the five, which are a menu on
-a phone. There, a swipe goes before and after. Weeks begin on Sunday, as now.
+a phone. There, a swipe goes before and after. Weeks begin on Monday, as in beui's date picker: its `FIRST_WEEKDAY` is the one place that says so.
 
-- **Events** have the colour of a choice, the first that isn't the one with the ring, as a light fill with the name in it. One with a time has a bar at its left and the time first. A closed one is
+- **Events** have the colour of the first choice field that isn't the one with the ring, which nobody sets, as a light fill with the name in it. One with a time has a bar at its left and the time first. A closed one is
   fainter. A press opens its page, a press on a day makes a row there, a drag moves it, keeping how long it is.
 - **No date** lists the rows left out, to drag onto a day or to open. Without such rows it isn't there.
 - **Month** has as many weeks as the month needs, and they fill the page. As many events as fit are shown, then "3 more", which goes to the day. On a phone events
@@ -118,7 +124,7 @@ a phone. There, a swipe goes before and after. Weeks begin on Sunday, as now.
   one was in ends up where it lies in the larger one.
 - Both views are laid out once, as the zoom begins, and only moved, scaled and faded after that. With *r* the rect of the inner one within the outer one, as parts of the page, and *q* from 0 (all
   of the outer) to 1 (all of the inner), the inner one is *r.w^(1-q)* wide and *r.h^(1-q)* high. Its left is *r.x (1-w) / (1-r.w)*, its top alike, and the outer
-  one is put where its *r* lies just there. So both grow evenly, and neither ever shows past its edge. The inner one is seen from *q* 0.15 on and covers by 0.75; the outer
+  one is put where its *r* lies just there. Where *r* is as wide as the page (*r.w* is 1: a week in a month) the left is 0, and the top where it is as high. So both grow evenly, and neither ever shows past its edge. The inner one is seen from *q* 0.15 on and covers by 0.75; the outer
   one is gone at 1.
 - *q* follows the fingers: a step is their distance times 2.2. Past a step the next begins in the same pinch, about the same day, so one pinch can go from the years to a day. Let go of,
   it settles in a fifth of a second: on, if past a third, else back. With the wheel, letting go is 170 ms without a turn.
@@ -132,19 +138,19 @@ Kept: `calendar_scale` in `DatabaseView`, one of the five, for who opens it next
 A sentence above it says what it is of, and its two words are menus: "**Cost** per **area**". The first is how many rows, or the sum of a number
 field. The second decides the form, and there is no menu of forms:
 
-- a choice, a person or a check box: a bar for each, lying, in the choice's colour, its value written after it;
+- a choice or a check box: a bar for each, lying, in the choice's colour, its value written after it;
 - a date: a standing bar for each month, 24 at most, the newest;
 - a number: a point for each row, the first word up and the second across.
 
-Axes end at 1, 2, 4 or 8 times a power of ten, in four steps. A bar pressed shows its rows as a list, with what they have in common as a filter, and
-a point its row. `scatter_x` and `scatter_y` go for `chart_of` and `chart_per`, and the kind `Scatter` for `Chart`.
+Fields of other types are not among the words. Axes end at 1, 2, 4 or 8 times a power of ten, in four steps. A bar pressed shows its rows beside the chart, where a row's page is,
+each to be opened; on a phone they are a page with Back. That is the tab's own and nothing of the view changes. A point pressed opens its row. `scatter_x` and `scatter_y` go for `chart_of` and `chart_per`, and the kind `Scatter` for `Chart`.
 
 ### Table: the spreadsheet stays
 
 A sheet on a canvas (projects/be3/plans/sheets_in_the_canvas.md) is for working something out: small tables beside each other, with text and charts between them. A table's own spreadsheet
 view is for seeing and filling in every field of many rows, with the search, filters and order its board has, and on a phone. Both are the same grid
-(`be-sdk-database-view`'s `grid::Grid`), with the same cell bar, keys, styles, formulas and totals, so that keeping it costs the 32 lines of
-`spreadsheet.rs`. What goes is its place in New, where Spreadsheet makes a canvas. It is called **Table** among a table's views, so that one word means one thing.
+(`be-sdk-database-view`'s `grid::Grid`), with its keys, styles, formulas and totals. The cell bar is the app's own (`CellEditor` in `database_view/root/ui.rs`) and moves into that
+crate, as a canvas's sheets need it too. What is then left of a view of its own is `spreadsheet.rs`, 32 lines now. What goes is its place in New, where Spreadsheet makes a canvas. It is called **Table** among a table's views, so that one word means one thing.
 
 - A cell is always picked, the first one to begin with, so the cell bar always has something to say. The bar is the line under the frame. On a phone it is at the bottom, over the keyboard.
 - Lines go on to the page's edges. The first blank line is a new row, and after the last heading stands `+`, which adds a field.
@@ -162,13 +168,26 @@ begins it; and the text right below, with "Write something…". The text's block
 ## The fields
 
 The same pane beside the rows, and a page on a phone. A line for each field: a grip to drag it by, its type's icon, its name and its type. A press opens it in place: name, type, choices, the switches its
-type has, and Delete. One is open at a time. The last line adds one, which asks for its name and then its type.
+type has, and Delete. One is open at a time. The last line adds one, which asks for its name and then its type. Below it is the prefix of the
+row ids.
 
 ## Empty
 
-- No rows: a list and a chart say "Write down the first thing", New row, and Bring in a .csv. A board, a calendar and a table are shown as they are, with one line above: "Press
+- No rows: a list and a chart say what will be there and have New row. A board, a calendar and a table are shown as they are, with one line above: "Press
   a day to put the first row on it."
 - Rows, but none left: "No row matches", why, and Show all rows, which takes away the search and the filters.
+
+## What is stored
+
+All of it in `DatabaseView`, which isn't frozen yet. Step 4 of projects/be3/plans/freezing_block_types.md freezes it, after these.
+
+| Step | Comes | Goes |
+|---|---|---|
+| 3 | `shown`, a map from a column to a bool | `hidden`, `list_shows_empty_groups` |
+| 8 | `calendar_scale`: day, week, month, year or years | |
+| 10 | `chart_of`, `chart_per`; the kind `Chart` | `scatter_x`, `scatter_y`; the kind `Scatter` |
+
+`totals` comes with formulas (projects/be3/plans/sheets_in_the_canvas.md, step 2), as an addition. Which view is picked, which day is seen and which bar is pressed are the tab's own.
 
 ## Steps
 
@@ -199,8 +218,9 @@ its menu; an undo after going to another view takes back the last change, whiche
 
 Depends on: step 2.
 
-The line of chips, the two panels, and `shown` in place of `hidden`. `display.rs` and `filters.rs` shrink to them. Every kind shows by `shown` from here on. Tests: a field added later in a list and in a spreadsheet; a
-row made under a filter has what it asks for; "No row matches".
+The line of chips, the two panels, `shown` in place of `hidden`, the list without `list_shows_empty_groups`, and "Empty": the line above a board, calendar or table with no rows, and the
+buttons that add a Status or a date. The prefix stays in the panel until step 5 moves it. projects/be3/decisions/a_table_is_one_block.md names `hidden`, and is corrected. `display.rs` and `filters.rs` shrink to them. Every kind shows by `shown` from here on. Tests: a field added later in a list and in a spreadsheet; a
+row made under a filter has what it asks for; "No row matches"; a board and a calendar of a table without a choice or a date, and the field each button adds.
 
 ### 4. A row's page
 
@@ -212,7 +232,7 @@ Depends on: step 1.
 
 Depends on: none.
 
-`database_schema/root/ui.rs`. Tests: dragging a field by touch; Delete says how many rows have something in it.
+`database_schema/root/ui.rs`, with the prefix and what it says of others that have it, from `display.rs`. Tests: dragging a field by touch; Delete says how many rows have something in it.
 
 ### 6. List
 
@@ -231,7 +251,7 @@ Only the cards near what is seen are built, in each column. Tests: a card droppe
 
 Depends on: steps 1 and 3.
 
-Also `calendar_scale`, with all five cases, of which three are offered. Tests: months of four, five and six weeks; "3 more" with an event that runs across; a row without a date dragged onto a day; the week on a phone.
+Also `calendar_scale`, with all five cases, of which three are offered, and weeks that begin where the date picker's do. Tests: months of four, five and six weeks; "3 more" with an event that runs across; a row without a date dragged onto a day; the week on a phone.
 
 ### 9. Calendar: year, years and the zoom
 
@@ -245,13 +265,13 @@ third; one pinch over two steps keeps its day; motion off. A year of 2,000 event
 
 Depends on: step 3.
 
-beui has `BarChart` and `ChartLegend` for bars that stand; lying ones and round steps are added there, and to beui-demo. Tests: each of the three forms; negative sums; a table without a number; 2,000 points.
+beui has `BarChart` and `ChartLegend` for bars that stand; lying ones and round steps are added there, and to beui-demo. Tests: each of the three forms; negative sums; the rows of a bar and Back from them on a phone; a table without a number; 2,000 points.
 
 ### 11. Table
 
 Depends on: steps 1 and 3.
 
-What is new is the grid's, so a canvas's sheets get it too. Tests: typing in the blank line, `+`, the heading's menu, and the cell bar over a phone's keyboard.
+The cell bar moves to `be-sdk-database-view`, and what is new is that crate's, so a canvas's sheets get it too. Tests: typing in the blank line, `+`, the heading's menu, and the cell bar over a phone's keyboard.
 
 ### 12. New makes each kind
 
