@@ -119,8 +119,8 @@
       "builder": "picker",
       "after": [],
       "hold": null,
-      "stage": "returned",
-      "since": 1798810099,
+      "stage": "working",
+      "since": 1798810240,
       "review": {
         "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
         "passed": true,
@@ -221,8 +221,8 @@
         44
       ],
       "hold": null,
-      "stage": "working",
-      "since": 1798809375,
+      "stage": "queued",
+      "since": 1798810240,
       "review": null,
       "commit": null,
       "report": "",
