@@ -46,13 +46,13 @@
       "builder": "files",
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798796827,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 9,
@@ -65,13 +65,13 @@
         5
       ],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798802802,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 14,
@@ -83,6 +83,7 @@
         13
       ],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798772926,
       "review": {
@@ -92,8 +93,7 @@
       },
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 34,
@@ -103,13 +103,13 @@
       "builder": "one",
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "returned",
       "since": 1798810570,
       "review": null,
       "commit": null,
       "report": "Step 4 of projects/be3/plans/attaching_an_account.md is done: an account on a server can be detached and goes on as a local account. Step 5 (attach again, hand files over from another account) is NOT done and stays in the plan. I hand in step 4 alone, as the task allows.\n\nWhat it does\n- \"Detach from account\" in the host menu opens a page that says what detaching means: two copies, the copy here is lost with the device, chats are read only. It tells how much there is, warns when there is too little room, and names what stays in the account.\n- Everything is downloaded first, every version the server kept too, with progress and Cancel. A file that can't be had is named with the reason, and then nothing is detached.\n- It goes on by itself after a lost connection and after a restart. The local account is listed only once it has everything; the other account is forgotten on the device after that.\n- Every block gets a new data key. Ids, objects and commits stay.\n- A failure to keep the files (a full disk) is said, and can be tried again or given up.\n- As asked in the message about 25: what goes on from an account page (Add files, Cancel) stays in view below the scrolling list at every width, in one layout. I looked at the wide and tablet paintings.\n\nTests, on this VM, on main at cd0f7b6ea4\n- Whole suites passing: be-host-stack, be-host-core (59), be-block-type-host (223), be-root-accounts-ui (13), be-block-client (618), be-server (313), be-host-server (3), be-wasm-root-host (26), be-wasm-sandbox-host (34).\n- Whole be-host-tests and be-root: two tests failed, both on paintings of the host menu, which has the new item. I accepted those and the two pass; I did not run the whole suite again after that, only these two and the new detach test.\n- The ones that matter for this step: a detach cut off at each place, a detach over a server and an app that go away and come back, a full disk after everything was fetched, a file the server lost, edits another device left out of every commit, and one host test through the menu.\n- Builds: every test harness on the new main. Before the rebase: be-host:web, and be-wasm-host with be-wasm-root-host for Windows, Android and macOS. None of it was run on those.\n\nFor step 5\n- Today a file that is on both sides stays where it is on each, and one in the trash there stays there with what was changed here.\n- Where a file was at the detach can be read from the local account's own signed log: its first record places it there and local moves add none. So a move on one side can be told from a move on the other without keeping anything new.\n\nFor the backlog\n- A file whose content the server lost blocks detaching for good, as nothing can be deleted for good: the page could offer to go on without it, by name.\n- The versions the server thinned the history between can't be sent to another server later: they stay in the local account's history only.\n- Where a detach fails as the local account is listed, and is then given up, its identity stays in accounts.sqlite3 with no account: one write for both (Book::keep_local) would leave nothing.\n- Edits not yet sent in a company's organization are not mentioned as the account is forgotten on the device. They stay in the refs database, as by logging out, and signing in goes on with them, but the page could say so.",
-      "returned": "Batch 53 failed on it: projects/be3/crates/be-wasm-host/src/free_space.rs:19 has an unsafe without its tag (a line // unsafe(ffi) or the category that fits directly above it; root//projects/be3/crates/be-wasm-host:fix says which there are). Nothing else of the batch's first round failed, but the tests didn't run. Add it, build the :fix of every crate you changed, and hand it in again; it needs no new review.",
-      "no_review": false
+      "returned": "Batch 53 failed on it: projects/be3/crates/be-wasm-host/src/free_space.rs:19 has an unsafe without its tag (a line // unsafe(ffi) or the category that fits directly above it; root//projects/be3/crates/be-wasm-host:fix says which there are). Nothing else of the batch's first round failed, but the tests didn't run. Add it, build the :fix of every crate you changed, and hand it in again; it needs no new review."
     },
     {
       "id": 37,
@@ -119,6 +119,7 @@
       "builder": "picker",
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798810240,
       "review": {
@@ -128,8 +129,7 @@
       },
       "commit": null,
       "report": "/tmp/claude-0/s/460153648780/scratchpad/report37.md",
-      "returned": "It conflicts in projects/be3/crates/be-app-chat/src/root/ui.rs. Rebase it onto main. It was put on main after tasks 34 (`b/34-steps-4-and-5-of`), so it may conflict with one of those, which land first.",
-      "no_review": false
+      "returned": "It conflicts in projects/be3/crates/be-app-chat/src/root/ui.rs. Rebase it onto main. It was put on main after tasks 34 (`b/34-steps-4-and-5-of`), so it may conflict with one of those, which land first."
     },
     {
       "id": 42,
@@ -139,13 +139,13 @@
       "builder": "canvas",
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798803150,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 56,
@@ -157,13 +157,13 @@
         37
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798808390,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 65,
@@ -173,13 +173,13 @@
       "builder": null,
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809777,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 66,
@@ -189,13 +189,13 @@
       "builder": null,
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798810198,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 45,
@@ -207,13 +207,13 @@
         44
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798810240,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 46,
@@ -225,13 +225,13 @@
         45
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798802255,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 47,
@@ -243,13 +243,13 @@
         44
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798802255,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 48,
@@ -262,13 +262,13 @@
         46
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798802255,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 49,
@@ -280,13 +280,13 @@
         46
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798802255,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 50,
@@ -298,6 +298,7 @@
         44
       ],
       "hold": null,
+      "no_review": false,
       "stage": "working",
       "since": 1798808302,
       "review": {
@@ -307,8 +308,7 @@
       },
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 54,
@@ -320,13 +320,13 @@
         53
       ],
       "hold": "a helper of the orchestrator's is making the branch",
+      "no_review": true,
       "stage": "queued",
       "since": 1798807400,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 55,
@@ -336,13 +336,13 @@
       "builder": "one",
       "after": [],
       "hold": "the orchestrator reads the added protocol, for what can go, before it lands",
+      "no_review": false,
       "stage": "working",
       "since": 1798809276,
       "review": null,
       "commit": null,
       "report": "projects/be3/plans/app_commands.md is written: apps provide the `be` commands that work on their blocks. Docs only, so no tests were run.\n\nWhat to decide when approving it\n- Commands live in the app's type module, which be-host also downloads on the web. Steps 1 and 4 measure how much larger it gets; a module of their own is the fallback.\n- What people type changes in four places: `be new-database NAME` becomes `be new database NAME`; `pull-request` takes its statuses as options, not environment variables; `be DATABASE ls` lists the pages of its rows and no longer counts what is inside pages and databases; a row's page can be moved or deleted by itself, and its row lets go of it.\n- The repository grows by some 600 lines (about 2,170 go, 2,780 come), by estimates from reading. be-tool-cli goes from 6,030 to about 4,180.\n- Following a block is described but in no step, as no text or database command would use it.\n\nFive steps: the protocol with the text block's commands; `be`'s own verbs knowing no type; the database's fields; its rows; pull requests, `be new` and the dependencies. Step 2 depends on nothing; 3 needs 1; 4 needs 2 and 3; 5 needs 4.\n\nterminal-host staying in `be` is in projects/be3/plans/deferred/terminal_host_in_its_app.md, waiting for native plugins.\n\nFor step 5's task\n- Somebody who can read the repository's variables BE3_STATUS_FIELD, BE3_REVIEW_STATUS and BE3_DONE_STATUS has to compare them with the defaults (Status, In review, the first closed choice) before it lands. GitHub access from here refused to list them.\n- The tracker workflow fails from when that step's pull request opens until the deploy, and failed runs need a rerun.\n\nSeen on the way\n- `be DATABASE import` goes through every row for each cell that links to one, so a large CSV is slow today. Step 4 mends it, as a module's step is stopped after ten seconds.",
-      "returned": "The user read the plan and changes one thing. In their words: the app should get full access to the block stack, so it can edit whatever it likes; `edits` is fine as a hint for the command line, or for enforcing read-only when it isn't there, but the app isn't to be restricted to editing that one block; \"we should be running a regular block stack instance\". So `command_host` goes: no interface of its own for read, write, create, rename, trash and about, and no rule that `write` takes only the module's own types. A command runs against a regular block stack instance in `be` (be-host-stack, be-host-stack-instance) and reaches it through the interfaces the app's editors already have, with the account's own rights. Only what an editor has no word for stays apart (standard input and files, the person's text editor, what it prints). Settle again, with this: whether a command runs in the type module or in the app's own wasm without a screen (what you rejected, for needing the stack's instance, is now wanted; be-host's own web page shouldn't grow for it either way); how the instance reaches the server where a proxy refuses websockets (`be` posts over HTTP today, and agents in the cloud need that to go on); how long it takes to start, as `be` runs once per command; what then goes of be-tool-cli's own session, replica and tracker code; following a block, which a regular instance gives. A command without `edits` gets an instance that may only read. A row's page can still go through the text app's commands, as a choice, not because the table's may not write it. Count the lines anew. The rest of the plan stands, `be new` and the ls change too. Once its review passes it lands and is built; the user doesn't need to see it again.",
-      "no_review": false
+      "returned": "The user read the plan and changes one thing. In their words: the app should get full access to the block stack, so it can edit whatever it likes; `edits` is fine as a hint for the command line, or for enforcing read-only when it isn't there, but the app isn't to be restricted to editing that one block; \"we should be running a regular block stack instance\". So `command_host` goes: no interface of its own for read, write, create, rename, trash and about, and no rule that `write` takes only the module's own types. A command runs against a regular block stack instance in `be` (be-host-stack, be-host-stack-instance) and reaches it through the interfaces the app's editors already have, with the account's own rights. Only what an editor has no word for stays apart (standard input and files, the person's text editor, what it prints). Settle again, with this: whether a command runs in the type module or in the app's own wasm without a screen (what you rejected, for needing the stack's instance, is now wanted; be-host's own web page shouldn't grow for it either way); how the instance reaches the server where a proxy refuses websockets (`be` posts over HTTP today, and agents in the cloud need that to go on); how long it takes to start, as `be` runs once per command; what then goes of be-tool-cli's own session, replica and tracker code; following a block, which a regular instance gives. A command without `edits` gets an instance that may only read. A row's page can still go through the text app's commands, as a choice, not because the table's may not write it. Count the lines anew. The rest of the plan stands, `be new` and the ls change too. Once its review passes it lands and is built; the user doesn't need to see it again."
     },
     {
       "id": 58,
@@ -354,13 +354,13 @@
         42
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 59,
@@ -370,13 +370,13 @@
       "builder": null,
       "after": [],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 60,
@@ -389,13 +389,13 @@
         59
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 61,
@@ -407,13 +407,13 @@
         60
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 62,
@@ -425,13 +425,13 @@
         60
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 63,
@@ -444,13 +444,13 @@
         62
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     },
     {
       "id": 64,
@@ -462,24 +462,24 @@
         43
       ],
       "hold": null,
+      "no_review": false,
       "stage": "queued",
       "since": 1798809196,
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "no_review": false
+      "returned": null
     }
   ],
   "batch": null,
   "search": {
+    "batch": {},
     "suspects": [
       34,
       43,
       57
     ],
-    "next": [],
-    "batch": {}
+    "next": []
   },
   "landed": [
     {
