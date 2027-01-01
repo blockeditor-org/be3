@@ -8,7 +8,6 @@ fn a_paused_stream_holds_its_queue_and_a_cleared_one_drops_it() {
             channels: 1,
         },
         LEAD,
-        Box::new(|| {}),
     );
     let mut queue = queue.lock().unwrap();
     let answered = Arc::new(Mutex::new(Vec::new()));
