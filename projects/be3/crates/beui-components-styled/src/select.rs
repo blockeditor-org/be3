@@ -6,6 +6,7 @@ use crate::choice::{MARK_BOX, RadioMark};
 use crate::form::in_form;
 use crate::list::List;
 use crate::material::PanelFace;
+use crate::material::unavailable;
 use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::{SearchField, highlight};
@@ -106,13 +107,10 @@ fn TriggerFace(
         title => format!("{title}: {}", label_text.get()),
     });
     let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
-    let text_color = create_memo(move || match disabled.get() || empty.get() {
+    let (arrow_color, strength) = unavailable(disabled, || TextColor::Default);
+    let text_color = create_memo(move || match empty.get() {
         true => TextColor::Muted,
-        false => TextColor::Default,
-    });
-    let arrow_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
+        false => arrow_color.get(),
     });
     let place = Placed::here();
     let height = use_text_room(Size::Control);
@@ -150,21 +148,23 @@ fn TriggerFace(
     let field = view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Control>
             <Frame height align={inner} fill={fill} radius=Radius::Control padding>
-                <List direction align=Align::Center spacing>
-                    <ListItem grow align={across}>
-                        <Text
-                            style
-                            color={text_color}
-                            align={text_align}
-                            overflow=Overflow::Ellipsis
-                        >
-                            {label_text}
+                <Frame opacity={strength}>
+                    <List direction align=Align::Center spacing>
+                        <ListItem grow align={across}>
+                            <Text
+                                style
+                                color={text_color}
+                                align={text_align}
+                                overflow=Overflow::Ellipsis
+                            >
+                                {label_text}
+                            </Text>
+                        </ListItem>
+                        <Text color={arrow_color} align=TextAlign::Center>
+                            <Icon glyph=ICON_CHEVRON_DOWN />
                         </Text>
-                    </ListItem>
-                    <Text color={arrow_color} align=TextAlign::Center>
-                        <Icon glyph=ICON_CHEVRON_DOWN />
-                    </Text>
-                </List>
+                    </List>
+                </Frame>
             </Frame>
         </Frame>
     };
