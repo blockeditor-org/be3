@@ -2906,7 +2906,9 @@ where
         if self.released {
             return;
         }
-        if self.loaded && self.is_holder() && self.alone() && self.is_clean() && !self.rejoins() {
+        // An entry it heard past one it lacks is the journal's alone.
+        let whole = self.ahead.is_empty() && !self.rejoins();
+        if self.loaded && self.is_holder() && self.alone() && self.is_clean() && whole {
             // The last one out restarts the session for free: whoever opens next loads the
             // commit afresh and the order starts over.
             // It counts as a restart, and keeps how far the order holds each origin's edits.
