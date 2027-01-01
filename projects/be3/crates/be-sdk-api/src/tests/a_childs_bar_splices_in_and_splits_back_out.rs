@@ -11,6 +11,7 @@ fn barred() -> DockDeclaration {
             edge: DockEdge::Top,
             align: DockAlign::Center,
         }),
+        hidden: false,
         size: Vec2 { x: 200.0, y: 32.0 },
         vertical: false,
         open: false,

@@ -986,6 +986,7 @@ impl AnyDockingLayout {
                     key,
                     owner,
                     placement: bar.placement,
+                    hidden: bar.hidden,
                     display: bar.home.clone(),
                     like,
                 })
@@ -1113,6 +1114,7 @@ impl AnyDockingLayout {
                 display,
                 like,
                 title,
+                starts_shown,
                 content,
             } = &node.kind
             {
@@ -1134,7 +1136,7 @@ impl AnyDockingLayout {
                     bar,
                     owner,
                     placement: *placement,
-                    hidden: false,
+                    hidden: !starts_shown,
                     home: display.clone(),
                     display: None,
                 });
@@ -1511,7 +1513,7 @@ impl AnyDockingLayout {
                 bar,
                 owner: Some(owner),
                 placement: declared.placement,
-                hidden: false,
+                hidden: declared.hidden,
                 home: None,
                 display: None,
             });
