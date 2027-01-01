@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -49,27 +49,6 @@
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
-    {
-      "id": 76,
-      "title": "The factory: `submit` runs the fixes of the crates a task changed",
-      "body": "Twice on 1 January a batch failed on `:fix` alone (a missing `// unsafe(..)` tag; a function that must be a component), which takes CI a whole run and a builder a round, though protocol.md asks builders to build `:fix`. So `submit` does it: for the branch's commit it builds `:fix` of each crate changed since the merge base, in one buck2 invocation, and refuses with what it says when one fails; a fix that only rewrites files is no failure, as CI pushes those. From a checkout of main's tip it must still check the branch's own files and rules, so settle which checkout it runs in (a builder's, whose HEAD is the branch, is the likely one: refuse when it isn't). Take the sentence out of protocol.md. Measure what it adds to a `submit`; it should be seconds with the build server's cache.\n\nThe same for what doesn't compile: batch 62 failed on the tests of two crates that no longer built, one of which only named a type the task had changed. In the same invocation `submit` builds, without running them, the tests of each changed crate and of the crates that depend on it directly, in the configurations verify builds them in. Measure it after a change of a crate many others use (be-sdk-api, beui-core); if that takes more than a few minutes with the cache, take the changed crates and those whose sources name what changed.\n\nAnd `check` (github.rs) waits for every other job of a failed run: once it ran while the pull request's summary was still being written, said that CI was verifying, and nothing would have woken anyone again. It should wait for the jobs it needs alone (the one that pushes the autofixes).",
-      "plan": null,
-      "branch": "b/76-the-factory-submit-runs-the",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798831641,
-      "review": {
-        "commit": "905ce1d7bc0f80c12300196e95112f2436652da4",
-        "passed": true,
-        "notes": "Reviewed 5cad3db2d8..905ce1d7bc by reading; I built nothing.\n\nMended: where an item is declared (its file and inline modules) is now part of what is compared, with the two-file and two-module cases in the test; associated types and consts are kept; a build that fails without a failed package blames no crate; that a macro's expansion is left to CI is said in `Interface`'s comment.\n\nSuggestions, not blocking:\n- Put in the report the measurements the task asks for (a usual submit, and one after a change of be-sdk-api or beui-core), and that a real failing `:fix` was seen to print its reason through submit: the test's fake scripts/buck does not show it, and buck2.md now says it."
-      },
-      "commit": "905ce1d7bc0f80c12300196e95112f2436652da4",
-      "report": "`submit` now builds, in one buck2 command (projects/monorepo/buck/dev/changed.bxl), the `:fix` of each crate the branch changed, and compiles the tests of those and of the crates that depend on them and name something whose declaration changed. It refuses with what failed. It runs in whichever worktree of the clone has the branch's tip checked out with nothing uncommitted, so it works from a checkout of main's tip too, and refuses when there is none.\n\nMeasured (4-core builder, build server as cache):\n- This branch: 10 s.\n- beui-core, a method 3 crates name: 87 s. A method with a common name: 339 s.\n- be-sdk-api, a method with a common name (51 crates): 397 s the first time, 312 s the second.\n- Building the tests of every direct dependent of be-sdk-api whole took 902 s, so they go through rustc's check pass instead. Link errors are therefore still left to CI, and so is a change to what a macro expands to.\nThese are from before the review's fixes, which also count an item that moved as changed.\n\nSeen with the real build, not only the tests' fake one: a renamed beui-core method that beui-inspector still called, and an `unsafe` without its tag, were both refused with their reasons in 20 s.\n\n`check` waits for the jobs `ci` and `push autofixes` alone.\n\nTests: //projects/monorepo/crates/be-tool-factory:test passes, with three new ones. CI's workflow changed in a comment only.\n\nTo know:\n- main's protocol.md no longer had a sentence asking for `:fix`, so none was taken out. It now says what `submit` builds and to give it a 10-minute timeout.\n- A branch begun before this lands has no changed.bxl. Its builder should run `submit` with the branch's own ./scripts/factory (the old one, without the check); main's would refuse it until it is rebased.\n- buck2.md said a failing `:fix` prints only BUILD FAILED; it prints the reason, and the guide says so now.",
-      "returned": null
-    },
     {
       "id": 14,
       "title": "Edits that the server has not answered, step 3",
@@ -88,27 +67,6 @@
       "commit": null,
       "report": "After batch 62 (b/14-unanswered-edits-4, rebased onto main's tip; the five commits are unchanged, one is new):\n- The detach test that hung: a bug that is on main too. Who waited for files to be sealed was answered before the last one was opened; where that one did not open, nothing woke the stack's loop again. Answered after it now. It hung in 9 of 130 looped runs and in none of 400 since; the test itself is unchanged, so nothing fails every time without the fix.\n- \"The timer seals nothing more\": not a race of the code but a claim of the test that this step ends. An unanswered edit holds no later one back, so the timer seals the edit made since, always; the test looked before that in all but a few runs (3 of 500 failed; main 0 of 600, where the edit does wait). It waits for that seal now, and still checks that each edit lands once: 500 of 500 pass.\n- Run again on this commit: the whole of be-host-stack, be-block-client and be-block-type-host, 568 targets, none fails. Sweep: seeds 0 to 1999, every one run to its end, none fails. Not run again: the other crates' tests, the harnesses, the web module and the Android check listed below.\n\nWhat follows is the report from before that.\n\nDone: step 3 whole, and the plan is deleted. Nothing is refused any more: Finish, a switch, a restore and a Replace take an edit whose answer never came as they take any other.\n\nNot done, or kept:\n- `held_joining` stays: without it an_edit_numbered_after_a_joins_journal_was_read_lands_once loses the edit.\n- \"may not have been changed\" stays for one case: a replica that ended before it said anything (a module's crash). A server that does not answer no longer leads there.\n- The CPU of a flaky connection is a little higher, see below.\n- A base whose content is gone from the server and that sealed no entries is set aside and told, as agreed.\n- A type that loads by its first part skips the check for a base whose content is gone; only test types do that today.\n\nSeeded runs of faults (each_edit_counts_once_wherever_a_network_or_a_process_stops), now with Finish, Replace, several rounds of doubt and restarts among the steps: seeds 0 to 11999, every one run to its end, 2 fail. An earlier sweep that I had called complete had been cut off at about 5,000 seeds; the first complete one failed on 14 seeds, 12 of which pass now (one, 11300, was the test's own count of what a crash may lose, not the code). Each of the 12, and the first cause of 10037, is pinned as a short run in each_edit_counts_once_in_the_runs_where_one_went_unanswered. That sweep ran on this code before its rebases onto main. The 2 left:\n- 4900: the content of a merge's base is gone from the server, and three commits are set aside and told of, as agreed.\n- 10037: an edit counts twice. The server thinned away what links its head to an older one that a waiting merge here brought in. The newest head a waiting merge went on from is looked up along its first parents only (Peer::left_head). For the backlog; I did not check whether main does the same on that seed.\n\nTests: 671 targets passed after the earlier rebase, none fails: be-block-commit, -store, -protocol, -session, -client, -type-host, -repository, -vcs, be-sdk-type-guest, be-server, be-host-stack, be-host-blocks, be-app-version-control, be-sdk-api, be-sdk, be-sdk-app-host and the whole of be-host-tests. Every crate's test harness, the web module and the Android check build.\n\nMeasured before these last fixes, a drop every 10 s with an edit on its way, an edit every 2 s, 300 edits, 60 drops, three runs each: 59 merges where main makes none; CPU 6.9, 7.0, 7.9 s against 6.1, 6.8, 6.5 s on main. All 300 edits are held in each run. Main makes the same 59 merges where a drop has edits made offline.\n\nBugs found by the sweep and fixed, on main too where noted:\n- Two merges of one head, one of which took in more, met at the head under them, so what both held counted twice (main too).\n- A restart sealed before a replacement and numbered after it took the replacement back (main too).\n- A restart came due beside an edit on its way.\n- A replica waiting to be opened again took 5 s to close, and a crash meanwhile lost what was typed.\n- A block replaced before the server had it lost the replacement: found by looping a test that failed once.\n- A block with commits of its own, back online where the server's head it knew was replaced and gone, opened again without end, at full CPU. This code is on main too.\n- A merge over a replacement in doubt could start from too old a commit, or count the edits stashed under it twice; an edit in doubt numbered as a merge started the order over was not found; a stash kept by a seal counted as held; a seal heard late took the replica back to before its own merge.\n\nTests changed, please look: four guest tests on what a replacement drops use a peer's edit now; edits_never_answered_are_set_aside_where_no_base_can_be_told expects less set aside; an_edit_numbered_between_a_seal_and_its_restart_counts_once is rewritten, as its moment can no longer be seen the old way; a_replica_that_cannot_combine_its_edits_says_so_and_leaves_them_to_another loses a commit's content now to get there.\n\nFor the backlog:\n- A crash between starting an order over offline and numbering the edits in doubt, which takes a change of build, would lose which run they were sent in.\n- Two replacements that don't know of each other, each dropping the same number from a counter, take it away twice when merged. A merge of counters can't tell.\n- The comment on Effect::Resume::replaced in be-sdk-type-guest/src/effect.rs still says a commit and its number: it is a Replaced now, with the edit's origin and number too. Seen in the review, left so that the reviewed commit is the one handed in.",
       "returned": "Batch 65 failed on be-host-stack's walk, twice in the run: what_two_devices_do_on_branches_apart_is_all_there panics at tests/walk/branches.rs:847: main holds [4.2] nowhere, and a conflict nested in a conflict with \"one two three\" twice (\"[4.1]\", \"[4.2]\", \"[4.3]\" apart, {b, new-2} shown, new-2 last). The edits of two devices on branches apart must all be there. Nothing else of the batch touches this, but it was not run without your branch: run it some 50 times on main and on your branch (stress) first, and say which has it. If main has it too, cure it all the same. Log: https://github.com/blockeditor-org/be3/actions/runs/53176450761/job/164670073482"
-    },
-    {
-      "id": 37,
-      "title": "Notices lie at the bottom, in the middle, on one line",
-      "body": "A notice stands at the top right, over the document's own Undo, Share, menu and close buttons, and on a phone over the top bar; with Undo in it after every rename, move and delete that is now often. The design puts it at the bottom in the middle: one line at least 48 high, as wide as its text with its one button beside it (wrapping only where the text needs it), and never over a control a person uses there.\n- Bottom middle of the window, above whatever holds the bottom edge: the phone's navigation inset, the on-screen keyboard, an app's floating bar at the bottom (canvas, text), a display's bar. The place is known from the insets and bars that are laid out already, or comes to the host by one general means; no list of apps. On a wide window too: one place everywhere.\n- Over an open sheet or dialog as today: not under it, and not over its buttons.\n- Several at once stack upwards, the newest at the bottom; a press in the margin around one goes to what is beneath. It swipes away downwards on touch.\n- Ground and text as the look has them for what hangs over a page (glass where there is glass, no shadow, e-paper solid with a line). Screen readers hear it as before.\n- The time it stays must suffice to press Undo, and doesn't run while it is pointed at or has the focus.\nSettle there too, from the backlog: notices covering the canvas's tool bars and its \"will be lost\" line. Paintings: a phone with a text's bar, a phone with the keyboard up, a canvas with its bars, a wide window, e-paper, two notices. Update the guides (overlays.md, desktop.md where they say where notices are); desktop notifications of other programs stay where they are if they are a thing of their own.",
-      "plan": null,
-      "branch": "b/37-notices-lie-at-the-bottom",
-      "builder": "picker",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798830996,
-      "review": {
-        "commit": "1a99c9e90d1a49ffdd27dff44277568fbf83832a",
-        "passed": true,
-        "notes": "Reviewed at 1a99c9e90d, by reading only: nothing was built and the paintings were not looked at. The branch was rebased onto 0d5828ff83; compared commit by commit with 9d38a44222, which passed, the code of its seven commits is the same but for the lines around it, and it merges onto main (2cf8ebbf95) without conflicts, and with task 14's branch.\n\nTwo commits are new:\n- StepPage (be-root-accounts-ui/src/step.rs) marks the buttons at its foot with keep_clear. That is right and needed: on a narrow window they now lie along the bottom, and the root already asks the accounts' surface what it keeps clear. In a wide window they are beside the page's content and only matter if a notice would cover them. a_server_of_another_build_takes_no_account_in_a_narrow_window paints a narrow window with the notice and those buttons.\n- The phone tests go into My files from Home first, and eight paintings are made again.\n\nNot checked by me, as before: whether every host test that waits for a notice to go was run, which the return after batch 57 asked for. The report does not say so, nor does it mention this rebase or the sign-in pages.\n\nSuggestions, not blocking:\n- projects/be3/guides/beui/overlays.md, Toasts: one line still runs past the paragraph's wrap.\n- As before: EscapedLayer::kept_clear still has no test."
-      },
-      "commit": "1a99c9e90d1a49ffdd27dff44277568fbf83832a",
-      "report": "Task 37: notices lie in the middle of the window's foot, one line at least 48 high, above whatever is used there.\n\nIt came back from batch 57. The cause: a dismissed notice stayed in the accessibility tree until its slide ended, which never happens with a test's clock stopped; the press had reached the right one. The label was on the card's outer node, and only what it holds was inert. Now the card itself is, so it leaves the tree at once. a_toast_goes_away_when_dismissed_or_when_its_time_is_up holds it.\nRun since, all passing: all 34 host tests that name a notice, Dismiss or Undo, a_canvas_whose_edits_were_lost… among them, and 98 more host tests with paintings that move, rename, delete, share or go offline; beui-host's toasts, beui-demo's toasts and banners, beui-components-unstyled, be-root. That found three paintings I had not accepted before: two with a notice now at the foot, and a card selected on a canvas on a phone, which now comes to rest above its selection's bar (the camera keeps clear of what keep_clear marks). Some 55 host tests with paintings, that show no notice as far as their text says, were not run on this branch.\n\nAfter the fourth rebase, onto main at 0d5828ff83 (the files' new pages, Home and the sign-in pages): conflicts in components.md, in a_text_that_lies_in_a_canvas_in_it_has_a_picture.rs and in paintings, all resolved. Two things came of it:\n- On a narrow window a notice covered \"Use another server\" on main's new sign-in page. The buttons at a step page's foot now say that they are kept clear (be-root-accounts-ui's StepPage), as a dialog's do.\n- This task's three host tests on a phone go into My files first, since a phone's files open on Home.\nRun on it, all passing: 155 host tests (every one whose text names a notice, a toast, Dismiss or Undo, and so all that wait for one to go, as batch 57 asked, and those with renames, moves, deletes or offline), 5 with sign-in pages, be-root (34), be-root-accounts-ui (13), be-app-chat (35), be-app-settings (85), be-app-desktop (126), be-app-infinite-canvas (292), be-app-workspace (153), be-app-text (109), be-app-file-tree (126), beui-host's toasts (14), beui-demo's toasts and banners. Eight paintings of host tests were accepted again.\n\nWhat it does:\n- A node says that what lies over its page keeps clear of it with `keep_clear(node, KeptClear::Control)`: every dock bar, a dialog's footer, a chat's field, the canvas's selection bar, a page's own toasts. Each view's frame tells its root (`frame-report.kept-clear`), and be-root lifts its stack over those in the way (`foot.rs`). No list of apps.\n- A press between or beside notices goes to what is beneath (overlay `pieces`, both cores). They swipe away downwards, and their 8 seconds stand still while one is pointed at or has the focus, and begin again after.\n- The desktop's notifications of other programs keep their corner and their cards. The ending toast stays at the top, with its two buttons.\n\nTests run, all passing: beui-host (all, 1756), beui-demo (211), be-sdk-root (192), be-app-infinite-canvas (287), be-app-desktop (126), be-app-workspace (151), be-app-text (109), be-app-settings (85), be-app-chat (33), be-root, be-sdk, be-sdk-api, be-sdk-beui, be-sdk-beui-dock, be-sdk-beui-platform, beui-core, beui-tests' toasts; 127 tests of be-host-tests, those with notices or menus in them and the e-paper ones, run again on the last commit's code. The full beui-host, be-app-chat, be-app-settings, be-sdk-beui and most of the host tests ran before the last small changes (the mark on corner cards, the canvas's selection bar, formatting); what those touch was run again after.\nAfter the rebase onto main of 1 January (its chat field without the separator, and the new look): be-app-chat (35), be-app-settings (85), be-app-desktop (126), beui-host's toasts (14), be-root (33), beui-demo (211) and 128 tests of be-host-tests, all passing, with their paintings accepted.\nAfter the second rebase (one import of the chat's): be-app-chat (35), be-app-settings (85), be-app-desktop (126), be-app-infinite-canvas (289), be-root (33), beui-host's toasts (14) and the 12 host tests that paint notices: all pass, and no painting changed.\nNew: notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field, notices_lie_at_the_foot_clear_of_what_is_pressed_there (wide and phone, two notices, a canvas with its bars), on_a_phone_a_notice_lies_above_a_texts_bar_and_the_keyboard, toasts_lie_above_what_they_would_cover_at_the_foot, a_press_between_two_toasts_goes_to_what_is_beneath, a_toasts_time_stands_still_while_the_pointer_or_the_focus_is_on_one. Notices on e-paper are painted in beui-demo's banners_on_e_paper.\n\nFrom the review: the last notice to go vanished instead of sliding off (the root hid its layer as soon as it took no presses); it slides off from where it lay now. An export's dialog and an artifact's settings did not tell their buttons, so a notice covered them on a phone; they do now.\n\nNot done: nothing of the task. The backlog had no entry left to remove.\n\nNotes:\n- beui-tests:web-test fails on its `docking` script (a click on `#dock.tab.2` does not show Beta), on main at b4a14926f7 as well; its toasts and narrow_toast pass.\n- In the dark themes the mark of an error notice is nearly white: `use_ink` lightens `TextColor::Danger` on a panel until it contrasts enough, as it does in menus.\n- When a notice goes, those above it wait for its slide to end and then drop in one step instead of gliding.\n\n- In a host test the clock stands still, so a dismissed notice stays drawn until the test pauses (300 ms do): `gone` only says that it left the tree. a_server_of_another_build_is_said_with_the_update_to_get pauses for that now.\n- `EscapedLayer::kept_clear` (a dialog that leaves an editor's document as a layer of its own) has no test of its own.\n- beui-view:html-test (THOROUGH) has 21 stale paintings on main since 2b394158dd (one added line of CSS); not touched here.",
-      "returned": null
     },
     {
       "id": 56,
@@ -551,27 +509,6 @@
       "returned": null
     },
     {
-      "id": 69,
-      "title": "An app's ⋯ menu turns its panes and tool bars on and off",
-      "body": "The user wants toggles for an app's panes and tool bars in its ⋯ menu. By one general means: what an editor declares as a pane or a bar (guides/apps/editor.md, guides/beui/docking.md) has a name, and the menu lists them in one group, ticked while shown, for every app that has any, with nothing to write in an app but the name and whether it starts shown. What is turned off is kept with the view's state, as where a bar was moved to is. A bar turned off gives its room back, and everything in it stays reachable: by this menu, the palette or a key. A pane or bar that only shows at times (a selection's bar, a find bar) isn't listed. On a phone's menu too. Remove what apps have of their own for it. No bar may be turned off so that there is no way back.",
-      "plan": null,
-      "branch": "b/69-an-app-s-menu-turns-2",
-      "builder": "canvas",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798833094,
-      "review": {
-        "commit": "9cfbb351e790472546e2689dd54ffad01112db11",
-        "passed": true,
-        "notes": "Reviewed at 9cfbb351e7 by reading the code; no builds or tests run, and the paintings were not looked at.\n\nWhat it came back for is mended at its cause: FrameMenu puts the \"Panes and tool bars\" submenu (LISTED_MENU) after Export, Details and Keep hosting, so nothing is added above Export on a phone, and on_a_phone_the_export_dialog_stacks_its_actions_in_its_sheet is unchanged. The task is done by one means in Docking (listed.rs): every app with a stage or a bar has it, People has no name and no Hide, and apps lost their own toggles. Guides are up to date.\n\nNone of these blocks landing:\n- The report still has to say which host tests that go through the menu were run after 9cfbb351e7, the export one among them, as the task asks. The report on the board is from before it came back.\n- A People bar hidden before this change stays hidden in a saved layout, now with no Hide or Show for it. The format is not frozen, so no migration is needed.\n- The workspace keeps its own \"Show files\" action (workspace.files). Its dock has no stage and a session has no menu of its own, so leaving it is right, but the report could say so.\n- The database Fields pane, once opened, now stays open for every database on the device and through a restart, as the layout is kept by block type. That follows the task, but is worth telling the user.\n- turn_listed takes Option<TabId> where ListedKind already says pane or bar; passing the kind would be clearer.\n- Found::listed() is worked out twice per declaration, in respec and in the memo of list()."
-      },
-      "commit": "9cfbb351e790472546e2689dd54ffad01112db11",
-      "report": "Handed in again after batch 67: the menu's \"Panes and tool bars\" comes last in an editor's menu now, after Export, History and File details. Before, it stood above Export and pushed it down the phone's sheet, out of what the sheet builds. Export is where it was.\nThe phone part of the test that turns a bar back on scrolls the sheet down to the group. On a canvas it is the sheet's last row.\nRun since: the failed host test, this task's own, and 89 more host tests that open a menu by its button, all passing; be-sdk-beui and be-sdk-test whole; the menu tests of canvas, text and database; the demo's bar tests. Six host paintings of the canvas's and the text's menu accepted. No drive script outside the host tests goes through an app's menu but the bench's sheets.rs, which was not run: it opens the sheet and picks nothing by place.\n\nAn app's ⋯ menu has one group, \"Panes and tool bars\", that lists what the editor declares and turns each on and off, ticked while it is on. The palette has the same toggles (\"Show Cards\", \"Show Zoom bar\"); a bar is called \"Zoom bar\" in the menu too, as a presentation has both a pane and a bar called Slides.\n\nHow: `Docking` itself lists them (beui-dock/src/listed.rs). In a dock with a stage, every titled pane beside it without an `on_close`; and every `DockBar` with the new `title`. An app writes the name, and `starts_shown=false` on a pane that starts hidden. A pane that is off isn't declared to the dock's host and a bar is hidden, so both give their room back; a pane comes back with the width its splitter was dragged to. Which are off is kept with the layout of the block type on this device, where a moved bar is kept, and other open instances follow it. `DockingLayout::show`/`open` turn a pane on, `turn_off` turns it off.\n\nNo bar without a way back: Hide is in a bar's grip menu only if the bar has a name, which is what the menu and palette list. People's bar has no name, as it only shows at times, so it lost Hide.\n\nNamed: the canvas's Mode, Tools and Zoom; map, PDF, presentation, text, database, game, video, pan-zoom; the demo's Dock bars page. Panes needed nothing but in video, whose player is a stage now.\nRemoved: pan-zoom's open signal and its button to show the sidebar; the database's `fields_open`; the demo's \"Show hidden bars\".\n\nLeft out or different from the task:\n- No \"starts hidden\" for bars: none needs it.\n- The desktop is a session and has no ⋯ menu. Its dock has a menu scope of its own, or the toggles would be behind every window's tab (a painting showed that). Its bars are in the palette, and its Apps panel keeps \"Show this display's bars\", the way back by pointer.\n\nSuites run whole: beui-demo, beui-dock-state, beui-dock-host, be-sdk-beui, be-sdk-test, be-root-desk, be-app-desktop, workspace, file-tree, infinite-canvas, text, database, video, presentation, map, pdf, game, example-pan-zoom; beui-host's dock tests. After the rebase (conflicts in the database and an export list): database, pan-zoom, desktop, and the tests by name of bars and docks.\nHost tests: a new one (a bar turned off from the ⋯ menu stays off through a restart, a phone's ⋯ menu brings it back), and those that show a frame's menu or the palette, move the canvas's bar, or restart with a dock. No host test on accessibility run. Nothing tested on a device. Paintings accepted: the canvas's and text's menus, the desktop's palette, the demo's Dock bars page, pan-zoom.\n\nSmall things seen:\n- The database's Fields and its opened row each hear Back themselves (`on_back`); the dock could do that for any pane with `starts_shown=false`.\n- A bar's name is written twice, `DockBar title` and `DockBarSurface label`.\n- Typing \"window\" in the desktop's palette lists \"Show Windows bar\" before \"Close window\".\n\nFrom the review, for whoever reads this:\n- A database's Fields pane, once opened, stays open for every database on the device and through a restart, as layouts are kept by block type.\n- The workspace keeps its own \"Show files\": its dock has no stage and a session has no ⋯ menu.\n- A People bar hidden before this change stays hidden in that saved layout.",
-      "returned": null
-    },
-    {
       "id": 70,
       "title": "The canvas: templates for what one makes, and no profile bar at first",
       "body": "- The bar that switches the canvas's profile (Prototyping, Vector, Raster; root/mode.rs) starts hidden; the ⋯ menu turns it on, as any bar.\n- New offers the canvas as what one wants to make, each a template of the manifest that starts in its profile with what suits it: **Mockup** (Prototyping), **Vector drawing** and **Raster drawing**. A fourth, Sheet, comes with the task for spreadsheets. They stand under a heading Canvas in More kinds; the tile Canvas among the common kinds makes a mockup. A template gives an empty canvas that is ready (the profile, a raster one's size and layer, a sensible first tool), not one with example content.\n- decisions/canvas_profile_belongs_to_the_viewer.md stands: the template sets what the document remembers as last used.",
@@ -681,50 +618,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null
-    },
-    {
-      "id": 86,
-      "title": "Embeds in a text go from edge to edge",
-      "body": "In the text editor (be-app-text), a picture and every other embed standing alone in its paragraph is as wide as the page lets it be, and no longer only as wide as the lines of text (the user). Never wider than it is by itself: an image by its own pixels, as 100% is elsewhere, a canvas or another block by its own size. Nothing is scaled up to fill.\n\n- On a narrow page the embed goes beyond the text's margins to both edges of the page, with square corners, as its edge is the screen's. The page's insets (a cutout on a phone on its side) are not run under.\n- On a wide page, where the text is a column in the middle, it goes to the edges of that column, its padding included, and has rounded corners, as its edge lies within the page.\n- One rule for both, by the layout and never by the device: an edge that is the page's has square corners; else they are round. One that is narrower than the room stands where the text begins, as today, and is round.\n- An embed within a list, a quote or a fold keeps its indent at the start and goes to the same edge at the end; decide what looks right and say so.\n- The height follows from the width; what limits it today (so that a tall picture fits the window) stays. The embed's place is held before its picture has come, so nothing jumps, and moving the caret moves no text (projects/be3/AGENTS.md). The source that lies over a selected one keeps to the text's margins, so that it can be read. The selection's outline isn't cut off at the screen's edge.\nPaintings: a phone and a wide window, light and dark; a large image, one of 200 points, a canvas, one in a list; one selected.",
-      "plan": null,
-      "branch": "b/86-embeds-in-a-text-go",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798826399,
-      "review": {
-        "commit": "936346756ef29380a21a987a13a358f403fd867f",
-        "passed": true,
-        "notes": "Reviewed 936346756e by reading the code; the paintings were not rasterized, so look at them before landing. Nothing blocks. Each side's corners follow from TextBlockRoom alone, the 408/430 wide cases and the cutout are tested, the outline is stroked inside its frame so the clip does not cut it, and the aspect ratio fix has its own test.\nSuggestions, none blocking:\n1. hooks.rs TextLineHandle::left/right subtract room.text, then AreaRow (lines.rs) adds it back as `sides` and once more in the extent. Every row of every text area also gets a Frame and two memos for what only a block's row needs. Keeping the line's sides as the text's and letting only the block reach past them would be simpler, if a frame can do that and still take presses there.\n2. TextBlockRoom::of: a line holding its own `>` has its quote indent in its text (quote_in_text), so `start` is before the quote's bar and a block there would lie over it. be-app-text never does this (picture_name takes only whitespace before `![`, so `> ![..](..)` stays a link), but the unstyled TextArea allows it. Say so in its doc comment or add the quote's columns.\n3. Between about 40em and 52em wide the text has a margin at its left only, so a wide block is round and inset at the left, square at the page's edge at the right. That follows the task's rule for each edge, but no painting shows it: worth telling the user.\n4. An embed in a list is tested, one in a quote (a continuation line with no `>`) is not.\n5. The doc comment of LargeEmbed has a line broken early (\"instead. What it shows of the\").\n6. Say in the hand-in what was decided for lists and quotes, as the task asks."
-      },
-      "commit": "936346756ef29380a21a987a13a358f403fd867f",
-      "report": "A picture or other block alone in its paragraph of a text goes past the text's margins: to both edges of a narrow page, and in a wide window to the edges of the text's column with its padding. It is never wider than it is by itself.\n\nWhat it does\n- A side that lies on the page's edge has square corners, any other round ones; each side is judged by itself, by the layout. In a window a little wider than the column the left side is round and the right one may be square, as the text is not centred there.\n- One that fits from where the text begins stands there. One a little wider is moved left only as far as it must be.\n- In a list it starts where the item's text does (also where the markers hang in the margin) and ends at the same edge as the others. On a line that goes on a quote without a `>` of its own it does the same (not tested). A picture after a `>` or on the line of a list's marker is no block of its own today, so nothing changes there.\n- The selection's outline lies within the picture. The source over a selected one keeps to the text's margins, on a band as wide as the room.\n- Beside a cutout the picture ends where the inset begins, with square corners: I took the page to be what the insets leave.\n- What cannot be shown (No access, Block unavailable) stays a line within the text's margins.\n\nHow\n- The text area tells what it shows in place of a line its room (`TextBlockHandle`: width, where the text lies in it, which sides are the page's).\n\nFound on the way and mended\n- A frame with an aspect ratio lost a pixel or more of its width once its height was rounded (beui-core, with a test).\n\nTo know\n- The task says that what limits the height (a tall picture fits the window) stays. There is no such limit today: a tall picture is as high as its width makes it. Nothing was added.\n- Run: the whole host suite, and the suites of be-app-text, beui-host, beui-demo, beui-tests, be-sdk-beui and the image, video and presentation apps.\n\nLeft from the review, which passed\n- Every row of a text area has one frame and two memos more, which only a row with a block needs: letting the block alone reach past the line's sides would be simpler, if a frame could do that and still take presses there.\n- No painting shows a window between about 40 and 52 em wide, where the left side is round and the right one square.",
-      "returned": null
-    },
-    {
-      "id": 87,
-      "title": "The converter: an EPUB to Markdown",
-      "body": "Step 1 as the plan has it, with its tests. Remove the step from the plan. The times it asks for go in the report.",
-      "plan": "book_reader",
-      "branch": "b/87-the-converter-an-epub-to",
-      "builder": "home",
-      "after": [
-        85
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798832059,
-      "review": {
-        "commit": "b37c6cc0cf60fdc26017bba3680c19ffc59f6b50",
-        "passed": true,
-        "notes": "Read at b37c6cc0cf, by reading alone; no build or test was run. Both findings of the second review are fixed at their source and tested: a lone < is made an entity before quick-xml reads the document, so nothing is read on from a position, and neither a byte order mark nor a quote that none closes loses or repeats text. All findings of the first review are fixed too.\n\nSuggestion, which doesn't block: without_lone_signs in projects/be3/crates/be-worker-book-convert/src/xml.rs leaves every <! and <? as it is, so a <! that begins no comment, CDATA or DOCTYPE (a text like 'a <! b'), or a <? that nothing closes, still makes quick-xml fail and ends the chapter there. It could be taken as text as well."
-      },
-      "commit": "b37c6cc0cf60fdc26017bba3680c19ffc59f6b50",
-      "report": "The converter of the plan's step 1: be-worker-book (what is asked and answered, and what a chapter's text is) and be-worker-book-convert (the worker). No app has it yet. The step is out of the plan, whose section on conversion now says only what the reader still has to do.\n\nHow long it takes (release, natively on a VM; one run each, files from Project Gutenberg, not checked in)\n| Book | Open | First chapter | A chapter: median | slowest |\n|---|---|---|---|---|\n| War and Peace, 1.8 MB, 368 chapters, 4.0 MB of documents | 2.3 ms | 0.1 ms | 0.4 ms | 1.8 ms (49 KB) |\n| King James Bible, 1.7 MB, 70 chapters, 4.6 MB of documents | 0.8 ms | 0.1 ms | 1.3 ms | 17 ms (218 KB) |\n| A Christmas Carol (Rackham), 1.5 MB, 34 pictures | 1.0 ms | 0.1 ms | 5.7 ms | 8.8 ms (122 KB) |\n\"Open\" has the zip's directory, the package and the contents. I did not find out which picture book of 10 MB the plan measured, so I took illustrated ones; a picture for a page takes some 0.5 to 3 ms, and the largest covers (1600×2400) up to 200 ms.\nIn eight whole books each block was read by comrak as one, with the text that was counted, and every entry of the contents found its id.\n\nTests: a table of cases for each row of the plan's table, and the others the step names; and 3000 random documents, whose text and emphasis comrak must read as they were written.\n\nDecided on the way\n- Links are `#chapter/id` with the chapter's index. A link the book itself marks as a footnote's has the title \"note\", as nothing else in the Markdown could say so.\n- A heading's line break is a `<br>`, as a cell's is: Markdown has no other for one.\n- `*` next to quotes and words at once is no emphasis to CommonMark (`a*“b”*c`), so the emphasis then leaves the quotes out. Bold within italics directly between letters loses one of the two in one rare order.\n- All ids of a chapter come with it, as links from other chapters may name them.\n- A list of pictures or a table of nothing but pictures is no table: they stay pictures. In a table with text they are their alternative text, as the plan has it.\n- A picture less than 24 pixels high is its alternative text. SVG files are never drawn, so they are theirs too.\n- Soft hyphens are dropped, and indents made with no-break spaces.\n- At most 16 MB are read of a document, and 50 million pixels of a picture.\n\n- Which files a worker holds open is now one thing in be-sdk-worker (`HeldFiles`), which the PDF renderer uses too. The app's half (whether to send the bytes) is still the PDF app's own; step 3 needs the same and should share it.\n\nTo know\n- The times were taken before the review's fixes, which change little of what runs.\n- New among the workspace's crates, all in the lock file already: quick-xml, percent-encoding, finl_unicode (which comrak uses to tell signs from letters).\n- A photo's EXIF rotation is not followed.\n- Left from the review: a text like `a <! b` still ends its chapter there.",
       "returned": null
     },
     {
@@ -883,23 +776,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 70,
-    "pull": 1120,
-    "branch": "factory/batch/70",
-    "base": "810dca3a2cdb2073a7a3ab061b008b5fbe7f1025",
-    "built": "cdc229fdb8c917c9662786301123e24f8614a813",
-    "tasks": [
-      76,
-      37,
-      69,
-      86,
-      87
-    ],
-    "approved": "0077275d9f3576915ede7598eed59e3ff7540a3c",
-    "since": 1798833160,
-    "looked": 1798835149
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1300,6 +1177,41 @@
       "batch": 69,
       "commit": "810dca3a2cdb2073a7a3ab061b008b5fbe7f1025",
       "at": 1798833160
+    },
+    {
+      "id": 76,
+      "title": "The factory: `submit` runs the fixes of the crates a task changed",
+      "batch": 70,
+      "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
+      "at": 1798835196
+    },
+    {
+      "id": 37,
+      "title": "Notices lie at the bottom, in the middle, on one line",
+      "batch": 70,
+      "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
+      "at": 1798835196
+    },
+    {
+      "id": 69,
+      "title": "An app's ⋯ menu turns its panes and tool bars on and off",
+      "batch": 70,
+      "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
+      "at": 1798835196
+    },
+    {
+      "id": 86,
+      "title": "Embeds in a text go from edge to edge",
+      "batch": 70,
+      "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
+      "at": 1798835196
+    },
+    {
+      "id": 87,
+      "title": "The converter: an EPUB to Markdown",
+      "batch": 70,
+      "commit": "0077275d9f3576915ede7598eed59e3ff7540a3c",
+      "at": 1798835196
     }
   ]
 }
