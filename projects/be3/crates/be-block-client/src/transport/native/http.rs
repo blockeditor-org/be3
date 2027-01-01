@@ -168,11 +168,17 @@ impl Client {
                         },
                     };
                     let body = batch(&first, &mut outgoing);
-                    let (held, sent) = tokio::join!(held, self.post(&mut line, self.posts, &body));
-                    for answer in [held, sent] {
-                        if !hand_on(answer?.map_err(|refused| refused.to_string())?, incoming) {
-                            return Ok(());
-                        }
+                    // What the held one is answered comes first, and waits for no long upload.
+                    let (taken, sent) = tokio::join!(
+                        async {
+                            let answer = held.await?.map_err(|refused| refused.to_string())?;
+                            Ok::<_, String>(hand_on(answer, incoming))
+                        },
+                        self.post(&mut line, self.posts, &body)
+                    );
+                    let sent = sent?.map_err(|refused| refused.to_string())?;
+                    if !(taken? && hand_on(sent, incoming)) {
+                        return Ok(());
                     }
                     continue;
                 }

@@ -342,7 +342,7 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
     be written; past `MAX_OUTBOUND_BYTES` waiting (`Outbound`), the connection
     or HTTP session is closed.
   - `MAX_CONNECTIONS` overall and `MAX_CONNECTIONS_PER_ADDRESS` for one
-    address; `MAX_HTTP_SESSIONS` and `MAX_HTTP_SESSIONS_PER_ADDRESS` likewise.
+    address, of which a client over posts takes two; `MAX_HTTP_SESSIONS` and `MAX_HTTP_SESSIONS_PER_ADDRESS` likewise.
     HTTP sessions are swept every `SWEEP_INTERVAL` by a task off the accept
     loop, which also closes sessions whose token was revoked.
   - Connections not signed in are counted apart (`address::Unsigned`), from

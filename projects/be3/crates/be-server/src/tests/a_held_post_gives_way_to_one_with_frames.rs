@@ -11,9 +11,10 @@ async fn a_held_post_gives_way_to_one_with_frames() {
         .await
         .unwrap();
     for held_first in [true, false] {
+        let started = tokio::time::Instant::now();
         let (held, next) = (next_post(), next_post());
         if held_first {
-            send(&mut holding, Some(&session), held, &[], None).await;
+            hold(&mut holding, &session, held).await;
         }
         let mut read = server::client::read(&posted.peer, None, Query::Organizations, false);
         send(
@@ -31,6 +32,10 @@ async fn a_held_post_gives_way_to_one_with_frames() {
         }
         let (status, _, frames) = answer(&mut holding).await;
         assert_eq!((status, frames.len()), (200, 0));
+        assert!(
+            started.elapsed() < crate::http::HOLD,
+            "it waited its time out (held first: {held_first})"
+        );
         posted.heard(&answered);
         assert!(matches!(poll(&mut read), std::task::Poll::Ready(Ok(Ok(_)))));
     }
