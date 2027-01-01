@@ -469,6 +469,13 @@ impl DemoDialogs {
     }
 }
 
+/// The page `link` names in its fragment, as `#menus` or `#text-nodes`.
+fn linked_page(link: &str) -> Option<Page> {
+    let (_, name) = link.split_once('#')?;
+    let named = |page: &Page| page.title().to_lowercase().replace(' ', "-") == name;
+    PAGES.into_iter().find(named)
+}
+
 #[derive(Clone, Copy)]
 struct Pages {
     layout: DockingLayout<TabId>,
@@ -584,6 +591,15 @@ fn DemoShell() -> NodeId {
     let layout = pages.layout;
     let host = pages.host;
     switch_tabs_with_alt_q(host);
+    on_opened(move |opened| {
+        for with in opened.with {
+            if let OpenedWith::Link(link) = with
+                && let Some(page) = linked_page(&link)
+            {
+                pages.open(page, false);
+            }
+        }
+    });
     let drag_modifier = create_signal(None);
     provide_context(DragModifier {
         held: drag_modifier,

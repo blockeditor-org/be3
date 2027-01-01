@@ -20,6 +20,7 @@ use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::Openings;
 use be_lib_window_system::platform::{Lost, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime};
@@ -244,8 +245,14 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
     })?;
     let udev = UdevBackend::new(&name)?;
     let (stop, stopped) = make_ping()?;
-    let stopping = Stopping::listen(Waker::new(move || stop.ping()));
+    let waker = Waker::new(move || stop.ping());
+    let openings = Openings::listen(waker.clone());
+    let stopping = Stopping::listen(waker);
     handle.insert_source(stopped, move |_, _, session| {
+        for opened in openings.take() {
+            session.app.event(Event::Opened(opened));
+            session.pacer.ask();
+        }
         if let Some(left) = stopping.take() {
             session.app.stopped(left);
             session.pacer.ask();

@@ -127,6 +127,8 @@ fn put(connection: &RustConnection, root: XWindow, window: XWindow, step: Step) 
                 .send_event(false, window, EventMask::NO_EVENT, message)
                 .expect("close");
         }
-        Step::OpenLink | Step::TimeZone { .. } | Step::Stop => unreachable!("the system's"),
+        Step::OpenLink | Step::TimeZone { .. } | Step::Open | Step::Stop => {
+            unreachable!("the system's")
+        }
     }
 }

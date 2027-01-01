@@ -282,7 +282,7 @@ ours offers to install it. What makes it fit there:
   or at that of the build's server (`default_server`) goes to the root as the server's. A page that
   could not read its build knows no server: it says to reload, and leaves the link in the address. It opens in the page there is:
   in the address, now or as it changes, from an app (`open_root_page`), or as the system asks the
-  installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/web_links.rs`,
+  installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/links.rs`,
   and the root shows its dialog. One tab holds the files, so a second page would only wait. Any
   other link opens in the browser.
 

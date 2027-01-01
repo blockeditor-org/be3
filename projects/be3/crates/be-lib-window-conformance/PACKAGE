@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:libc-0.2.186",
                 "//third-party/rust:raw-window-handle-0.6.2",
@@ -33,6 +34,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:libc-0.2.186",
                 "//third-party/rust:raw-window-handle-0.6.2",
@@ -47,6 +49,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:libc-0.2.186",
                 "//third-party/rust:raw-window-handle-0.6.2",
@@ -61,6 +64,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:libc-0.2.186",
                 "//third-party/rust:raw-window-handle-0.6.2",
@@ -75,6 +79,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//third-party/rust:libc-0.2.186",
                 "//third-party/rust:raw-window-handle-0.6.2",

@@ -353,7 +353,7 @@ impl PushRelay {
 /// offers where the browser blocked it. Why it could not open one a notice says.
 fn open_root_page(context: &beui::native::Context, url: String) {
     #[cfg(target_arch = "wasm32")]
-    if crate::web_links::open(&url) != crate::web_links::Opened::Elsewhere {
+    if crate::links::open(&url) != crate::links::Opened::Elsewhere {
         return;
     }
     let asked = url.clone();

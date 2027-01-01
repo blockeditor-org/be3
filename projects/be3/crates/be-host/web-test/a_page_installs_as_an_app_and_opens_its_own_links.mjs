@@ -112,11 +112,20 @@ export default async function (test) {
     await ada.drive("click", "#host.contacts.offered.cancel");
     await ada.drive("key", "Escape");
     await ada.drive("wait", "not", 'Dialog "Contacts"');
-    const opened = await ada.page.evaluate(async (link) => {
-        const { link_opened } = await import(new URL("be_host.js", document.baseURI).href);
-        return Promise.all([link, "https://example.com/#contact/ABC"].map((link) => link_opened(link)));
-    }, `${server}/${new URL(link).hash}`);
-    expect("whether it opens its server's link, and another's", opened, [true, false]);
+
+    // The system hands the installed app's page the links it opens: its server's, and another's.
+    await ada.page.addInitScript(() => {
+        const launchQueue = { setConsumer: (launch) => (globalThis.launch = launch) };
+        Object.defineProperty(globalThis, "launchQueue", { value: launchQueue });
+    });
+    await ada.page.reload();
+    const launch = (targetURL) => ada.page.evaluate((targetURL) => globalThis.launch({ targetURL }), targetURL);
+    await test.until(() => ada.page.evaluate("Boolean(globalThis.launch)"), "the page to take launches");
+    await ada.drive("wait", "#file-tree.host-menu");
+    await launch("https://example.com/#contact/ABC");
+    await ada.drive("settle");
+    await ada.drive("wait", "not", "AlertDialog");
+    await launch(`${server}/${new URL(link).hash}`);
     await ada.drive("wait", 'AlertDialog "Connect?"');
 
     // A page that can't tell its server opens no link, which stays in the address for a reload.

@@ -18,6 +18,7 @@ be-host = { path = "../be-host" }
 be-host-recorder = { path = "../be-host-recorder" }
 be-host-root = { path = "../be-host-root" }
 be-host-server = { path = "../be-host-server" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }

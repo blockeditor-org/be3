@@ -61,6 +61,7 @@ pub enum Incoming {
     },
     Window(WindowReport),
     Controller(be_lib_window_system::controller::Controller),
+    Opened(be_lib_window_system::opened::Opened),
 }
 
 impl Incoming {
@@ -181,6 +182,7 @@ impl From<be_lib_window_system::event::Event> for Incoming {
             Event::FileDrag { window, drag } => Self::FileDrag { window, drag },
             Event::Window(report) => Self::Window(report),
             Event::Controller(controller) => Self::Controller(controller),
+            Event::Opened(opened) => Self::Opened(opened),
         }
     }
 }
@@ -256,6 +258,8 @@ pub(crate) enum Taken<'a> {
     Input(WindowId, &'a Input, f32, Option<Instant>),
     /// Files dragged over a window from outside it (`Program::file_drag`).
     Files(WindowId, &'a FileDrag),
+    /// `Program::opened`.
+    Opened(&'a be_lib_window_system::opened::Opened),
 }
 
 /// Offers the program `input`, in `window`'s points, as the window's physical pixels at their
@@ -330,6 +334,11 @@ impl Intake {
                 }
                 Incoming::Window(report) => self.reports.push(report),
                 Incoming::Controller(_) => {}
+                Incoming::Opened(opened) => {
+                    if !(drain.take)(Taken::Opened(&opened)) {
+                        be_lib_window_system::opened::tell(opened);
+                    }
+                }
                 Incoming::Layer {
                     layer,
                     input,
@@ -764,7 +773,7 @@ pub(crate) fn ends_something(incoming: &Incoming) -> bool {
     match incoming {
         Incoming::Input { input, .. } | Incoming::Layer { input, .. } => input_ends(input),
         Incoming::FileDrag { drag, .. } => !matches!(drag, FileDrag::Hovered),
-        Incoming::Window(_) => true,
+        Incoming::Window(_) | Incoming::Opened(_) => true,
         Incoming::Controller(_) => false,
     }
 }
