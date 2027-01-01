@@ -33,18 +33,20 @@ type Done = { id: string; size: number; mtime: number }
 /** Is this file still as the last build left it? */
 const ours = (file: string, was: Done | null) => { const st = fs.statSync(file, { throwIfNoEntry: false }); return !!st && !!was && st.size === was.size && st.mtimeMs === was.mtime }
 /** Removes what an earlier build wrote and this one doesn't have, unless someone else changed it since. */
+/** The files of the last build, if they are all as it left them. */
+export function untouched(c: Compiler): string[] | null { const old: string[] = c.store.meta('outputs') ?? []; return old.every(p => ours(path.resolve(c.root, p), c.store.meta('file ' + p))) ? old : null }
 export function sweep(c: Compiler, outs: Output[]): { path: string; kept: boolean }[] {
   const now = outs.map(o => o.path), old: string[] = c.store.meta('outputs') ?? [], gone = old.filter(p => !now.includes(p)).map(p => {
     const file = path.resolve(c.root, p), mine = ours(file, c.store.meta('file ' + p)), there = fs.existsSync(file)
     if (mine) { fs.unlinkSync(file); for (let d = path.dirname(file); d !== c.root && !fs.readdirSync(d).length; d = path.dirname(d)) fs.rmdirSync(d) }
     return { path: p, kept: there && !mine }
   })
-  c.store.save(() => c.store.set('outputs', now))
+  c.store.set('outputs', now)
   return gone
 }
 export type Written = { path: string; bytes: number; places: number; size: number; cut: boolean }
 type Plan = { file: string; path: string; id: string; size: number; writes: Write[] }
-/** Patches the files. The plan is stored before anything is written, so an interrupted build can be finished later. */
+/** Patches the files. The plan is stored before anything is written, so an interrupted build can be finished later. Saving the store says that this one was. */
 export function write(c: Compiler, outs: Output[], crash = 0): Written[] {
   const plans = outs.map((o): Plan => {
     const file = path.resolve(c.root, o.path), was: Done | null = c.store.meta('file ' + o.path)
@@ -54,17 +56,22 @@ export function write(c: Compiler, outs: Output[], crash = 0): Written[] {
   })
   // A file that only got shorter has nothing to write and still has to be cut.
   const long = (p: Plan) => (fs.statSync(p.file, { throwIfNoEntry: false })?.size ?? 0) > p.size, done = plans.map(p => ({ path: p.path, bytes: p.writes.reduce((n, w) => n + w.bytes.length, 0), places: p.writes.length, size: p.size, cut: long(p) })), busy = plans.filter(p => p.writes.length || long(p))
-  c.store.save(() => {
+  if (busy.length) {
     c.store.set('outputs', [...new Set([...(c.store.meta('outputs') ?? []), ...outs.map(o => o.path)])])
-    if (busy.length) c.store.set('journal', busy.map(p => ({ ...p, writes: p.writes.map(w => [w.off, w.bytes.toString('base64')]) })))
-  })
+    c.store.set('journal', busy.map(p => ({ ...p, writes: p.writes.map(w => [w.off, w.bytes.toString('base64')]) })))
+    c.store.save()
+  }
   if (crash === 1) process.exit(9)
   for (const p of busy) { apply(p.file, p.size, crash === 2 ? p.writes.slice(0, p.writes.length >> 1) : p.writes); if (crash === 2) process.exit(9) }
   finish(c, plans)
   return done
 }
 function finish(c: Compiler, plans: { file: string; path: string; id: string }[]) {
-  c.store.save(() => { for (const p of plans) { const s = fs.statSync(p.file); c.store.set('file ' + p.path, { id: p.id, size: s.size, mtime: s.mtimeMs }) } if (plans.length) c.store.set('journal', []) })
+  for (const p of plans) {
+    const s = fs.statSync(p.file), was: Done | null = c.store.meta('file ' + p.path)
+    if (was?.id !== p.id || was.size !== s.size || was.mtime !== s.mtimeMs) c.store.set('file ' + p.path, { id: p.id, size: s.size, mtime: s.mtimeMs })
+  }
+  if (c.store.meta('journal')?.length) c.store.set('journal', [])
 }
 /** Finishes a build that was interrupted. */
 export function recover(c: Compiler): boolean {

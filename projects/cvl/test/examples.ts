@@ -8,7 +8,7 @@ import path from 'node:path'
 const root = path.join(import.meta.dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), out = (f: string) => path.join(dir, 'out', f)
 for (const f of fs.readdirSync(path.join(root, 'examples'), { withFileTypes: true })) if (f.isFile()) fs.copyFileSync(path.join(root, 'examples', f.name), path.join(dir, f.name))
 const node = (...args: string[]) => { const r = spawnSync(process.execPath, args, { encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
-const cvl = (cmd: string, file: string, ...flags: string[]) => node(path.join(root, 'src/main.ts'), cmd, path.join(dir, file), ...flags)
+const cvl = (cmd: string, file: string, ...flags: string[]) => node(path.join(root, 'src/main.mjs'), cmd, path.join(dir, file), ...flags)
 const edit = (a: string, b: string) => { const f = path.join(dir, 'pig.cvl'), s = fs.readFileSync(f, 'utf8'); if (!s.includes(a)) throw new Error(`nothing to edit: ${a}`); fs.writeFileSync(f, s.replace(a, b)) }
 let bad = 0, n = 0
 const expect = (what: string, r: { code: number | null; text: string }, code: number, text: RegExp) => { n++; if (r.code !== code || !text.test(r.text)) { bad++; console.log(`WRONG: ${what}\n  wanted ${code} and ${text}\n  got ${r.code}: ${r.text}\n`) } }

@@ -4,6 +4,7 @@
 |---|---|
 | `src/syntax.ts` | Parser and formatter |
 | `src/core.ts` | Terms, evaluation, comparing and solving types |
+| `src/jit.ts` | Turns a definition that runs often while compiling into JavaScript |
 | `src/elab.ts` | Type checker |
 | `src/prims.ts` | The `#` operations that work while compiling |
 | `src/facts.ts` | The kinds of facts, how each is worked out, and how a mistake is printed |
@@ -11,19 +12,25 @@
 | `src/reflect.ts` | Turns a definition into the tree a target is given |
 | `src/link.ts` | Lays out the pieces of a compiled text, and works out what to write |
 | `src/build.ts` | Collects the files of the folder, writes them, finishes an interrupted build |
-| `src/cli.ts`, `src/main.ts` | The commands |
+| `src/cli.ts` | The commands |
+| `src/main.mjs` | Starts it: keeps the sources without their types in `~/.cache/cvl`, and starts again with a deeper stack if the code is nested too deeply |
 | `lib/` | The library, in the language |
 
 ## Facts
 
 A fact is a question and its answer, such as the type of one definition. While one is worked out, every other fact it
-asks for is recorded with a hash of the answer.
+asks for is recorded.
 
+0. If no file that was read has changed, and the files written are as they were left, the same build is done at once.
 1. A file whose size and time haven't changed isn't read. A changed one marks everything that might depend on it, along
    the recorded reads.
 2. A marked fact is redone only if an answer it read is different now. If its own answer comes out the same, nothing
    after it is redone.
 3. The whole store is dropped when the compiler's sources change.
+
+The store is one file, described at the top of `src/store.ts`. Facts have numbers, and what they read is rows of numbers, so opening
+it takes nothing apart. An answer is decoded only when something looks at it: to know whether it is the same, compare
+`Store.hash`.
 
 So a fact may only depend on what it asked for, and its answer may not depend on the order facts were asked in. A
 question that comes back to itself throws `Loop`; whoever catches it has to give the same answer from every side, as
@@ -34,6 +41,12 @@ A fact that reads everything below it makes the reads grow with the square of th
 of its neighbours.
 
 One answer depends on more than that: the layout of a compiled text (`image`), which starts from the last one.
+
+## Running code
+
+`ev` in `src/core.ts` interprets terms. A top-level definition that has run a few times is turned into JavaScript
+(`src/jit.ts`), which has to give exactly what `ev` gives. A change to one needs the same change in the other. `audit` and
+the random edits compare against a build that only interprets.
 
 ## Unfinished values
 
