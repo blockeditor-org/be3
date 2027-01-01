@@ -146,41 +146,62 @@ impl Document {
         self.layout_pass = self.layout_pass.wrapping_add(1);
     }
 
+    /// Laying one out can change what another holds, as a list does that shows a row again for
+    /// another of its items, so it goes on until there are none.
     pub(super) fn lay_out_boundaries(&mut self, ctx: &Context, rects: &Rects) {
         let mut windows = HashMap::default();
-        for boundary in self.arena.take_boundaries() {
-            if !self.arena.contains(boundary)
-                || !self.arena.unplaced(boundary)
-                || self.reached_pass.get(&boundary) == Some(&self.layout_pass)
-            {
-                continue;
+        let mut changed_again = Vec::new();
+        loop {
+            let boundaries = self.arena.take_boundaries();
+            if boundaries.is_empty() {
+                break;
             }
-            let (Some(placed), Some(held)) = (
-                rects.placed(&boundary),
-                self.placements.get(boundary).copied(),
-            ) else {
-                continue;
-            };
-            let transform = rects.transform(held.given.space);
-            let window = self.window_among(boundary, &mut windows);
-            let at_window = ctx.window_painter(window);
-            let state = PainterState {
-                origin: transform.offset,
-                scale: transform.scale,
-                space_clip: rects.space_clip(held.given.space),
-                raster: at_window.state().raster,
-                pixels_per_point: at_window.state().pixels_per_point,
-                ..held.given
-            };
-            let painter = Painter::resumed(ctx.clone(), state);
-            self.layout_parent = self.arena.parent(boundary);
-            let viewport = self.window_viewport(window);
-            let held = self.swap_window_viewport(viewport);
-            layout::lay_out_at(self, &painter, boundary, placed.rect, rects);
-            self.swap_window_viewport(held);
-            self.layout_parent = None;
-            self.placements.clear();
+            for boundary in boundaries {
+                if !self.arena.contains(boundary) || !self.arena.unplaced(boundary) {
+                    continue;
+                }
+                if self.reached_pass.get(&boundary) == Some(&self.layout_pass) {
+                    changed_again.push(boundary);
+                    continue;
+                }
+                self.lay_out_boundary(ctx, rects, boundary, &mut windows);
+            }
         }
+        self.arena.keep_boundaries(changed_again);
+    }
+
+    fn lay_out_boundary(
+        &mut self,
+        ctx: &Context,
+        rects: &Rects,
+        boundary: NodeId,
+        windows: &mut HashMap<NodeId, WindowId>,
+    ) {
+        let (Some(placed), Some(held)) = (
+            rects.placed(&boundary),
+            self.placements.get(boundary).copied(),
+        ) else {
+            return;
+        };
+        let transform = rects.transform(held.given.space);
+        let window = self.window_among(boundary, windows);
+        let at_window = ctx.window_painter(window);
+        let state = PainterState {
+            origin: transform.offset,
+            scale: transform.scale,
+            space_clip: rects.space_clip(held.given.space),
+            raster: at_window.state().raster,
+            pixels_per_point: at_window.state().pixels_per_point,
+            ..held.given
+        };
+        let painter = Painter::resumed(ctx.clone(), state);
+        self.layout_parent = self.arena.parent(boundary);
+        let viewport = self.window_viewport(window);
+        let held = self.swap_window_viewport(viewport);
+        layout::lay_out_at(self, &painter, boundary, placed.rect, rects);
+        self.swap_window_viewport(held);
+        self.layout_parent = None;
+        self.placements.clear();
     }
 }
 
