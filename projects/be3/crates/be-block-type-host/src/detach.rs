@@ -66,8 +66,8 @@ pub struct Had {
 
 /// What takes edits into commits on the server.
 pub trait Settles {
-    /// Has the server have all that this device made, and the edits of `blocks`, each with its type, that no
-    /// commit of theirs holds in one.
+    /// Has the server have all that waits to be sent, and the edits of `blocks`, each with its type,
+    /// that no commit holds in one: but for those of a block that does not open here.
     fn settle(&mut self, blocks: Vec<(Uuid, Uuid)>) -> Asked<'_, Result<(), ClientError>>;
 }
 
@@ -181,11 +181,13 @@ pub async fn gather<S: ObjectStore>(
         });
         let all: Vec<Uuid> = found.files.iter().map(|summary| summary.id).collect();
         let open: HashSet<Uuid> = from.with_open_edits(&all).await?.into_iter().collect();
+        // What this device alone has of a block of another's would go with the account too.
+        let unsealed = from.unsealed_here();
+        let others = unsealed.iter().filter(|summary| !all.contains(&summary.id));
         let mut settled = Vec::new();
-        for summary in found
-            .files
-            .iter()
-            .filter(|summary| open.contains(&summary.id))
+        for summary in (found.files.iter())
+            .filter(|summary| open.contains(&summary.id) || from.is_unsealed_here(summary.id))
+            .chain(others)
         {
             let here = here.entry(summary.id).or_default();
             here.opened += 1;
@@ -200,7 +202,7 @@ pub async fn gather<S: ObjectStore>(
         if again {
             continue;
         }
-        return Ok(whole(from, found, &here));
+        return whole(from, found, &here);
     }
 }
 
@@ -220,14 +222,20 @@ fn whole<S: ObjectStore>(
     from: &Peer<S>,
     mut found: Found,
     here: &HashMap<Uuid, Here>,
-) -> Result<Found, Vec<Lacking>> {
+) -> Result<Result<Found, Vec<Lacking>>, ClientError> {
     let mut lacking = std::mem::take(&mut found.lacking);
-    for summary in &found.files {
+    let all: HashSet<Uuid> = found.files.iter().map(|summary| summary.id).collect();
+    let others = from.held_summaries();
+    let others = others.iter().filter(|summary| !all.contains(&summary.id));
+    for summary in found.files.iter().chain(others) {
         let block = summary.id;
         let here = here.get(&block);
         let edited = here.is_some_and(|here| here.times > TRIES || here.opened > TRIES);
-        let why = here.and_then(|here| here.why);
-        if let Some(why) = why.or(edited.then_some(Why::Unsaved)) {
+        let why = match here.and_then(|here| here.why) {
+            Some(why) => Some(why),
+            None => kept_here(from, block)?.or(edited.then_some(Why::Unsaved)),
+        };
+        if let Some(why) = why {
             let name = name_of(from, summary);
             lacking.push(Lacking { block, name, why });
         }
@@ -255,10 +263,19 @@ fn whole<S: ObjectStore>(
             lacking.push(Lacking { block, name, why });
         }
     }
-    match lacking.is_empty() {
+    Ok(match lacking.is_empty() {
         true => Ok(found),
         false => Err(lacking),
+    })
+}
+
+/// Why what this device alone has of `block` can't be given to another account, if it has any: it
+/// does not read, or no commit holds it.
+fn kept_here<S: ObjectStore>(from: &Peer<S>, block: Uuid) -> Result<Option<Why>, ClientError> {
+    if let Err(error) = from.check_reads(block) {
+        return Why::of(error).map(Some);
     }
+    Ok(from.is_unsealed_here(block).then_some(Why::Unsaved))
 }
 
 /// Gives `to`, a local account that has nothing yet, the files `found` in `from`, which is called
@@ -273,6 +290,12 @@ pub async fn detach<S: ObjectStore>(
     let (mut made, mut carried) = (Vec::new(), Vec::new());
     let mut lacking = Vec::new();
     for summary in &found.files {
+        // Edited since it was gathered.
+        if let Some(why) = kept_here(from, summary.id)? {
+            let (block, name) = (summary.id, name_of(from, summary));
+            lacking.push(Lacking { block, name, why });
+            continue;
+        }
         let at = own.iter().position(|own| *own == summary.id);
         let brought: Result<(), ClientError> = async {
             match at {

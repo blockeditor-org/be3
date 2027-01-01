@@ -107,7 +107,9 @@ What doesn't come: settings, display and input profiles, and open tabs, for whic
 
 Same files on both sides, deletions among them (deleted there and not changed here stays deleted; changed here comes
 back), files made on either side, files shared with the account, and those handed over from another account. Files moved on one
-side: so far a file that is there stays where it is there, and what was made below it goes with it.
+side: so far a file that is there stays where it is there, and what was made below it goes with it. Where a file was at
+the detach is in the local account's own signed log, whose first record places it there and to which local moves add none:
+so a move here is told from a move there with nothing more to keep.
 
 Moving a file over from the other account: A offers it (`Peer::transfer`), B accepts, moves it to its own files and takes
 A's grant away. The move has to be sent (`send_parent`), never kept for later, and none may wait already, or A keeps the

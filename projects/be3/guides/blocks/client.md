@@ -895,12 +895,15 @@ sends it. `Peer::write` does both.
   (`Settles`), then fetches each file whole (`Peer::fetch_whole`): every version its history lists, and what it
   holds for good, which of an account on a server only the server knows (`Query::HeldForGood`). It lists again
   until the server has nothing newer. What it fetched stays in the store, so after a stop it goes on from
-  there. A file that can't be had, that others don't stop writing to (`TRIES`), or that has changes the
+  there. What the host takes into commits includes the edits a kill left on this device alone (`Peer::unsealed_here`),
+  of a block that stays too, as they would go with the account. A file that can't be had, that others don't stop
+  writing to (`TRIES`), or a block with changes that do not read, that no commit takes or that the
   server doesn't take is named (`Lacking`), and nothing is detached. `detach` then gives the local account
   everything in one write (`Peer::carry`), what lay in My files and Unfiled in its own, under a new
   data key, so that what is written here later opens to nobody the file was shared with. The
   versions the server thinned the history between are named by no commit that is here, so the local
-  account keeps their list (`Table::Older`). It keeps who the account was too (`Peer::keep_former`), whose entries say "You".
+  account keeps their list (`Table::Older`), written after the rest, as is that a chat is only read: cut off
+  between, the next try first forgets what the local account got. It keeps who the account was too (`Peer::keep_former`), whose entries say "You".
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the
