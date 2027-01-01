@@ -708,6 +708,9 @@ pub fn CompositeEntry<K>(
     press_clicks: bool,
     on_click: Callback<()>,
     on_activate: Callback<()>,
+    /// Hears the second press of a double click, after its click. What the item holds can't hear
+    /// it for itself: on the HTML core the click would end there (`Press`).
+    on_double_click: Callback<()>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
     /// Hears a mouse or a pen move over the item, not the item come under one that rests: what
@@ -828,6 +831,9 @@ where
             (false, _) => {}
             (true, true) => activate(),
             (true, false) => click(),
+        }
+        if press.clicks == 2 && !disabled.get_untracked() {
+            on_double_click.call(());
         }
     });
     let gesture = press.on_pressed_change(active);
