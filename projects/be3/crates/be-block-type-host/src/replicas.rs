@@ -10508,7 +10508,28 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     }
     // Of a stash the server took no more than of what it was made on.
     let left = on.and_then(|on| peer.left_head(block, on));
-    let (resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    let (mut resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    // A stash made on a replacement holds a head the replica's own lacks: merged from that head,
+    // it is the stash on it.
+    if let (Resume::Publish { from }, Some(theirs)) = (&resume, remote)
+        && local != on
+        && match on {
+            Some(on) => {
+                peer.commits().is_ancestor(theirs, on)? != be_block_store::Descent::Yes
+            }
+            None => true,
+        }
+    {
+        let unanswered = peer.commits().unanswered(*from)?;
+        resume = Resume::Merge {
+            base: remote,
+            ours: *from,
+            theirs,
+            unanswered: (unanswered.iter())
+                .map(|held| (held.origin, held.through))
+                .collect(),
+        };
+    }
     Ok((resume, shared.filter(|_| !named)))
 }
 

@@ -1209,6 +1209,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The last such, sent or not, which the session's order goes on beside until this replica is
     /// on another or the order starts from it.
     head_beside: Option<CommitId>,
+    /// The commit of the last replacement the order holds past the seal, whose content is the
+    /// order's through there: it may hold a head that seal does not.
+    replaced_by: Option<CommitId>,
     /// The last head another's seal made of the order that this replica took as its own unread,
     /// so this device may not hold it.
     head_unread: Option<CommitId>,
@@ -1795,6 +1798,7 @@ where
             head_kept,
             head_beside: head_kept,
             head_unread: None,
+            replaced_by: None,
             kept_on: opened.kept_on,
             kept_content: None,
             before: None,
@@ -3414,6 +3418,7 @@ where
         self.sealed_at(sequence);
         self.base = Some(head);
         self.ordered = None;
+        self.replaced_by = None;
         self.boundaries
             .retain(|boundary| boundary.through > sequence);
         while self
@@ -4060,7 +4065,7 @@ where
         };
         let on = self.ordered.as_ref().map(|ordered| ordered.commit);
         self.stash_through(
-            on.or(self.base),
+            on.or(self.replaced_by).or(self.base),
             content,
             Some(through),
             AfterStash::Ordered { through },
@@ -4982,6 +4987,7 @@ where
         self.base = Some(commit);
         self.boundaries.clear();
         self.ordered = None;
+        self.replaced_by = None;
         self.replaced_at = sequence;
         self.history.restart();
         self.restarted_at = Some(commit);
@@ -5004,6 +5010,7 @@ where
             self.confirmed = content;
         }
         self.ordered = None;
+        self.replaced_by = Some(commit);
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
@@ -5491,6 +5498,7 @@ where
             self.restarted_at = Some(commit);
             self.log.clear();
             self.base = Some(commit);
+            self.replaced_by = None;
             if !carried {
                 self.sealed = op.sequence;
                 self.sealed_state = self.confirmed.session_state();
@@ -5521,6 +5529,7 @@ where
                     keep: None,
                 });
             }
+            self.replaced_by = Some(commit);
             self.clear_history();
             self.drop_unconfirmed();
             self.lacking.replaced();
