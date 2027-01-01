@@ -26,6 +26,7 @@ use crate::grid::Grid;
 use crate::sort::{BlockLabels, sort_value};
 use crate::table::{TableView, value_block_filter};
 
+mod a_cell_pressed_is_named_in_the_formula_typed;
 mod a_column_fits_what_it_holds;
 mod a_column_is_drawn_wider_and_its_width_is_kept;
 mod a_column_is_worked_out_and_a_cell_typed_over_it;
@@ -34,6 +35,7 @@ mod a_date_and_numbered_words_alone_are_counted_on;
 mod a_deleted_choice_is_copied_as_itself_and_never_as_what_it_shows;
 mod a_finger_selects_scrolls_and_draws_the_selection_wider;
 mod a_formula_follows_the_cells_it_reads;
+mod a_formula_is_typed_by_names_that_are_suggested;
 mod a_formula_past_the_end_makes_the_rows_it_names;
 mod a_formula_reads_another_table;
 mod a_highlight_and_a_color_show_on_the_cells_selected;
@@ -56,7 +58,9 @@ mod rows_are_sorted_and_filtered_by_what_formulas_come_to;
 mod styles_go_along_as_cells_are_copied_and_filled;
 mod text_from_another_program_is_pasted_and_what_does_not_fit_is_marked;
 mod the_corner_of_the_selection_fills_on;
+mod the_formula_of_a_column_is_typed_over_its_head;
 mod the_menu_of_the_cells_opens_by_a_secondary_press_or_a_key;
+mod totals_stand_below_the_columns;
 mod typing_starts_in_the_cell_and_enter_or_tab_go_on;
 mod value_picker_filter_is_exact;
 
@@ -104,6 +108,14 @@ fn words(rows: &[&[&str]]) -> (BeuiTest<TableRoot>, Vec<Uuid>) {
     let (mut harness, ids) = table(&fields.collect::<Vec<_>>());
     fill(&mut harness, &ids, rows);
     (harness, ids)
+}
+
+/// A table of numbers, in which Cost is there to be worked out.
+fn numbers() -> (BeuiTest<TableRoot>, Vec<Uuid>) {
+    let kinds = ["Each", "Seats", "Cost"].map(|name| (name, DatabaseFieldType::Number));
+    let (mut harness, fields) = table(&kinds);
+    fill(&mut harness, &fields, &[&["2", "3"], &["5", "7"]]);
+    (harness, fields)
 }
 
 /// Puts these texts in the cells, as if they were typed there.

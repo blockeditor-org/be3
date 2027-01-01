@@ -1,11 +1,14 @@
 //! A table's cells in a `DataGrid`: what each shows, and what an edit does to the table.
 
 use be_sdk_beui::beui::clipboard::ClipFormat as _;
-use be_sdk_beui::beui::icons::{ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_EYE_OFF, ICON_X};
+use be_sdk_beui::beui::icons::{
+    ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_EYE_OFF, ICON_SIGMA, ICON_SQUARE_FUNCTION, ICON_X,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_database::{ChoiceColors, color_of, use_choice_colors};
+use be_sdk_formula::{Function, letters};
 use be_sdk_ui_database::{cell_text, held_text, misfit};
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
@@ -14,11 +17,13 @@ use be_type_database::style::CellAlign;
 use uuid::Uuid;
 
 use crate::clip::CopiedCells;
-use crate::sort::{BlockLabels, column_name};
+use crate::sort::BlockLabels;
 use crate::styles::style_actions;
-use crate::table::{Line, TableView};
+use crate::table::typing::formulas;
+use crate::table::{Line, TOTALS, TableView};
 
 const PARTS: &str = "database-view";
+const TYPED_OVER: &str = "Typed over the column's formula";
 
 /// The table as a grid of cells, whose head stays in view as the scroll around it goes down.
 #[component]
@@ -33,6 +38,11 @@ pub fn Grid(data: TableView) -> NodeId {
             <ColumnItems data={data} of={of} />
         }
     });
+    let total_items = RenderFn::new(move |of: ReadSignal<Uuid>| {
+        view! {
+            <TotalItems data={data} of={of} />
+        }
+    });
     view! {
         <DataGrid
             @node_ref={&cells}
@@ -40,6 +50,7 @@ pub fn Grid(data: TableView) -> NodeId {
             source={source(data)}
             label="Table"
             column_items={items}
+            total_items
             parts_test_id={PARTS}
         />
     }
@@ -53,10 +64,11 @@ pub fn CellsMenu(data: TableView) -> NodeId {
     }
 }
 
-fn source(data: TableView) -> GridSource<Line, Uuid> {
+pub(crate) fn source(data: TableView) -> GridSource<Line, Uuid> {
     let colors = use_choice_colors();
     GridSource {
         column: Func::new(move |id: Uuid| column(data, id)),
+        number: Func::new(move |line: Line| data.index(line) + 1),
         value: Func::new(move |(line, id): (Line, Uuid)| {
             let (row, working) = match line {
                 Line::Row(row) => (data.row(row), data.working(row, id)),
@@ -67,13 +79,20 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
                     .with(|labels| value(row.as_deref(), field, labels, colors))
             });
             let value = value.unwrap_or_default();
+            let of_column = data.with_field(id, |field| field.formula.is_some()) == Some(true);
+            let typed_over = match &working {
+                Some(working) => !working.is_of_column,
+                None => of_column && matches!(line, Line::Row(_)),
+            };
+            let note = (of_column && typed_over).then(|| TYPED_OVER.to_owned());
             match working.and_then(|working| working.error) {
                 Some(error) => GridValue {
                     text: error.code().to_owned(),
                     wrong: Some(error.message()),
+                    note,
                     ..value
                 },
-                None => value,
+                None => GridValue { note, ..value },
             }
         }),
         takes: Func::new(move |(line, id): (Line, Uuid)| data.takes(line, id)),
@@ -83,6 +102,19 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
             name: CopiedCells::FORMAT,
             copied: Func::new(move |area: GridArea| Some(data.copied(area).to_item())),
         }),
+        formulas: Some(formulas(data)),
+        totals: Some(GridTotals {
+            shown: create_memo(move || data.has_totals()),
+            of: Func::new(move |id: Uuid| {
+                let total = data.total(id)?;
+                Some(GridTotal {
+                    name: total.name.to_owned(),
+                    is_usual: total.function == Function::Sum,
+                    text: total.text,
+                    wrong: total.wrong,
+                })
+            }),
+        }),
         on_edit: Callback::new(move |edit: GridEdit<Line, Uuid>| done(data, edit)),
     }
 }
@@ -90,6 +122,9 @@ fn source(data: TableView) -> GridSource<Line, Uuid> {
 fn done(data: TableView, edit: GridEdit<Line, Uuid>) {
     match edit {
         GridEdit::Typed { row, column, text } => data.type_cell(row, column, &text),
+        GridEdit::Formula { column, text } => {
+            data.type_formula(None, column, text.trim_start_matches('='));
+        }
         GridEdit::Toggled { row, column } => data.toggle(row, column),
         GridEdit::Cleared(area) => data.clear(&area),
         GridEdit::Pasted { area, item } => {
@@ -110,7 +145,7 @@ fn column(data: TableView, id: Uuid) -> GridColumn {
     let sorted = data.sort.get().filter(|(column, _)| column.id() == id);
     let column = data.with_field(id, |field| GridColumn {
         label: match data.position(id) {
-            Some(position) => format!("{}  {}", column_name(position), field.name),
+            Some(position) => format!("{}  {}", letters(position), field.name),
             None => field.name.clone(),
         },
         name: field.name.clone(),
@@ -119,6 +154,7 @@ fn column(data: TableView, id: Uuid) -> GridColumn {
             SortDirection::Ascending => GridSort::Ascending,
             SortDirection::Descending => GridSort::Descending,
         }),
+        worked_out: field.formula.is_some(),
     });
     column.unwrap_or_default()
 }
@@ -157,6 +193,7 @@ fn value(
             Some(DatabaseValue::Color(color)) => Some(color_of(*color).into()),
             _ => None,
         },
+        note: None,
         look: GridLook {
             bold: style.bold,
             italic: style.italic,
@@ -188,6 +225,10 @@ fn ColumnItems(data: TableView, of: ReadSignal<Uuid>) -> Children<MenuItem> {
             .map(|(_, direction)| direction)
     });
     let title = create_memo(move || data.title_field.get() == Some(of.get()));
+    let cells = source(data);
+    let works_out =
+        create_memo(move || !data.table_read_only.get() && data.takes_formula(of.get()));
+    let totals = create_memo(move || data.has_totals());
     view! {
         <MenuItem
             label="Sort ascending"
@@ -215,6 +256,23 @@ fn ColumnItems(data: TableView, of: ReadSignal<Uuid>) -> Children<MenuItem> {
             on_click={move || sort(None)}
         />
         <MenuItem
+            label="Formula for every row"
+            glyph=ICON_SQUARE_FUNCTION
+            separated=true
+            disabled={move || !works_out.get()}
+            @test_id={"database-view.column.formula"}
+            on_click={move || data.cells.type_formula(cells, of.get_untracked())}
+        />
+        <MenuItem label="Total" glyph=ICON_SIGMA disabled={locked}>
+            <TotalItems data={data} of={of} />
+        </MenuItem>
+        <MenuItem
+            label={move || if totals.get() { "Hide totals" } else { "Show totals" }.to_owned()}
+            disabled={locked}
+            @test_id={"database-view.column.totals"}
+            on_click={move || data.show_totals(!totals.get_untracked())}
+        />
+        <MenuItem
             label="Hide"
             glyph=ICON_EYE_OFF
             separated=true
@@ -225,6 +283,40 @@ fn ColumnItems(data: TableView, of: ReadSignal<Uuid>) -> Children<MenuItem> {
                     data.set_hidden(column, true);
                 }
             }}
+        />
+    }
+}
+
+/// What may stand below a column.
+#[component]
+fn TotalItems(data: TableView, of: ReadSignal<Uuid>) -> Children<MenuItem> {
+    view! {
+        <ForEach value={(0..TOTALS.len()).collect::<Vec<usize>>()}>|at: usize| {
+            let (function, name) = TOTALS[at];
+            view! {
+                <TotalItem data={data} of={of} function={Some(function)} name />
+            }
+        }</ForEach>
+        <TotalItem data={data} of={of} function={None::<Function>} name="None" />
+    }
+}
+
+#[component]
+fn TotalItem(
+    data: TableView,
+    of: ReadSignal<Uuid>,
+    function: Option<Function>,
+    name: &'static str,
+) -> MenuItem {
+    let held = create_memo(move || data.totals.with(|totals| totals.get(&of.get()).copied()));
+    view! {
+        <MenuItem
+            label={name}
+            checked={move || Some(held.get() == function)}
+            radio=true
+            disabled={data.view_read_only}
+            @test_id={format!("database-view.total.{}", name.to_lowercase())}
+            on_click={move || data.set_total(of.get_untracked(), function)}
         />
     }
 }

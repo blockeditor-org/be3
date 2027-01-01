@@ -12,7 +12,7 @@ use super::{GridArea, GridKey, GridValue, Sheet};
 
 /// What the face of a row's head is drawn from.
 pub struct GridRowHeadHandle {
-    /// Which row it is, counted from 1.
+    /// Which row it is ([`GridSource::number`](super::GridSource::number)).
     pub number: Memo<String>,
     /// Whether any of its cells is selected.
     pub chosen: Memo<bool>,
@@ -51,7 +51,7 @@ where
     C: GridKey + Display,
 {
     let selection = sheet.selection;
-    let number = create_memo(move || (position.get() + 1).to_string());
+    let number = create_memo(move || sheet.source.number.call(key.get()).to_string());
     let chosen = create_memo(move || {
         let position = position.get();
         sheet.chosen.of(&position, |held| held.of_row(position))
@@ -206,8 +206,8 @@ where
         }
         value.with(|value| {
             node.set_label(said(value));
-            if let Some(wrong) = &value.wrong {
-                node.set_description(wrong.as_str());
+            if let Some(said) = value.wrong.as_ref().or(value.note.as_ref()) {
+                node.set_description(said.as_str());
             }
         });
         node.set_selected(state.get() != GridCellState::default());

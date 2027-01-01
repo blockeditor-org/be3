@@ -7,7 +7,7 @@ use beui_view::reactive::*;
 use beui_view::types::{BackGesture, Key, KeyPhase};
 
 use crate::layer_stack::on_back;
-use crate::{TextAreaGeometry, TextInput, TextInputHandle, TextRowHandle};
+use crate::{TextAreaGeometry, TextInput, TextInputApi, TextInputHandle, TextRowHandle};
 
 /// How a [`NameField`] was left.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,7 @@ impl NameEnd {
 /// everything selected unless it begins with what was typed already (`select`), and tells `on_end` once how it was left; the caller then takes it away.
 #[component]
 pub fn NameField(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<TextInputApi>,
     name: String,
     #[prop(default = String::from("Name"))] label: Prop<String>,
     #[prop(default = true)] select: bool,
@@ -85,6 +86,7 @@ pub fn NameField(
     let built = view! {
         <TextInput
             @node_ref=&field
+            api
             value={Binding::new(name, move |text: String| *changed.borrow_mut() = text)}
             placeholder={String::new()}
             label

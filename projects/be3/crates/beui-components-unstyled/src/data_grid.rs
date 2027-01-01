@@ -3,6 +3,7 @@
 //! says what each holds and does what is edited ([`GridSource`]).
 
 use std::fmt::Display;
+use std::ops::Range;
 
 use accesskit::{Action as Does, Node, Role};
 use beui_view::primitives::*;
@@ -12,28 +13,37 @@ use beui_view::types::{
 };
 
 use crate::actions::action_scope;
-use crate::{Drag, Press};
+use crate::{Drag, Press, TextInputApi};
 
 mod actions;
 mod cells;
+mod formula;
 mod head;
 mod keys;
 mod over;
 mod selection;
 mod text;
+mod totals;
 
 pub use actions::DataGridItems;
 pub use cells::{GridCellHandle, GridCellState, GridRowHeadHandle};
+pub use formula::{
+    GridFormula, GridFormulas, GridNamed, GridReference, GridSuggestion, GridSuggestionHandle,
+    GridSuggestionsHandle, GridTyping,
+};
 pub use head::{GridHeadHandle, GridWidthItems};
 pub use over::GridFieldHandle;
 pub use selection::{GridArea, GridKey, GridPick, GridReach, GridSelection};
 pub use text::{cells_to_text, text_to_cells};
+pub use totals::{GridTotal, GridTotalHandle, GridTotals};
 
 use cells::{Chosen, Row};
+use formula::{Pointed, References};
 use head::Head;
 use keys::GoOn;
 use over::{Filling, Selected, Typing};
 use selection::{Editing, MenuAt};
+use totals::Totals;
 
 /// What a cell holds.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -48,6 +58,9 @@ pub struct GridValue {
     pub wrong: Option<String>,
     /// The colour it names, shown before its text.
     pub swatch: Option<Color>,
+    /// What there is to say of it that is nothing wrong, such as that it is not worked out as the
+    /// rest of its column is.
+    pub note: Option<String>,
     pub look: GridLook,
 }
 
@@ -85,6 +98,8 @@ pub struct GridColumn {
     pub label: String,
     pub width: f32,
     pub sorted: Option<GridSort>,
+    /// Whether its cells are worked out from a formula.
+    pub worked_out: bool,
 }
 
 /// What is done to a grid's cells. Each is one step to undo.
@@ -92,6 +107,11 @@ pub struct GridColumn {
 pub enum GridEdit<R, C> {
     Typed {
         row: R,
+        column: C,
+        text: String,
+    },
+    /// The formula of the whole column.
+    Formula {
         column: C,
         text: String,
     },
@@ -129,6 +149,8 @@ pub struct GridFormat {
 /// What a grid shows and who changes it.
 pub struct GridSource<R: 'static, C: 'static> {
     pub column: Func<C, GridColumn>,
+    /// Which row it is, counted from 1, whatever the order they are shown in.
+    pub number: Func<R, usize>,
     pub value: Func<(R, C), GridValue>,
     /// Whether the cell takes what is typed in it.
     pub takes: Func<(R, C), bool>,
@@ -137,6 +159,8 @@ pub struct GridSource<R: 'static, C: 'static> {
     /// Whether the columns' widths take none.
     pub widths_read_only: Memo<bool>,
     pub format: Option<GridFormat>,
+    pub formulas: Option<GridFormulas<R, C>>,
+    pub totals: Option<GridTotals<C>>,
     pub on_edit: Callback<GridEdit<R, C>>,
 }
 
@@ -162,6 +186,8 @@ pub struct GridMetrics {
     /// How wide a column's head is to show all it says, and a cell to show all it holds.
     pub head_width: Func<GridColumn, f32>,
     pub cell_width: Func<GridValue, f32>,
+    /// What the cells are scrolled across in.
+    pub view: NodeRef,
 }
 
 /// What a grid's face shows beside its cells.
@@ -174,6 +200,10 @@ pub struct DataGridHandle<C: 'static> {
     pub fit: Callback<C>,
     /// The button that opens it.
     pub column_button: Memo<Option<NodeRef>>,
+    /// The column whose total's menu is open, closed by setting none.
+    pub total_menu: Signal<Option<C>>,
+    /// The total it is of.
+    pub total_button: Memo<Option<NodeRef>>,
     /// Where the menu of the cells is open in `body`, closed by setting none.
     pub cells_menu: Signal<Option<Vec2>>,
     pub body: NodeRef,
@@ -199,6 +229,12 @@ pub struct GridFace {
     pub handle: BuildFn<NodeId>,
     /// The field a cell is typed in.
     pub field: RenderFn<GridFieldHandle, NodeId>,
+    /// What shows that cells are named in a formula, in the colour of that name.
+    pub reference: RenderFn<usize, NodeId>,
+    /// What stands below the field a formula is typed in, and a name in it.
+    pub suggestions: RenderFn<GridSuggestionsHandle, NodeId>,
+    pub suggestion: RenderFn<GridSuggestionHandle, NodeId>,
+    pub total: RenderFn<GridTotalHandle, NodeId>,
 }
 
 /// A grid on screen: what it shows, and where its cells are.
@@ -221,6 +257,8 @@ struct Sheet<R: 'static, C: 'static> {
     menu: Signal<Option<C>>,
     /// The button that opens it.
     menu_at: Signal<Option<NodeRef>>,
+    total_menu: Signal<Option<C>>,
+    total_at: Signal<Option<NodeRef>>,
     cells_menu: Signal<MenuAt>,
     /// Where the selection goes as the cell typed in is left.
     then: Signal<Option<GoOn>>,
@@ -233,6 +271,15 @@ struct Sheet<R: 'static, C: 'static> {
     chosen: Selector<usize, Chosen>,
     /// The picked cell, where it is drawn.
     active: Signal<Option<NodeId>>,
+    /// The field a cell is typed in, while one is.
+    field: ComponentRef<TextInputApi>,
+    /// What there is to say of the formula typed, or of the picked cell's.
+    formula: Memo<Option<GridFormula>>,
+    /// The name suggested that a key would take, and whether keys went to it.
+    suggested: Signal<(usize, bool)>,
+    pointed: Signal<Pointed>,
+    /// What of the formula typed a cell pressed takes the place of.
+    pointing: Memo<Option<Range<usize>>>,
 }
 
 impl<R, C> Clone for Sheet<R, C> {
@@ -277,7 +324,8 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             let ends = ends.collect::<Vec<f32>>();
             std::iter::once(metrics.row_head).chain(ends).collect()
         });
-        Self {
+
+        let sheet = Self {
             selection,
             source,
             metrics,
@@ -289,6 +337,8 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             touched: create_signal(false),
             menu: create_signal(None),
             menu_at: create_signal(None),
+            total_menu: create_signal(None),
+            total_at: create_signal(None),
             cells_menu: create_signal(None),
             then: create_signal(None),
             across: create_signal(None),
@@ -299,6 +349,16 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
                 picked: selection.cursor(),
             }),
             active: create_signal(None),
+            field: ComponentRef::new(),
+            formula: create_memo(|| None),
+            suggested: create_signal((0, false)),
+            pointed: create_signal(None),
+            pointing: create_memo(|| None),
+        };
+        Self {
+            formula: sheet.watch_formula(),
+            pointing: sheet.watch_pointing(),
+            ..sheet
         }
     }
 
@@ -428,13 +488,7 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
 
     /// Types in the picked cell where it is, over what it holds if something was `typed`.
     fn edit(&self, typed: Option<String>) {
-        if let Some((row, column)) = self.picked()
-            && self.takes(row, column)
-        {
-            self.selection
-                .editing
-                .set(Some(Editing { row, column, typed }));
-        }
+        self.selection.type_in_cell(self.source, typed);
     }
 
     fn picked(&self) -> Option<(R, C)> {
@@ -454,13 +508,20 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
         marked
     }
 
-    fn press(&self, press: PointerPress, spot: Spot) {
+    /// Presses what is there, and returns the cell it then is that is named in a formula.
+    fn press(&self, press: PointerPress, spot: Spot) -> Option<(usize, usize)> {
+        if let Spot::Cell { row, column, .. } = spot
+            && self.point(GridNamed::Cells(GridArea::cell(row, column)))
+        {
+            return Some((row, column));
+        }
         let extend = press.modifiers.shift;
         self.touched.set(press.touch);
         match spot {
             Spot::Row(row) => self.selection.select_row(row, extend),
             Spot::Cell { row, column, .. } => self.go(row, column, extend),
         }
+        None
     }
 
     fn click(&self, press: PointerPress) {
@@ -468,8 +529,8 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             return;
         };
         let alone = self.selection.area.get_untracked();
-        if press.touch {
-            self.press(press, spot);
+        if press.touch && self.press(press, spot).is_some() || self.is_typed_in() {
+            return;
         }
         let Spot::Cell { row, column, into } = spot else {
             return;
@@ -483,6 +544,10 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
         if (press.clicks == 2 || again) && !marked {
             self.edit(None);
         }
+    }
+
+    fn is_typed_in(&self) -> bool {
+        self.selection.editing.with_untracked(Option::is_some)
     }
 
     /// What a fill from `area` drawn to this point is over: as far as it, down or across, whichever
@@ -544,6 +609,8 @@ where
         column_menu: sheet.menu,
         fit: Callback::new(move |column: C| sheet.fit(column)),
         column_button: create_memo(move || sheet.menu_at.get()),
+        total_menu: sheet.total_menu,
+        total_button: create_memo(move || sheet.total_at.get()),
         cells_menu: sheet.cells_menu,
         body: sheet.body,
     })
@@ -603,10 +670,12 @@ where
             sheet.edit(Some(text));
         }
     };
+    let totals = create_memo(move || source.totals.is_some_and(|totals| totals.shown.get()));
     view! {
         <Interactive
             @node_ref=&keyboard
             focusable=true
+            press_focus={move || sheet.pointing.with(Option::is_none)}
             on_key={move |press: KeyPress| keys::over_cells(&sheet, press)}
             on_text={typed}
         >
@@ -615,6 +684,11 @@ where
                     <Head sheet />
                 </ListItem>
                 <Body sheet />
+                <Show value={totals}>
+                    <ListItem sticky=Sticky::End>
+                        <Totals sheet />
+                    </ListItem>
+                </Show>
             </List>
         </Interactive>
     }
@@ -629,6 +703,8 @@ where
     let selection = sheet.selection;
     let row = sheet.metrics.row;
     let from_head = create_signal(false);
+    // Where the cells named in a formula are drawn from.
+    let named_from = create_signal(None::<(usize, usize)>);
     let press = Press::new()
         .on_press(move |press: PointerPress| {
             if press.touch {
@@ -636,7 +712,7 @@ where
             }
             if let Some(spot) = sheet.spot(press.pos) {
                 from_head.set(matches!(spot, Spot::Row(_)));
-                sheet.press(press, spot);
+                named_from.set(sheet.press(press, spot));
             }
         })
         .on_click_at(move |press: PointerPress| sheet.click(press))
@@ -661,6 +737,13 @@ where
             if press.touch {
                 return;
             }
+            if let Some((row, column)) = named_from.get_untracked() {
+                if let Some(to) = sheet.cell_at(press.pos) {
+                    let area = GridArea::cell(row, column).with(to.0, to.1);
+                    sheet.point(GridNamed::Cells(area));
+                }
+                return;
+            }
             match sheet.cell_at(press.pos) {
                 Some((row, _)) if from_head.get_untracked() => selection.select_row(row, true),
                 Some((row, column)) => selection.reach_to(row, column),
@@ -669,6 +752,11 @@ where
         })
         .repeat(true)
         .press(press);
+    let named = create_memo(move || sheet.formula.with(Option::is_some));
+    let typed_in = create_memo(move || {
+        let editing = selection.editing.get();
+        editing.filter(|editing| editing.row.is_some())
+    });
     view! {
         <Interactive presses={drag.presses()} on_pointer={drag.on_pointer()}>
             <Layers @node_ref={&sheet.body}>
@@ -679,13 +767,16 @@ where
                 >|key: ReadSignal<R>, position: ReadSignal<usize>|
                     <Row sheet key position />
                 </VirtualList>
+                <Show value={named}>
+                    <References sheet />
+                </Show>
                 <Show value={selection.area}>|area: ReadSignal<GridArea>|
                     <Selected sheet area />
                 </Show>
                 <Show value={sheet.filling}>|area: ReadSignal<GridArea>|
                     <Filling sheet area />
                 </Show>
-                <Show value={selection.editing}>|editing: ReadSignal<Editing<R, C>>|
+                <Show value={typed_in}>|editing: ReadSignal<Editing<R, C>>|
                     <Typing sheet editing={editing.get_untracked()} />
                 </Show>
             </Layers>

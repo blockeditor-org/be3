@@ -110,14 +110,3 @@ pub fn column_width(field_type: DatabaseFieldType) -> f32 {
         DatabaseFieldType::Color => 140.0,
     }
 }
-
-pub fn column_name(mut index: usize) -> String {
-    let mut name = String::new();
-    loop {
-        name.insert(0, (b'A' + (index % 26) as u8) as char);
-        if index < 26 {
-            return name;
-        }
-        index = index / 26 - 1;
-    }
-}

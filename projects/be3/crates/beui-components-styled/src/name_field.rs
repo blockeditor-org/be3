@@ -7,9 +7,9 @@ use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{NameEnd, TextInputHandle, TextRowHandle};
+use beui_components_unstyled::{NameEnd, TextInputApi, TextInputHandle, TextRowHandle};
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Direction, TextMark};
 
 /// Takes its room from the field, so that the name stays where it was.
 const OUTLINE: Stroke = Stroke::Hairline;
@@ -18,6 +18,7 @@ const OUTLINE: Stroke = Stroke::Hairline;
 /// before it (`unstyled::NameField`).
 #[component]
 pub fn NameField(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<TextInputApi>,
     name: String,
     #[prop(default = String::from("Name"))] label: Prop<String>,
     /// Whether everything is selected as it opens.
@@ -25,6 +26,9 @@ pub fn NameField(
     select: bool,
     height: Prop<Size>,
     padding: Space,
+    /// What is marked of the text.
+    #[prop(default = Vec::new())]
+    marks: Prop<Vec<TextMark>>,
     on_focus: Callback<()>,
     on_end: Callback<NameEnd>,
 ) -> NodeId {
@@ -33,14 +37,15 @@ pub fn NameField(
     let padding = Padding::horizontal(Space::Custom(padding.px() - OUTLINE.px()));
     view! {
         <unstyled::NameField
+            api
             name
             label
             select
             on_focus
             on_end
             geometry={text_area_geometry(TextSize::Body, padding)}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
+            text={move |row: TextRowHandle| view! {
+                <FieldText row marks={marks.clone()} />
             }}
         >|handle: TextInputHandle|
             <FieldFace handle>

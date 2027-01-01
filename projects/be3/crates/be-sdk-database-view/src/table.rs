@@ -29,6 +29,7 @@ use uuid::Uuid;
 mod cells;
 mod formulas;
 mod totals;
+pub(crate) mod typing;
 
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
 use crate::sheets::{Around, Sheets, WorkedRow, Working};
@@ -457,6 +458,7 @@ impl TableView {
             reorderable,
         };
         table.settle_waiting();
+        table.seek_as_typed();
         table
     }
 

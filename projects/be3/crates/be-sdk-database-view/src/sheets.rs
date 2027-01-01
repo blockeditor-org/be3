@@ -146,7 +146,6 @@ impl Sheets {
     }
 
     /// Subscribes the running computation to everything the formulas read.
-    #[allow(dead_code)]
     pub fn track(&self) {
         self.inner.value().changed.track();
     }

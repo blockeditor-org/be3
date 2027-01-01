@@ -4437,13 +4437,23 @@ fn Budget() -> NodeId {
         held.with(|held| held.get(row).map(|row| row[column].clone()))
             .unwrap_or_default()
     };
+    let highest = create_signal(false);
     let source = GridSource {
         column: Func::new(move |column: usize| budget_column(column, widths.get()[column])),
         value: Func::new(move |at: (usize, usize)| budget_value(at.1, text(at))),
+        number: Func::new(|row: usize| row + 1),
         takes: Func::new(|_: (usize, usize)| true),
         read_only: create_memo(|| false),
         widths_read_only: create_memo(|| false),
         format: None,
+        formulas: None,
+        totals: Some(GridTotals {
+            shown: create_memo(|| true),
+            of: Func::new(move |column: usize| {
+                let total = || held.with(|held| budget_total(held, highest.get()));
+                (column == 1).then(total)
+            }),
+        }),
         on_edit: Callback::new(move |edit: GridEdit<usize, usize>| match edit {
             GridEdit::Widened { column, width } => {
                 widths.update(|widths| widths[column] = Some(width));
@@ -4451,15 +4461,37 @@ fn Budget() -> NodeId {
             edit => held.update(|held| budget_edit(held, edit)),
         }),
     };
+    let total_items = RenderFn::new(move |_: ReadSignal<usize>| {
+        view! {
+            <MenuItem
+                label="Sum"
+                radio=true
+                checked={move || Some(!highest.get())}
+                on_click={move || highest.set(false)}
+            />
+            <MenuItem
+                label="Highest"
+                radio=true
+                checked={move || Some(highest.get())}
+                on_click={move || highest.set(true)}
+            />
+        }
+    });
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider."
+                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider. What stands below a column says what it is by a press."
             </Text>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <DataGridMenu selection source parts_test_id="demo.budget" />
             </List>
-            <DataGrid selection source label="Budget" parts_test_id="demo.budget" />
+            <DataGrid
+                selection
+                source
+                total_items
+                label="Budget"
+                parts_test_id="demo.budget"
+            />
         </List>
     }
 }
@@ -4472,6 +4504,7 @@ fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
         label: name.to_owned(),
         width: width.unwrap_or(usual),
         sorted: None,
+        worked_out: false,
     }
 }
 
@@ -4484,6 +4517,7 @@ fn budget_value(column: usize, text: String) -> GridValue {
         shown: cost.map(|cost| format!("€{cost:.2}")),
         ticked: (column == 2).then(|| text == "yes"),
         wrong: wrong.then(|| "Not a number".to_owned()),
+        note: None,
         look: GridLook {
             bold: column == 0,
             align: cost.map(|_| TextAlign::End),
@@ -4491,6 +4525,22 @@ fn budget_value(column: usize, text: String) -> GridValue {
         },
         text,
         swatch: None,
+    }
+}
+
+/// What stands below the costs.
+#[sample]
+fn budget_total(held: &[Vec<String>], highest: bool) -> GridTotal {
+    let costs = held.iter().filter_map(|row| row[1].parse::<f64>().ok());
+    let (name, total) = match highest {
+        true => ("Highest", costs.fold(0.0, f64::max)),
+        false => ("Sum", costs.sum::<f64>()),
+    };
+    GridTotal {
+        name: name.to_owned(),
+        is_usual: !highest,
+        text: format!("€{total:.2}"),
+        wrong: None,
     }
 }
 
@@ -4553,7 +4603,7 @@ fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
                 }
             }
         }
-        GridEdit::Widened { .. } => {}
+        GridEdit::Formula { .. } | GridEdit::Widened { .. } => {}
     }
 }
 
