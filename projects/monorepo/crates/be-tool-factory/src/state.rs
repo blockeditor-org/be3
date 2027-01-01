@@ -8,7 +8,7 @@ use crate::Result;
 
 /// The state's format. A checkout refuses a state of another version, so change it with any
 /// change an older `factory` would misread or drop.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// The member that plans, decides and lands.
 pub const ORCHESTRATOR: &str = "orchestrator";
@@ -99,8 +99,33 @@ pub struct Task {
     pub commit: Option<String>,
     /// What its builder said when handing it in.
     pub report: String,
+    pub pictures: Option<Pictures>,
     /// Why it came back.
     pub returned: Option<String>,
+}
+
+/// What a task changed, as a person sees it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pictures {
+    /// When they were taken, in seconds since 1970.
+    pub at: u64,
+    pub shown: Vec<Picture>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Picture {
+    /// What to look at.
+    pub says: String,
+    /// None where what it shows is new.
+    pub before: Option<Image>,
+    pub after: Image,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Image {
+    pub url: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +182,7 @@ pub struct Landed {
     pub batch: u64,
     pub commit: String,
     pub at: u64,
+    pub pictures: Option<Pictures>,
 }
 
 impl State {
@@ -384,6 +410,7 @@ impl State {
             batch: batch.number,
             commit: commit.to_owned(),
             at: now,
+            pictures: task.pictures.clone(),
         }));
         let old = self.landed.len().saturating_sub(LANDED);
         self.landed.drain(..old);

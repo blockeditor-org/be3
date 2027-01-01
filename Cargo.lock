@@ -3414,7 +3414,10 @@ dependencies = [
 name = "be-tool-factory"
 version = "0.1.0"
 dependencies = [
+ "be-lib-sha256",
  "be-lib-snapshot-accept",
+ "be-tool-storage",
+ "image",
  "proc-macro2",
  "quote",
  "serde",

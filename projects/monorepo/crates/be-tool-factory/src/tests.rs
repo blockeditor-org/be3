@@ -60,10 +60,25 @@ impl GitHub for FakeGitHub {
     }
 }
 
+/// Keeps what it is given, by number.
+#[derive(Default)]
+struct FakeGallery {
+    kept: RefCell<Vec<Vec<u8>>>,
+}
+
+impl Gallery for FakeGallery {
+    fn keep(&self, image: &[u8]) -> Result<String> {
+        let mut kept = self.kept.borrow_mut();
+        kept.push(image.to_owned());
+        Ok(format!("https://pictures/{}", kept.len()))
+    }
+}
+
 /// An origin, the orchestrator's checkout and a builder's, `ada`, both joined.
 struct World {
     directory: PathBuf,
     github: FakeGitHub,
+    gallery: FakeGallery,
     /// What every command said.
     said: RefCell<String>,
 }
@@ -85,6 +100,7 @@ impl World {
         let world = Self {
             directory,
             github: FakeGitHub::default(),
+            gallery: FakeGallery::default(),
             said: RefCell::default(),
         };
         let top = Git::at(&world.directory);
@@ -154,6 +170,7 @@ impl World {
         let factory = Factory {
             git: self.git(who),
             github: &self.github,
+            gallery: &self.gallery,
             now,
             me: self.directory.join(format!("{who}-name")),
         };
@@ -297,6 +314,7 @@ mod a_files_name_is_no_report;
 mod a_flake_costs_no_second_review;
 mod a_hand_in_wakes_an_orchestrator_with_nothing_to_land;
 mod a_landing_cut_short_after_its_push_is_recorded_by_the_next_run;
+mod a_picture_says_what_to_draw_and_what_to_look_at;
 mod a_plan_goes_with_its_last_task;
 mod a_plans_tasks_share_its_note;
 mod a_rebase_cures_nothing;
@@ -320,6 +338,7 @@ mod only_a_reviewed_commit_is_handed_in;
 mod only_cis_run_on_the_batchs_own_pull_request_counts;
 mod only_the_jobs_that_matter_are_waited_for;
 mod only_who_is_waiting_is_woken_and_once;
+mod pictures_show_what_a_task_changed_and_stay_once_it_landed;
 mod snapshots_ci_accepted_wait_for_approval;
 mod snapshots_that_conflict_are_left_to_ci;
 mod tasks_that_came_back_are_taken_up_one_after_another;

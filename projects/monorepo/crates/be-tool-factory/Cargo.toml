@@ -10,7 +10,10 @@ name = "factory"
 path = "src/main.rs"
 
 [dependencies]
+be-lib-sha256 = { path = "../be-lib-sha256" }
 be-lib-snapshot-accept = { path = "../be-lib-snapshot-accept" }
+be-tool-storage = { path = "../be-tool-storage" }
+image = { workspace = true, features = ["jpeg", "png", "webp"] }
 proc-macro2.workspace = true
 quote.workspace = true
 serde = { workspace = true, features = ["derive"] }

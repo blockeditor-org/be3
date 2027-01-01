@@ -123,8 +123,8 @@ impl Factory<'_> {
                 if !accepted.is_empty() && batch.approved.as_deref() != Some(&head) {
                     let _ = writeln!(
                         said,
-                        "DECISION: batch {} passed, but CI accepted snapshots that no branch did. They are before and after in the summary comment of {pull}",
-                        batch.number
+                        "DECISION: batch {} passed, but CI accepted snapshots that no branch did. To see be3's before and after:\n  git fetch origin {} && git switch --detach FETCH_HEAD && ./scripts/buck run //projects/be3:changed -- --base {}",
+                        batch.number, batch.branch, batch.built
                     );
                     for path in &accepted {
                         let _ = writeln!(said, "  {path}");
