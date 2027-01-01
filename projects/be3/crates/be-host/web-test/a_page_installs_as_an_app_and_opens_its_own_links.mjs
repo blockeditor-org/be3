@@ -117,6 +117,15 @@ export default async function (test) {
     await ada.page.addInitScript(() => {
         const launchQueue = { setConsumer: (launch) => (globalThis.launch = launch) };
         Object.defineProperty(globalThis, "launchQueue", { value: launchQueue });
+        // The second in which the page's own launch may come ends as the test says.
+        const { setTimeout } = globalThis;
+        const waiting = [];
+        globalThis.setTimeout = (run, delay, ...rest) => {
+            if (delay !== 1000) return setTimeout(run, delay, ...rest);
+            waiting.push(run);
+            return 0;
+        };
+        globalThis.passSecond = () => waiting.splice(0).forEach((run) => run());
     });
     await ada.page.reload();
     const launch = (targetURL) => ada.page.evaluate((targetURL) => globalThis.launch({ targetURL }), targetURL);
@@ -130,17 +139,31 @@ export default async function (test) {
     await ada.drive("click", "#host.contacts.offered.cancel");
     await ada.drive("wait", "not", "AlertDialog");
 
-    // A page loaded at a link opens it, and again each time the person opens that link later.
+    // A page loaded at a link opens it once, though the launch that loaded it names it too.
     const { hash } = new URL(link);
-    const address = await ada.page.evaluate((hash) => {
-        history.replaceState(null, "", hash);
-        return location.href;
-    }, hash);
-    await ada.page.reload();
-    await ada.drive("wait", 'AlertDialog "Connect?"');
-    await ada.drive("click", "#host.contacts.offered.cancel");
+    const loadAtLink = async () => {
+        const address = await ada.page.evaluate((hash) => {
+            history.replaceState(null, "", hash);
+            return location.href;
+        }, hash);
+        await ada.page.reload();
+        await ada.drive("wait", 'AlertDialog "Connect?"');
+        await ada.drive("click", "#host.contacts.offered.cancel");
+        await ada.drive("key", "Escape");
+        await ada.drive("wait", "not", 'Dialog "Contacts"');
+        return address;
+    };
+    // What a launch after it opens shows once the first has been asked of the server, if it was.
+    await launch(await loadAtLink());
+    await launch(`${server}/#share/none`);
+    await ada.drive("wait", "That is not a share link.");
+    await ada.drive("settle");
     await ada.drive("wait", "not", "AlertDialog");
-    await ada.page.waitForTimeout(1000);
+    await ada.drive("key", "Escape");
+
+    // A later launch is the person opening the link again.
+    const address = await loadAtLink();
+    await ada.page.evaluate(() => globalThis.passSecond());
     await launch(address);
     await ada.drive("wait", 'AlertDialog "Connect?"');
 
