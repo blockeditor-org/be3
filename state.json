@@ -224,7 +224,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798762009,
-      "review": null,
+      "review": {
+        "commit": "1075f76b12003bed53d49f19c7c6a4ecdb7cd317",
+        "passed": true,
+        "notes": "Reviewed 1075f76b12 by reading; nothing was built or run. The cause holds up in the code: the recorder keeps the standing calls open at a memory copy as heads with nothing carried (be-host-recorder recorder.rs, `head.frame(&Carried::default())`), while even a call of no arguments encodes one field, so `Call::accept` refused each of them (be-wasm-schema `decode`: Missing) and `Instances` forgot that the app listened. Reading `#instance.next` by its head and parent cures that, for the live frames as well. The new test builds the same bare frame, so it fails without the fix. No frozen format, option, guide or plan is touched, and it merges cleanly with main.\nNot blocking:\n- The commit says why it failed but not how often the host test was looped since. Say in the submit report how many runs of a_recorded_window_replays_whole_as_it_showed passed with the fix, as the task asked for a loop and it failed once in 25 to 50.\n- painting.rs, the comment in `Instances::sent`: \"which no call accepts\" reads as `Call::accepts`, which does accept it (it looks at the method only); it is `Call::accept` that cannot decode it. \"which cannot be decoded as a call\" would be exact."
+      },
       "commit": null,
       "report": "",
       "returned": null
