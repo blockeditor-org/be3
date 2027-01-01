@@ -1,65 +1,80 @@
-(deal, deck, eachPile, given, if, pile, players, repeat, shuffle, CardGame, Player, PlayerCount) := #import("../cards")
-(exit) := #import("std")
+(context, exit, if, match, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, deal, pile, repeat, seats, shuffle, standardDeck) := #import("../cards")
 
 goFish := CardGame(
   title: "Go Fish"
   goal: "Collect the most books. A book is all four cards of one rank."
-  players: PlayerCount(2, .some(5), 3)
-  each: (hand.place, books.place)
-  shared: (drawPile.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  books: Pile = pile("books", .faceUp)
+)
 
-books := eachPile("books", .faceUp)
+Table := struct(
+  drawPile: Pile = pile("draw pile", .faceDown)
+)
 
-drawPile := pile("draw pile", .faceDown)
+players := context(Seats(Player))
+
+table := context(Table)
 
 play "play the game" := () {
-  deck().moveTo(drawPile)
-  shuffle(drawPile)
-  deal(drawPile, hand.all(), if(players().count() == 2) { 7 } else { 5 })
-  exit((finish "finish playing": _) {
-    players().from(players().random().surely()).around((you) {
-      takeTurn(you)
-      if(hand.all().cards().isEmpty() && drawPile.isEmpty()) {
-        finish()
-      }
+  with(players, seats(least: 2, most: .some(5), best: 3) { Player() }) { with(table, Table()) {
+    drawPile := table.*.drawPile
+    drawPile.fill(standardDeck)
+    shuffle(drawPile)
+    deal(drawPile, players.*.piles((p) p.state.hand), if(players.*.count() == 2) { 7 } else { 5 })
+    exit((finish "finish playing": _) {
+      players.*.from(players.*.random()).around((you) {
+        takeTurn(you)
+        if(players.*.piles((p) p.state.hand).cards().isEmpty() && drawPile.isEmpty()) {
+          finish()
+        }
+      })
     })
-  })
-  players().withMost((p) books.of(p).count()).win()
+    players.*.withMost((p) p.state.books.count()).win()
+  } }
 }
 
-takeTurn "take a turn" := (you: Player) {
+takeTurn "take a turn" := (you: Seat(Player)) {
+  (hand, drawPile) := (you.state.hand, table.*.drawPile)
   exit((endTurn "end your turn": _) {
     repeat {
       layBooks(you)
-      if(hand.of(you).isEmpty()) {
-        given(drawPile.top(), (card) { card.moveTo(hand.of(you)) }) else { endTurn() }
+      if(hand.isEmpty()) {
+        match(drawPile.top()
+          (.some(card)) card.moveTo(hand)
+          (.none) endTurn()
+        )
       }
-      target "the player you ask" := you.pick(players().where((p) p != you)).surely()
-      rank "the rank you ask for" := you.pick(hand.of(you).ranks()).surely()
-      if(hand.of(target).any((card) card.rank() == rank)) {
-        hand.of(target).where((card) card.rank() == rank).moveTo(hand.of(you))
+      target "the player you ask" := you.pick(players.*.where((p) p != you), "choose a player to ask")
+      rank "the rank you ask for" := you.pick(hand.ranks(), "choose a rank to ask for")
+      if(target.state.hand.any((card) card.rank() == rank)) {
+        target.state.hand.where((card) card.rank() == rank).moveTo(hand)
       } else {
         target.say("Go fish!")
-        given(drawPile.top(), (drawn "the card you drew": _) {
-          drawn.moveTo(hand.of(you))
-          if(drawn.rank() != rank) {
-            layBooks(you)
-            endTurn()
+        match(drawPile.top()
+          (.some(drawn "the card you drew": _)) {
+            drawn.moveTo(hand)
+            if(drawn.rank() != rank) {
+              layBooks(you)
+              endTurn()
+            }
           }
-        }) else { endTurn() }
+          (.none) endTurn()
+        )
       }
     }
   })
 }
 
-layBooks "lay down any books" := (you: Player) {
-  hand.of(you).ranks().each((rank "that rank": _) {
-    if(hand.of(you).where((card) card.rank() == rank).count() == 4) {
-      hand.of(you).where((card) card.rank() == rank).moveTo(books.of(you))
+layBooks "lay down any books" := (you: Seat(Player)) {
+  hand := you.state.hand
+  hand.ranks().each((rank "that rank": _) {
+    if(hand.where((card) card.rank() == rank).count() == 4) {
+      hand.where((card) card.rank() == rank).moveTo(you.state.books)
     }
   })
 }

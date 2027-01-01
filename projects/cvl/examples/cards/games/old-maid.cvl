@@ -1,49 +1,60 @@
-(dealOut, deck, eachPile, given, if, pile, players, shuffle, until, CardGame, Deck, Player, PlayerCount) := #import("../cards")
-(exit) := #import("std")
+(context, exit, if, match, struct, with) := #import("std")
+(CardGame, Deck, Pile, Seat, Seats, dealOut, pile, seats, shuffle, until) := #import("../cards")
 
 oldMaid := CardGame(
   title: "Old Maid"
   goal: "Don't be the one left holding the odd queen."
-  players: PlayerCount(3, .some(6), 4)
-  deck: Deck.without(.standard, .queen, .clubs)
-  each: (hand.place)
-  shared: (pairs.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+)
 
-pairs := pile("pairs", .faceUp)
+Table := struct(
+  pairs: Pile = pile("pairs", .faceUp)
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
 
 play "play the game" := () {
-  deck().moveTo(pairs)
-  shuffle(pairs)
-  dealOut(pairs, hand.all())
-  players().each((you) { layOutPairs(you) })
-  exit((finish "finish playing": _) {
-    players().from(players().random().surely()).around((you) {
-      if(!hand.of(you).isEmpty()) {
-        takeTurn(you)
-      }
-      if(hand.all().cards().count() == 1) {
-        finish()
-      }
+  with(players, seats(least: 3, most: .some(6), best: 4) { Player() }) { with(table, Table()) {
+    pairs := table.*.pairs
+    pairs.fill(Deck.without(.standard, .queen, .clubs))
+    shuffle(pairs)
+    dealOut(pairs, players.*.piles((p) p.state.hand))
+    players.*.each((you) { layOutPairs(you) })
+    exit((finish "finish playing": _) {
+      players.*.from(players.*.random()).around((you) {
+        if(!you.state.hand.isEmpty()) {
+          takeTurn(you)
+        }
+        if(players.*.piles((p) p.state.hand).cards().count() == 1) {
+          finish()
+        }
+      })
     })
-  })
-  players().where((p) hand.of(p).isEmpty()).win()
+    players.*.where((p) p.state.hand.isEmpty()).win()
+  } }
 }
 
-takeTurn "take a turn" := (you: Player) {
-  given(players().from(you).where((p) p != you && !hand.of(p).isEmpty()).first(), (neighbor) {
-    you.pick(hand.of(neighbor)).surely().moveTo(hand.of(you))
-    layOutPairs(you)
-  })
+takeTurn "take a turn" := (you: Seat(Player)) {
+  match(players.*.from(you).where((p) p != you && !p.state.hand.isEmpty()).firstOrNone()
+    (.some(neighbor)) {
+      you.pick(neighbor.state.hand, "choose a card to take").moveTo(you.state.hand)
+      layOutPairs(you)
+    }
+    (.none) ()
+  )
 }
 
-layOutPairs "lay out your pairs" := (you: Player) {
-  hand.of(you).ranks().each((rank "that rank": _) {
-    until(hand.of(you).where((card) card.rank() == rank).count() < 2) {
-      hand.of(you).where((card) card.rank() == rank).take(2).moveTo(pairs)
+layOutPairs "lay out your pairs" := (you: Seat(Player)) {
+  hand := you.state.hand
+  hand.ranks().each((rank "that rank": _) {
+    until({ hand.where((card) card.rank() == rank).count() < 2 }) {
+      hand.where((card) card.rank() == rank).take(2).moveTo(table.*.pairs)
     }
   })
 }

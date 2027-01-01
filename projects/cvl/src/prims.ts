@@ -82,6 +82,7 @@ def('#print', '(text: #Text) ()', ([m]) => { printed.push(m.s); return unit }, {
 def('#compile', '(Op: #Type, Start: #Type = _, Unit: #Type = _, Order: #Type = _, Layout: #Type = _, Chunk: #Type = _, Last: #Type = _, Sections: #Type = _, start: Start, unit: Unit, padding: #Text, order: Order, layout: Layout, primitives: #List(#Text), first: Chunk, last: Last, sections: Sections) #Text', ([Op, , , , , , , , ...parts]) => world.compile(Op.id, parts), { loose: [0, 1, 2, 3, 4, 5, 6, 7, 15], eff: true })
 // What a target can ask about the nodes and the references it is given.
 def('#shapeOf', '(A: #Type = _, Shape: #Type = _, value: A) Shape', ([, , v]) => world.shape(v), { loose: [0, 1, 2], eff: true })
+def('#definitionOf', '(Node: #Type = _, node: Node) #List(Node)', ([, v]) => vList([world.definitionOf(v)].filter(x => x) as Value[]), { loose: [0, 1], eff: true })
 def('#referenceTo', '(A: #Type = _, Reference: #Type = _, function: A) Reference', ([, , f]) => world.referenceTo(f), { loose: [0, 1, 2], eff: true })
 def('#uses', '(A: #Type = _, reference: A, name: #Text) #Bool', ([, r, n]) => vBool(world.uses(r, n.s)), { eff: true })
 def('#show', '(A: #Type = _, value: A) #Text', ([, v]) => vStr(show(quote(0, settled(v)))), { loose: [0, 1], eff: true })

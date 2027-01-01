@@ -8,15 +8,25 @@ import { outputs, recover, sweep, write } from '../src/build.ts'
 import { differences, open } from '../src/cli.ts'
 import { enter, RunProblem, world } from '../src/core.ts'
 import { start } from './host.ts'
+import { Host, playOut } from './player.ts'
 import { printed } from '../src/prims.ts'
 import type { Compiler } from '../src/facts.ts'
 
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const which = process.argv[4] ?? 'pig', both = ['programs', 'waiting'], builds = ['pig', 'cards', ...both], plays = ['pig', ...both], from = path.join(import.meta.dirname, both.includes(which) ? '.' : '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)) : [which + '.cvl']
+const which = process.argv[4] ?? 'pig', both = ['programs', 'waiting'], builds = ['pig', 'cards', ...both], plays = ['pig', ...both], from = path.join(import.meta.dirname, both.includes(which) ? '.' : '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)).concat(fs.readdirSync(path.join(from, 'table')).filter(f => /^\w[\w-]*\.(cvl|js|css)$/.test(f)).sort().map(f => path.join('table', f))) : [which + '.cvl']
 for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(from, f), path.join(dir, f)) }
 const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0]), root = path.dirname(main)
+// A few of the card games are enough here, and test/cards.ts plays them all.
+const games = which === 'cards' ? ['hearts', 'last-card', 'rummy'] : []
+if (games.length) { const f = path.join(dir, files[0]), s = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, s.replace(/(games: List\(CardGame\) = )\(.*\)/, `$1(${games.map(g => g.replace(/-./g, x => x[1].toUpperCase())).join(', ')})`)) }
+/** How a game went, or why it stopped. It is null if it took too long. */
+const how = (bytes: Uint8Array): string | null => {
+  const module = new WebAssembly.Module(new Uint8Array(bytes));
+  (globalThis as any).playing = () => { const r = playOut(module, new Host.Game(module, 1).show(0).seating?.best ?? 2, 1, { most: 400 }); return JSON.stringify([r.choices, r.winners, r.log]) }
+  try { return vm.runInThisContext('playing()', { timeout: 3000 }) } catch (x: any) { return x.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ? null : `it stopped: ${x.message}` }
+}
 let count = 0
 const edits: Record<string, (s: string, f: string) => string> = {
   number: s => { const all = [...s.matchAll(/\b\d+\b/g)]; if (!all.length) return s; const m = pick(all); return s.slice(0, m.index) + random(120) + s.slice(m.index! + m[0].length) },
@@ -41,7 +51,7 @@ const edits: Record<string, (s: string, f: string) => string> = {
 const last: Record<string, string> = {}; let good = 0, wrong = 0, bytes = 0, sizes = 0, ms = 0, redone = 0, facts = 0, played = 0
 const total = Number(process.argv[3] ?? 60)
 for (let e = 0; e < total; e++) {
-  const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.filter(f => f.endsWith('.cvl'))), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
+  const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.filter(f => f.endsWith('.cvl') && (!games.length || !f.includes('games/') || games.some(g => f.endsWith(`/${g}.cvl`))))), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
   if (kind === 'undo') { fs.writeFileSync(path.join(dir, f), last[f]); delete last[f] } else fs.writeFileSync(path.join(dir, f), edits[kind](was, f))
   const t = performance.now(), a = open(main); recover(a.c)
   const all = (c: Compiler, mod: string) => { if (!builds.includes(which)) return { outs: [], errs: [] }; try { return outputs(c, mod, []) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
@@ -60,6 +70,10 @@ for (let e = 0; e < total; e++) {
   // What the JavaScript printed, if it ended. Then the other targets do too.
   let said: string | null = null
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
+    if (which === 'cards' && o.path.endsWith('.wasm') && path.dirname(o.path).endsWith(games[e % games.length])) { // one of the games, patched and from nothing
+      const [x, y] = [fs.readFileSync(path.join(root, o.path)), clean().outs[i].bytes()].map(how)
+      if (x === null || y === null) silent = true; else if (x !== y) { bad.push(`${o.path} plays differently`); if (process.env.SHOW) console.log(`--- patched\n${x.slice(-600)}\n--- fresh\n${y.slice(-600)}`) } else played++
+    }
     if (!built2!.outs[i]?.bytes().equals(fs.readFileSync(path.join(root, o.path)))) bad.push(`${o.path} is wrong`)
     if (o.path.endsWith('.wasm') && said !== null) for (const [what, bytes] of [['patched', fs.readFileSync(path.join(root, o.path))], ['clean', clean().outs[i].bytes()]] as const) {
       const p = start(bytes); let limit = false
@@ -67,7 +81,7 @@ for (let e = 0; e < total; e++) {
       const own = (ls: string[]) => ls.filter(l => !l.startsWith('player ')).join('\n')   // what players see of each other while they choose at once isn't the same in turn
       if (!limit && own(p.lines) !== own(said.split('\n'))) { bad.push(`the ${what} module differs`); if (process.env.SHOW) { const a = said.split('\n'), i = a.findIndex((l, i) => l !== p.lines[i]); console.log(`line ${i}: ${a[i]}\n  module: ${p.lines[i]}`) } }
     }
-    if (plays.includes(which) && o.path.endsWith('.js')) { // the card games print nothing (test/cards.ts plays them)
+    if (plays.includes(which) && o.path.endsWith('.js')) {
       const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, clean().outs[i].bytes())
       const go = (f: string) => {                                     // stops after 3000 lines, or when a loop does nothing at all
         const out: string[] = []; let cut = false; const later: (() => void)[] = [], stop = new Error('stop')

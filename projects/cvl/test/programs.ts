@@ -30,11 +30,13 @@ const cases: [string, string, string][] = [
   ['others see what was there before', 'cells := range(0, 3).map((i) wasm.as(i) { mut(i) })\nall := mut(())\nseen := range(0, 3).map((i) wasm.as(i) { mut(0) })\ntogether((2, 1, 0)) { (i) {\n  cells.get(i) = 50 + i\n  pause()\n  seen.get(i) = cells.get((i + 1) % 3).* * 100 + cells.get(i).*\n} }\nprint(seen.map((s) "\\(s.*)").join(" "))\nprint(cells.map((s) "\\(s.*)").join(" "))', '150 251 52, 50 51 52'],
   ['changing what belongs to another', 'cells := range(0, 2).map((i) wasm.as(i) { mut(i) })\ntogether((0, 1)) { (i) { cells.get(0) = 5 } }', "stopped: while several choose at once, this changes something that isn't only theirs"],
   ['changing what belongs to everyone', 'n := mut(0)\ntogether((0, 1)) { (i) {\n  pause()\n  addTo(n)\n} }\nprint("\\(n.*)")', "stopped: while several choose at once, this changes something that isn't only theirs"],
+  ['a reference that everything shares', 'print(if(shared.* == .none) { "none" } else { "some" })\nshared = .some(4)\nprint(if(shared.* == .none) { "none" } else { "some" })\nwasm.as(2) { print("\\(shared.*.or(0))") }', 'none, some, 4'],
+  ['a function as a value sees what is provided where it is called', 'with(factor, mut(3)) { print("\\(range(1, 3).map(scaled).fold(0, (a, b) a + b))") }', '9'],
   ['a lot of memory', 'n := mut(0)\nlist := mut(range(0, 5))\nuntil({ n.* == 300 }) {\n  list = range(0, 1000)\n  n += 1\n}\nprint("\\(list.*.length())")', '1000'],
 ]
 for (const [what, body, want] of cases) {
   const file = path.join(dir, 'small.cvl')
-  fs.writeFileSync(file, `(Integer, List, Mut, Text, fail, if, mut, print, range, until) := #import("std")\n(File, Folder) := #import("std/target")\n(pause, together) := #import("std/wasm")\nwasm := #import("std/wasm")\nmain := () {\n${body}\n}\naddTo := (n: Mut(Integer)) {\n  n += 1\n}\nbuild := (_: List(Text)) Folder :: Folder((File("small.wasm", wasm.compile(main))))\n`)
+  fs.writeFileSync(file, `(Integer, List, Mut, Option, Text, context, fail, if, mut, print, range, until, with) := #import("std")\n(File, Folder) := #import("std/target")\n(pause, together) := #import("std/wasm")\nwasm := #import("std/wasm")\nmain := () {\n${body}\n}\nshared: Mut(Option(Integer)) = mut(.none)\nfactor := context(Mut(Integer))\nscaled := (n: Integer) Integer :: n * factor.*.*\naddTo := (n: Mut(Integer)) {\n  n += 1\n}\nbuild := (_: List(Text)) Folder :: Folder((File("small.wasm", wasm.compile(main))))\n`)
   const built = cvl('build', file); let got = built; n++
   if (fs.existsSync(out('small.wasm'))) { const p = start(fs.readFileSync(out('small.wasm'))); try { for (let at = p.it.main(0); at;) at = p.it.main(at) } catch (e: any) { p.lines.push('stopped: ' + e.message) } got = p.lines.join(', ') }
   if (got !== want) { bad++; console.log(`WRONG: ${what}\n  wanted ${want}\n  got    ${got}`) }

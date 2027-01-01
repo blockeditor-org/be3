@@ -1,5 +1,5 @@
-(deal, eachNumber, eachPile, gather, if, numbers, option, pile, players, shuffle, times, until, Card, CardGame, Deck, Number, Pile, Player, Players, PlayerCount) := #import("../cards")
-(exit) := #import("std")
+(Integer, Mut, context, exit, if, struct, with) := #import("std")
+(Card, CardGame, Pile, Seat, Seats, deal, gather, min, number, numbers, option, pile, seats, shuffle, standardDeck, times, until) := #import("../cards")
 
 blackjack := CardGame(
   title: "Blackjack"
@@ -8,77 +8,83 @@ blackjack := CardGame(
     "Nobody plays the dealer: follow the rules for the dealer's hand together."
     "If your total is the same as the dealer's, you neither gain nor lose chips."
   )
-  players: PlayerCount(1, .some(4), 2)
-  deck: Deck.standard * 2
-  each: (hand.place, chips.place, bet.place)
-  shared: (shoe.place, dealerHand.place)
   play: play
 )
 
-hand := eachPile("hand", .faceUp, spread: .true)
+Player := struct(
+  hand: Pile = pile("hand", .faceUp, spread: .true)
+  chips: Mut(Integer) = number("chips", 100)
+  bet: Mut(Integer) = number("bet", 0)
+)
 
-chips := eachNumber("chips", 100)
+Table := struct(
+  shoe: Pile = pile("shoe", .faceDown)
+  dealerHand: Pile = pile("dealer's hand", .faceUp, spread: .true)
+)
 
-bet := eachNumber("bet", 0)
+players := context(Seats(Player))
 
-shoe := pile("shoe", .faceDown)
-
-dealerHand := pile("dealer's hand", .faceUp, spread: .true)
+table := context(Table)
 
 play "play the game" := () {
-  times(8) {
-    if(!stillIn().isEmpty()) {
-      playRound()
+  with(players, seats(least: 1, most: .some(4), best: 2) { Player() }) { with(table, Table()) {
+    table.*.shoe.fill(standardDeck * 2)
+    times(8) {
+      if(!stillIn().isEmpty()) {
+        playRound()
+      }
     }
-  }
-  players().withMost((p) chips.of(p).*).win()
+    players.*.withMost((p) p.state.chips.*).win()
+  } }
 }
 
-stillIn "the players with chips left" := () Players :: players().where((p) chips.of(p).* > 0)
+stillIn "the players with chips left" := () Seats(Player) :: players.*.where((p) p.state.chips.* > 0)
 
 playRound "play a round" := () {
+  (shoe, dealerHand) := (table.*.shoe, table.*.dealerHand)
   gather(shoe)
   shuffle(shoe)
   contenders "the players in this round" := stillIn()
   contenders.atOnce((you) {
-    bet.of(you) = you.pick(numbers(1, chips.of(you).*.orLower(10))).surely()
+    you.state.bet = you.pick(numbers(1, min(you.state.chips.*, 10)), "choose your bet")
   })
-  deal(shoe, hand.among(contenders), 2)
+  deal(shoe, contenders.piles((p) p.state.hand), 2)
   shoe.card().moveTo(dealerHand)
   contenders.each((you) { takeTurn(you) })
-  until(total(dealerHand) >= 17) {
+  until({ total(dealerHand) >= 17 }) {
     shoe.card().moveTo(dealerHand)
   }
   contenders.each((you) { settle(you) })
 }
 
-takeTurn "take a turn" := (you: Player) {
+takeTurn "take a turn" := (you: Seat(Player)) {
   exit((stand "stand": _) {
-    until(total(hand.of(you)) >= 21) {
+    until({ total(you.state.hand) >= 21 }) {
       you.choose((
-        option("hit") { shoe.card().moveTo(hand.of(you)) }
+        option("hit", at: table.*.shoe) { table.*.shoe.card().moveTo(you.state.hand) }
         option("stand") { stand() }
       ))
     }
   })
 }
 
-settle "settle your bet" := (you: Player) {
-  yourTotal "your total" := total(hand.of(you))
-  dealerTotal "the dealer's total" := total(dealerHand)
-  if(yourTotal > 21) { chips.of(you) -= bet.of(you).* } else {
-    if(dealerTotal > 21 || yourTotal > dealerTotal) { chips.of(you) += bet.of(you).* } else {
+settle "settle your bet" := (you: Seat(Player)) {
+  (chips, bet) := (you.state.chips, you.state.bet)
+  yourTotal "your total" := total(you.state.hand)
+  dealerTotal "the dealer's total" := total(table.*.dealerHand)
+  if(yourTotal > 21) { chips -= bet.* } else {
+    if(dealerTotal > 21 || yourTotal > dealerTotal) { chips += bet.* } else {
       if(yourTotal < dealerTotal) {
-        chips.of(you) -= bet.of(you).*
+        chips -= bet.*
       }
     }
   }
 }
 
 // One ace counts as 11 instead of 1, as long as that doesn't go over 21.
-total "the total of [cards]" := (cards: Pile) Number :: {
+total "the total of [cards]" := (cards: Pile) Integer :: {
   plain "the plain total" := cards.sum(worth)
   if(plain <= 11 && cards.any((card) card.rank() == .ace)) { plain + 10 } else { plain }
 }
 
-worth "the worth of [card]" := (card: Card) Number :: if(card.isFace()) { 10 } else { card.value() }
+worth "the worth of [card]" := (card: Card) Integer :: if(card.isFace()) { 10 } else { card.rank().asNumber() }

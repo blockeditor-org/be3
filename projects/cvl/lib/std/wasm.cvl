@@ -7,7 +7,7 @@
 // A function that may `pause` can be stopped and continued. All it needs to go on is then in memory (Waiting, below).
 
 (Bool, Integer, List, Mut, Never, Option, Text, Type, character, context, emit, enum, if, match, mut, range, struct, type, until, with) := #import("std")
-(Case, Chunk, Function, Layout, Local, Node, Part, Reference, Section, Shape, Test, compiledBinary, error, reference, shape, uses) := #import("std/target")
+(Case, Chunk, Function, Layout, Local, Node, Part, Reference, Section, Shape, Test, children, compiledBinary, error, reference, shape, uses) := #import("std/target")
 
 Op := enum(
   // The operands, and then these bytes.
@@ -20,6 +20,8 @@ Op := enum(
   .as
   // Runs the program, or goes on with it, and gives what it stopped with, or 0 if it has ended.
   .program
+  // The text that was given to `compile`.
+  .attached
 )
 
 // ---------------------------------------------------------------- what a program can use
@@ -87,7 +89,7 @@ owner := () I32 :: emit(Op.code("\u{23}\u{2}"))
 
 setOwner := (to: I32) () :: emit(Op.code("\u{24}\u{2}"), (to))
 
-// Changes whenever a `together` starts or ends.
+// Changes whenever a `together` starts or ends. It is never 0, which is what a cell has that wasn't changed in one.
 epoch := () I32 :: emit(Op.code("\u{23}\u{3}"))
 
 setEpoch := (to: I32) () :: emit(Op.code("\u{24}\u{3}"), (to))
@@ -109,6 +111,9 @@ stop := (why: Text) Never :: emit(Op.host("fail"), (why))
 
 // The module's `main`. It is given 0 to start, and what it gave last time to go on. It gives 0 when the program has ended.
 program := (from: I32) I32 :: emit(Op.program, (from))
+
+// A text that the module carries, such as what it is for. It is given to `compile`.
+attached := () Text :: emit(Op.attached)
 
 // Everything that `make` makes is forgotten when it is done.
 forgetting := (make: () ()) {
@@ -424,8 +429,8 @@ depth := context(Integer)
 // The local that has the context.
 around := context(Integer)
 
-// What the whole module has: the functions of the host, in order, and the program.
-Module := struct(hosts: List(Text), program: Reference)
+// What the whole module has: the functions of the host, in order, the program, and a text.
+Module := struct(hosts: List(Text), program: Reference, attached: Text)
 
 module := context(Module)
 
@@ -460,25 +465,6 @@ call := (to: Reference) Chunk :: "\u{10}\(Chunk.number(.index(to), imported()))"
 run := (A: Type = _, function: A) Chunk :: call(reference(function))
 
 waitsFor := (to: Reference) Bool :: uses(to, "pause") || uses(to, "together")
-
-// Nodes with others in them.
-children := (node: Node(Op)) List(Node(Op)) :: match(node
-  (.call(_, all)) all
-  (.emit(_, all)) all
-  (.steps(all)) all
-  (.let(_, value)) (value)
-  (.block(_, body)) (body)
-  (.exit(_, body)) (body)
-  (.leave(_, value)) (value)
-  (.data(_, _, all)) all
-  (.field(value, _, _, _)) (value)
-  (.match(value, cases)) (List(Node(Op)) :: (value)) + cases.map((case) case.body)
-  (.primitive(_, all)) all
-  (.loop(body)) (body)
-  (.provide(_, value, _, body)) (value, body)
-  (.within(_, body)) (body)
-  (_) ()
-)
 
 any := (A: Type = _, list: List(A), test: (A) Bool) Bool :: list.fold(Bool.false, (found, each) found || test(each))
 
@@ -577,6 +563,7 @@ instruction := (node: Node(Op), op: Op, all: List(Node(Op)), values: List(Chunk)
     to := module.*.program
     if(waitsFor(to)) { "\(Chunk.joined(values))\(call(to))\u{23}\u{0}\u{41}\u{0}\u{24}\u{0}" } else { "\(Chunk.joined(values))\u{1a}\(call(to))\u{41}\u{0}" }
   }
+  (.attached) literal(module.*.attached)
   (.as) match(all.get(1)
     (.block(_, body)) {
       was := newLocal(.narrow)
@@ -957,10 +944,10 @@ Export := struct(name: Text, function: Reference)
 // What every host provides: saying why a program stopped, which doesn't return, and printing a line.
 basics: List(Host) = (Host("fail", 1, .false), Host("print", 1, .false))
 
-compile := (A: Type = _, main: A, hosts: List(Host) = (), exports: List(Export) = (), layout: Layout = .patched) Text :: {
+compile := (A: Type = _, main: A, hosts: List(Host) = (), exports: List(Export) = (), attached: Text = "", layout: Layout = .patched) Text :: {
   all := basics + hosts
   exported := (List(Export) :: (Export("main", reference(program)))) + exports
-  whole := Module(all.map((host) host.name), reference(main))
+  whole := Module(all.map((host) host.name), reference(main), attached)
   compiledBinary(
     Op: Op
     main
@@ -984,7 +971,7 @@ sections := (hosts: List(Host), exports: List(Export)) List(Section) :: {
     Section("\u{2}\(length)\(leb(n))\(hosts.numbered((host, i) "\(named("host"))\(named(host.name))\u{0}\(leb(i))").join(""))")
     Section("\u{3}\(length)\(Chunk.number(.count))", rest, empty: "\u{0}")
     Section("\u{5}\(length)\u{1}\u{0}\u{10}")
-    Section("\u{6}\(length)\u{5}\(global("\u{0}"))\(global(Chunk.number(.size(8), dataStart)))\(global("\u{0}"))\(global("\u{0}"))\(global("\u{0}"))")
+    Section("\u{6}\(length)\u{5}\(global("\u{0}"))\(global(Chunk.number(.size(8), dataStart)))\(global("\u{0}"))\(global("\u{1}"))\(global("\u{0}"))")
     Section("\u{7}\(length)\(leb(exports.length() + 6))\(named("memory"))\u{2}\u{0}\(range(0, 5).map((i) "\(named("global\(i)"))\u{3}\(leb(i))").join(""))\(Chunk.joined(exports.map((export) "\(named(export.name))\u{0}\(Chunk.number(.index(export.function), n))")))", rest)
     Section("\u{a}\(length)\(Chunk.number(.count))", rest, empty: "\(length)\u{0}\u{0}\(Chunk((.padding)))\(end)", byte: 1, padded: .true)
     Section("\u{b}\(length)\u{1}\u{0}\u{41}\(leb(dataStart))\(end)\(length)", "\(Chunk((.end)))\(rest)", padded: .true)

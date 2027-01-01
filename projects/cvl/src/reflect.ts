@@ -12,7 +12,7 @@ type At = { g: string; id: number }
  * What is known about a value of the program: all of it, only a node that gives it, its parts, or a place in something
  * that changes. `ty` is its type. `pre` has steps that come before it.
  */
-type X = { ty: Value | null; pre?: Value[] } & ({ k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: Term; env: Env; at: At; g?: string } | { k: 'leave'; label: Value } | { k: 'parts'; d: string; c: string; xs: X[] } | { k: 'place'; of: X; i: number; whole: Value })
+type X = { ty: Value | null; pre?: Value[] } & ({ k: 'known'; v: Value } | { k: 'node'; v: Value } | { k: 'block'; t: Term; env: Env; at: At; g?: string; top?: boolean } | { k: 'leave'; label: Value } | { k: 'parts'; d: string; c: string; xs: X[] } | { k: 'place'; of: X; i: number; whole: Value })
 /** `cx` is the local with the context that is provided here, or null for what the function was given. */
 type Env = { xs: X[]; cx: Value | null }
 
@@ -47,10 +47,12 @@ const harmless = (k: string, op: string) => k === 'program' || k.startsWith('wor
 const TRIVIAL = new Set(['local', 'integer', 'text', 'unit', 'use', 'context'])
 const holdsPlaces = (v: Value): boolean => { const w = v.v === 'Later' || v.v === 'Rope' ? v : v; return w.v === 'Ref' || w.v === 'Fn' || (w.v === 'Con' || w.v === 'Data' ? w.as : w.v === 'Tup' || w.v === 'List' ? w.xs : w.v === 'Lam' && !w.top ? w.env.vs : []).some(holdsPlaces) }
 
-/** `target` says what the target can do: the instructions of one type, and the operations of the language with these names. */
+/** What the target can do: the instructions of one type, and the operations of the language with these names. */
 export type Target = { op: string; knows: string[] }
 
-export function reflect(c: Compiler, key: string, { op, knows }: Target): Value {
+/** With `part`, what this field of a struct gets if nothing is given for it, or null. */
+export function reflect(c: Compiler, key: string, target: Target, part?: { T: Value; i: number }): Value | null {
+  const { op, knows } = target
   // A list that is known is gone through here, unless it is long and the target can go through one while the program runs.
   const unrolled = knows.includes('listGet') ? 3 : Infinity
   let next = 0, unknown = 1e6, depth = 0
@@ -59,12 +61,13 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
   const INT: Value = { v: 'PT', p: '#Integer', as: [] }, TEXT: Value = { v: 'PT', p: '#Text', as: [] }, UNIT: Value = { v: 'TupT', fs: [], env: env0 }
   const listOf = (A: Value | null): Value | null => A && { v: 'PT', p: '#List', as: [A] }, elem = (T: Value | null): Value | null => { T = norm(T); return T?.v === 'PT' ? T.as[0] : null }
   const node = (at: At, ty: Value | null, k: string, ...as: Value[]): Value => ({ ...con('Node', k, ...as), at, ty })
+  const mention = (at: At, ty: Value | null, g: string): Value => ({ ...node(at, ty, 'use', ref(g)), used: g, target })
   const local = (n: string, ty: Value | null, title?: string | null): Value => ({ ...con('Local', '', vStr(n), vStr(title ?? ''), vInt(++next)), ty })
   const known = (v: Value, ty: Value | null): X => ({ k: 'known', v, ty: ty ?? plainType(v) })
   /** The type of a value that says it itself. */
   const plainType = (v: Value): Value | null => v.v === 'Int' ? INT : v.v === 'Str' || v.text || v.v === 'Rope' ? TEXT : v.v === 'Con' && !c.want('data', v.d).params.length ? { v: 'Data', id: v.d, as: [] } : null
   const given = (v: Value, ty: Value | null, pre?: Value[]): X => ({ k: 'node', v, ty, ...(pre?.length ? { pre } : {}) })
-  const use = (l: Value, at: At): X => given(node(at, l.ty, 'local', l), l.ty)
+  const use = (l: Value, at: At, value?: Value): X => given({ ...node(at, l.ty, 'local', l), ...(value ? { value } : {}) }, l.ty)
   const need = (g: string) => c.needed(g, op)
   const ref = (g: string): Value => ({ ...reference(c.facts, g), op })
 
@@ -92,7 +95,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     if (!t || typeof t !== 'object') return true
     switch (t.t) {
       case 'Var': return t.i < d || env.xs[env.xs.length - 1 - (t.i - d)]?.k === 'known'
-      case 'Glob': return settledNow(t.g) || named && (c.sig(t.g).ty.t === 'Pi' || fixed(c.want('body', t.g).tm, { xs: [], cx: null }, 0, true))
+      case 'Glob': return settledNow(t.g) || named && (c.sig(t.g).ty.t === 'Pi' || !need(t.g).includes('outside') && fixed(c.want('body', t.g).tm, { xs: [], cx: null }, 0, true))
       case 'App': if (t.f.t === 'Glob' && !settledNow(t.f.g)) return false; break
       case 'Emit': if (!t.m || t.d === op) return false; break
       case 'ReadKey': return false
@@ -130,7 +133,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     if (x.k === 'parts') return { ...x, xs: x.xs.map(y => hold(y, pre, at)) }
     if (x.k === 'place') return { ...x, of: hold(x.of, pre, at) }
     const v = toNode(x, at), flat = v.c === 'steps' ? v.as[0].xs : [v], l = local(n, x.ty, title)
-    pre.push(...flat.slice(0, -1), node(v.at, UNIT, 'let', l, flat.at(-1))); return use(l, at)
+    const value = flat.at(-1)!; pre.push(...flat.slice(0, -1), node(v.at, UNIT, 'let', l, value)); return use(l, at, value)
   }
   const data = (at: At, ty: Value | null, d: string, c: string, xs: X[]) => node(at, ty, 'data', vStr(d && short(d)), vStr(c), vList(xs.map(x => toNode(x, at))))
   const toNode = (x: X, at: At): Value => {
@@ -143,14 +146,14 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
         if (v.v === 'Int') return node(at, x.ty, 'integer', v)
         if (v.v === 'Str') return node(at, x.ty, 'text', v)
         if (v.v === 'Tup' && !v.xs.length) return node(at, UNIT, 'unit')
-        if (v.v === 'Lam') return v.top ? node(at, x.ty, 'use', ref(v.g)) : toNode(opened(v, x.ty, at)!, at)
+        if (v.v === 'Lam') return v.top ? mention(at, x.ty, v.g) : toNode(opened(v, x.ty, at)!, at)
         if (v.v === 'Con' || v.v === 'Tup') { const xs: Value[] = v.as ?? v.xs, ts = partTypes(x.ty, v.c ?? '', xs.map(y => known(y, null))); return data(at, x.ty, v.d ?? '', v.c ?? '', xs.map((y, i) => known(y, ts[i]))) }
         if (v.v === 'List') return data(at, x.ty, '', 'list', v.xs.map((y: Value) => known(y, elem(x.ty))))
         if (['Key', 'PT', 'Data', 'DataF', 'Sort', 'Pi', 'TupT', 'Prim'].includes(v.v)) return node(at, UNIT, 'unit')             // a type, or the name of a context, is nothing when the program runs
         throw new RunProblem('this value only exists while compiling, so the target can\'t be given it', at)
       }
       case 'block': {
-        if (x.g) return node(at, x.ty, 'use', ref(x.g))
+        if (x.g) return mention(at, x.ty, x.g)
         const T = norm(x.ty), vs: Value[] = [], ps: Value[] = x.t.ns.map((n: any, i: number) => { const ty = T?.v === 'Pi' ? typed(() => paramTy(T, i, vs)) : null; vs.push(vVar(unknown++)); return local(n.n, ty, n.title) })
         return node(at, x.ty, 'block', vList(ps), toNode(go(x.t.b, { xs: [...x.env.xs, ...ps.map(p => use(p, at))], cx: x.env.cx }, x.at, T?.v === 'Pi' ? typed(() => resultTy(T, vs)) : null), x.at))
       }
@@ -160,7 +163,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     }
   }
   /** A function that is known, as something to expand. */
-  const opened = (v: Value, ty: Value | null, at: At): X & { k: 'block' } | null => v.v === 'Lam' ? { k: 'block', t: v.top ? c.want('body', v.g).tm : v, env: { xs: v.top ? [] : v.env.vs.map((y: Value) => known(y, null)), cx: null }, at, ty } : null
+  const opened = (v: Value, ty: Value | null, at: At): X & { k: 'block' } | null => v.v === 'Lam' ? { k: 'block', t: v.top ? c.want('body', v.g).tm : v, env: { xs: v.top ? [] : v.env.vs.map((y: Value) => known(y, null)), cx: null }, at, ty, top: v.top } : null
 
   // ---- calls
   /** Every parameter that something is done to work out has to be worked out once, before anything else and in order. */
@@ -201,9 +204,9 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     if (!inOrder(t, as)) as = as.map(a => hold(a, pre, at))
     try { return before(pre, go(t, { xs: [...env.xs, ...as], cx: env.cx }, at, want)) } finally { depth-- }
   }
-  /** Calls a block. It still sees what was provided where it was written. */
+  /** Calls a block. It still sees what was provided where it was written, and a function of its own what is provided here. */
   const callBlock = (x: X & { k: 'block' }, as: X[], cx: Value | null, at: At, want: Value | null): X => {
-    let t = x.t, n = t.ns.length; const r = expand(t.b, x.env, as.slice(0, n), x.at, want)
+    let t = x.t, n = t.ns.length; if (x.top) x = { ...x, env: { xs: x.env.xs, cx } }; const r = expand(t.b, x.env, as.slice(0, n), x.at, want)
     if (as.length > n) return callMore(r, as.slice(n), cx, at, want)
     return x.env.cx === cx ? r : given(node(at, r.ty, 'within', x.env.cx ?? OUTSIDE, toNode(r, at)), r.ty)
   }
@@ -228,25 +231,25 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
   /** The items of a list, if it is written out here. */
   const written = (x: X): X[] | null => x.k === 'parts' && x.c === 'list' ? x.xs : x.k === 'known' ? (A => settle(x.v).xs.map((y: Value) => known(y, A)))(elem(x.ty)) : null
   /** A call of a definition that stays one. */
-  const call = (g: string, as: X[], ts: (Value | null)[], r: Value | null, at: At): X => {
-    const T: Value[] = [], rest: X[] = []
-    as.forEach((a, i) => { if (isType(norm(ts[i]))) { if (a.k !== 'known') throw new RunProblem('this type has to be known while compiling', at); T.push(a.v) } else rest.push(a) })
+  const call = (g: string, as: X[], ts: (Value | null)[], imps: boolean[], r: Value | null, at: At): X => {
+    const T: Value[] = [], rest: X[] = []                                                   // an implicit value that is known makes another piece too. `unit` stands for one that isn't
+    as.forEach((a, i) => { if (isType(norm(ts[i]))) { if (a.k !== 'known') throw new RunProblem('this type has to be known while compiling', at); T.push(a.v) } else { if (imps[i]) T.push(a.k === 'known' ? a.v : unit); if (!imps[i] || a.k !== 'known') rest.push(a) } })
     return given(node(at, r, 'call', ref(generic(g, T, at)), vList(rest.map(a => toNode(a, at)))), r)
   }
   const generic = (g: string, T: Value[], at: At) => { if (!T.length) return g; try { return g + '<' + c.store.put({ t: 'ListT', xs: T.map(t => typed(() => quote(0, t))) }) } catch { throw new RunProblem('this type has to be known while compiling', at) } }
   /** A definition the library has for something the target can't do itself. */
-  const fromLibrary = (name: string, as: X[], at: At, want: Value | null): X => { const g = 'std/lists#' + name.slice(1); return expandOrCall(g, as, at, null, want, 1) }
+  const fromLibrary = (name: string, as: X[], at: At, cx: Value | null, want: Value | null): X => { const g = 'std/lists#' + name.slice(1); return expandOrCall(g, as, at, cx, want, 1) }
   const expandOrCall = (g: string, as: X[], at: At, cx: Value | null, want: Value | null, calls: number): X => {
-    let t = c.want('body', g).tm, n = 0, T: Value | null = typed(() => ev(c.sig(g).ty, env0)); const ts: (Value | null)[] = []
+    let t = c.want('body', g).tm, n = 0, T: Value | null = typed(() => ev(c.sig(g).ty, env0)); const ts: (Value | null)[] = [], imps: boolean[] = []
     for (; calls && t.t === 'Lam'; calls--) {
       const P = norm(T), vs: Value[] = []
-      for (const _ of t.ns) { ts.push(P?.v === 'Pi' ? typed(() => paramTy(P, vs.length, vs)) : null); vs.push(inType(as[n++])) }
+      for (const _ of t.ns) { imps.push(!!P?.ps?.[vs.length]?.imp); ts.push(P?.v === 'Pi' ? typed(() => paramTy(P, vs.length, vs)) : null); vs.push(inType(as[n++])) }
       T = P?.v === 'Pi' ? typed(() => resultTy(P, vs)) : null; t = t.b
     }
     const r = T ?? want
     if (t.t === 'Emit' && t.d !== op && !t.m) { const d = go(t.op, { xs: as, cx }, at, null); throw new RunProblem(`this uses an instruction from ${from(d.k === 'known' ? settle(d.v).d : t.d)}, but the target only knows ${from(op)}`, at) }
     if (t.t === 'Emit' && t.d === op || ts.some(T => isFunction(norm(T))) || as.some(a => holdsBlock(a) || a.k === 'leave' || a.k === 'place')) return expand(t, { xs: [], cx }, as, at, r)
-    return call(g, as, ts, r, at)
+    return call(g, as, ts, imps, r, at)
   }
 
   // ---- match
@@ -267,7 +270,9 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     const certain = may(arms[0].p, s) === true
     if (!(s.k === 'node' && !s.pre && !arms.some(a => names(a) ))) s = hold(s, pre, at)
     const binds = (p: any, x: X, out: X[]): X[] => { out.push(x); inside(p, x, out); return out }
-    const inside = (p: any, x: X, out: X[]) => { if (!p.s?.ps || p.s.k === 'or') return; const xs = parts(x, p.s.c ?? '', p.s.ps.length); out.push(...xs); p.s.ps.forEach((q: any, i: number) => inside(q, xs[i], out)) }
+    const inside = (p: any, x: X, out: X[]) => { if (!p.s?.ps || p.s.k === 'or') return; const xs = parts(x, p.s.c ?? '', p.s.ps.length).map((y, i) => called(y, p.s, i)); out.push(...xs); p.s.ps.forEach((q: any, i: number) => inside(q, xs[i], out)) }
+    /** What a case holds goes by the name that the pattern gives it. */
+    const called = (y: X, s: any, i: number): X => { const { n, title } = s.ps[i]; return s.k === 'con' && n && y.k === 'node' && y.v.c === 'field' ? { ...y, v: { ...y.v, as: [y.v.as[0], y.v.as[1], vStr(n), vStr(title ?? '')] } } : y }
     const parts = (x: X, k: string, n: number): X[] => {
       if (x.k === 'parts') return x.xs
       if (x.k === 'known') { const v = settle(x.v), xs: Value[] = v.as ?? v.xs, ts = partTypes(x.ty, k, xs.map(y => known(y, null))); return xs.map((y, i) => known(y, ts[i])) }
@@ -278,7 +283,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     const tests = (p: any): Value[] => !p.s ? [con('Test', 'any')] : p.s.k === 'or' ? p.s.ps.flatMap(tests) : p.s.k === 'lit' ? [norm(s.ty)?.p === '#Text' ? con('Test', 'text', vStr(p.s.v)) : con('Test', 'integer', vInt(BigInt(p.s.v)))] : [con('Test', 'case', vStr(p.s.c), vInt(c.want('data', norm(s.ty)!.id).cases.findIndex((x: any) => x.n === p.s.c)))]
     const flat = (p: any): boolean => !p.s || p.s.k === 'lit' || p.s.k === 'or' && p.s.ps.every((q: any) => q.s?.k !== 'or' && (!q.s?.ps || !q.s.ps.length || q.s.ps.every((r: any) => !r.s))) || p.s.k === 'con' && p.s.ps.every((q: any) => !q.s)
     if (s.k === 'node' && arms.every(a => flat(a.p))) {
-      const S = s, all = arms.map(a => con('Case', '', vList(tests(a.p)), vList([]), body(a, names(a) ? binds(a.p, S, []) : Array(a.n).fill(S))))
+      const S = s, all = arms.map(a => con('Case', '', vList(tests(a.p)), vList(a.p.s?.k === 'con' ? a.p.s.ps.map((q: any) => con('Local', '', vStr(q.n ?? ''), vStr(q.title ?? ''), vInt(0))) : []), body(a, names(a) ? binds(a.p, S, []) : Array(a.n).fill(S))))
       return given(node(here, ty, 'match', toNode(s, at), vList(all)), ty, pre)
     }
     // Patterns inside patterns: each case is tried in turn, and the one that fits leaves with its value.
@@ -310,7 +315,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     if (x.k === 'known') { const v = settle(x.v), xs: Value[] = v.xs ?? v.as; return known(xs[i], partTypes(x.ty, v.c ?? '', xs.map(y => known(y, null)))[i]) }
     const T = norm(x.ty), ty = partTypes(T, kase, [])[i] ?? null, d = T?.v === 'Data' ? c.want('data', T.id) : null
     const n = d ? d.kind === 'struct' ? d.fields[i].n : (r => { while (r && r.t !== 'Pi') r = null; return r?.ps[i]?.n ?? '' })(d.cases.find((y: any) => y.n === kase)?.ty) : T?.fs?.[i]?.n ?? ''
-    return given(node(at, ty, 'field', toNode(x, at), vInt(i), vStr(n === '_' ? '' : n), vStr(d?.kind === 'struct' ? d.fields[i].title ?? '' : '')), ty)
+    return given({ ...node(at, ty, 'field', toNode(x, at), vInt(i), vStr(n === '_' ? '' : n), vStr(d?.kind === 'struct' ? d.fields[i].title ?? '' : '')), ...(d?.kind === 'struct' ? { part: { T, i }, target } : {}) }, ty)
   }
 
   // ---- terms
@@ -329,7 +334,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
         while (t.t === 'Let') {
           const ty = t.ty ? type(t.ty, env) : UNIT, x = go(t.v, env, at, ty)
           if (t.n === '_' && !t.ty) { const n = toNode(x, at); if (n.c !== 'unit') pre.push(n); env = { xs: [...env.xs, known(unit, UNIT)], cx: env.cx } }
-          else if (x.k === 'parts' && x.c === 'list' && !x.xs.some(y => y.k === 'block')) { const l = local(t.n, ty, t.title); pre.push(...(x.pre ?? []), node(at, UNIT, 'let', l, toNode({ ...x, pre: undefined }, at))); env = { xs: [...env.xs, use(l, at)], cx: env.cx } }
+          else if (x.k === 'parts' && x.c === 'list' && !x.xs.some(y => y.k === 'block')) { const l = local(t.n, ty, t.title), value = toNode({ ...x, pre: undefined }, at); pre.push(...(x.pre ?? []), node(at, UNIT, 'let', l, value)); env = { xs: [...env.xs, use(l, at, value)], cx: env.cx } }
           else env = { xs: [...env.xs, hold(x.ty ? x : { ...x, ty }, pre, at, t.n === '_' ? '' : t.n, t.title)], cx: env.cx }
           t = t.b
         }
@@ -337,8 +342,8 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
       }
       case 'Glob': {
         const T = want ?? typed(() => ev(c.sig(t.g).ty, env0))
-        if (isFunction(norm(T)) && c.sig(t.g).ty.t === 'Pi') return { k: 'block', t: c.want('body', t.g).tm, env: { xs: [], cx: null }, at, ty: T, g: t.g }
-        return given(node(here, T, 'use', ref(t.g)), T)
+        if (isFunction(norm(T)) && c.sig(t.g).ty.t === 'Pi') return { k: 'block', t: c.want('body', t.g).tm, env: { xs: [], cx: null }, at, ty: T, g: t.g, top: true }
+        return given(mention(here, T, t.g), T)
       }
       case 'Tup': case 'Con': case 'ListT': {
         const list = t.t === 'ListT', ts: Term[] = t.xs ?? t.as, xs: X[] = [], T = norm(want)
@@ -388,14 +393,20 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     if (f.t !== 'Glob' && f.t !== 'Prim') { const h = go(f, env, here, null), as = h.k === 'leave' ? raw.flat().map(a => go(a, env, here, h.label.ty)) : arguments_(h.ty, raw, env, here).as; return callMore(h, as, env.cx, here, want ?? typeOf(t, env)) }
     const T = typed(() => ev(c.sig(f.g ?? f.p).ty, env0)), a = arguments_(T, raw, env, here), as = a.as, r = want ?? a.r
     if (f.t === 'Glob') return expandOrCall(f.g, as, here, env.cx, r, raw.length)
-    const p: string = f.p, name = p.slice(1), last = as.at(-1)!
+    // Items of a list can need steps of their own, which come before whatever is done with the list.
+    const pre: Value[] = [], ready = as.some(x => x.pre && written(x)) ? as.map(x => hold(x, pre, here)) : as
+    return before(pre, operation(f.p, ready, a.ts, a.r, env, here, r))
+  }
+  /** What the language can do itself. `own` is the type it gives, and `r` the one that is wanted. */
+  const operation = (p: string, as: X[], ts: (Value | null)[], own: Value | null, env: Env, here: At, r: Value | null): X => {
+    const name = p.slice(1), last = as.at(-1)!
     switch (p) {
       case '#exit': {
         const b = last.k === 'block' ? last : last.k === 'known' ? opened(settle(last.v), last.ty, here) : null; if (!b) break
         const l = local(b.t.ns[0].n, r, b.t.ns[0].title), x = go(b.t.b, { xs: [...b.env.xs, { k: 'leave', label: l, ty: null }], cx: b.env.cx }, b.at, r)
         return given(node(here, r, 'exit', l, toNode(x, b.at)), r)
       }
-      case '#place': { const i = as[3]; if (i.k === 'known') return { k: 'place', of: as[2], i: Number(settle(i.v).n), whole: as[0].k === 'known' ? as[0].v : null, ty: a.r }; break }
+      case '#place': { const i = as[3]; if (i.k === 'known') return { k: 'place', of: as[2], i: Number(settle(i.v).n), whole: as[0].k === 'known' ? as[0].v : null, ty: own }; break }
       case '#read': if (as[1].k === 'place') return read(as[1], here); break
       case '#assign': if (as[1].k === 'place') return assign(as[1], as[2], here); break
       case '#concat': return joined(as, here)
@@ -417,9 +428,9 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
       case '#listConcat': { const x = written(as[1]), y = written(as[2]); if (x && y && [...x, ...y].every(light)) return { k: 'parts', d: '', c: 'list', xs: [...x, ...y], ty: r }; break }
       case '#loop': if (knows.includes('loop')) { const b = callMore(last, [], env.cx, here, UNIT); return given(node(here, r, 'loop', toNode(b, here)), r) } break
     }
-    const plain = as.filter((_, i) => !isType(norm(a.ts[i])))
+    const plain = as.filter((_, i) => !isType(norm(ts[i])))
     if (knows.includes(name)) return primitive(here, r, name, plain)
-    if (c.store.get('look', 'std/lists#' + name)) return fromLibrary(p, as, here, r)
+    if (c.store.get('look', 'std/lists#' + name)) return fromLibrary(p, as, here, env.cx, r)
     throw new RunProblem(`${name} only works while compiling`, here)
   }
   const holdsBlock = (x: X): boolean => x.k === 'block' || x.k === 'parts' && x.xs.some(holdsBlock) || x.k === 'known' && holdsLam(x.v)
@@ -443,10 +454,11 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     const T = ev(c.store.term(targs!), env0), a = local('a', T), b = local('b', T), B: Value = { v: 'Data', id: BOOL, as: [] }
     return fn([a, b], B, go(equality(c, T, c.store.term(targs!)), { xs: [use(a, start), use(b, start)], cx: null }, start, B), true)
   }
+  if (part) { const { T, i } = part, f = c.want('data', T.id).fields[i]; return f.def ? toNode(go(f.def, { xs: [...T.as.map((a: Value) => known(a, null)), ...Array.from({ length: i }, () => known(unit, UNIT))], cx: null }, start, partTypes(T, '', [])[i]), start) : null }
   let t = c.want('body', g).tm, S: Value = norm(ev(c.sig(g).ty, env0))!; const ps: Value[] = [], xs: X[] = [], types: Value[] = targs ? ev(c.store.term(targs), env0).xs : [], isFn = S.v === 'Pi'
   while (t.t === 'Lam' && S.v === 'Pi') {
     const vs: Value[] = []
-    t.ns.forEach((n: any, i: number) => { const ty = typed(() => paramTy(S, i, vs)); let x: X; if (isType(norm(ty))) x = known(types.shift() ?? vVar(unknown++), ty); else { const l = local(n.n, ty, n.title); ps.push(l); x = use(l, start) } xs.push(x); vs.push(inType(x)) })
+    t.ns.forEach((n: any, i: number) => { const ty = typed(() => paramTy(S, i, vs)); let x: X; const imp = isType(norm(ty)) || S.ps[i].imp ? types.shift() : null; if (isType(norm(ty))) x = known(imp ?? vVar(unknown++), ty); else if (imp && !(imp.v === 'Tup' && !imp.xs.length)) x = known(imp, ty); else { const l = local(n.n, ty, n.title); ps.push(l); x = use(l, start) } xs.push(x); vs.push(inType(x)) })
     S = norm(typed(() => resultTy(S, vs)))!; t = t.b
   }
   return fn(ps, S, go(t, { xs, cx: null }, start, S), isFn, key, need(g).some(isKey))

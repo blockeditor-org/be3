@@ -79,6 +79,7 @@ export class Compiler {
       force: l => l.k.startsWith('image ') ? vStr(this.text([{ t: l.k }])) : ev(this.answer(l.k).v, env0),
       compile: (op, parts) => this.compile(op, parts),
       shape: v => shape(this, v.ty ?? null),
+      definitionOf: v => { v = settle(v); return v.value ? v.value : v.part ? reflect(this, v.part.T.id, v.target, v.part) : v.used ? settle(reflect(this, v.used, v.target)).as.at(-1) : null },
       referenceTo: f => { f = settle(f); if (f.v !== 'Lam' || !f.top) throw new RunProblem('only a function at the top of a file can be referred to'); return reference(this.facts, f.g) },
       uses: (ref, name) => { const [g] = keyOf(settle(ref.as[2]).s); return g !== '=' && this.needed(g, ref.op ?? '').some(k => name === 'context' ? isKey(k) : k.startsWith('word ') && k.endsWith('.' + name)) },
     })
@@ -408,7 +409,7 @@ export class Compiler {
   unit(k: string): any {
     const [by, op, g] = k.split('|')
     return this.graph(keyOf(g)[0], {}, () => {
-      const target = this.store.term(op), tree = reflect(this, g, target)
+      const target = this.store.term(op), tree = reflect(this, g, target)!
       return { chunk: chunk(enter(by.includes('#') ? world.value(by) : ev(this.store.term(by), env0), [tree])), ...(!g.startsWith('=') && this.needed(keyOf(g)[0], target.op).some(isKey) ? { reads: reads(tree) } : {}) }
     })
   }

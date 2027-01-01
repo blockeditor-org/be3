@@ -2,8 +2,8 @@
 
 projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game and a web
 page in one file. The game's words are in `dice.cvl` and its compilers in `dice-js.cvl` and `dice-rules.cvl`; the
-page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller. `cards/` has a larger
-language and 14 card games in it (projects/cvl/guides/cards.md).
+page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller. `table/` and `cards/`
+have larger languages and 15 games in them (projects/cvl/guides/cards.md).
 
 ## Syntax
 
@@ -21,7 +21,7 @@ atom   = name | "#" name | "." name | number | string | block | list [expr]
 - A closing bracket lines up with the line that opened it. The formatter keeps the line breaks and only sets the
   indentation, one level a line.
 - A list followed by an expression is a function: `(x: Integer) Integer :: x + 1`. A case of a `match` is a function
-  whose parameter is a pattern: `(.some(x)) x`.
+  whose parameter is a pattern: `(.some(x)) x`. A name in a pattern can have a title: `(.some(drawn "the card you drew": _))`.
 - With no space, `(a)(b)` is a call and `(a).b` a field. With one, `(pattern) .b` is a function.
 - A parameter whose default is `_` is worked out by the compiler.
 - A block given to a parameter of type `() T` is passed on without being run, and `f(x) { ... } name { ... }` gives it
@@ -92,7 +92,8 @@ What it takes is its own affair: no interface is shared. `compiled` needs:
 - A `match` has one level of patterns, and `if` is one on a `Bool`. A part is taken out with `.field`. `==` on structs, enums
   with parts and lists is a call of a function made for the type.
 - A struct, a case of an enum, a tuple or a list that is put together comes as a `.data` node with its parts.
-- `shape(node)` says what kind of type a node or a local has.
+- `shape(node)` says what kind of type a node or a local has, `children(node)` what is directly in it, and `definition(node)` what the
+  name it mentions stands for.
 - A reference to a field of something that changes becomes reading and writing the whole of it.
 
 `error(node, "...")` reports a mistake at the code the node came from. projects/cvl/lib/std/javascript.cvl compiles any ordinary

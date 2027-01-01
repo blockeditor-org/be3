@@ -1,78 +1,78 @@
-(deal, eachNumber, eachPile, eachSlot, gather, if, numbers, pile, player, players, shuffle, slot, suit, times, Card, CardGame, Logic, Number, Player, PlayerCount) := #import("../cards")
+(Bool, Integer, Mut, context, if, struct, with) := #import("std")
+(Card, CardGame, Pile, Seat, Seats, Suit, acesHigh, deal, gather, number, numbers, pile, player, seats, shuffle, slot, standardDeck, suit, times) := #import("../cards")
 
 ohHell := CardGame(
   title: "Oh Hell"
   goal: "Win exactly as many tricks as you bid."
-  players: PlayerCount(3, .some(5), 4)
-  acesHigh: .true
-  each: (hand.place, playedCard.place, wonPile.place, bid.place, tricks.place, score.place)
-  shared: (stock.place, turnedCard.place, starter.place, leader.place, ledSuit.place, trumpSuit.place)
   play: play
 )
 
-hand := eachPile("hand", .private)
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  playedCard: Pile = slot("played card", .faceUp)
+  wonPile: Pile = pile("won pile", .faceDown)
+  bid: Mut(Integer) = number("bid", 0)
+  tricks: Mut(Integer) = number("tricks", 0)
+  score: Mut(Integer) = number("score", 0)
+)
 
-playedCard := eachSlot("played card", .faceUp)
+Table := struct(
+  stock: Pile = pile("stock", .faceDown)
+  turnedCard: Pile = slot("turned card", .faceUp)
+  starter: Mut(Seat(Player)) = player("starter")
+  leader: Mut(Seat(Player)) = player("leader")
+  ledSuit: Mut(Suit) = suit("led suit")
+  trumpSuit: Mut(Suit) = suit("trump suit")
+)
 
-wonPile := eachPile("won pile", .faceDown)
+players := context(Seats(Player))
 
-bid := eachNumber("bid", 0)
-
-tricks := eachNumber("tricks", 0)
-
-score := eachNumber("score", 0)
-
-stock := pile("stock", .faceDown)
-
-turnedCard := slot("turned card", .faceUp)
-
-starter := player("starter")
-
-leader := player("leader")
-
-ledSuit := suit("led suit")
-
-trumpSuit := suit("trump suit")
+table := context(Table)
 
 play "play the game" := () {
-  starter = players().random().surely()
-  numbers(1, 7).each((handSize) {
-    playRound(handSize)
-    starter = starter.*.next()
-  })
-  players().withMost((p) score.of(p).*).win()
+  with(players, seats(least: 3, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
+    table.*.stock.fill(standardDeck)
+    table.*.starter = players.*.random()
+    numbers(1, 7).each((handSize) {
+      playRound(handSize)
+      table.*.starter = players.*.after(table.*.starter.*)
+    })
+    players.*.withMost((p) p.state.score.*).win()
+  } }
 }
 
-playRound "play a round" := (handSize: Number) {
+playRound "play a round" := (handSize: Integer) {
+  (stock, turnedCard) := (table.*.stock, table.*.turnedCard)
   gather(stock)
   shuffle(stock)
-  deal(stock, hand.all(), handSize)
+  deal(stock, players.*.piles((p) p.state.hand), handSize)
   stock.card().moveTo(turnedCard)
-  trumpSuit = turnedCard.card().suit()
-  players().from(starter.*).each((you) {
-    bid.of(you) = you.pick(numbers(0, handSize)).surely()
-    tricks.of(you) = 0
+  table.*.trumpSuit = turnedCard.card().suit()
+  players.*.from(table.*.starter.*).each((you) {
+    you.state.bid = you.pick(numbers(0, handSize), "choose your bid")
+    you.state.tricks = 0
   })
-  leader = starter.*
+  table.*.leader = table.*.starter.*
   times(handSize) {
     playTrick()
   }
-  players().where((p) tricks.of(p).* == bid.of(p).*).each((you) {
-    score.of(you) += bid.of(you).* + 10
+  players.*.where((p) p.state.tricks.* == p.state.bid.*).each((you) {
+    you.state.score += you.state.bid.* + 10
   })
 }
 
 playTrick "play a trick" := () {
-  players().from(leader.*).each((you) {
-    you.pick(hand.of(you).where((card) allowed(you, card))).surely().moveTo(playedCard.of(you))
+  (leader, ledSuit, trumpSuit) := (table.*.leader, table.*.ledSuit, table.*.trumpSuit)
+  players.*.from(leader.*).each((you) {
+    you.pick(you.state.hand.where((card) allowed(you, card)), "choose a card to play").moveTo(you.state.playedCard)
     if(you == leader.*) {
-      ledSuit = playedCard.of(you).card().suit()
+      ledSuit = you.state.playedCard.card().suit()
     }
   })
-  winningSuit "the winning suit" := if(players().any((p) playedCard.of(p).card().suit() == trumpSuit.*)) { trumpSuit.* } else { ledSuit.* }
-  leader = players().where((p) playedCard.of(p).card().suit() == winningSuit).withMost((p) playedCard.of(p).card().value()).only().surely()
-  tricks.of(leader.*) += 1
-  playedCard.all().cards().moveTo(wonPile.of(leader.*))
+  winningSuit "the winning suit" := if(players.*.any((p) p.state.playedCard.card().suit() == trumpSuit.*)) { trumpSuit.* } else { ledSuit.* }
+  leader = players.*.where((p) p.state.playedCard.card().suit() == winningSuit).highest((p) p.state.playedCard.card().rank(), by: acesHigh).only()
+  leader.*.state.tricks += 1
+  players.*.piles((p) p.state.playedCard).cards().moveTo(leader.*.state.wonPile)
 }
 
-allowed "[card] is allowed" := (you: Player, card: Card) Logic :: you == leader.* || card.suit() == ledSuit.* || !hand.of(you).any((held) held.suit() == ledSuit.*)
+allowed "[card] is allowed" := (you: Seat(Player), card: Card) Bool :: you == table.*.leader.* || card.suit() == table.*.ledSuit.* || !you.state.hand.any((held) held.suit() == table.*.ledSuit.*)

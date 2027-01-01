@@ -1,15 +1,27 @@
-(case, cases, deal, deck, eachPile, flag, given, if, option, pile, player, players, repeat, shuffle, suit, suits, times, until, using, Card, CardGame, Deck, Logic, Number, Player, Rank, Suit, PlayerCount) := #import("../cards")
-(List) := #import("std")
+(Bool, Integer, List, Mut, context, if, match, struct, with) := #import("std")
+(Card, CardGame, Deck, Pile, Rank, Seat, Seats, Suit, case, cases, deal, flag, option, pile, player, repeat, seats, shuffle, suit, suits, times, until, using) := #import("../cards")
 
 lastCard := CardGame(
   title: "Last Card"
   goal: "Be the first to get rid of all your cards."
-  players: PlayerCount(2, .some(6), 4)
-  deck: Deck.suited((0), colors) + Deck.suited((1, 2, 3, 4, 5, 6, 7, 8, 9, skip, reverse, drawTwo), colors) * 2 + Deck.plain((wild, wildDrawFour)) * 4
-  each: (hand.place)
-  shared: (drawPile.place, discardPile.place, currentColor.place, currentPlayer.place, clockwise.place)
   play: play
 )
+
+Player := struct(
+  hand: Pile = pile("hand", .private)
+)
+
+Table := struct(
+  drawPile: Pile = pile("draw pile", .faceDown)
+  discardPile: Pile = pile("discard pile", .faceUp)
+  currentColor: Mut(Suit) = suit("current color")
+  currentPlayer: Mut(Seat(Player)) = player("current player")
+  clockwise: Mut(Bool) = flag("play is clockwise", .true)
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
 
 colors: List(Suit) = (.named("red"), .named("yellow"), .named("green"), .named("blue"))
 
@@ -23,43 +35,36 @@ wild := Rank.named("wild")
 
 wildDrawFour := Rank.named("wild draw four")
 
-hand := eachPile("hand", .private)
-
-drawPile := pile("draw pile", .faceDown)
-
-discardPile := pile("discard pile", .faceUp)
-
-currentColor := suit("current color")
-
-currentPlayer := player("current player")
-
-clockwise := flag("play is clockwise", .true)
+cards := Deck.suited((0), colors) + Deck.suited((1, 2, 3, 4, 5, 6, 7, 8, 9, skip, reverse, drawTwo), colors) * 2 + Deck.plain((wild, wildDrawFour)) * 4
 
 play "play the game" := () {
-  deck().moveTo(drawPile)
-  shuffle(drawPile)
-  deal(drawPile, hand.all(), 7)
-  drawPile.card().moveTo(discardPile)
-  until(!isWild(discardPile.card())) {
+  with(players, seats(least: 2, most: .some(6), best: 4) { Player() }) { with(table, Table()) {
+    (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
+    drawPile.fill(cards)
+    shuffle(drawPile)
+    deal(drawPile, players.*.piles((p) p.state.hand), 7)
     drawPile.card().moveTo(discardPile)
-  }
-  currentColor = discardPile.card().suit()
-  currentPlayer = players().random().surely()
-  repeat {
-    takeTurn(currentPlayer.*)
-    currentPlayer = nextPlayer()
-  }
+    until({ !isWild(discardPile.card()) }) {
+      drawPile.card().moveTo(discardPile)
+    }
+    table.*.currentColor = discardPile.card().suit()
+    table.*.currentPlayer = players.*.random()
+    repeat {
+      takeTurn(table.*.currentPlayer.*)
+      table.*.currentPlayer = nextPlayer()
+    }
+  } }
 }
 
-nextPlayer "the next player" := () Player :: if(clockwise.*) { currentPlayer.*.next() } else { currentPlayer.*.previous() }
+nextPlayer "the next player" := () Seat(Player) :: if(table.*.clockwise.*) { players.*.after(table.*.currentPlayer.*) } else { players.*.before(table.*.currentPlayer.*) }
 
-takeTurn "take a turn" := (you: Player) {
+takeTurn "take a turn" := (you: Seat(Player)) {
   you.choose((
-    using("play a card", you.pick(hand.of(you).where(playable)), (card) { playCard(you, card) })
-    option("draw a card", when: !drawPile.isEmpty() || discardPile.count() > 1) {
+    using("play a card", you.state.hand.where(playable), (card) { playCard(you, card) })
+    option("draw a card", at: table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
       refill()
-      drawn "the card you drew" := drawPile.card()
-      drawn.moveTo(hand.of(you))
+      drawn "the card you drew" := table.*.drawPile.card()
+      drawn.moveTo(you.state.hand)
       if(playable(drawn)) {
         you.choose((
           option("play it") { playCard(you, drawn) }
@@ -69,57 +74,61 @@ takeTurn "take a turn" := (you: Player) {
     }
   )) or {
     // Prove that you can't play. Someone else always can: all the other cards are in players' hands.
-    hand.of(you).reveal()
+    you.state.hand.reveal()
   }
 }
 
-playCard "play [card]" := (you: Player, card: Card) {
-  card.moveTo(discardPile)
+playCard "play [card]" := (you: Seat(Player), card: Card) {
+  card.moveTo(table.*.discardPile)
   if(!isWild(card)) {
-    currentColor = card.suit()
+    table.*.currentColor = card.suit()
   }
-  if(hand.of(you).isEmpty()) {
+  if(you.state.hand.isEmpty()) {
     you.win()
   }
-  if(hand.of(you).count() == 1) {
+  if(you.state.hand.count() == 1) {
     you.say("Last card!")
   }
   cases((
     case(card.rank() == skip) { skipNext() }
     case(card.rank() == reverse) {
-      clockwise = !clockwise.*
-      if(players().count() == 2) {
+      table.*.clockwise = !table.*.clockwise.*
+      if(players.*.count() == 2) {
         skipNext()
       }
     }
     case(card.rank() == drawTwo) { punishNext(2) }
-    case(card.rank() == wild) { currentColor = you.pick(suits()).surely() }
+    case(card.rank() == wild) { table.*.currentColor = you.pick(suits(), "choose the current color") }
     case(card.rank() == wildDrawFour) {
-      currentColor = you.pick(suits()).surely()
+      table.*.currentColor = you.pick(suits(), "choose the current color")
       punishNext(4)
     }
-  ))
+  )) else {}
 }
 
 skipNext "skip the next player" := () {
-  currentPlayer = nextPlayer()
+  table.*.currentPlayer = nextPlayer()
 }
 
-punishNext "make the next player draw cards" := (numberOfCards: Number) {
+punishNext "make the next player draw cards" := (numberOfCards: Integer) {
   times(numberOfCards) {
     refill()
-    given(drawPile.top(), (card) { card.moveTo(hand.of(nextPlayer())) })
+    match(table.*.drawPile.top()
+      (.some(card)) card.moveTo(nextPlayer().state.hand)
+      (.none) ()
+    )
   }
   skipNext()
 }
 
 refill "refill the draw pile if it is empty" := () {
+  (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
   if(drawPile.isEmpty()) {
     discardPile.except(discardPile.card()).moveTo(drawPile)
     shuffle(drawPile)
   }
 }
 
-isWild "[card] is wild" := (card: Card) Logic :: card.rank() == wild || card.rank() == wildDrawFour
+isWild "[card] is wild" := (card: Card) Bool :: card.rank() == wild || card.rank() == wildDrawFour
 
-playable "[card] is playable" := (card: Card) Logic :: isWild(card) || card.suit() == currentColor.* || card.rank() == discardPile.card().rank()
+playable "[card] is playable" := (card: Card) Bool :: isWild(card) || card.suit() == table.*.currentColor.* || card.rank() == table.*.discardPile.card().rank()

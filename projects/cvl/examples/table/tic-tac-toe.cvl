@@ -1,0 +1,53 @@
+// Tic-Tac-Toe, written on the words of table.cvl alone.
+
+(Bool, Integer, List, Mut, Text, enum, if, loop, match, mut, range) := #import("std")
+(Folder) := #import("std/target")
+(I32) := #import("std/wasm")
+(Look, Offer, Target, area, ask, compile, picture, shown, waitForPlayers, win) := #import("./table")
+(page) := #import("./page")
+
+Square := enum(.empty, taken: (Integer) Square)
+
+squares: Mut(List(Square)) = mut(range(0, 9).map((_) Square.empty))
+
+lines: List(List(Integer)) = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
+
+play := () {
+  _ := waitForPlayers(2, .some(2), 2)
+  turn := mut(0)
+  loop {
+    takeTurn(turn.*)
+    if(hasLine(turn.*)) {
+      win((turn.*))
+    }
+    if(free().length() == 0) {
+      win(())
+    }
+    turn = 1 - turn.*
+  }
+}
+
+takeTurn := (player: Integer) {
+  places := free()
+  choice := ask(player, (Offer("mark a square", 1, 1, places.map((i) Target.thing(1, i)))))
+  at := places.get(choice.get(1))
+  squares = squares.*.numbered((square, i) if(i == at) { Square.taken(player) } else { square })
+}
+
+free := () List(Integer) :: range(0, 9).fold((), (all, i) if(squares.*.get(i) == .empty) { all + (i) } else { all })
+
+hasLine := (player: Integer) Bool :: lines.fold(Bool.false, (found, line) found || line.fold(Bool.true, (all, i) all && squares.*.get(i) == .taken(player)))
+
+show := (viewer: I32) { shown(viewer, draw) }
+
+draw := (viewer: Integer) {
+  area(1, .none, Look.grid, "")
+  _ := squares.*.numbered((square, i) {
+    picture(0, match(square, (.empty) "square", (.taken(0)) "x", (_) "o"))
+    i
+  })
+}
+
+rules := "# Tic-Tac-Toe\n\nGet three of your marks in a row.\n\n## What you need\n\n- 2 players.\n- A grid of three by three squares.\n\n## 1. How to play the game\n\n- 1.1 Take turns to put your mark in an empty square.\n- 1.2 If three of your marks are in a row, across, down or diagonally, you win the game.\n- 1.3 If every square is taken, nobody wins.\n"
+
+build := (_: List(Text)) Folder :: page("Tic-Tac-Toe", compile(play, show, rules))
