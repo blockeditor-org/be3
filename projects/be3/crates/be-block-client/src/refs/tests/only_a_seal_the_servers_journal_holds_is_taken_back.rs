@@ -74,14 +74,25 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         assert_eq!(waiting(beside), left);
     }
 
-    // One that left the outbox before the merge is taken back with it: a replica may be on it.
+    // One rejected is taken back, though a merge that holds it waits, until it is sealed again.
     let left = Uuid::new_v4();
     push(left, before, remote, true);
     push(left, merge_of_before, next, true);
-    let sequence = refs.pending_for(left, |ops| ops.next().unwrap().0);
-    refs.remove(&[sequence]).unwrap();
-    assert!(!refs.taken_back(before), "the merge that holds it waits");
-    assert!(refs.withdraw_numbered(left, merge_of_before, why).unwrap());
+    refs.withdraw(left, before, Some(remote)).unwrap();
     assert!(refs.taken_back(before) && refs.left_aside(left, before));
-    assert!(!refs.taken_back(remote));
+    assert_eq!(
+        refs.head(left),
+        Some(merge_of_before),
+        "the merge that holds it waits"
+    );
+    // The merge rejected too, the head goes back on neither.
+    refs.withdraw(left, merge_of_before, Some(before)).unwrap();
+    assert!(refs.taken_back(merge_of_before));
+    assert_eq!(
+        refs.head(left),
+        None,
+        "this device knows no head of the server's"
+    );
+    push(left, before, remote, true);
+    assert!(!refs.taken_back(before));
 }
