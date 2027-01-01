@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 28,
+  "next_task": 29,
   "next_batch": 22,
   "inbox": 1048,
   "members": {
@@ -262,6 +262,23 @@
       },
       "commit": "2cfdf295bb6081bbe4bf109d64195a4877d54694",
       "report": "Not done: why the server refused the first creation in CI is not found. Backlog item 60 has it, as inferred from matching output. The flaky test now passes even when that refusal is forced, so it may not show it again.\n\nWhat went wrong: the settings block's creation was refused as lost access and set aside. The profile made in it was set aside too, and the display settings made in the profile were refused and lost. Forcing that refusal gives CI's output to the line.\n\nCured:\n- What is made in a block whose creation was set aside is kept and set aside with it, by keep_creation and by create_block.\n- A creation, move or definition the server's store fails on, or is asked to send slower, waits and is sent again. Before, a creation was set aside and a move or definition put back.\n- A wait that gives up in the stack's tests prints what is set aside and why.\n\nTests: two new ones in be-block-client, each failing without its cure. Whole suites of be-block-client (595), be-host-stack and be-host-core pass. The flaky test passed 10 of 10 with each of two refusals forced on the settings block, where it failed every time before. That was before the second commit (create_block).",
+      "returned": null
+    },
+    {
+      "id": 28,
+      "title": "Files that match a search equally well have an order that stays",
+      "body": "be-host-tests' painting `files_found_by_their_words_on_a_phone` shows hundreds of files that match \"rent\" equally well. CI accepted another order of them twice without a branch having changed it (c173478fa6 and batch 21), and each time the factory stops for somebody to look. Find what the order comes from (random ids, or the order in which the files were indexed), and break ties by something a person understands and that stays: the newest change first, then the place or the name. The same for hits in names. Show with a test that two runs, and two devices, give one order, and run the painting's test several times.",
+      "branch": "b/28-files-that-match-a-search",
+      "builder": "picker",
+      "after": [
+        5
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798773089,
+      "review": null,
+      "commit": null,
+      "report": "",
       "returned": null
     }
   ],
