@@ -1,6 +1,8 @@
 //! The page of a folder, or of a section of the files: where it lies and what it is, how it lists what
 //! it holds, and that, flat: the files beside it are the tree.
 
+use std::rc::Rc;
+
 use be_sdk_beui::be_block::{self, FilesSection};
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_ARROW_UP_DOWN, ICON_ELLIPSIS, ICON_LAYOUT_GRID, ICON_LIST, ICON_PLUS, ICON_SEARCH,
@@ -9,7 +11,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Align2, Color32, Direction, Justify, NodeId, Overflow, TextAlign};
 use be_sdk_beui::{
-    BlockFilter, BlockInfo, BlockParent, Editor, EditorExt, LiveExt, OpenRequest, PagePlace,
+    BlockFilter, BlockInfo, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest, PagePlace,
     PickAnchor, PickPurpose, Press, block_icon_color, phone_layout,
 };
 use be_sdk_beui::be_block_content::BlockContent;
@@ -21,7 +23,7 @@ use super::arrange::Extent;
 use super::bar::{add_new, adds_to, scaled, sorted_by};
 use super::icons::Cards;
 use super::menu::RowTools;
-use super::rows::{OFFLINE, Row, RowKey, Standing, nothing_in, recent_tabs};
+use super::rows::{Listing, OFFLINE, Row, RowKey, Standing, nothing_in, recent_tabs};
 use super::ui::{FilesCollection, RowTree};
 
 /// Under which the tools of a page lie below its title.
@@ -219,7 +221,7 @@ fn PageTop(
 #[component]
 fn Path(tools: RowTools) -> NodeId {
     let editor = tools.editor;
-    let above = create_memo(move || folders_above(editor));
+    let above = folders_above(editor);
     let ids = create_memo(move || above.with(|above| above.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
     let says = (tools.tree.section() == Some(FilesSection::Unfiled))
         .then_some("Blocks made without choosing a folder.");
@@ -257,22 +259,32 @@ fn Path(tools: RowTools) -> NodeId {
 }
 
 /// The folders the page's own is in, by name, as far as this account sees them.
-fn folders_above(editor: Editor) -> Vec<(Uuid, String)> {
-    let types = editor.block_types().get();
-    let mut above: Vec<(Uuid, String)> = Vec::new();
-    let mut at = editor.block_id();
-    while above.len() < DEEPEST
-        && let Some(BlockParent::Block(parent)) = editor.info(at).get().and_then(|info| info.parent)
-        && let Some(info) = editor.info(parent).get()
-        // A section's own block is kept in the account's settings, which is no place of theirs.
-        && info.access.can_view()
-        && types.child_operations(info.block_type) != Default::default()
-    {
-        at = parent;
-        above.push((parent, info.label(types.as_ref()).name));
-    }
-    above.reverse();
-    above
+fn folders_above(editor: Editor) -> Memo<Vec<(Uuid, String)>> {
+    let listings = KeyedItems::new(move |id| {
+        Rc::new(Listing::watch(editor, BlockQuery::Block(id), Some))
+    });
+    create_memo(move || {
+        let types = editor.block_types().get();
+        let mut above: Vec<(Uuid, String)> = Vec::new();
+        let mut asked = Vec::new();
+        let mut at = editor.info(editor.block_id()).get();
+        while above.len() < DEEPEST
+            && let Some(BlockParent::Block(parent)) = at.and_then(|info| info.parent)
+        {
+            asked.push(parent);
+            at = listings.entry(parent).read().ok().and_then(|mut read| read.pop());
+            // A section's own block is kept in the account's settings, which is no place of theirs.
+            at = at.filter(|info| {
+                info.access.can_view() && types.press(info.block_type) == Press::Zoom
+            });
+            if let Some(info) = &at {
+                above.push((parent, info.label(types.as_ref()).name));
+            }
+        }
+        above.reverse();
+        listings.retain(&asked);
+        above
+    })
 }
 
 fn open_folder(editor: Editor, id: Uuid) {
@@ -495,7 +507,7 @@ fn Instead(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
             false => "Nothing here yet",
         };
         match standing {
-            _ if barred => Says::Line("No access", "Ask whoever shared this folder.".to_owned()),
+            _ if barred => Says::Line("You have no access to this folder", "Ask whoever shared this folder.".to_owned()),
             _ if offline => Says::Line(OFFLINE, String::new()),
             Standing::Listed | Standing::Waiting => Says::Nothing,
             Standing::Loading => Says::Line("Loading…", String::new()),
