@@ -196,10 +196,9 @@ fn first_device(
     host.click("#file-tree.more")?;
     host.click("#file-tree.open-page")?;
     host.wait(FILES_BACK)?;
-    host.unfolds("Folder")?;
     host.run(&["hurry", "off"])?;
 
-    host.add("Canvas", "canvas")?;
+    host.add("Canvas", "canvas", "1 item")?;
     let canvas = host.place("#infinite-canvas.canvas")?;
     let at = |x: f32, y: f32| (canvas.0 + canvas.2 * x, canvas.1 + canvas.3 * y);
     host.click("#infinite-canvas.dock.tool.Rectangle")?;
@@ -218,7 +217,7 @@ fn first_device(
     host.paint("canvas.paint", &settings.out.join("first-canvas.paint"))?;
     host.close_tab("Canvas", "canvas.close")?;
 
-    host.add("Text", "text")?;
+    host.add("Text", "text", "2 items")?;
     host.click("#text.surface")?;
     host.within(LONG, &["clipboard", &text(settings.text_bytes)])?;
     let pasting = Instant::now();
@@ -729,7 +728,8 @@ impl Host {
         self.click("#unlock.unlock")
     }
 
-    fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
+    /// Makes a `label` in the folder whose page is open, in which the sidebar then counts `items`.
+    fn add(&mut self, label: &str, metric: &str, items: &str) -> Result<(), String> {
         self.files_does("new")?;
         let item = format!("Button \"{label}");
         self.wait(&item)?;
@@ -737,7 +737,7 @@ impl Host {
         self.run(&["--no-settle", "click", &item])?;
         self.wait(&format!("Pane \"{label}\""))?;
         be_tool_bench::time(&format!("{metric}.tab-open"), started.elapsed());
-        self.wait(&format!("TreeItem \"{label}\""))?;
+        self.wait(&format!("TreeItem \"Folder\" description=\"{items}\""))?;
         be_tool_bench::time(&format!("{metric}.in-files"), started.elapsed());
         self.run(&["wait", "not", "#editor.loading"])?;
         be_tool_bench::time(&format!("{metric}.loaded"), started.elapsed());
