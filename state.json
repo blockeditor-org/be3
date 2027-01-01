@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "next_task": 87,
+  "next_task": 96,
   "next_batch": 65,
   "inbox": 1048,
   "members": {
@@ -45,6 +45,7 @@
     "android_activities": "The plan: projects/be3/plans/android_activities.md. One process, one runner, one GPU device. Nothing above beui asks whether it runs on Android.",
     "app_commands": "The plan: projects/be3/plans/app_commands.md. The user wants a command to have the whole block stack, through a regular instance of it, and as little added protocol as can be: more freedom for apps, and less surface for the security work to come.",
     "beui_platform_services": "The plan: projects/be3/plans/beui_platform_services.md. What a beui program wants and platforms do differently belongs to beui's platforms; what the app decides stays in the app. Remove each step from the plan as it lands.",
+    "book_reader": "The plan: projects/be3/plans/book_reader.md. Asked for by the user, for whom KOReader is not good enough: a basic reader for EPUB files, which are converted to Markdown, the app being a viewer of Markdown that turns pages. Its first section is what the user wants; where a step would fall short of that, ask the orchestrator. beui's own components, no options beyond what the plan names, and a turned page is one clean redraw on e-paper.",
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
@@ -710,6 +711,180 @@
       "no_review": false,
       "stage": "working",
       "since": 1798823763,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 87,
+      "title": "The converter: an EPUB to Markdown",
+      "body": "Step 1 as the plan has it, with its tests. Remove the step from the plan. The times it asks for go in the report.",
+      "plan": "book_reader",
+      "branch": "b/87-the-converter-an-epub-to",
+      "builder": null,
+      "after": [
+        85
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 88,
+      "title": "beui measures a text of several fonts",
+      "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "book_reader",
+      "branch": "b/88-beui-measures-a-text-of",
+      "builder": null,
+      "after": [
+        85
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 89,
+      "title": "The book app, with its pages",
+      "body": "Step 3 as the plan has it, with its tests. Remove the step from the plan. The time it asks for goes in the report.",
+      "plan": "book_reader",
+      "branch": "b/89-the-book-app-with-its",
+      "builder": null,
+      "after": [
+        87,
+        88
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 90,
+      "title": "beui: links within a text",
+      "body": "Step 4 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "book_reader",
+      "branch": "b/90-beui-links-within-a-text",
+      "builder": null,
+      "after": [
+        85
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 91,
+      "title": "Books: links, footnotes, tables and pictures",
+      "body": "Step 5 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "book_reader",
+      "branch": "b/91-books-links-footnotes-tables-and",
+      "builder": null,
+      "after": [
+        89,
+        90
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 92,
+      "title": "Books: the contents",
+      "body": "Step 6 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "book_reader",
+      "branch": "b/92-books-the-contents",
+      "builder": null,
+      "after": [
+        91
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 93,
+      "title": "Books: what has been read",
+      "body": "Step 7 as the plan has it, with its tests. Remove the step from the plan.",
+      "plan": "book_reader",
+      "branch": "b/93-books-what-has-been-read",
+      "builder": null,
+      "after": [
+        92
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 94,
+      "title": "Look Up in every text, from a dictionary of our own",
+      "body": "Step 8 as the plan has it, with its tests. Remove the step from the plan. The sizes it asks for go in the report. Not at the same time as a step of a_smaller_app_protocol: if one is on the board, say so to the orchestrator first.",
+      "plan": "book_reader",
+      "branch": "b/94-look-up-in-every-text",
+      "builder": null,
+      "after": [
+        85
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 95,
+      "title": "Books: the whole against the user's list",
+      "body": "Step 9 as the plan has it: read books in the app, and compare point by point with this, which is what the user asked for. Mend what falls short, and say of each point in the report whether it holds and how you saw it. Then remove the plan.\n\n- beui's own components and its rules for wrapping lines. No fancy typography, no justified text.\n- Pages that are turned, not a scroll. On a landscape page two are shown side by side; a landscape picture may cover both, a portrait one covers one.\n- The place in the book is the word at the top left of the page, and the layout goes forwards and backwards from it; never the whole book at once. So opening anywhere, turning back, another text size, a turned device or a resized window keep that word, and a long book opens as fast as a short one.\n- Look up a selected word in a dictionary, as a feature of beui's text in the menu of a selection on touch and the one of a right click, in every app, not one of the reader's.\n- What has been read: the time a page stays open against how much is on it says how likely it was read. Flipping through marks nothing. It may be wrong at times, but should tell somebody who opened the book somewhere and lost their place where they were: the book's bar shows which parts were read, and there is a way back to the furthest place that was really read, or the likely ones. Nobody else sees it, and it is the same on all of a person's devices.\n- Choosing a chapter, from the book's own table of contents, with what has been read beside each.",
+      "plan": "book_reader",
+      "branch": "b/95-books-the-whole-against-the",
+      "builder": null,
+      "after": [
+        93,
+        94
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798824307,
       "review": null,
       "commit": null,
       "report": "",
