@@ -22,7 +22,10 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -31,7 +34,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -46,7 +52,10 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -55,7 +64,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -70,7 +82,10 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -79,7 +94,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -94,7 +112,10 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -103,7 +124,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -118,7 +142,10 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -127,7 +154,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -142,7 +172,10 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -151,7 +184,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",
@@ -166,7 +202,10 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {
                 "factory": [
+                    "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                     "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                    "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                    "//third-party/rust:image-0.25.10",
                     "//third-party/rust:proc-macro2-1.0.106",
                     "//third-party/rust:quote-1.0.45",
                     "//third-party/rust:serde-1.0.228",
@@ -175,7 +214,10 @@ write_package_value("rust.crate", {
                 ],
             },
             "deps": [
+                "//projects/monorepo/crates/be-lib-sha256:be-lib-sha256",
                 "//projects/monorepo/crates/be-lib-snapshot-accept:be-lib-snapshot-accept",
+                "//projects/monorepo/crates/be-tool-storage:be-tool-storage",
+                "//third-party/rust:image-0.25.10",
                 "//third-party/rust:proc-macro2-1.0.106",
                 "//third-party/rust:quote-1.0.45",
                 "//third-party/rust:serde-1.0.228",

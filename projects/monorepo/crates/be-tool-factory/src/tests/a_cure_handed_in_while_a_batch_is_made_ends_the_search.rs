@@ -25,6 +25,7 @@ fn a_cure_handed_in_while_a_batch_is_made_ends_the_search() {
         let factory = Factory {
             git,
             github: &FakeGitHub::default(),
+            gallery: &FakeGallery::default(),
             now: 1000,
             me,
         };
