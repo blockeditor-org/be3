@@ -1880,7 +1880,7 @@ pub(crate) fn Area(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = Vec::new())] widgets: Prop<Vec<TextWidget>>,
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
-    block: Option<RenderFn<usize, NodeId>>,
+    block: Option<RenderFn<TextBlockHandle, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
     on_widget_open: Callback<usize>,
     on_submit: Callback<()>,

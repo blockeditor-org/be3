@@ -16,7 +16,7 @@ fn a_carried_item_names_the_block_in_it() {
                 @node_ref=&area
                 state={state}
                 widgets={widgets}
-                block={|_: usize| view! {
+                block={|_: TextBlockHandle| view! {
                     <Frame width=120.0 height=60.0 />
                 }}
             />

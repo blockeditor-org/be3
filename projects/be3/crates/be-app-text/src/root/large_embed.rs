@@ -72,12 +72,49 @@ pub(crate) fn open_embed(state: State, widget: usize) {
     }
 }
 
+/// Where an embed lies in the room it has: what is left free before it and after it, and which of its
+/// corners are round.
+#[derive(Clone, Copy, PartialEq)]
+struct Lies {
+    before: f32,
+    after: f32,
+    corners: CornerSet,
+}
+
+impl Lies {
+    /// One `wide` by itself, no wider than the room: from where the text begins, if it ends within
+    /// the room from there. A side that lies on the page's edge has square corners.
+    fn picture(room: TextBlockRoom, wide: f32) -> Self {
+        let free = (room.width - wide).max(0.0);
+        let before = room.text.0.min(free);
+        let (left, right) = (before > 0.0, free > before);
+        let (left, right) = (left || !room.page.0, right || !room.page.1);
+        Self {
+            before,
+            after: 0.0,
+            corners: CornerSet::new(left, right, right, left),
+        }
+    }
+
+    /// A line that says something, where the text's lines are.
+    fn line(room: TextBlockRoom) -> Self {
+        let (before, after) = room.text;
+        Self {
+            before,
+            after,
+            corners: CornerSet::ALL,
+        }
+    }
+}
+
 /// The block of one of the text's widgets that has a line of its own: its picture alone, as large as
-/// it says it is, and smaller, keeping its shape, in a text narrower than that; one that would be
-/// lower than a line there is cut at its sides instead. What it shows of the
+/// it says it is, and smaller, keeping its shape, in a room narrower than that, which goes past the
+/// text's sides ([`TextBlockRoom`]); one that would be lower than a line there is cut at its sides
+/// instead. What it shows of the
 /// block (its name, its type, whether it can be reached) may come after the embed does.
 #[component]
-pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
+pub(crate) fn LargeEmbed(state: State, block: TextBlockHandle) -> NodeId {
+    let TextBlockHandle { widget, room } = block;
     let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
     let shown = Shown { state, embed };
     let natural = shown.natural();
@@ -94,6 +131,15 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
         true => Length::INTRINSIC,
         false => Length::AtMost(Size::Custom(natural.get().x)),
     });
+    let lies = create_memo(move || match line.get() {
+        true => Lies::line(room.get()),
+        false => Lies::picture(room.get(), natural.get().x),
+    });
+    let sides = create_memo(move || {
+        let Lies { before, after, .. } = lies.get();
+        Padding::new(Space::Custom(before), ROOM, Space::Custom(after), ROOM)
+    });
+    let corners = create_memo(move || lies.get().corners);
     let selected = shown.selected();
     let preview = create_signal(ChildPreview::Waiting);
     let thumbhash = shown.read(|embed| embed.thumbhash.clone());
@@ -116,12 +162,14 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
         }
     });
     view! {
-        <Frame padding={Padding::vertical(ROOM)}>
+        <Frame padding=sides>
             <List spacing=Space::None align=Align::Start>
                 <Tooltip label={says}>
                     <Frame
                         width
                         height=Length::AtLeast(Size::Custom(LEAST_HEIGHT))
+                        radius=CORNERS
+                        corners
                         clip=true
                         @test_id={format!("text.embed.{widget}")}
                     >
@@ -139,7 +187,6 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                                             image=None
                                             thumbhash={move || thumbhash.get().flatten()}
                                             fit=ImageFit::Cover
-                                            radius=CORNERS
                                         />
                                     </Show>
                                     <Show value={unpictured}>
@@ -153,6 +200,7 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                             <Show value={selected}>
                                 <Frame
                                     radius=CORNERS
+                                    corners
                                     border={Border::new(ColorRole::Accent).width(Stroke::Focus)}
                                 />
                             </Show>
@@ -177,12 +225,7 @@ fn Unpictured(shown: Shown, named: Memo<bool>) -> NodeId {
     let why = shown.read(ResolvedEmbed::note);
     let why = create_memo(move || why.get().flatten().unwrap_or_default().to_owned());
     view! {
-        <Frame
-            fill=ColorRole::Shade
-            radius=CORNERS
-            padding={Padding::horizontal(Space::Md)}
-            align=Align2::CENTER
-        >
+        <Frame fill=ColorRole::Shade padding={Padding::horizontal(Space::Md)} align=Align2::CENTER>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Show value={has_icon}>
                     <Text color=TextColor::Muted>
@@ -220,7 +263,6 @@ fn EmbeddedPreview(shown: Shown, natural: Memo<Vec2>, preview: Signal<ChildPrevi
             editor={state.editor}
             block={target}
             mode=ChildMode::Preview
-            radius={CORNERS.px()}
             labelled=false
             intrinsic={move || Some(natural.get())}
             on_state={move |child: ChildState| {

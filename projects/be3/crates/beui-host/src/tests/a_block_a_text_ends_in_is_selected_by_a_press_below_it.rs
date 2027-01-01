@@ -28,7 +28,7 @@ fn a_block_a_text_ends_in_is_selected_by_a_press_below_it() {
                     @node_ref=&area
                     state={state}
                     widgets={widgets}
-                    block={move |_: usize| view! {
+                    block={move |_: TextBlockHandle| view! {
                         <Frame @node_ref=&block width=120.0 height=60.0 />
                     }}
                 />

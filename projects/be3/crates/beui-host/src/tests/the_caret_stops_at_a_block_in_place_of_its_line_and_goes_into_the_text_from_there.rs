@@ -19,7 +19,7 @@ fn the_caret_stops_at_a_block_in_place_of_its_line_and_goes_into_the_text_from_t
                 @node_ref=&area
                 state={state}
                 widgets={widgets}
-                block={move |_: usize| view! {
+                block={move |_: TextBlockHandle| view! {
                     <Frame width={Extent::at_most(BLOCK.x)}>
                         <Frame @node_ref=&block width={BLOCK.x} height={BLOCK.y} />
                     </Frame>
