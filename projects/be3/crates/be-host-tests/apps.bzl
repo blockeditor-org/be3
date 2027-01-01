@@ -22,7 +22,7 @@ def _host_with(name, apps, libraries = "exclude"):
         name = name,
         app_types = [package + ":types" for package in packages],
         data = [package + ":data" for package in packages],
-        files = ["build-info.json"],
+        files = ["build-info.json"] + ([] if libraries == "only" else ["//projects/be3/crates/be-tool-dictionary:dictionary"]),
         index = libraries != "only",
         libraries = libraries,
         linked = [app + ":module" for app in apps if app.startswith("//")],

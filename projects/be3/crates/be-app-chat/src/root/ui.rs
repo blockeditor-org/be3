@@ -1597,15 +1597,17 @@ fn MessageRow(
                     </Frame>
                 </Show>
                 <Show value={has_body}>
-                    <Text
-                        italic={deleted}
-                        color={move || match deleted.get() {
-                            true => TextColor::Muted,
-                            false => TextColor::Default,
-                        }}
-                    >
-                        {body}
-                    </Text>
+                    <SelectableText>
+                        <Text
+                            italic={deleted}
+                            color={move || match deleted.get() {
+                                true => TextColor::Muted,
+                                false => TextColor::Default,
+                            }}
+                        >
+                            {body}
+                        </Text>
+                    </SelectableText>
                 </Show>
                 <Show value={has_undone}>
                     <List

@@ -23,6 +23,9 @@ cargo_test(
 
 cargo_binary()
 
+# What every app looks words up in, staged once beside them.
+dictionary = ["//projects/be3/crates/be-tool-dictionary:dictionary"]
+
 # The roots every host stages beside its apps: be-root, which be-host runs,
 # be-space, which shows it in space, and the block stack's instance be-root spawns.
 roots = [
@@ -47,7 +50,7 @@ recording_roots = roots + ["//projects/be3/crates/be-reports:module"]
         binary = binary,
         data = ["//{}:data".format(package) for package in app_packages()],
         executable_name = "be-host",
-        files = ["//projects/be3/buck/program:build-info.json"],
+        files = ["//projects/be3/buck/program:build-info.json"] + dictionary,
         index = True,
         linked = linked,
         manifests = ["//{}:manifest".format(package) for package in app_packages()],
@@ -66,6 +69,7 @@ program(
     name = "apps",
     app_types = ["//{}:types".format(package) for package in app_packages()],
     data = ["//{}:data".format(package) for package in app_packages()],
+    files = dictionary,
     index = True,
     linked = roots,
     manifests = ["//{}:manifest".format(package) for package in app_packages()],
@@ -135,7 +139,7 @@ program(
     app_types = ["//{}:types".format(package) for package in app_packages()],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
     data = ["//{}:data".format(package) for package in app_packages()],
-    files = web_files,
+    files = web_files + dictionary,
     hashes = True,
     index = True,
     linked = roots,
@@ -160,7 +164,7 @@ program(
     app_types = ["//{}:types".format(package) for package in firefox_apps],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
     data = ["//{}:data".format(package) for package in firefox_apps],
-    files = web_files,
+    files = web_files + dictionary,
     hashes = True,
     index = True,
     linked = roots,
@@ -225,6 +229,7 @@ export_file(
         name = name,
         app_types = ["//{}:types".format(package) for package in app_packages()],
         data = ["//{}:data".format(package) for package in app_packages()],
+        files = dictionary,
         index = True,
         linked = linked,
         manifests = ["//{}:manifest".format(package) for package in app_packages()],
@@ -324,7 +329,7 @@ bench_apps = selected_apps or ["chat", "database", "desktop", "deterministic-gam
         binary = recording + ":bin",
         data = ["//{}:data".format(package) for package in packages],
         executable_name = "be-host",
-        files = ["//projects/be3/buck/program:build-info.json"],
+        files = ["//projects/be3/buck/program:build-info.json"] + dictionary,
         index = True,
         linked = recording_roots,
         manifests = ["//{}:manifest".format(package) for package in packages],
@@ -446,6 +451,15 @@ web_host_test(
     caddyfile = ":Caddyfile",
     server = "//projects/be3/crates/be-server-bin:bin",
     test = "web-test/a_tap_brings_up_the_keyboard_only_where_text_is_typed.mjs",
+)
+
+# The dictionary is downloaded at the first word looked up, and kept for the page without a network.
+web_host_test(
+    name = "dictionary-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_word_is_looked_up_without_a_network_once_the_dictionary_was_read.mjs",
 )
 
 # A hidden canvas leaves the page once its app lets its surface go, so switching

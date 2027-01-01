@@ -74,6 +74,15 @@ Notes on particular calls:
   `ContentFileReplace`, filtered by its `BlobFile::FILE_EXTENSIONS` and
   `MIME_TYPES`; its template's `file` makes one. `save_file` saves through the platform's dialog or as a
   browser download.
+- `look_up(text)` is what be3's English dictionary says of a word, or of a few that are one
+  ("give up"): each word the text is or is a form of, with its meanings. beui's texts ask it
+  themselves ("Look Up" in their menus, projects/be3/guides/beui/text.md). The root answers
+  (be-sdk-root's `dictionary`) from `english.dictionary`, the one file staged beside the apps, which
+  it reads at the first word asked for and keeps
+  (projects/be3/decisions/the_dictionary_is_be3s_own.md). `be-lib-dictionary` has the file's form and the
+  rules for a word's forms, and `be-tool-dictionary` makes it from the archive pinned in
+  third-party/dependencies.json. A new edition is `./scripts/deps update open-english-wordnet YEAR`, and
+  the year in `be-lib-dictionary`'s `CREDIT`.
 - `read_plain_file(block)` is a block's plain-file form from its type module
   (projects/be3/guides/type_modules.md); renders such as PNG or PDF are the editor's own and go
   through `save_file`.
