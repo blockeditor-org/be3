@@ -3,7 +3,7 @@
 use beui_view::reactive::*;
 use beui_view::types::{Key, KeyPress, Vec2};
 
-use super::{GridArea, GridKey, Sheet};
+use super::{GridArea, GridKey, GridTyping, Sheet};
 
 /// How many rows a page is where the scroll around the grid does not say how much it shows.
 const PAGE: usize = 20;
@@ -44,13 +44,20 @@ pub(super) fn while_typing<R: GridKey, C: GridKey>(sheet: &Sheet<R, C>, press: K
     else {
         return false;
     };
+    let formula = selection
+        .typing
+        .with_untracked(|typing| typing.as_ref().is_some_and(GridTyping::is_formula));
     let modifiers = press.modifiers;
     if !press.pressed || modifiers.ctrl || modifiers.alt || modifiers.logo {
         return false;
     }
+    if formula && sheet.over_suggestions(press) {
+        return true;
+    }
     let then = match press.key {
         Key::Tab | Key::Enter => GoOn::by(press.key, modifiers.shift),
-        _ if !typed || modifiers.shift => None,
+        // The arrows go about a formula.
+        _ if !typed || formula || modifiers.shift => None,
         key => GoOn::by(key, false),
     };
     if then.is_none() {
@@ -221,9 +228,12 @@ fn page<R: GridKey, C: GridKey>(sheet: &Sheet<R, C>, key: Key, extend: bool, far
         .body
         .try_get()
         .and_then(|body| body.enclosing_scroll());
+    let totals = sheet.source.totals;
+    let totals = usize::from(totals.is_some_and(|totals| totals.shown.get_untracked()));
     let page = shown.map_or(PAGE, |shown| {
-        // A row stays in view from one page to the next, and the head is over another.
-        ((shown.viewport / sheet.metrics.row.get_untracked()) as usize).saturating_sub(2)
+        // A row stays in view from one page to the next, and the head is over another,
+        // as the totals are.
+        ((shown.viewport / sheet.metrics.row.get_untracked()) as usize).saturating_sub(2 + totals)
     });
     let page = page.max(1) as isize;
     let (row, column) = match key {

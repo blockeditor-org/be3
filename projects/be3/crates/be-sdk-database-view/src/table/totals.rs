@@ -5,13 +5,11 @@ use std::collections::BTreeMap;
 use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_formula::{Cell, Function, Value};
-use be_sdk_ui_database::{number_text, shown_text};
-use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::DatabaseView;
 use uuid::Uuid;
 
-use crate::sheets::{cell, held_as};
+use crate::sheets::cell;
 use crate::table::{Kept, TableView};
 
 /// What may stand below a column, and what each is called.
@@ -49,6 +47,14 @@ pub(super) fn watch_totals(view: Kept) -> Memo<BTreeMap<Uuid, Function>> {
 }
 
 impl TableView {
+    /// Whether anything stands below a column that is shown. Tracked.
+    pub fn has_totals(&self) -> bool {
+        self.totals.with(|totals| {
+            self.columns
+                .with(|columns| columns.iter().any(|field| totals.contains_key(&field.id)))
+        })
+    }
+
     /// What stands below the column of `field`. Tracked.
     pub fn total(&self, field: Uuid) -> Option<Total> {
         let function = self.totals.with(|totals| totals.get(&field).copied())?;
@@ -73,14 +79,9 @@ impl TableView {
             Value::Error(error) => Some(error.message()),
             _ => None,
         };
-        let shown = |field: &DatabaseField| match held_as(value.clone(), field) {
-            Some(DatabaseValue::Number(number)) if function != Function::Count => {
-                number_text(number, &field.style.number)
-            }
-            Some(held) if function != Function::Count => self
-                .labels
-                .with_untracked(|labels| shown_text(&held.into(), field, labels)),
-            _ => value.text(),
+        let shown = |field: &DatabaseField| match function {
+            Function::Count => value.text(),
+            _ => self.shown_value(&value, field),
         };
         Some(Total {
             name,
