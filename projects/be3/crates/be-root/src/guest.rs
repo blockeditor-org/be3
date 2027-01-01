@@ -3042,11 +3042,14 @@ async fn sent(stack: &be_sdk_root::stack::Stack) -> bool {
         }
     });
     let all = async {
-        let (mut seen, mut left) = (0, None);
+        // What was left at the least: what is written down and sent goes back and forth between the
+        // two while the server takes none.
+        let (mut seen, mut least) = (0, None);
         while let Ok(saving) = stack.saving(seen).await {
             seen = saving.generation;
             let now = (saving.losing, saving.unsent);
-            if left.replace(now).is_some_and(|before| now < before) {
+            if least.is_none_or(|least| now < least) {
+                least = Some(now);
                 steps.set(steps.get() + 1);
             }
             match saving.sync {
