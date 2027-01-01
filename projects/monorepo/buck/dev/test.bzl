@@ -14,7 +14,7 @@ THOROUGH_TIME_LIMIT = "20m"
 
 # The accepted snapshots, by path from the root, whose tests run a second time
 # (_again) even when they make what the checkout holds: ./scripts/ci on a pull
-# request names those the pull request changed (`-c monorepo.again=PATH,...`, the
+# request names those the pull request changed (`monorepo.again`, in a config file, the
 # bootstrap's verify.rs), so that a run after the snapshot was accepted, whether
 # by the author's verify or by CI's own autofix, still says whether it is flaky.
 # It is read here, when this file loads, on purpose: it decides only whether

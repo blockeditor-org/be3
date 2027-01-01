@@ -8,14 +8,19 @@ fn ci_names_the_changed_snapshots_before_the_bxl_script() {
         "crates/b/snapshots/two.snap".to_owned(),
     ];
     assert_eq!(
-        crate::verify::bxl_arguments("linux_x86_64", &["snapshot-tests"], events, &again),
+        crate::verify::again_config(&again),
+        "[monorepo]\nagain = crates/a/snapshots/one.snap,crates/b/snapshots/two.snap\n"
+    );
+    let named = Some(Path::new("target/again.buckconfig"));
+    assert_eq!(
+        crate::verify::bxl_arguments("linux_x86_64", &["snapshot-tests"], events, named),
         [
             "bxl",
             "--keep-going",
             "--event-log",
             "target/events",
-            "-c",
-            "monorepo.again=crates/a/snapshots/one.snap,crates/b/snapshots/two.snap",
+            "--config-file",
+            "target/again.buckconfig",
             "//projects/monorepo/buck/dev/verify.bxl:main",
             "--",
             "--host",
@@ -25,8 +30,8 @@ fn ci_names_the_changed_snapshots_before_the_bxl_script() {
         ]
     );
     assert!(
-        !crate::verify::bxl_arguments("linux_x86_64", &[], events, &[])
+        !crate::verify::bxl_arguments("linux_x86_64", &[], events, None)
             .iter()
-            .any(|argument| argument == "-c")
+            .any(|argument| argument == "--config-file")
     );
 }
