@@ -32,7 +32,7 @@ fn steps(seed: u64) -> Vec<Step> {
     let mut steps = Vec::new();
     for _ in 0..STEPS {
         let device = usize::try_from(draws.below(DEVICES as u64)).expect("a small number");
-        steps.push(match draws.below(28) {
+        steps.push(match draws.below(29) {
             0..=6 => Step::Add(device),
             7 => Step::Keep(device),
             8 | 9 => Step::PublishElsewhere,
@@ -52,6 +52,7 @@ fn steps(seed: u64) -> Vec<Step> {
             23 => Step::Start(device),
             24 => Step::Replace(device),
             25 | 26 => Step::Finish(device),
+            27 => Step::Tell(device, Told::Grow),
             _ => Step::Wait(Duration::from_secs(3)),
         });
         if draws.below(4) != 0 {

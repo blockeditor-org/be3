@@ -7681,6 +7681,10 @@ where
         if self.history.gesture_open() || self.holds.holding() {
             return false;
         }
+        // Carried over the restart, an edit the server was sent is no longer sealed by itself.
+        if (self.boundaries.iter()).any(|boundary| boundary.unanswered.is_some()) {
+            return false;
+        }
         let state = self.confirmed.session_state().len();
         let limit = self.restart_limit.unwrap_or_else(restart_limit);
         state > limit
