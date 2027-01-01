@@ -647,11 +647,12 @@ impl Board {
     }
 
     /// `point` as the carry of its pointer reads it, in the points of the window whose places it
-    /// chooses among, and whether it can't be read there. Over a window that holds no place for it, a
-    /// bar that floats over a page, that is the one beneath that it was in before, so that it keeps
-    /// its place and scrolls there; where the two don't relate, it stays as it is. A carry `kept_in` a
-    /// window reads no other, whatever that holds.
-    pub(crate) fn read_at(&self, point: DragPoint) -> (DragPoint, bool) {
+    /// chooses among, and whether it can't be read there. Over another window than it was lifted in
+    /// that holds no place for it, a bar that floats over a page, that is the one beneath that it was
+    /// in before, so that it keeps its place and scrolls there; where the two don't relate, it stays as
+    /// it is. Back over a bar it was lifted from, it is over no place. A carry `kept_in` a window reads
+    /// no other, whatever that holds.
+    fn read_at(&self, point: DragPoint) -> (DragPoint, bool) {
         let mut placings = self.placing.borrow_mut();
         let placing = placings
             .iter_mut()
@@ -666,7 +667,7 @@ impl Board {
         };
         let (window, is_kept) = match placing.carry.window {
             Some(window) => (window, true),
-            None if placing.home == point.window || holds_place() => {
+            None if placing.lifted.window == point.window || holds_place() => {
                 placing.home = point.window;
                 (point.window, false)
             }
@@ -689,8 +690,9 @@ impl Board {
     }
 
     /// Chooses a place for `point`. Only a change is told: the site it left hears it is over
-    /// nothing, and the site it is over hears the place chosen in it when that changes.
-    pub(crate) fn place(&self, point: DragPoint, released: bool) {
+    /// nothing, and the site it is over hears the place chosen in it when that changes. Returns the
+    /// point as it was read, none where it was not.
+    pub(crate) fn place(&self, point: DragPoint, released: bool) -> Option<DragPoint> {
         let (point, unread) = self.read_at(point);
         let placed = |node: NodeId| self.placed_in(node, Some(point.window));
         // The lists may have moved since the last place under the same point.
@@ -701,7 +703,7 @@ impl Board {
                 .iter_mut()
                 .find(|placing| placing.pointer == point.pointer)
             else {
-                return;
+                return None;
             };
             let point = DragPoint {
                 item: self.item_of(&placing.carry).unwrap_or(point.item),
@@ -769,6 +771,7 @@ impl Board {
         {
             over(Some(drop));
         }
+        (!unread).then_some(point)
     }
 
     fn site_over(&self, id: u64) -> Option<Rc<dyn Fn(Option<Erased>)>> {
