@@ -544,7 +544,7 @@
       "title": "Apps' commands, and the text block's",
       "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan. The added surface is what the plan's table says and nothing more; if something else turns out to be needed, ask the orchestrator first. Report the times and the download the plan asks for.",
       "plan": "app_commands",
-      "branch": "b/78-apps-commands-and-the-text",
+      "branch": "b/78-apps-commands-2",
       "builder": "one",
       "after": [
         77
