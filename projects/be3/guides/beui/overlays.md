@@ -491,7 +491,7 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   item's label over its description unless given `content`, and a button for its menu; it has no
   `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
   catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
-  board's columns).
+  board's columns). `cards=true` lays each row on a fill of its own (a board's cards).
 - Styled's `CollectionTable`: the cells of a table its children lay out, a `CollectionCell` for each
   key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
   have headings and empty places (a game's moves). A cell shows its label alone; the item's

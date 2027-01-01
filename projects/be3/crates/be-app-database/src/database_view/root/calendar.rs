@@ -324,6 +324,36 @@ fn events(data: Data) -> Memo<Vec<Event>> {
     })
 }
 
+/// What a day of a calendar is filled with: today's, one `among` the days shown, or one beside them.
+#[component]
+pub(crate) fn DayFace(
+    today: Memo<bool>,
+    #[prop(default = true)] among: Prop<bool>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
+    children: Child,
+) -> NodeId {
+    let theme = use_theme();
+    let fill = move || match (today.get(), among.get()) {
+        (true, _) => ColorRole::AccentSoft,
+        (false, true) => ColorRole::Surface,
+        (false, false) => ColorRole::Background,
+    };
+    view! {
+        <Frame
+            fill={fill}
+            border={move || match (theme.lined.get(), today.get()) {
+                (false, _) => None,
+                (true, true) => Some(Border::FOCUS),
+                (true, false) => Some(Border::DEFAULT),
+            }}
+            radius=Radius::Row
+            padding
+        >
+            {children}
+        </Frame>
+    }
+}
+
 /// The event of `row` as a line, titled as `events` has it.
 #[component]
 pub(crate) fn EventLine(

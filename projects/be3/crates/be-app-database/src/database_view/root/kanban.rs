@@ -275,7 +275,9 @@ fn OpenColumn(
                             >
                                 <ChoiceMark option={option} size=MARK />
                                 <ListItem shrink=1.0>
-                                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                                    <Text weight=Weight::Medium overflow=Overflow::Ellipsis>
+                                        {label}
+                                    </Text>
                                 </ListItem>
                                 <Text style=TextStyle::CAPTION>{count}</Text>
                                 <ListItem grow=1.0>
@@ -300,6 +302,7 @@ fn OpenColumn(
                                 keys
                                 spacing=CARD_SPACING
                                 item_size=CARD_HEIGHT
+                                cards=true
                                 entry_test_id={|row: ObjectId| {
                                     format!("database-view.card.{}", row.as_uuid())
                                 }}
@@ -322,7 +325,6 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
     view! {
         <Frame
             fill=ColorRole::Control
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
             radius={Radius::Row}
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >

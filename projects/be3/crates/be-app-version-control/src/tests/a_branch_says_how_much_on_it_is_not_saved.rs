@@ -27,9 +27,17 @@ fn a_branch_says_how_much_on_it_is_not_saved() {
     let mut editor = checkout(state, status);
 
     editor.snapshot("a_branch_says_how_much_on_it_is_not_saved");
-    assert!(editor.shown("checkout.unsaved.draft"));
-    assert!(editor.shown("checkout.unsaved.trial"));
-    assert!(!editor.shown("checkout.unsaved.main"));
+    editor.snapshot_looks("the_branches_of_a_checkout");
+    for (branch, left) in [
+        ("draft", "3 changed files not saved as a version"),
+        ("trial", "1 changed file not saved as a version"),
+    ] {
+        assert!(
+            editor
+                .label(&format!("checkout.branch.{branch}"))
+                .contains(left)
+        );
+    }
     assert!(editor.shown("checkout.merge.draft"));
     assert!(!editor.shown("checkout.merge.old idea"));
     assert!(!editor.shown("checkout.discard.draft"));

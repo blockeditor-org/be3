@@ -5,8 +5,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
-use be_sdk_beui::{SIDE_PANEL_WIDTH, narrow_chrome};
-use be_sdk_database::{ChoiceMark, choice_glyph, use_choice_colors};
+use be_sdk_beui::narrow_chrome;
+use be_sdk_database::{ChoiceMark, choice_glyph};
 use be_sdk_ui_database::cell_text;
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, short_id};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
@@ -143,8 +143,9 @@ pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
         let row = lines.first().copied().and_then(Line::row)?;
         data.reorderable.get_untracked().then(|| {
             Carry::new(Carried(row)).preview(move || {
+                let name = create_memo(move || row_name(data, row));
                 view! {
-                    <CarriedRow data={data} row={row} />
+                    <Chip label={name} />
                 }
             })
         })
@@ -181,7 +182,7 @@ pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
                     >||
                         <Scroll @test_id={"database-view.list"}>
                             <HeadingScrolled data={data} heading={heading} />
-                            <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
+                            <Frame padding={Padding::horizontal(Space::Md).bottom(Space::Xl3)}>
                                 <List spacing=Space::None>
                                     <Show value={empty}>
                                         <EmptyState title={blank} />
@@ -244,23 +245,6 @@ fn landing(
         (None, after) => Some((GroupKey::All, after.and_then(Line::row))),
         (Some(Line::Header(key)), after) => Some((key, after.and_then(Line::row))),
         (Some(Line::Row(_)), _) => None,
-    }
-}
-
-/// What floats for a row carried off the list.
-#[component]
-fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
-    let name = create_memo(move || row_name(data, row));
-    view! {
-        <Frame
-            width={Size::Custom(SIDE_PANEL_WIDTH)}
-            fill=ColorRole::Control
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Row
-            padding={Padding::symmetric(Space::Md, Space::Sm)}
-        >
-            <Text overflow=Overflow::Ellipsis>{name}</Text>
-        </Frame>
     }
 }
 
@@ -341,7 +325,11 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
         move || format!("database-view.group.{}.{part}", group_test_key(key.get()))
     };
     view! {
-        <Frame fill=ColorRole::Surface padding={Padding::symmetric(Space::Sm, Space::Xs2)}>
+        <Frame
+            fill=ColorRole::Surface
+            radius=Radius::Row
+            padding={Padding::symmetric(Space::Sm, Space::Xs2)}
+        >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Button
                     icon_only=true
@@ -357,7 +345,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
                     <ChoiceMark option={option} size=MARK />
                 </Show>
                 <ListItem shrink=1.0>
-                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                    <Text weight=Weight::Medium overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>
                 <Text style=TextStyle::CAPTION>{count}</Text>
                 <ListItem grow=1.0>
@@ -561,7 +549,7 @@ fn RowPart(part: Memo<Option<Part>>) -> NodeId {
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{text}</Text>
                     },
                     PartKind::Chip => view! {
-                        <Chip part={part} text={text} />
+                        <PartChip part={part} text={text} />
                     },
                 }
             }</Dynamic>
@@ -570,41 +558,24 @@ fn RowPart(part: Memo<Option<Part>>) -> NodeId {
 }
 
 #[component]
-fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
-    let colors = use_choice_colors();
+fn PartChip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
     let choice = create_memo(move || match part.get() {
         Some(Part::Choice(option)) => Some(option),
         _ => None,
     });
     let dotted = create_memo(move || choice.with(Option::is_some));
-    let dot = move || match choice.get() {
-        Some(option) => ColorRole::Custom(colors.get(&option.color)),
-        None => ColorRole::TextMuted,
-    };
     let linked = create_memo(move || part.with(|part| matches!(part, Some(Part::Links(..)))));
     view! {
-        <Frame
-            border={Border::DEFAULT}
-            radius=Radius::Row
-            padding={Padding::symmetric(Space::Md, Space::Xs2)}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <Show value={dotted}>
-                    <Frame
-                        width={Size::Custom(8.0)}
-                        height={Size::Custom(8.0)}
-                        radius=Radius::Full
-                        fill={dot}
-                    />
-                </Show>
-                <Show value={linked}>
-                    <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph=ICON_LINK />
-                    </Text>
-                </Show>
-                <Text style=TextStyle::CAPTION align=TextAlign::Start>{text}</Text>
-            </List>
-        </Frame>
+        <Chip label={text}>
+            <Show value={dotted}>
+                <ChoiceMark option={choice} size=MARK />
+            </Show>
+            <Show value={linked}>
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
+                    <Icon glyph=ICON_LINK />
+                </Text>
+            </Show>
+        </Chip>
     }
 }
 

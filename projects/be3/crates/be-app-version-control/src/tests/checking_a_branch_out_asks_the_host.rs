@@ -14,7 +14,15 @@ fn checking_a_branch_out_asks_the_host() {
         }],
         ..VersionStatus::default()
     };
-    let mut editor = repository(Repository::default(), status);
+    let mut editor = repository(
+        Repository {
+            upstream: Some(Uuid::from_u128(5).into()),
+            ..Repository::default()
+        },
+        status,
+    );
+
+    name_texts(&mut editor, &[(5, "Garden")]);
 
     editor.click("repository.checkout.main");
 
@@ -28,4 +36,5 @@ fn checking_a_branch_out_asks_the_host() {
         )]
     );
     editor.snapshot("checking_a_branch_out_asks_the_host");
+    editor.snapshot_looks("a_repository");
 }

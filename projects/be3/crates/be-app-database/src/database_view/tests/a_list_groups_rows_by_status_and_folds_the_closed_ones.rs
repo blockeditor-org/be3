@@ -34,4 +34,5 @@ fn a_list_groups_rows_by_status_and_folds_the_closed_ones() {
         .fixture
         .harness
         .snapshot("a_list_groups_rows_by_status_and_folds_the_closed_ones");
+    tracker.fixture.harness.snapshot_looks("a_list_in_groups");
 }

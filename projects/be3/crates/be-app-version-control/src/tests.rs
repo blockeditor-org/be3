@@ -4,8 +4,9 @@ use be_block_repository::{
 use be_sdk_beui::be_block_content::LiveEdit;
 use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::{
-    BeuiRoot, BlockCommand, ConflictSide, VersionBranch, VersionChange, VersionChangeKind,
-    VersionCommand, VersionCommit, VersionOperation, VersionStatus, short_id,
+    BeuiRoot, BlockCommand, BlockInfo, BlockParent, BlockTypeDescriptor, ChildOperations,
+    ConflictSide, Press, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
+    VersionCommit, VersionOperation, VersionStatus, short_id,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -40,6 +41,29 @@ fn editor<
     editor.set_version_status(status);
     editor.run();
     editor
+}
+
+/// Has `editor` know text blocks of the names of `blocks`.
+fn name_texts<A: BeuiRoot + be_sdk_beui::AppEditor>(
+    editor: &mut BeuiTest<A>,
+    blocks: &[(u128, &str)],
+) {
+    editor.block_types(vec![BlockTypeDescriptor {
+        block_type: TEXT,
+        display_name: "Text".to_owned(),
+        color: Some([0x4f, 0x8d, 0xf5]),
+        icon_codepoint: "\u{e0cc}".to_owned(),
+        children: ChildOperations::default(),
+        press: Press::Open,
+        plain_file: true,
+        early: false,
+    }]);
+    for (id, name) in blocks {
+        let mut info = BlockInfo::new(Uuid::from_u128(*id), TEXT, BlockParent::Root);
+        info.set_name(*name);
+        editor.store().add_block(info);
+    }
+    editor.settle();
 }
 
 fn repository(repository: Repository, status: VersionStatus) -> BeuiTest<RepositoryRoot> {

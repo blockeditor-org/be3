@@ -52,6 +52,7 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
     fixture
         .harness
         .snapshot("a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking");
+    fixture.harness.snapshot_looks("the_page_of_a_row");
 
     fixture.harness.click(format!(
         "database-view.detail.links.{}.{}.remove",

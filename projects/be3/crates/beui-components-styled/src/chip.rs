@@ -1,23 +1,29 @@
-use crate::frame::{ColorRole, Frame, Radius};
-use beui_view::types::Overflow;
-
-use crate::text::{Text, TextSize};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::TextAlign;
+use beui_view::types::{Align, Direction, Overflow, TextAlign};
 
+use crate::frame::{ColorRole, Frame, Radius};
+use crate::list::List;
+use crate::text::{Text, TextSize};
 use crate::tokens::{Padding, Space};
 
 const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs2);
 
+/// A word or two that say something of what they stand on, after the mark its `children` show, if
+/// anything.
 #[component]
-pub fn Chip(label: Prop<String>) -> NodeId {
+pub fn Chip(label: Prop<String>, children: Children<ListItem>) -> NodeId {
     let label_text = label.memo();
     view! {
         <Frame fill=ColorRole::Control radius=Radius::Row padding=PADDING>
-            <Text overflow=Overflow::Ellipsis size=TextSize::Small align=TextAlign::Center>
-                {label_text}
-            </Text>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                {children}
+                <ListItem shrink=1.0>
+                    <Text overflow=Overflow::Ellipsis size=TextSize::Small align=TextAlign::Center>
+                        {label_text}
+                    </Text>
+                </ListItem>
+            </List>
         </Frame>
     }
 }
