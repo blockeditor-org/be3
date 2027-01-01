@@ -447,6 +447,7 @@ impl<S: ObjectStore> Peer<S> {
             block: summary.id,
             metadata: metadata.clone(),
             references,
+            from: None,
         }))?;
         summary.metadata = metadata;
         if self.local {
@@ -1652,8 +1653,14 @@ impl<S: ObjectStore> Peer<S> {
             },
         ))
         .await;
+        // Said before it leaves the outbox: a stop in between sends it again.
+        let taken = || match defining.from {
+            Some(from) => self.refs.defined_from(from, block),
+            None => Ok(()),
+        };
         match response {
             Ok(be_block_protocol::Described::Block(summary)) => {
+                taken()?;
                 self.refs.remove(&[sequence])?;
                 self.note(std::slice::from_ref(&summary));
                 Ok(Drained::Defined { block })
@@ -1669,6 +1676,7 @@ impl<S: ObjectStore> Peer<S> {
                 let defined = be_block_content::BlockMetadata::decode(&plain)?.defined;
                 self.define(block, |metadata| metadata.defined = defined.clone())
                     .await?;
+                taken()?;
                 Ok(Drained::Defined { block })
             }
             Err(ClientError::Refused(code, _)) if lost_access(code) => {

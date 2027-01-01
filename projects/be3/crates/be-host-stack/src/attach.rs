@@ -139,6 +139,9 @@ fn unmade(error: NotAttached) -> Unmade {
     match error {
         NotAttached::Failed(error) => Unmade::Server(error),
         NotAttached::Unlisted(why) => Unmade::Refused(why),
+        NotAttached::NoPlace => Unmade::Refused(
+            "The server has no free place for these files. Use a different account.".to_owned(),
+        ),
         NotAttached::Stopped | NotAttached::Changed => {
             Unmade::Refused("Something changed meanwhile.".to_owned())
         }

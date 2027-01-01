@@ -28,6 +28,7 @@ fn a_folder_read_again_while_thousands_of_operations_wait_reads_only_its_blocks_
         block: defined,
         metadata: vec![7],
         references: Vec::new(),
+        from: None,
     }))
     .unwrap();
 

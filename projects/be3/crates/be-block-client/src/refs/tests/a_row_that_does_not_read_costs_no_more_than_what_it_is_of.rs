@@ -35,6 +35,7 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
                 block,
                 metadata: Vec::new(),
                 references: Vec::new(),
+                from: None,
             }),
         )
     };

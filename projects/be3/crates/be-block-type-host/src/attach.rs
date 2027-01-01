@@ -29,8 +29,14 @@ pub enum NotAttached {
     Changed,
     /// Why a type module does not list what goes into a folder.
     Unlisted(String),
+    /// None of the ids (`PLACES`) for the workspace made for My files and Unfiled is free.
+    NoPlace,
     Failed(ClientError),
 }
+
+/// How many ids are tried for the workspace made for My files and Unfiled, and the folder in it:
+/// it is the server that says which are taken.
+pub(crate) const PLACES: u128 = 32;
 
 impl From<ClientError> for NotAttached {
     fn from(error: ClientError) -> Self {
@@ -292,22 +298,30 @@ pub async fn survey<S: ObjectStore>(
     let mut places = theirs;
     let mut asides = vec![theirs];
     if !in_own {
-        // They may be another account's, which this local account was attached to before or which
-        // made them for what goes into them, or were deleted since, the folder with the workspace.
+        // Kept are those that lie as `Into::beside` makes them, the workspace with those at the top
+        // and the folder in it. They may be another account's, which this local account was
+        // attached to before or which made them for what goes into them, or were deleted or moved
+        // since.
         let mut time = 0;
         let mut taken: HashSet<Uuid> = taken.intersection(&beside(0).into()).copied().collect();
         for at in 0..2 {
             loop {
                 let place = beside(time)[at];
-                let gone = match there.get(&place) {
-                    Some(there) => !is_mine(to, there).await? || deleted(to, there).await?,
-                    None => taken.contains(&place),
+                let free = match there.get(&place) {
+                    Some(block) => {
+                        let within = (at == 1).then_some(places[0]);
+                        is_mine(to, block).await? && lies_as_made(to, &there, block, within).await?
+                    }
+                    None => !taken.contains(&place),
                 };
-                if !gone {
+                if free {
                     places[at] = place;
                     break;
                 }
                 time += 1;
+                if time == PLACES {
+                    return Err(NotAttached::NoPlace);
+                }
                 there.extend(known(to, &beside(time)).await?);
                 taken.extend(to.ids_taken(&beside(time)).await?);
             }
@@ -630,17 +644,21 @@ async fn goes_onto<S: ObjectStore>(
     }
 }
 
-/// Whether the workspace or folder `there` tells of is in the trash.
-async fn deleted<S: ObjectStore>(to: &Peer<S>, there: &BlockSummary) -> Result<bool, ClientError> {
-    match there.parent {
-        Some(BlockParent::Root) => Ok(false),
-        Some(BlockParent::Block(above)) => {
-            let above = to.summary(above).await?;
-            // Unfiled has no content: all in it is there.
-            Ok(above.content_type != UNFILED_TYPE
-                && !(to.content_references(&above).await?).contains(&there.id))
-        }
-        Some(BlockParent::Detached) | None => Ok(true),
+/// Whether `block` lies where `Into::beside` makes it: at the top, or listed in the workspace
+/// `within`, which `there` tells of if it is there.
+async fn lies_as_made<S: ObjectStore>(
+    to: &Peer<S>,
+    there: &HashMap<Uuid, BlockSummary>,
+    block: &BlockSummary,
+    within: Option<Uuid>,
+) -> Result<bool, ClientError> {
+    let above = within.map_or(BlockParent::Root, BlockParent::Block);
+    if block.parent != Some(above) {
+        return Ok(false);
+    }
+    match within.and_then(|within| there.get(&within)) {
+        Some(workspace) => Ok((to.content_references(workspace).await?).contains(&block.id)),
+        None => Ok(within.is_none()),
     }
 }
 

@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{
     ClientError, ExportedEntry,
-    refs::{Creation, Defining, Holding, Op, Pending},
+    refs::{Creation, DefinedIn, Defining, Holding, Op, Pending},
     transfer::SavedBlock,
 };
 
@@ -147,11 +147,11 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         kept?;
-        // What was defined of them went: the next time, only what is defined after it does.
-        for summary in blocks.iter().map(|(brings, _)| &brings.summary) {
-            if from.local {
-                from.refs.defined_elsewhere(summary)?;
-            }
+        // One made here has all that was defined of it: the next time, only what is defined after
+        // that goes. Of one that was here, the server says when it has it (`drain_define`).
+        let whole = blocks.iter().filter(|(brings, _)| brings.owner.is_none());
+        for (brings, _) in whole.filter(|_| from.local) {
+            from.refs.defined_elsewhere(&brings.summary)?;
         }
         self.settle_locally()?;
         Ok(())
@@ -472,6 +472,11 @@ impl<S: ObjectStore> Peer<S> {
                 block,
                 metadata: self.commits.vault().seal(key, &metadata.encode())?,
                 references: metadata.references(),
+                from: (brings.summary.version.filter(|_| from.local)).map(|version| DefinedIn {
+                    account: from.account,
+                    organization: from.organization,
+                    version,
+                }),
             }));
         }
         let history = self.imported_history(block, &brings.log, brings.logged, key, &async || {});

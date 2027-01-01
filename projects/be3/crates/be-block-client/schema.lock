@@ -69,11 +69,18 @@ struct Creation
   10 placement
   11 unchecked
 
+struct DefinedIn
+  frozen from 4
+  1 account
+  2 organization
+  3 version
+
 struct Defining
   frozen from 4
   1 block
   2 metadata
   3 references
+  4 from
 
 struct ExportedEntry
   frozen from 9

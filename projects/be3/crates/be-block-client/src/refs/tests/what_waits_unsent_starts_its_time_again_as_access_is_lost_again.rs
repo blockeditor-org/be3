@@ -49,6 +49,7 @@ fn what_waits_unsent_starts_its_time_again_as_access_is_lost_again() {
             block,
             metadata: vec![1],
             references: Vec::new(),
+            from: None,
         }))
         .unwrap();
     };

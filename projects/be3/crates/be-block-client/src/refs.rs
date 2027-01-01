@@ -906,6 +906,18 @@ pub struct Defining {
     pub block: Uuid,
     pub metadata: Vec<u8>,
     pub references: Vec<Uuid>,
+    /// The local account it was carried from, which has it as new until the server takes it.
+    #[schema(critical)]
+    pub from: Option<DefinedIn>,
+}
+
+/// What a local account says was defined of a block, as of a version of it (`Peer::brings`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(frozen, gains_critical)]
+pub struct DefinedIn {
+    pub account: Uuid,
+    pub organization: Uuid,
+    pub version: u64,
 }
 
 /// Objects held for a block (`Peer::hold`) made offline, uploaded and held once the drain sends
@@ -2909,25 +2921,43 @@ impl Refs {
         self.write(rows)
     }
 
-    /// What `summary` says was defined of its block here went to another account: only what is
-    /// defined after it counts as new.
+    /// What `summary` says was defined of its block here is in the block another account makes of
+    /// it: only what is defined after it counts as new.
     pub fn defined_elsewhere(&self, summary: &BlockSummary) -> Result<(), StoreError> {
+        let Some(version) = summary.version else {
+            return Ok(());
+        };
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let Some(now) = state.summaries.get(&summary.id) else {
-                return Ok(());
-            };
-            if now.version.is_none() || now.version != summary.version {
-                return Ok(());
+            let now = state.summaries.get(&summary.id);
+            if let Some(now) = now.and_then(|now| all_sent(now, version)) {
+                Self::put(&mut state, &now, &mut rows);
             }
-            let now = BlockSummary {
-                version: None,
-                ..now.clone()
-            };
-            Self::put(&mut state, &now, &mut rows);
         }
         self.write(rows)
+    }
+
+    /// The server took what was defined of `block` in `from`, a local account of this device, which
+    /// counts only what is defined after it as new.
+    pub fn defined_from(&self, from: DefinedIn, block: Uuid) -> Result<(), StoreError> {
+        let scope = Scope {
+            server: String::new(),
+            account: from.account,
+            organization: from.organization,
+        };
+        let kept = (self.backend).get(&scope, Table::Summary, &row_key(&block))?;
+        // One that does not read, or is gone, says nothing of what is new.
+        let now = kept.and_then(|kept| decode_as::<kept_rows::KeptSummary, _>(&kept).ok());
+        let Some(now) = now.and_then(|now| all_sent(&now, from.version)) else {
+            return Ok(());
+        };
+        let row = row!(
+            Table::Summary,
+            &block,
+            &kept_as::<kept_rows::KeptSummary, _>(&now)
+        );
+        self.backend.write(&scope, vec![row])
     }
 
     /// The ids of the entries that wait to go into `block`'s log.
@@ -6096,6 +6126,14 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
 /// What was kept as a `V` (`kept_as`).
 fn decode_as<V: for<'any> Decode<'any> + Via<T>, T>(bytes: &[u8]) -> Result<T, StoreError> {
     Ok(decode::<V>(bytes)?.into_value()?)
+}
+
+/// `summary` with nothing defined that is new, where it is still as of `version`.
+fn all_sent(summary: &BlockSummary, version: u64) -> Option<BlockSummary> {
+    (summary.version == Some(version)).then(|| BlockSummary {
+        version: None,
+        ..summary.clone()
+    })
 }
 
 fn newest(state: &State) -> u64 {
