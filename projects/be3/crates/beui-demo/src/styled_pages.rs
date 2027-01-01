@@ -1063,7 +1063,7 @@ fn ActionTiles() -> NodeId {
                             >
                                 <List align=Align::Center spacing=Space::Sm>
                                     <IconTile glyph={glyph} color={None::<beui::Color32>} />
-                                    <Text size=TextSize::Sm>{name}</Text>
+                                    <Text size=TextSize::Detail>{name}</Text>
                                 </List>
                             </ActionGridRow>
                         </ForEach>
