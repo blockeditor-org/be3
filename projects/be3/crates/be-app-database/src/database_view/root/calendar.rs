@@ -27,6 +27,8 @@ const FIRST_DAY: Weekday = Weekday::Sunday;
 const ITEM_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 /// Little at the sides, so that a day of a narrow month shows the start of each title.
 const LINE_PADDING: Padding = Padding::symmetric(Space::Xs, Space::Xs);
+/// Between two days.
+const CELL_SPACING: Space = Space::Xs2;
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 
@@ -322,6 +324,36 @@ fn events(data: Data) -> Memo<Vec<Event>> {
         events.sort_by_key(|event| event.start);
         events
     })
+}
+
+/// What a day of a calendar is filled with: today's, one `among` the days shown, or one beside them.
+#[component]
+pub(crate) fn DayFace(
+    today: Memo<bool>,
+    #[prop(default = true)] among: Prop<bool>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
+    children: Child,
+) -> NodeId {
+    let theme = use_theme();
+    let fill = move || match (today.get(), among.get()) {
+        (true, _) => ColorRole::AccentSoft,
+        (false, true) => ColorRole::Surface,
+        (false, false) => ColorRole::Background,
+    };
+    view! {
+        <Frame
+            fill={fill}
+            border={move || match (theme.lined.get(), today.get()) {
+                (false, _) => None,
+                (true, true) => Some(Border::FOCUS),
+                (true, false) => Some(Border::DEFAULT),
+            }}
+            radius=Radius::Row
+            padding
+        >
+            {children}
+        </Frame>
+    }
 }
 
 /// The event of `row` as a line, titled as `events` has it.

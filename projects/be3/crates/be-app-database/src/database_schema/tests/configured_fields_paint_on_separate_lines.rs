@@ -26,4 +26,5 @@ fn configured_fields_paint_on_separate_lines() {
     }
     harness.run();
     harness.snapshot("configured_fields_paint_on_separate_lines");
+    harness.snapshot_looks("the_fields_of_a_database");
 }

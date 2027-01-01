@@ -129,7 +129,8 @@ impl<T> Copy for ChoiceRoot<T> {}
 /// The root of tabs or a radio group, by `kind`, which lays out nothing itself: what it builds
 /// places a [`ChoiceOption`] for each of its `values`, in their order.
 ///
-/// The buttons are one Tab stop, at the selected value or the first. Moving selects. Radio
+/// The buttons are one Tab stop, at the selected value or the first. Moving selects, unless
+/// `follow` is off: then only a press, Enter or Space does. Radio
 /// arrows go either way and wrap. Tabs wrap along their `direction` and ignore
 /// the other arrows. Home/End select the first and last value.
 ///
@@ -149,6 +150,9 @@ pub fn Choice<T>(
     /// takes the keyboard with it.
     #[prop(default = true)]
     hand_off: bool,
+    /// Whether moving with the keyboard selects. Off for tabs whose selection opens another place.
+    #[prop(default = true)]
+    follow: bool,
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(children)] content: Build<NodeId>,
@@ -162,7 +166,7 @@ where
         create_memo(move || selected.get()),
         RovingOptions {
             follow: Callback::new(move |value: T| {
-                if selected.with_untracked(|selected| selected.as_ref() != Some(&value)) {
+                if follow && selected.with_untracked(|selected| selected.as_ref() != Some(&value)) {
                     selected.set(Some(value));
                 }
             }),

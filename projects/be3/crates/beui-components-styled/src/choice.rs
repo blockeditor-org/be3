@@ -33,6 +33,9 @@ pub(super) fn ChoiceLine<T>(
     selected: Binding<Option<T>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Direction,
+    /// Whether the options are places, each opened by a press, Enter or Space.
+    #[prop(default = false)]
+    opens: bool,
     spacing: Space,
     #[prop(children)] face: RenderFn<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
@@ -73,8 +76,12 @@ where
             <ListItem shrink>{button}</ListItem>
         }
     });
+    let kind = match opens {
+        true => ChoiceKind::Tabs,
+        false => ChoiceKind::Radio,
+    };
     view! {
-        <Choice api values selected kind=ChoiceKind::Radio direction label>
+        <Choice api values selected kind direction label follow={!opens}>
             <List direction spacing children={buttons} />
         </Choice>
     }

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 use be_sdk_beui::be_block_content::{Along, SettingsLayer, Signer};
+use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::accesskit::{Node, Role};
 use be_sdk_beui::beui::datetime::{DateTime, HourCycle};
@@ -16,11 +17,12 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentProjection, Editor, EditorExt,
-    KeptEdit, KindTile, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
+    BlockFilter, BlockQuery, BlockRow, ChildTarget, ContentProjection, Editor, EditorExt, KeptEdit,
+    KindTile, LayeredSettings, LiveExt, PickedFile, block_icon_color, utc_offset,
+    watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
-use beui::{Align, Direction, ScrollPosition};
+use beui::{Align, Direction, Overflow, ScrollPosition};
 use uuid::Uuid;
 
 type Chat = ContentProjection<ChatContent>;
@@ -305,8 +307,8 @@ fn drop_made(chat: Chat, attached: Attached, pending: Pending) {
     }
 }
 
-/// A block sent with a message: a link to it by its name, or a lock and "No access" for a
-/// block this account cannot read.
+/// A block sent with a message: a row that opens it, or a lock and "No access" for a block this
+/// account cannot read.
 #[component]
 fn AttachmentChip(editor: Editor, attached: Attached, id: Uuid, link_id: String) -> NodeId {
     let target = create_memo(move || {
@@ -317,25 +319,36 @@ fn AttachmentChip(editor: Editor, attached: Attached, id: Uuid, link_id: String)
         })
     });
     view! {
-        <List
-            direction=Direction::Horizontal
-            align=Align::Center
-            spacing=Space::Xs
-            @test_id={link_id}
-        >
+        <List spacing=Space::None @test_id={link_id}>
             <Show
-                value={move || target.get().is_some()}
+                value={move || target.with(Option::is_some)}
                 fallback={|| view! {
                     <NoAccess />
                 }}
             >
-                <BlockLink editor block={target} />
+                <AttachmentPlate>
+                    <BlockRow editor block={target} />
+                </AttachmentPlate>
             </Show>
         </List>
     }
 }
 
-/// An attachment this account cannot read: not a link, since it would open nothing.
+/// What an attached block is shown on, as wide as it.
+#[component]
+fn AttachmentPlate(children: Children<ListItem>) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <ListItem shrink=1.0>
+                <Frame fill=ColorRole::Control radius=Radius::Row>
+                    <List spacing=Space::None>{children}</List>
+                </Frame>
+            </ListItem>
+        </List>
+    }
+}
+
+/// An attachment this account cannot read: not a button, since it would open nothing.
 #[component]
 fn NoAccess() -> NodeId {
     component_accessibility(create_memo(|| {
@@ -344,47 +357,60 @@ fn NoAccess() -> NodeId {
         node
     }));
     view! {
-        <Text size=TextSize::Detail color=TextColor::Muted>
-            <Icon glyph=ICON_LOCK color=TextColor::Muted />
+        <Text style=TextStyle::CAPTION>
+            <Icon glyph=ICON_LOCK />
             " No access"
         </Text>
     }
 }
 
-/// A block the draft carries: its type's icon and its name.
+/// A block the draft carries, with its type's icon, its name and the button that takes it out.
 #[component]
-fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
-    let target = create_memo(move || Some(ChildTarget::new(pending.id, pending.block_type)));
+fn PendingChip(editor: Editor, pending: Pending, on_remove: Callback<()>) -> NodeId {
+    let id = pending.id;
+    let target = create_memo(move || Some(ChildTarget::new(id, pending.block_type)));
     let shown = watch_block_label(editor, target);
+    let name = create_memo(move || shown.with(|shown| shown.name.clone()));
+    let theme = use_theme();
     // A block made for the draft is not listed by the chat until it is sent: its type's icon,
     // not a deleted block's.
-    let glyph = create_memo(move || {
-        be_sdk_beui::be_sdk_ui::BlockLabel::new(
-            editor.block_types().get().as_ref(),
-            pending.block_type,
-            None,
-            false,
+    let kind = create_memo(move || {
+        let types = editor.block_types().get();
+        (
+            types.icon(pending.block_type),
+            types.color(pending.block_type),
         )
-        .icon
     });
-    let name = create_memo(move || shown.with(|shown| shown.name.clone()));
     let made = pending.made;
     view! {
-        <List
-            direction=Direction::Horizontal
-            align=Align::Center
-            spacing=Space::Xs
-            @test_id={link_id}
-        >
-            <Text size=TextSize::Detail>
-                <Icon glyph={glyph} color=TextColor::Muted />
-                " "
-                {name}
-            </Text>
-            {made.then(|| view! {
-                <Text size=TextSize::Small color=TextColor::Muted>"New"</Text>
-            })}
-        </List>
+        <AttachmentPlate @test_id={format!("chat.attaching.{id}")}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                <ListItem shrink=1.0>
+                    <Frame padding={Padding::symmetric(Space::Lg, Space::Sm)}>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                            <Text color={move || block_icon_color(&theme, kind.get().1)}>
+                                <Icon glyph={move || kind.get().0} />
+                            </Text>
+                            <ListItem shrink=1.0>
+                                <Text overflow=Overflow::Ellipsis>{name}</Text>
+                            </ListItem>
+                            {made.then(|| view! {
+                                <Text style=TextStyle::CAPTION>"New"</Text>
+                            })}
+                        </List>
+                    </Frame>
+                </ListItem>
+                <Toolbar>||
+                    <Button
+                        label="Remove the attachment"
+                        glyph=ICON_X
+                        icon_only=true
+                        @test_id={format!("chat.attaching.{id}.remove")}
+                        on_click={on_remove}
+                    />
+                </Toolbar>
+            </List>
+        </AttachmentPlate>
     }
 }
 
@@ -684,28 +710,22 @@ pub fn Chat(editor: Editor) -> NodeId {
                 <Frame />
             };
         };
+        let remove = move || {
+            let mut removed = Vec::new();
+            composer.attaching.update(|attaching| {
+                removed = attaching
+                    .iter()
+                    .filter(|held| held.id == id)
+                    .copied()
+                    .collect();
+                attaching.retain(|held| held.id != id);
+            });
+            for pending in removed {
+                drop_made(chat, attached, pending);
+            }
+        };
         view! {
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <PendingChip editor pending link_id={format!("chat.attaching.{id}")} />
-                <Toolbar>||
-                    <Button
-                        label="Remove the attachment"
-                        glyph=ICON_X
-                        icon_only=true
-                        @test_id={format!("chat.attaching.{id}.remove")}
-                        on_click={move || {
-                            let mut removed = Vec::new();
-                            composer.attaching.update(|attaching| {
-                                removed = attaching.iter().filter(|held| held.id == id).copied().collect();
-                                attaching.retain(|held| held.id != id);
-                            });
-                            for pending in removed {
-                                drop_made(chat, attached, pending);
-                            }
-                        }}
-                    />
-                </Toolbar>
-            </List>
+            <PendingChip editor pending on_remove={remove} />
         }
     };
     // A message replied to, being edited or reacted to can be deleted or removed, here or
