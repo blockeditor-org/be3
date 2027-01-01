@@ -4696,13 +4696,17 @@ impl Refs {
         state.outbox.of(block).any(|(_, op)| op.creates())
     }
 
-    /// The parent record of the block's creation waiting in the outbox, signed here.
+    /// The parent record of the block's creation that waits or was set aside, signed here: what is
+    /// made in it is judged by it, as no server has its log.
     pub fn creation_placement(&self, block: Uuid) -> Option<Vec<u8>> {
         let state = self.state.lock().unwrap();
-        state.outbox.of(block).find_map(|(_, op)| match op {
-            Op::Create(creation) => Some(creation.placement.clone()),
-            _ => None,
-        })
+        let aside = state.unsent.get(&block).into_iter();
+        let ops = aside.flat_map(|unsent| &unsent.ops);
+        ops.chain(state.outbox.of(block).map(|(_, op)| op))
+            .find_map(|op| match op {
+                Op::Create(creation) if creation.block == block => Some(creation.placement.clone()),
+                _ => None,
+            })
     }
 
     /// The blocks made in `block` whose creations are set aside, in the order of their ids.

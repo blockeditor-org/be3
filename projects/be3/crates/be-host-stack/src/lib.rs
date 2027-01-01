@@ -2323,6 +2323,7 @@ fn stack_state(held: &Shared) -> String {
     format!(
         "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
          commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, in the outbox: {} {:?}, draining it: {}\n  \
+         set aside (block: why, if not for lost access, and this account's access to it): {:?}\n  \
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
@@ -2346,6 +2347,14 @@ fn stack_state(held: &Shared) -> String {
         held.waiting,
         held.progress.outbox,
         held.draining,
+        held.peer
+            .iter()
+            .flat_map(|peer| peer.unsent())
+            .map(|unsent| format!(
+                "{}: {:?}, {:?}",
+                unsent.block, unsent.refused, unsent.access
+            ))
+            .collect::<Vec<_>>(),
         held.graph.fetching(),
         held.graph.failed_listings(),
         held.progressed,
