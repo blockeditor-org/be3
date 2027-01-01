@@ -122,6 +122,7 @@ mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
 mod new_adds_nothing_where_one_may_no_longer_add;
 mod new_links_what_is_elsewhere;
+mod new_of_one_kind_makes_it_with_nothing_to_choose;
 mod new_offers_the_common_kinds_and_all_of_them_behind_more;
 mod news_tiles_are_one_tab_stop;
 mod offline_nothing_is_brought_into_a_folder_this_device_does_not_hold;
@@ -176,8 +177,6 @@ mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
 const TEMPLATE_EDITOR: Uuid = Uuid::from_u128(0x7465_6d70_6c61_7465_2d65_6469_746f_7231);
 const TEMPLATE_TYPE: Uuid = Uuid::from_u128(0x7465_6d70_6c61_7465_2d74_7970_6531_0000);
-
-mod new_of_one_kind_makes_it_with_nothing_to_choose;
 
 struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRoot> {
     test: BeuiTest<A>,

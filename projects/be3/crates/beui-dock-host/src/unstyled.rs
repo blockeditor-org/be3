@@ -104,8 +104,8 @@ use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
     DockDeclaredClosed, DockDeclaredLifted, DockMenus, DockOpenings, DockPageTops, DockPaneControl,
-    DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening,
-    DockTabPageTop, dock_menu_items,
+    DockRequest, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening, DockTabPageTop,
+    dock_menu_items,
 };
 use beui_dock_state::*;
 

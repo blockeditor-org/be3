@@ -3,15 +3,15 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct Arrangement
-  1 display
+  1 retired display
   2 sort
+  3 grid
+  4 rows
+  5 pictures
 
-enum Display
-  1 retired Tree
-  2 SmallIcons
-  3 LargeIcons
-  4 CompactTree
-  5 ComfortableTree
+enum Extent
+  1 Small
+  2 Large
 
 struct Folded
   1 retired orphans_open
