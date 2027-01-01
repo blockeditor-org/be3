@@ -1409,7 +1409,8 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));
-    open_add_to_my_files(host);
+    // By a finger as the rest: a mouse left there has the button say its name.
+    tap(host, "#file-tree.tools.pin.file-tree.new");
     let chat = kind_of_block(host, "Chat");
     host.settles_at_once("another chat made", |host| tap(host, &chat));
 }
