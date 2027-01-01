@@ -1072,6 +1072,21 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
+    /// Makes the editor's block one of `block_type`, shown by `icon` and `color`.
+    pub fn of_kind(&mut self, block_type: Uuid, icon: beui::icons::Glyph, color: [u8; 3]) {
+        self.host.set_block_type(block_type);
+        self.block_types(vec![BlockTypeDescriptor {
+            block_type,
+            display_name: String::new(),
+            color: Some(color),
+            icon_codepoint: icon.as_str().to_owned(),
+            children: Default::default(),
+            press: Default::default(),
+            plain_file: false,
+            early: false,
+        }]);
+    }
+
     pub fn catalog(&mut self, catalog: Catalog) {
         self.shown_catalog = Some(catalog.clone());
         self.wire.send([AppCall::BlockTypes(catalog)]);
@@ -1265,6 +1280,22 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             preferences,
             ..Default::default()
         });
+    }
+
+    /// Paints the editor again in the light theme, as `NAME_light`, and on e-paper, as
+    /// `NAME_e_paper`.
+    pub fn snapshot_light_and_on_e_paper(&mut self, name: &str) {
+        for (theme, of) in [
+            (beui::styled::ThemeKind::Light, "light"),
+            (beui::styled::ThemeKind::EPaper, "e_paper"),
+        ] {
+            self.set_preferences(be_sdk_api::Preferences {
+                theme,
+                ..Default::default()
+            });
+            self.settle();
+            self.snapshot(&format!("{name}_{of}"));
+        }
     }
 
     pub fn set_surroundings(&mut self, surroundings: be_sdk_api::Surroundings) {
