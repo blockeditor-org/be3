@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 31,
+  "next_task": 32,
   "next_batch": 27,
   "inbox": 1048,
   "members": {
@@ -22,7 +22,7 @@
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
-      "waiting": true
+      "waiting": false
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
@@ -248,6 +248,21 @@
       "hold": null,
       "stage": "queued",
       "since": 1798773159,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 31,
+      "title": "A conflict in snapshots alone sends no task back",
+      "body": "`run` sends a task back when its commits conflict with what lands before it, also where only accepted snapshots do (batch 26: task 15, in paintings that task 11 had remade; after the look nearly every branch with a painting will). CI makes those again anyway. So: where a commit conflicts in nothing but files CI accepts by itself (`snapshots/` of a package: say it where the crate knows such paths already, be-lib-snapshot-accept), take what is there already and go on; a snapshot deleted on one side stays deleted. What CI then accepts in those files is the task's change and no reason to ask the orchestrator to look (\"accepted snapshots that no branch did\"): only others are. Test with the crate's fakes: paintings alone, paintings beside code (still sent back), a deleted one. Update parallel_agents.md and protocol.md.",
+      "branch": "b/31-a-conflict-in-snapshots-alone",
+      "builder": "home",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798777406,
       "review": null,
       "commit": null,
       "report": "",
