@@ -79,7 +79,7 @@ renamed in place too, by a double click or F2 (`BlockTab`, be-sdk-shell). A row 
 pane's edge or in a row of tabs opens there, a container as its page.
 
 Unfiled, Shared with me and Recently Deleted (`be_block::FilesSection`) open as such pages too, from
-their rows in the files: Enter, a double click, or Open in the row's menu; one click folds the row.
+their rows on Home, whose chevrons fold them in the sidebar.
 The page of each is a block the account has one of in an organization, with an id derived from both, so
 that two devices of an account make the same one. A local account's stay behind with its settings as it is
 attached to one on a server, which has its own. Unfiled is
