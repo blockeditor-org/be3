@@ -1451,7 +1451,6 @@ struct Open {
     /// The tag of its sessions (`Modules::tag`).
     tag: be_sdk_type_api::SessionTag,
     client: ClientId,
-    organization: Uuid,
     /// The account this device signs in as (`opening.account`).
     account: Uuid,
     editors: BTreeMap<EditorId, bool>,
@@ -3809,7 +3808,6 @@ impl<H: Host> Replicas<H> {
         self.unopened.remove(&block);
         self.next += 1;
         let replica = self.next;
-        let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
         let tag = self.modules.tag(content_type)?;
         let Openable {
@@ -3914,7 +3912,6 @@ impl<H: Host> Replicas<H> {
         let opening = Opening {
             block,
             content_type,
-            organization,
             account: peer.account(),
             client,
             tag,
@@ -3984,7 +3981,6 @@ impl<H: Host> Replicas<H> {
                 content_type,
                 tag,
                 client,
-                organization,
                 account: peer.account(),
                 editors: BTreeMap::new(),
                 status: Status {
@@ -4411,7 +4407,6 @@ impl<H: Host> Replicas<H> {
         let opening = Opening {
             block: open.block,
             content_type: open.content_type,
-            organization: open.organization,
             account: open.account,
             client,
             tag,
@@ -5716,7 +5711,6 @@ impl<H: Host> Replicas<H> {
         let Some(module) = self.modules.module_of(content_type) else {
             return Ok(None);
         };
-        let organization = peer.organization();
         if kind.merges_parts {
             let mut loaded = Vec::new();
             for side in sides {
@@ -5729,14 +5723,7 @@ impl<H: Host> Replicas<H> {
             let [base, ours, theirs]: [_; 3] = loaded.try_into().unwrap_or_default();
             let (answer, mut scope) = self
                 .ask_reading(ctx, module, scope, |connection| {
-                    replicas::merge_parts(
-                        connection,
-                        content_type,
-                        base,
-                        ours,
-                        theirs,
-                        organization,
-                    )
+                    replicas::merge_parts(connection, content_type, base, ours, theirs)
                 })
                 .await;
             if let Some(failed) = scope.take_failure() {
@@ -6327,11 +6314,8 @@ impl<H: Host> Replicas<H> {
         let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
             return base.holding_unanswered(peer, (ours, theirs), shared).await;
         };
-        let organization = peer.organization();
         let (answer, scope) = self
-            .ask_reading(ctx, module, scope, |connection| {
-                replay.ask(connection, organization)
-            })
+            .ask_reading(ctx, module, scope, |connection| replay.ask(connection))
             .await;
         base.keep(peer, answer, scope).await
     }
@@ -6362,10 +6346,10 @@ impl<H: Host> Replicas<H> {
         bytes: &[u8],
     ) -> Option<Description> {
         let module = self.modules.module_of(content_type)?;
-        let (bytes, organization) = (bytes.to_vec(), ctx.0.organization());
+        let bytes = bytes.to_vec();
         match self
             .ask(ctx, module, |connection| {
-                replicas::describe(connection, content_type, bytes, organization)
+                replicas::describe(connection, content_type, bytes)
             })
             .await
         {
@@ -7205,7 +7189,7 @@ impl<H: Host> Replicas<H> {
                 resumed,
             } => {
                 if self.modules.generation(module) == generation {
-                    self.resumed(peer, (replica, module), reply, *resumed);
+                    self.resumed((replica, module), reply, *resumed);
                 }
             }
             Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
@@ -8163,7 +8147,6 @@ impl<H: Host> Replicas<H> {
             let opening = Opening {
                 block: open.block,
                 content_type: open.content_type,
-                organization: open.organization,
                 account: open.account,
                 client: open.client,
                 tag,
@@ -8733,7 +8716,6 @@ impl<H: Host> Replicas<H> {
 
     fn resumed(
         &mut self,
-        peer: &Arc<Peer<H::Store>>,
         (replica, module): (ReplicaId, usize),
         reply: Reply<Result<Resume, String>>,
         resumed: Result<Resumed, String>,
@@ -8755,9 +8737,8 @@ impl<H: Host> Replicas<H> {
                 return self.answer_later(replica, module, async move { (answer, None) });
             }
         };
-        let (base, organization) = (replay.base, peer.organization());
-        let Some((ticket, answered)) =
-            self.ask_later(module, |connection| replay.ask(connection, organization))
+        let base = replay.base;
+        let Some((ticket, answered)) = self.ask_later(module, |connection| replay.ask(connection))
         else {
             return;
         };

@@ -73,6 +73,9 @@ pub(crate) struct ParsedEmbed {
     pub reference: Uuid,
     /// The name the text has for it, if it is shown in place of its line.
     pub large: Option<String>,
+    /// Whether it names another organization: a block of this one that came from there, with the
+    /// text or since (an account attached), or a link to what is not here.
+    pub elsewhere: bool,
 }
 
 pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
@@ -105,7 +108,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
     parsed
         .into_iter()
         .filter(|embed| embed.reference != block_id)
-        .map(|embed| {
+        .filter_map(|embed| {
             let id = embed.reference;
             let unlisted = asked.get(&id).map(|unlisted| unlisted.get());
             let absent = unlisted.as_ref().is_some_and(|unlisted| match unlisted {
@@ -118,6 +121,9 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 None => (found.into_iter().next()).or_else(|| state.editor.info(id).get()),
             };
             let available = info.is_some();
+            if embed.elsewhere && !available {
+                return None;
+            }
             let thumbhash = (info.as_ref()).and_then(|info| info.thumbhash());
             let label = info.map(|info| info.label(types.as_ref()));
             let label = label.unwrap_or_else(|| BlockLabel {
@@ -138,7 +144,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                 (EmbedForm::Missing(_), Some(name)) => name,
                 _ => label.name.clone(),
             };
-            ResolvedEmbed {
+            Some(ResolvedEmbed {
                 range: embed.range,
                 id,
                 block_type: label.block_type,
@@ -153,7 +159,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                     width: thumbhash.width,
                     height: thumbhash.height,
                 }),
-            }
+            })
         })
         .collect()
 }
@@ -181,13 +187,13 @@ pub(crate) fn parse_embeds(
     let bytes = text.visible();
     block_urls_in(text)
         .into_iter()
-        .filter(|url| url.organization_id == organization_id)
         .map(|url| {
             let name = markdown.then(|| picture_name(&bytes, &url.range)).flatten();
             ParsedEmbed {
                 range: url.range,
                 reference: url.block,
                 large: name,
+                elsewhere: url.organization_id != organization_id,
             }
         })
         .collect()

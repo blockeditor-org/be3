@@ -12,7 +12,7 @@ fn a_head_saved_as_a_damaged_one_opens_is_not_reset() {
             .await
             .expect("the block opens");
         let good = Sections::of(&["saved elsewhere"; 10]);
-        let content = be_block_client::NewContent::of(&good, peer.organization());
+        let content = be_block_client::NewContent::of(&good);
         let saved = peer
             .force_update(block, Sections::CONTENT_TYPE, &content)
             .await;

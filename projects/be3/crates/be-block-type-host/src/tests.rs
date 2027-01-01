@@ -952,7 +952,6 @@ fn replaying(
         journal,
         held,
         Vec::new(),
-        Uuid::nil(),
     )
 }
 
@@ -1012,7 +1011,7 @@ async fn spoiled_head(
     let block = block(peer).await;
     let content = be_block_client::NewContent {
         references: vec![block],
-        ..be_block_client::NewContent::of(&base(), peer.organization())
+        ..be_block_client::NewContent::of(&base())
     };
     let saved = peer
         .force_update(block, Sections::CONTENT_TYPE, &content)
@@ -2376,16 +2375,11 @@ impl Open for Meddling<'_> {
         })
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         Box::pin(async move {
             self.asked().await;
             let misread = self.misread;
-            let described = Open::describe(self.modules, content_type, content, organization);
+            let described = Open::describe(self.modules, content_type, content);
             let mut described = described.await?;
             if misread {
                 described.references.clear();

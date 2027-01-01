@@ -9,7 +9,7 @@ use be_type_text::{TextBlock, TextContent};
 /// host says, whichever opened last.
 #[test]
 fn an_editor_beside_another_is_judged_by_its_own_host() {
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     let editors = [(1, false), (2, true)].map(|(block, editable)| {
         let block = Uuid::from_u128(block);
         let host = Host::default();
