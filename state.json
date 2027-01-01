@@ -214,9 +214,9 @@
       "stage": "working",
       "since": 1798759946,
       "review": {
-        "commit": "4ef54c0306518174e6aa8d879f3f93ec5bd0c198",
+        "commit": "91a546de31ed62243d7d8158f8cb9c654141a891",
         "passed": true,
-        "notes": "Reviewed at 4ef54c03, by reading only (nothing built or run). The four points of the last review are settled in the code, and the one of them left, the stress counts, is for the submit report.\n\n- Correction to the last review: I inferred that the sheet test counted the FORMAT quad. It did not: OffscreenSurface's format is glass's own, so there Glass::new is the only extra, as the builder found with its delay.\n- The quads' pipeline is now made on Glazier's thread before the glass counts as ready. Using it from another `Pipelines` of the same device is sound: wgpu-core 30.0.2 shares equal bind group layouts within a device (`bgl_pool`).\n- Both new tests cover what was missing: the first glazed frame makes nothing, and RootShell::busy waits for glass.\n\nNot blocking:\n1. the_first_glass_a_window_shows_has_its_frame_make_no_pipeline lists only the slab, so no quad is drawn into glass's picture and the handed-over pipeline is never drawn with. The other tests I saw draw to a window of glass's own format, so they use the frame's pipeline instead. Listing the page under the sheet (a layer with a presented texture or a fill) would have wgpu validate it.\n2. Submit only once the 100 runs of this commit are done, with their count beside the 4 of 31 before. If any fails with one pipeline more, the cure is not whole: take that up before handing in. State the delayed runs (8 of 8, then 0 of 8) as made with a temporary delay."
+        "notes": "Reviewed at 91a546de, by reading only (nothing built or run). The one commit since 4ef54c03 changes only the_first_glass_a_window_shows_has_its_frame_make_no_pipeline: the page under the sheet is listed with a fill, so a quad goes into glass's picture with the pipeline Glazier handed over, in a window of another format, and wgpu validates it. Nothing is left to fix. For the submit report, as the builder gives them: 0 of 100 stress runs of 4ef54c03 failed, 8 at a time, against 4 of 31 before; the 8 of 8 and 0 of 8 runs had a temporary delay."
       },
       "commit": null,
       "report": "",
