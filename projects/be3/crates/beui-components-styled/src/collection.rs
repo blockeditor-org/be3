@@ -10,7 +10,7 @@ use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
-use crate::theme::{use_tap_room, use_theme};
+use crate::theme::{use_tap_room};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -181,11 +181,9 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             (false, false, _) => ColorRole::None,
         }
     });
-    let theme = use_theme();
-    let border = create_memo(move || match (landing.get(), current.get()) {
-        (true, _) => Some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)),
-        (false, true) if theme.lined.get() => Some(Border::new(ColorRole::Border)),
-        (false, _) => None,
+    let border = create_memo(move || {
+        let taking = landing.get();
+        taking.then(|| Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
     });
     (fill, border)
 }

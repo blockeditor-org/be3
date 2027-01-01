@@ -32,10 +32,9 @@ pub(super) fn SplitFrame(
 ) -> NodeId {
     component_accessibility(unstyled::labelled_node(Role::Group, None, label));
     let fill = create_memo(move || role.get().fill(place.get(), disabled.get(), false, false));
-    let border = create_memo(move || role.get().border(place.get()));
     let grow = create_memo(move || if wide.get() { 1.0 } else { 0.0 });
     view! {
-        <Frame fill={fill} border={border} radius=Radius::Control padding=INSET>
+        <Frame fill={fill} radius=Radius::Control padding=INSET>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow={grow}>{main}</ListItem>
                 {arrow}

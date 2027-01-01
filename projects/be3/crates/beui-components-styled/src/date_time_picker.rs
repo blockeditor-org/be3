@@ -1,4 +1,5 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::text_input::field_fill;
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
@@ -11,7 +12,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor, provide_on_fill, use_text_room};
-use crate::theme::{field_border, use_tap_room, use_theme};
+use crate::theme::{use_tap_room};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -97,26 +98,13 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
         disabled,
     } = handle;
     provide_on_fill(|| true);
-    let theme = use_theme();
-    let border = create_memo(move || {
-        Some(Border::new(field_border(
-            &theme,
-            disabled.get(),
-            focused.get(),
-            hovered.get(),
-        )))
-    });
-    let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::State(StateShade::Unavailable),
-        false => ColorRole::Control,
-    });
+    let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
     let outer = trigger.is_some();
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
                 height={use_text_room(Size::Control)}
                 fill={fill}
-                border={border}
                 radius=Radius::Control
                 padding={Padding::ZERO.right(TRIGGER_GAP)}
             >
