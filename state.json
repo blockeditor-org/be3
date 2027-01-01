@@ -429,15 +429,15 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798820455,
+      "stage": "submitted",
+      "since": 1798823489,
       "review": {
         "commit": "b35aaa569554db66fc5398ca7d6e1e1154c2bf24",
         "passed": true,
         "notes": "Reviewed b35aaa569554 by reading, no builds. The logout fix is right: a post that a later one overtook is answered empty though the session has ended, and only a session that ended with no later post is a 404. a_logout_past_a_held_post_is_answered covers a held post and one that arrives after the logout, and would have failed before the fix. Both suggestions are taken. Nothing else must change.\n\nSuggestions, not blocking:\n- be-server http.rs `answer`: after the lock is taken again, an overtaken post is recognised in two places, `client.is_some() && (overtaken || has_changed)` and `gone(newest)`. One check before `signed_in()` would read more simply; keep in mind that a post sent again under its own number also bumps `turns`.\n- server.md: the rewrapped line beginning `MAX_HTTP_SESSIONS_PER_ADDRESS` is still longer than its paragraph."
       },
-      "commit": null,
-      "report": "",
+      "commit": "b35aaa569554db66fc5398ca7d6e1e1154c2bf24",
+      "report": "Step 1 of app_commands, and the step is gone from the plan. The server holds an empty post of a session, without the session's lock, until it has something to say, another post comes, the session ends or 20 s pass (`answer` in be-server's http.rs). be-block-client keeps one out on a second connection while it has nothing to send; frames go past it on the first, which is warm already. Posts are numbered in `be3-post` and a post with no number is refused, so what the server says is read in order though two answers cross.\n\nBeyond the step: an empty post that finds more is answered at once, so `Be3-More` is gone. A connection whose post is held counts as signed in from the start. A session the hub let go of (it did not collect its pushes) now ends; before, posts never noticed. A post overtaken by the one that logs out is answered empty, not 404.\n\nTests, new. be-server: a_held_post_gives_way_to_one_with_frames (held first, and arriving after the next), a_held_post_is_answered_empty_in_time_and_its_session_goes_on (paused clock), a_session_revoked_while_its_post_is_held_ends_at_once, a_logout_past_a_held_post_is_answered. be-block-client: a_device_over_posts_hears_another_devices_publish_with_nothing_to_send, what_the_server_says_is_read_in_the_order_of_the_posts.\nWhole suites passing: be-server 317 (final code), be-block-client 620 and be-tool-cli 61 (run with the last change to be-server's code; only a test of be-server changed after). Passing on the first commit, not run again: be-lib-net 7, be-block-sync 11, be-host-stack (exit 0). `:fix` of be-server, be-block-client and be-lib-net applied.\n\nNot done: nothing was run against the deployed server or through a cloud proxy, so that a proxy lets a post wait 20 s is not checked; step 2 measures there.\n\nFor the backlog:\n- As before this task: where a connection drops as an answer is on its way, the client sends the same post again and never learns that the first answer was lost, nor does the server. With numbers the server could tell, and end the session so the client connects anew.\n- Rare: the sweep (every 10 s) takes an ended session from the table. Between a logout and the arrival of the post it overtook, that post is still a 404. The window is milliseconds, and the second round of the logout test could fail by it once in a long while.\n- `be sync --watch` could now listen to the server's pushes instead of listing again each interval.",
       "returned": null
     },
     {
