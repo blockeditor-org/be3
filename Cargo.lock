@@ -3620,7 +3620,10 @@ name = "be-tool-storage"
 version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
+ "rustls",
+ "rustls-native-certs",
  "ureq",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]

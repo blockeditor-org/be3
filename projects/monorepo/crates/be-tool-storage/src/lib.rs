@@ -12,7 +12,7 @@
 //! use, does not. A call that fails to connect, or that the server answers 429 or 5xx, is tried
 //! up to three times more.
 
-use std::{fs::File, io::Read, path::Path, time::Duration};
+use std::{fs::File, io::Read, path::Path, sync::Arc, time::Duration};
 
 use be_lib_sha256::sha256_read;
 
@@ -41,6 +41,20 @@ pub struct Storage {
 
 const RETRIES: u32 = 3;
 
+/// The web's own roots, and those this machine trusts, or that `SSL_CERT_FILE` names in their
+/// place, as an agent's machine does for the proxy that signs in to the zone for it.
+fn trust() -> Result<rustls::ClientConfig, rustls::Error> {
+    let mut roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    Ok(rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
+
 // ureq's requests answer with ureq's own `Error`, which `call` retries on and passes on as it
 // comes, so its size is ureq's.
 #[allow(clippy::result_large_err)]
@@ -56,7 +70,12 @@ impl Storage {
         };
         Self {
             key,
-            proxied: builder().try_proxy_from_env(true).build(),
+            proxied: match trust() {
+                Ok(trust) => builder().tls_config(Arc::new(trust)),
+                Err(_) => builder(),
+            }
+            .try_proxy_from_env(true)
+            .build(),
             direct: builder().build(),
         }
     }

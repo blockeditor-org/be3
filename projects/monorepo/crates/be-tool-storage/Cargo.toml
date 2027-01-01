@@ -7,7 +7,10 @@ license.workspace = true
 
 [dependencies]
 be-lib-sha256 = { path = "../be-lib-sha256" }
-ureq.workspace = true
+rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+rustls-native-certs.workspace = true
+ureq = { workspace = true, features = ["tls"] }
+webpki-roots.workspace = true
 
 [lints]
 workspace = true
