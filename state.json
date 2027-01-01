@@ -479,16 +479,20 @@
       "returned": null
     }
   ],
-  "batch": null,
-  "search": {
-    "batch": {},
-    "suspects": [
-      34,
-      43,
-      57
+  "batch": {
+    "number": 55,
+    "pull": 1104,
+    "branch": "factory/batch/55",
+    "base": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
+    "built": "325f64828ed6433f06c922e5d4814c794a5330c1",
+    "tasks": [
+      66
     ],
-    "next": []
+    "approved": null,
+    "since": 1798811393,
+    "looked": 1798811393
   },
+  "search": null,
   "landed": [
     {
       "id": 1,
