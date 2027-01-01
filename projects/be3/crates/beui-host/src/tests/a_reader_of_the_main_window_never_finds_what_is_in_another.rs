@@ -18,7 +18,7 @@ fn a_reader_of_the_main_window_never_finds_what_is_in_another() {
         view! {
             <List spacing=0.0>
                 <Text>"In the main window"</Text>
-                <Show when={open}>
+                <Show value={open}>
                     <Window
                         size={vec2(10.0, 10.0)}
                         placement={move || top_level.get().unwrap_or(WindowPlacement::AtPointer)}

@@ -11,7 +11,9 @@ use std::error::Error;
 use beui::styled::Root;
 
 #[cfg(target_os = "android")]
-pub use beui_platform_android::{AndroidApp, forward_stdio_to_logcat, java_failed, on_activity, on_front_activity};
+pub use beui_platform_android::{
+    AndroidApp, forward_stdio_to_logcat, java_failed, on_activity, on_front_activity,
+};
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub use beui_platform_winit::winit;
 

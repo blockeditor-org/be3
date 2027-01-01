@@ -39,12 +39,7 @@ fn each_top_level_window_is_raised_and_described_by_itself() {
     });
     let phone = Phone::default();
     let (raised, described) = (phone.raised, phone.described);
-    let mut stepped = Stepped::on(
-        context(),
-        Showing(document),
-        vec2(300.0, 200.0),
-        phone,
-    );
+    let mut stepped = Stepped::on(context(), Showing(document), vec2(300.0, 200.0), phone);
     let settle = |stepped: &mut Stepped| {
         for _ in 0..3 {
             stepped.frame(Vec::new());
