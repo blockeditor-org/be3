@@ -98,18 +98,24 @@ impl Base {
         (ours, theirs): (CommitId, CommitId),
         shared: &SharedEntries,
     ) -> Result<Found, ClientError> {
+        let Some(journal) = peer.server_journal(self.block).await? else {
+            return Ok(Found::Unknown);
+        };
+        let mut shared = shared.clone();
+        // The order goes on from the commit itself, which holds all numbered before.
+        let started = (journal.run.number, journal.base.sequence);
+        if self.on.is_some() && journal.base.commit == self.on && shared.through <= started {
+            shared.after = Some(shared.through);
+        }
         // Both sides hold more of the order than the commit does.
         if shared.after.unwrap_or_default() != shared.through {
             return Ok(Found::Unknown);
         }
-        let Some(journal) = peer.server_journal(self.block).await? else {
-            return Ok(Found::Unknown);
-        };
         // Another seal came since: the head it left is merged with instead.
         if peer.remote_head(self.block).await? != Some(theirs) {
             return Err(ClientError::Contended);
         }
-        let Some(taken) = taken(shared, &journal) else {
+        let Some(taken) = taken(&shared, &journal, peer.began(&journal)?) else {
             return Ok(Found::Unknown);
         };
         let commits = peer.commits();
@@ -283,10 +289,10 @@ fn replays(
 
 /// How far the order had numbered the edits of each origin `shared` names unanswered, past what the
 /// commit both sides hold counts, by what the side that counts more does: of the entries `journal`
-/// has, and of those the seal it starts from trimmed. None where that seal no longer says.
-fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
+/// has, numbered in the run `run`, and of those the seal it starts from trimmed. None where that
+/// seal no longer says.
+fn taken(shared: &SharedEntries, journal: &Journal, run: u64) -> Option<Vec<(u64, u64)>> {
     let state = BaseState::decode(&journal.base.state)?;
-    let run = journal.run.number;
     let taken = shared.unanswered.iter().map(|edits| {
         let sealed = state.origins.iter().find(|(of, ..)| *of == edits.origin);
         if sealed.is_none() && state.origins.len() >= BaseState::KEPT_ORIGINS {
@@ -310,10 +316,7 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
 }
 
 impl Making {
-    pub(crate) fn ask(
-        self,
-        connection: &mut Connection,
-    ) -> Ticket<Result<Written, Failure>> {
+    pub(crate) fn ask(self, connection: &mut Connection) -> Ticket<Result<Written, Failure>> {
         let content_type = self.base.content_type;
         match self.of {
             Of::Entries { shared, commits } => replicas::replay(
@@ -324,9 +327,7 @@ impl Making {
                 shared.held,
                 commits,
             ),
-            Of::Edits(edits) => {
-                replicas::with_edits(connection, content_type, self.content, edits)
-            }
+            Of::Edits(edits) => replicas::with_edits(connection, content_type, self.content, edits),
         }
     }
 }

@@ -1279,7 +1279,7 @@ impl replicas::Guest for Module {
         content_type: Uuid,
         content: Option<Loaded>,
         edits: Vec<SealedEdit>,
-        ) -> LocalFuture<Result<Written, Failure>> {
+    ) -> LocalFuture<Result<Written, Failure>> {
         let kind = self.with_kind(content_type, |kind| {
             (kind.with_edits, kind.replica_merge.clone())
         });
