@@ -610,6 +610,16 @@ impl Server {
             .unwrap_or_else(|error| panic!("the test server's journal did not read: {error}"))
     }
 
+    /// Loses the bytes of `object`, which the server goes on listing.
+    pub fn lose_object(&self, object: be_lib_parts::Hash) {
+        let hex = object.to_hex();
+        let file = (self.inner.data.0.join("objects"))
+            .join(&hex[..2])
+            .join(&hex[2..]);
+        std::fs::remove_file(file)
+            .unwrap_or_else(|error| panic!("the test server has no object {hex}: {error}"));
+    }
+
     fn relays(&self) -> Vec<Arc<Relay>> {
         let mut relays = lock(&self.inner.relays);
         relays.retain(|relay| relay.strong_count() > 0);

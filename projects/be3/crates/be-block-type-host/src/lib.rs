@@ -11,6 +11,7 @@ use be_sdk_type_api::{Description, EditorId, Status};
 use uuid::Uuid;
 
 pub mod attach;
+pub mod detach;
 mod merge_base;
 pub mod modules;
 mod outbox;

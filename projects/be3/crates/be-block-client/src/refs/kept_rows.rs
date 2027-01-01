@@ -6,8 +6,8 @@
 //!
 //! A row's value is a struct, so that it can say more later. Not that of a table which is not frozen
 //! (projects/be3/guides/frozen_formats.md), and not where the row says all there is by its key
-//! (`Table::Dropped`, `Table::Objects`, `Table::ForGood`) or names a commit (`Table::Head`, `Table::Remote`,
-//! `Table::Held`): what more is to be said of a head is a table of its own.
+//! (`Table::Dropped`, `Table::Objects`, `Table::ForGood`, `Table::Older`) or names a commit
+//! (`Table::Head`, `Table::Remote`, `Table::Held`): what more is to be said of a head is a table of its own.
 
 use std::collections::BTreeSet;
 
