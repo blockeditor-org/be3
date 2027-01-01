@@ -23,6 +23,7 @@ pub(crate) struct PacingState {
     pub(crate) prepared: Cell<Option<Instant>>,
     pub(crate) waited_for: RefCell<Vec<(i32, Duration)>>,
     pub(crate) frame_threads: RefCell<FrameThreads>,
+    pub(crate) shown: Cell<Option<Instant>>,
 }
 
 impl Default for PacingState {
@@ -34,6 +35,7 @@ impl Default for PacingState {
             prepared: Cell::new(None),
             waited_for: RefCell::default(),
             frame_threads: RefCell::default(),
+            shown: Cell::new(None),
         }
     }
 }

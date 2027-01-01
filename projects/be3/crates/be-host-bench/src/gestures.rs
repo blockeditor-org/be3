@@ -158,7 +158,7 @@ impl Host {
 
     /// The middle one of the ids shown that start with `prefix`, as a target: a tool bar may cover
     /// the first and the last.
-    fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
+    pub fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
         let ids = self.run(&["ids"])?;
         let shown: Vec<&str> = ids
             .split_whitespace()

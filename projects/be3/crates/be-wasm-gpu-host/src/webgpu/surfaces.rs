@@ -280,6 +280,8 @@ impl Host for Gpu {
     }
 
     fn present(&mut self, context: web::GpuCanvasContext, changed: Option<Vec<CanvasRect>>) {
+        let serial = self.next_present;
+        self.next_present += 1;
         let Some(surface) = self.context_surface(context.0) else {
             return;
         };
@@ -320,8 +322,6 @@ impl Host for Gpu {
                 None => area(target.canvas.0, target.canvas.1),
             };
             let previous = self.last_presented.get(&surface).map(|last| last.serial);
-            let serial = self.next_present;
-            self.next_present += 1;
             self.last_presented.insert(
                 surface,
                 crate::Presentation {

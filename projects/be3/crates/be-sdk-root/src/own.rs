@@ -163,6 +163,7 @@ impl OwnSurface {
             fill: None,
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput::default(),
         }

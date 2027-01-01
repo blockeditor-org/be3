@@ -1243,9 +1243,20 @@ begins a new file, with the header before it, and the files before the last copy
 holds each guest from the last copy made a minute before its mark, or from the one before if the last
 is newer, as that may be of when the person already reached for the strip; one of a run that ended by
 itself holds all there is. A replay links the same modules, writes the memory over theirs and goes
-on, and holds the guest's memory to each further copy it comes to. After the copy come the standing
-calls the guest had open, by the head of the frame that started each and not what it carried, for a
-replay to answer one (`Replay::open`).
+on, and holds the guest's memory to each further copy it comes to.
+
+**What each frame of a window was put together from** is in the root's recording, between the steps
+the root took before and after it (`Keeper::framed`, be-host-recorder's `frames.rs`), so it is kept,
+left out, copied and reported as that is. For each frame be-host presents that is when it was made and
+due, and for each layer, bottom first, its surface and which of its guest's presents that showed
+(counted from 1, as its recording has its calls of `present`), its size, matrix, clip, corners,
+opacity, fill and glass, and whether any of it was held on to (`Layer::held`, `Instance::is_behind`):
+an older picture, or the place one was drawn for. Only what changed since the window's frame before is
+written, so a window at rest writes nothing, and one in which a picture moves some tens of bytes a
+frame; after a copy of the root's memory come each window's last frames, whole. When a frame was shown
+follows by itself where the platform says so, which is only on a display be-host drives (DRM). The
+strip over the root is in none, nor what the root's windows show in space, where they are pictures in
+another root's.
 
 Each recording's header says which guest it is by the ops of the `Instance`s from the root to it
 (`tape::Heard::path`), so a replay of the root knows whose recording an instance's is.
@@ -1328,7 +1339,7 @@ Then every guest is recorded (Recording a guest), and:
   are. If the rest is too large, it holds the pictures of the oldest as the list shows them, without
   those of their apps (`small-pictures.txt`).
 
-The performance report's `recorder:` line says what recording costs. Reports are directories of
+The performance report's `recorder:` line says what recording costs, the windows' frames among it. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
 switch.
 

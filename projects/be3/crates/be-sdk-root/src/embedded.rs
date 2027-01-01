@@ -1921,6 +1921,7 @@ impl Embedded {
                 placement.rect = placement.rect.translate(shift);
                 placement.trigger = placement.trigger.map(|rect| rect.translate(shift));
                 let placement = &placement;
+                let held = hanging.places.latest().map(|hung| &hung.placement) != Some(hung);
                 let size = placement.rect.size();
                 let request = ScreenRequest {
                     screen: *screen,
@@ -2002,6 +2003,7 @@ impl Embedded {
                     // A press on it leaves the keyboard where it is: with the screen of the view
                     // it hangs from, which hands its keys on, or a child placed in it
                     // (`Embedding::key_anchored`).
+                    held,
                     keeps_finger: state.keeps_finger(*screen),
                     input: LayerInput {
                         hit,
@@ -2929,6 +2931,7 @@ impl State {
             fill: None,
             effect: None,
             shown: true,
+            held: self.run.shown.keeps(screen),
             keeps_finger: self.keeps_finger(screen),
             input: LayerInput::default(),
         })

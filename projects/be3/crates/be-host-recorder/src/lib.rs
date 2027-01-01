@@ -8,6 +8,7 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 mod archive;
+mod frames;
 mod hash;
 mod large;
 mod log;
@@ -20,6 +21,8 @@ mod reports;
 mod tests;
 
 pub use archive::{Archive, Marked};
+pub use be_host_root::keeper::Placed;
+pub use frames::{Frame, frames};
 pub use log::Header;
 pub use logs::{Unpacked, unpack};
 pub use recorder::{Limits, Recorded};

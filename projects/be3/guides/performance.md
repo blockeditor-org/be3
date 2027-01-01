@@ -86,6 +86,9 @@ The suite's `app-recorder` (`host-bench recorder`) does the same gestures, scrol
 everything alone for a minute, by one host, with recording for bug reports off, on, on and off again
 (`off-1` to `off-2`) after a pass that is not measured, and prints the performance report's
 `recorder:` line: compare the two offs first, as they say how far two passes differ by themselves.
+Then a host that draws and is filmed, as only a window that is seen has frames to record, drags a shape
+in its canvas, the canvas out to a window and that window about: `drawn.*.recorded-a-frame` is how much
+each frame wrote of what it was put together from.
 
 The suite's `app-drags` (`host-bench drags`) drags a tab along its bar, into a split, home, to a window
 and onto a further display, a window by its title bar and the splitter, with a mouse and a finger, 90

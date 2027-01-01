@@ -9,7 +9,7 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
-use be_host_root::keeper::{AppShot, Place, Shot};
+use be_host_root::keeper::{AppShot, Place, Placed, Shot, WindowFrame};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_lib_texture_quad::{Pipelines, Quad, Quads};
 use be_lib_ui_types::window::{
@@ -765,6 +765,16 @@ impl Surfaces {
         }
     }
 
+    /// What each window of `root` shows now, but for be-reports over it.
+    pub(super) fn framed(&self, root: &Root) -> Vec<WindowFrame> {
+        let main = window_frame(None, root, &self.main, self.background, self.top);
+        let opened = self.opened.get_untracked().into_iter().map(|opened| {
+            let shown = opened.composited.borrow();
+            window_frame(Some(opened.id), root, &shown, opened.background, 0.0)
+        });
+        std::iter::once(main).chain(opened).collect()
+    }
+
     /// The surfaces of apps the host's own window shows, each with a copy the gpu makes of its
     /// texture now.
     pub(super) fn apps(&self) -> Vec<AppShot> {
@@ -854,6 +864,59 @@ impl Surfaces {
         for opened in self.opened.get_untracked() {
             opened.composited.borrow().glazed.take();
         }
+    }
+}
+
+/// What `composited` shows of `root`'s `window`, which starts `top` points down in it.
+fn window_frame(
+    window: Option<WindowId>,
+    root: &Root,
+    composited: &Composited,
+    background: Signal<Option<[u8; 4]>>,
+    top: f32,
+) -> WindowFrame {
+    let drawn = composited.drawn.borrow();
+    let layers = drawn
+        .iter()
+        .filter(|(layer, _)| layer.surface != Surface::Root(REPORTS_PAINTED));
+    let placed = layers.map(|(layer, shown)| {
+        let behind = match layer.surface {
+            Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+                root.is_behind(instance, surface)
+            }
+            Surface::Root(_) | Surface::Host(_) | Surface::Fill => false,
+        };
+        Placed {
+            id: layer.id,
+            surface: layer.surface,
+            present: match shown {
+                // Without the epoch of the gpu it was made on.
+                Shown::Texture(texture) => Some(texture.serial & u64::from(u32::MAX)),
+                Shown::Window(_) | Shown::Painted | Shown::Fill | Shown::Glass(_) => None,
+            },
+            size: layer.size,
+            transform: be_lib_layers::Affine {
+                y: layer.transform.y - top,
+                ..layer.transform
+            },
+            clip: layer.clip,
+            corner_radii: layer.corner_radii,
+            opacity: layer.opacity,
+            fill: layer.fill,
+            effect: layer.effect.clone(),
+            held: layer.held || behind,
+        }
+    });
+    let Eye {
+        size,
+        pixels_per_point,
+    } = composited.eye;
+    WindowFrame {
+        window: window.map(WindowId::raw),
+        size: [size.x, size.y - top],
+        pixels_per_point,
+        background: background.get_untracked().unwrap_or_default(),
+        layers: placed.collect(),
     }
 }
 

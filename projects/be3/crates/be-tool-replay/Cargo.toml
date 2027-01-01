@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 be-host-base = { path = "../be-host-base" }
 be-host-recorder = { path = "../be-host-recorder" }
+be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-lib-texture-readback = { path = "../be-lib-texture-readback" }

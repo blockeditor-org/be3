@@ -38,6 +38,7 @@ fn layer(id: u64, surface: Surface, at: (f32, f32)) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }
