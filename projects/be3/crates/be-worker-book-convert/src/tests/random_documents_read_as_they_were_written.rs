@@ -8,6 +8,8 @@ struct Random {
     rng: StdRng,
     html: String,
     letters: Vec<(char, bool)>,
+    /// How many of those come before each of its ids, which are numbers in order.
+    ids: Vec<usize>,
 }
 
 const LETTERS: [char; 46] = [
@@ -37,6 +39,10 @@ impl Random {
             if depth == 0 {
                 continue;
             }
+            if self.rng.random_bool(0.2) {
+                self.html += &format!("<span id='{}'/>", self.ids.len());
+                self.ids.push(self.letters.len());
+            }
             let tag = *["b", "i", "b", "i", "code", "sup", "sub", "a", "br"]
                 .choose(&mut self.rng)
                 .unwrap();
@@ -56,14 +62,18 @@ impl Random {
 
     fn blocks(&mut self, depth: usize) {
         for _ in 0..self.rng.random_range(1..4) {
-            match self.rng.random_range(0..if depth == 0 { 4 } else { 8 }) {
+            match self.rng.random_range(0..if depth == 0 { 5 } else { 9 }) {
                 0 | 1 => self.element("p", |it| it.inline(3, false, false)),
                 2 => self.element("h3", |it| it.inline(2, false, false)),
                 3 => self.element("pre", |it| {
                     (0..3).for_each(|_| it.text(false));
                 }),
-                4 => self.element("blockquote", |it| it.blocks(depth - 1)),
-                5 | 6 => {
+                4 => {
+                    self.html += "<hr/>";
+                    self.letters.push(('\x01', false));
+                }
+                5 => self.element("blockquote", |it| it.blocks(depth - 1)),
+                6 | 7 => {
                     let tag = if self.rng.random() { "ul" } else { "ol" };
                     self.element(tag, |it| {
                         for _ in 0..it.rng.random_range(1..4) {
@@ -118,6 +128,7 @@ fn random_documents_read_as_they_were_written() {
             rng: StdRng::seed_from_u64(seed),
             html: String::new(),
             letters: Vec::new(),
+            ids: Vec::new(),
         };
         random.blocks(2);
         let chapter = chapter(&Made::new().chapter("a.xhtml", &random.html), 0);
@@ -133,6 +144,20 @@ fn random_documents_read_as_they_were_written() {
             "{}",
             said(&random.html)
         );
+        let text = text(root);
+        for (id, at) in &chapter.ids {
+            let before = random.ids[id.parse::<usize>().unwrap()];
+            let read = text[..*at as usize]
+                .chars()
+                .filter(|it| !it.is_whitespace());
+            // One past the end is at the last block.
+            let past = before == random.letters.len();
+            assert!(
+                past || read.count() == before,
+                "{id} {}",
+                said(&random.html)
+            );
+        }
         // Only a sign may have lost its emphasis.
         for ((letter, says), (_, emphasized)) in read.iter().zip(&random.letters) {
             let Some(says) = *says else { continue };

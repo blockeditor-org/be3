@@ -24,7 +24,19 @@ fn a_broken_document_is_read_as_far_as_it_can_be() {
             "a",
         ),
         ("<p>so\u{ad}ft</p>", "soft"),
-        ("<p>a</p><p>b < c", "a\n\nb"),
+        (
+            "<p>a < b</p><p>1 <2, 3 << 4 </ 5</p><p>c <!-- d < --> <=/> e</p>",
+            "a \\< b\n\n1 \\<2, 3 \\<\\< 4\n\nc \\<=/\\> e",
+        ),
+        // Of a list and a table, what is in no item and no cell.
+        (
+            "<ul><p>a <b>b</b></p>c<li>d</li>e <i>f</i><ul><li>g</li></ul></ul>",
+            "- a **b**\n\n  c\n\n- d\n\n  e *f*\n\n  - g",
+        ),
+        (
+            "<table>a<tr><td>b</td>c<td>d</td></tr><tr><td>e</td><td>f</td></tr></table>",
+            "a\n\nc\n\n| b | d |\n| --- | --- |\n| e | f |",
+        ),
     ] {
         assert_eq!(markdown(body), expected);
     }

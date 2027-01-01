@@ -152,15 +152,26 @@ pub(crate) fn is_block(name: &str) -> bool {
 /// The document `bytes` are, as its elements within one without a name.
 pub(crate) fn read(bytes: &[u8]) -> Node {
     let text = decoded(bytes);
-    let mut reader = Reader::from_str(&text);
-    let config = reader.config_mut();
-    config.allow_dangling_amp = true;
-    config.allow_unmatched_ends = true;
-    config.check_end_names = false;
+    let mut rest = text.as_str();
+    let mut reader = reader(rest);
     let mut open = vec![Node::default()];
     // What is past a tag that can't be read is no more than what is before it.
     while let Ok(event) = reader.read_event() {
         match event {
+            // A `<` with no name after it is a text's own, and what follows is read anew.
+            Event::Start(ref tag) | Event::Empty(ref tag)
+                if !tag.name().as_ref().starts_with(char::is_alphabetic) =>
+            {
+                let end = reader.buffer_position() as usize;
+                let closed = if matches!(event, Event::Empty(_)) {
+                    2
+                } else {
+                    1
+                };
+                say(&mut open, "<");
+                rest = &rest[end - closed - tag.len()..];
+                reader = self::reader(rest);
+            }
             Event::Start(tag) => {
                 start(&mut open, &tag);
                 if VOID.contains(&open[open.len() - 1].name.as_str()) {
@@ -192,6 +203,15 @@ pub(crate) fn read(bytes: &[u8]) -> Node {
     }
     close_to(&mut open, 1);
     open.remove(0)
+}
+
+fn reader(text: &str) -> Reader<&[u8]> {
+    let mut reader = Reader::from_str(text);
+    let config = reader.config_mut();
+    config.allow_dangling_amp = true;
+    config.allow_unmatched_ends = true;
+    config.check_end_names = false;
+    reader
 }
 
 /// The text `bytes` are, in UTF-8 or UTF-16, the two an EPUB may have.

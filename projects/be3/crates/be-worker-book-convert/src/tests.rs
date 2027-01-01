@@ -1,6 +1,6 @@
 use std::io::{Cursor, Write as _};
 
-use be_worker_book::{Block, Chapter, Converted, Opened, Shown};
+use be_worker_book::{Block, Chapter, Converted, HeldFile, Opened, Shown};
 use comrak::{
     Arena, Options,
     nodes::{AstNode, NodeValue},
@@ -90,7 +90,7 @@ fn zipped<'a>(files: impl Iterator<Item = (&'a str, &'a [u8])>) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-const BOOK: Book = Book {
+const BOOK: HeldFile = HeldFile {
     client: 1,
     revision: 1,
 };

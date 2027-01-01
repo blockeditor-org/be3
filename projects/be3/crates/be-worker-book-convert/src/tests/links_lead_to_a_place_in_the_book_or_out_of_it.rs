@@ -25,4 +25,22 @@ fn links_lead_to_a_place_in_the_book_or_out_of_it() {
     assert_eq!(second.markdown, "a\n\nb c\n\n[d](<#0/>)");
     let ids = [("n (1)", 3), ("last", 4), ("old", 4)];
     assert_eq!(second.ids, ids.map(|(id, at)| (id.to_owned(), at)));
+
+    let parts = "<table id='t'><tbody id='b'><tr id='r1'><td>ab</td><td>c</td></tr>\
+        <tr id='r2'><td id='d'>d</td><td>e</td></tr></tbody></table>\
+        <ul><li>f</li><a id='p' name='p'/><li id='l'>g</li></ul>\
+        <pre id='c'>h<span id='s'>i</span></pre>";
+    let parts = chapter(&Made::new().chapter("a.xhtml", parts), 0);
+    let ids = [
+        ("t", 0),
+        ("b", 0),
+        ("r1", 0),
+        ("r2", 3),
+        ("d", 3),
+        ("p", 6),
+        ("l", 6),
+        ("c", 7),
+        ("s", 7),
+    ];
+    assert_eq!(parts.ids, ids.map(|(id, at)| (id.to_owned(), at)));
 }

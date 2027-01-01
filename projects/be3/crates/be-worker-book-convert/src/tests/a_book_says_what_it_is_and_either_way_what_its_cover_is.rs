@@ -4,9 +4,10 @@ use super::*;
 fn a_book_says_what_it_is_and_either_way_what_its_cover_is() {
     let made = || {
         let mut made = Made::new().chapter("a.xhtml", "a").chapter("b.xhtml", "b");
-        made.metadata = "<dc:title>\n A &eacute;  book</dc:title><dc:title>Second</dc:title>\
-            <dc:language>ja</dc:language><meta name='cover' content='old.png'/>"
-            .to_owned();
+        made.metadata =
+            "<dc-metadata><dc:title>\n A &eacute;  book</dc:title><dc:title>Second</dc:title>\
+            <dc:language>ja</dc:language></dc-metadata><meta name='cover' content='old.png'/>"
+                .to_owned();
         made.spine_attributes = "page-progression-direction='rtl'".to_owned();
         made.item("old.png", "media-type='image/png'", png(1, 1))
     };

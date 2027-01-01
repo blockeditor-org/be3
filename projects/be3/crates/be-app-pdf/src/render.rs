@@ -10,7 +10,7 @@ use be_sdk_beui::{
     frame_time,
 };
 pub(crate) use be_worker_pdf::Unrendered;
-use be_worker_pdf::{Answer, Document, Job, Measure, RENDERER, Rendered};
+use be_worker_pdf::{Answer, HeldFile, Job, Measure, RENDERER, Rendered};
 pub(crate) use be_worker_pdf::{DETAIL_MAX_DIM, MIN_SCALE, Target as RenderTarget};
 
 pub(crate) struct RenderedTile {
@@ -51,7 +51,7 @@ struct Sent {
 pub(crate) struct RenderClient {
     /// The job sent last, until its answer is taken: `Pane::ensure` keeps one in flight.
     sent: Option<Sent>,
-    /// This client's id, which its documents carry (`Document::client`).
+    /// This client's id, which its documents carry (`HeldFile::client`).
     client: u64,
     /// The revision whose bytes it sent the renderer last, which the renderer is taken to hold
     /// until it answers that it does not or stops.
@@ -94,7 +94,7 @@ impl RenderClient {
                 Some(data)
             }
         };
-        let document = Document {
+        let document = HeldFile {
             client: self.client,
             revision,
         };

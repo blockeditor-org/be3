@@ -110,7 +110,9 @@ impl Walk<'_> {
         }
         match name {
             "a" => {
-                self.ids.extend(node.attribute("name").map(str::to_owned));
+                let named = node.attribute("name").map(str::to_owned);
+                self.ids
+                    .extend(named.filter(|it| node.attribute("id") != Some(it)));
                 style.link = self.link(node).or(style.link);
                 self.children(node, style);
             }
@@ -164,7 +166,8 @@ impl Walk<'_> {
     /// not read. What follows is at its id.
     fn styled(&mut self, node: &Node, style: Style) -> Option<(Style, bool)> {
         let looks = self.styles.of(node);
-        if looks.hidden == Some(true) || node.has("hidden") || UNREAD.contains(&&*node.name) {
+        let hidden = looks.hidden == Some(true) || looks.unseen == Some(true);
+        if hidden || node.has("hidden") || UNREAD.contains(&&*node.name) {
             return None;
         }
         self.ids.extend(node.attribute("id").map(str::to_owned));
@@ -285,7 +288,7 @@ impl Walk<'_> {
         self.end_line();
         let mut text = String::new();
         let mut pictures = Vec::new();
-        gather(node, &mut text, &mut self.ids, &mut pictures);
+        self.gather(node, &mut text, &mut pictures);
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let text: String = text
             .chars()
@@ -297,6 +300,28 @@ impl Walk<'_> {
         }
         for picture in pictures {
             self.node(picture, Style::default());
+        }
+    }
+
+    /// Takes what is in a preformatted `node` apart into its text and its pictures.
+    fn gather<'a>(&mut self, node: &'a Node, text: &mut String, pictures: &mut Vec<&'a Node>) {
+        *text += &node.text;
+        for child in &node.children {
+            if child.name == "img" {
+                pictures.push(child);
+                continue;
+            }
+            if self.styled(child, Style::default()).is_none() {
+                continue;
+            }
+            let apart = child.name == "br" || is_block(&child.name) && !at_line_start(text);
+            if apart {
+                text.push('\n');
+            }
+            self.gather(child, text, pictures);
+            if is_block(&child.name) && !at_line_start(text) {
+                text.push('\n');
+            }
         }
     }
 
@@ -352,23 +377,21 @@ impl Walk<'_> {
 
     fn list(&mut self, node: &Node, style: Style) {
         self.end_line();
+        let around = std::mem::take(&mut self.blocks);
         let mut items = Vec::new();
         for child in &node.children {
-            match child.name.as_str() {
-                "li" => items.push(self.part(child, style)),
-                // A list within another, in no item of its own, is the last one's.
-                "ol" | "ul" => {
-                    let around = std::mem::take(&mut self.blocks);
-                    self.node(child, style);
-                    let list = std::mem::replace(&mut self.blocks, around);
-                    match items.last_mut() {
-                        Some(item) => item.extend(list),
-                        None => items.push(list),
-                    }
-                }
-                _ => {}
+            if child.name == "li" {
+                self.end_item(&mut items);
+                items.push(self.part(child, style));
+            } else {
+                // What is in no item of its own, as a list within another may be, is the last one's.
+                self.depth += 1;
+                self.node(child, style);
+                self.depth -= 1;
             }
         }
+        self.end_item(&mut items);
+        self.blocks = around;
         items.retain(|item| !item.is_empty());
         if !items.is_empty() {
             let first = node.attribute("start").and_then(|it| it.parse().ok());
@@ -377,46 +400,70 @@ impl Walk<'_> {
         }
     }
 
-    fn table(&mut self, node: &Node, style: Style) {
+    /// Gives the last of `items` what was read since.
+    fn end_item(&mut self, items: &mut Vec<Vec<Block>>) {
         self.end_line();
-        let mut rows = Vec::new();
+        let blocks = std::mem::take(&mut self.blocks);
+        match items.last_mut() {
+            Some(item) => item.extend(blocks),
+            None => items.push(blocks),
+        }
+    }
+
+    /// Reads the rows in `node`, a table or a part of one. What is in none, as a caption, comes before
+    /// the table.
+    fn rows(&mut self, node: &Node, style: Style, table: &mut Table) {
         for child in &node.children {
             match child.name.as_str() {
-                "caption" => self.node(child, style),
-                "tr" => rows.push(child),
-                "tbody" | "tfoot" | "thead" => rows.extend(child.named("tr")),
-                _ => {}
+                "tbody" | "tfoot" | "thead" => {
+                    if let Some((style, _)) = self.styled(child, style) {
+                        self.rows(child, style, table);
+                    }
+                }
+                "tr" => {
+                    if let Some((style, _)) = self.styled(child, style) {
+                        self.row(child, style, table);
+                    }
+                }
+                _ => self.node(child, style),
             }
         }
+    }
 
-        // Each row's cells with their columns, and how many rows more each column is taken by one.
-        let mut table: Vec<Vec<(usize, Vec<Block>)>> = Vec::new();
-        let mut taken: Vec<usize> = Vec::new();
-        for row in rows {
-            let mut cells = Vec::new();
-            let mut column = 0;
-            for cell in &row.children {
-                if !matches!(cell.name.as_str(), "td" | "th") {
-                    continue;
-                }
-                while taken.get(column).is_some_and(|rows| *rows > 0) {
-                    column += 1;
-                }
-                let span = |name: &str| {
-                    let said = cell.attribute(name).and_then(|it| it.parse().ok());
-                    said.unwrap_or(1_usize).max(1)
-                };
-                let end = column + span("colspan").min(SPAN);
-                taken.resize(taken.len().max(end), 0);
-                taken[column..end].fill(span("rowspan"));
-                cells.push((column, self.part(cell, style)));
-                column = end;
+    fn row(&mut self, node: &Node, style: Style, table: &mut Table) {
+        let taken = &mut table.taken;
+        let mut cells = Vec::new();
+        let mut column = 0;
+        for cell in &node.children {
+            if !matches!(cell.name.as_str(), "td" | "th") {
+                self.node(cell, style);
+                continue;
             }
-            taken
-                .iter_mut()
-                .for_each(|rows| *rows = rows.saturating_sub(1));
-            table.push(cells);
+            while taken.get(column).is_some_and(|rows| *rows > 0) {
+                column += 1;
+            }
+            let span = |name: &str| {
+                let said = cell.attribute(name).and_then(|it| it.parse().ok());
+                said.unwrap_or(1_usize).max(1)
+            };
+            let end = column + span("colspan").min(SPAN);
+            taken.resize(taken.len().max(end), 0);
+            taken[column..end].fill(span("rowspan"));
+            cells.push((column, self.part(cell, style)));
+            column = end;
         }
+        taken
+            .iter_mut()
+            .for_each(|rows| *rows = rows.saturating_sub(1));
+        table.rows.push(cells);
+    }
+
+    fn table(&mut self, node: &Node, style: Style) {
+        self.end_line();
+        let mut table = Table::default();
+        self.rows(node, style, &mut table);
+        self.end_line();
+        let table = table.rows;
 
         // Rows and columns with nothing to read only keep others apart.
         let said = table.iter().map(|row| {
@@ -438,6 +485,15 @@ impl Walk<'_> {
         let rows = rows.collect();
         self.put(Kind::Table(rows));
     }
+}
+
+/// A table's cells as they are read.
+#[derive(Default)]
+struct Table {
+    /// Each row's, with their columns.
+    rows: Vec<Vec<(usize, Vec<Block>)>>,
+    /// How many rows more each column is taken by a cell above.
+    taken: Vec<usize>,
 }
 
 /// `blocks` as a table's cell has them: each on a line, and a picture as its alternative text.
@@ -488,20 +544,6 @@ fn alternative(node: &Node) -> Option<&str> {
     names.find_map(|name| node.attribute(name))
 }
 
-/// Takes what is in a preformatted `node` apart into its text, its ids and its pictures.
-fn gather<'a>(
-    node: &'a Node,
-    text: &mut String,
-    ids: &mut Vec<String>,
-    pictures: &mut Vec<&'a Node>,
-) {
-    *text += &node.text;
-    for child in &node.children {
-        ids.extend(child.attribute("id").map(str::to_owned));
-        match child.name.as_str() {
-            "br" => text.push('\n'),
-            "img" => pictures.push(child),
-            _ => gather(child, text, ids, pictures),
-        }
-    }
+fn at_line_start(text: &str) -> bool {
+    text.is_empty() || text.ends_with('\n')
 }

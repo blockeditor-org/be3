@@ -33,6 +33,9 @@ fn the_contents_are_read_in_both_their_forms() {
         opened(&made().item("toc.ncx", media, ncx)).contents,
         expected
     );
+    let mut named = made().item("toc.xml", "media-type='text/xml'", ncx);
+    named.spine_attributes = "toc='toc.xml'".to_owned();
+    assert_eq!(opened(&named).contents, expected);
     // EPUB 3's comes first, unless there is nothing in it.
     let other = ncx.replace("One", "Other");
     assert_eq!(

@@ -1,9 +1,9 @@
-use be_worker_pdf::{Answer, Document, Job, Measure, Target, Unrendered};
+use be_worker_pdf::{Answer, HeldFile, Job, Measure, Target, Unrendered};
 use be_worker_pdf_render::Renderer;
 
 use super::*;
 
-fn ask(renderer: &mut Renderer, document: Document, data: Option<Vec<u8>>) -> Answer {
+fn ask(renderer: &mut Renderer, document: HeldFile, data: Option<Vec<u8>>) -> Answer {
     renderer.run(Job {
         document,
         page: 0,
@@ -27,7 +27,7 @@ fn loaded(answer: &Answer) -> bool {
 #[test]
 fn the_renderer_renders_twice_from_one_open() {
     let mut renderer = Renderer::default();
-    let document = Document {
+    let document = HeldFile {
         client: 1,
         revision: 7,
     };
@@ -43,7 +43,7 @@ fn the_renderer_renders_twice_from_one_open() {
     );
     assert!(!loaded(&second), "the second job loads nothing");
 
-    let other = Document {
+    let other = HeldFile {
         client: 1,
         revision: 8,
     };

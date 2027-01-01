@@ -11,7 +11,10 @@ pub(crate) struct Looks {
     pub(crate) italic: Option<bool>,
     pub(crate) bold: Option<bool>,
     pub(crate) preformatted: Option<bool>,
+    /// By `display`.
     pub(crate) hidden: Option<bool>,
+    /// By `visibility`.
+    pub(crate) unseen: Option<bool>,
 }
 
 impl Looks {
@@ -22,6 +25,7 @@ impl Looks {
             bold: self.bold.or(under.bold),
             preformatted: self.preformatted.or(under.preformatted),
             hidden: self.hidden.or(under.hidden),
+            unseen: self.unseen.or(under.unseen),
         }
     }
 
@@ -38,32 +42,35 @@ impl Looks {
                 let word = words.find(|it| matches!(*it, "italic" | "oblique" | "normal"));
                 word.map(|word| word != "normal")
             };
-            let weight = || {
-                words().find_map(|it| match it {
-                    "bold" | "bolder" => Some(true),
-                    "normal" | "lighter" => Some(false),
-                    _ if it.len() == 3 => it.parse::<u32>().ok().map(|weight| weight >= 600),
-                    _ => None,
-                })
-            };
             match property.trim().to_ascii_lowercase().as_str() {
                 "font-style" => looks.italic = slant().or(looks.italic),
-                "font-weight" => looks.bold = weight().or(looks.bold),
-                // What the shorthand does not name is normal.
+                "font-weight" => looks.bold = words().find_map(heavy).or(looks.bold),
+                // What the shorthand does not name is normal, unless it is one word for all.
+                "font" if words().any(|it| matches!(it, "inherit" | "unset" | "revert")) => {}
                 "font" => {
                     looks.italic = Some(words().any(|it| matches!(it, "italic" | "oblique")));
-                    looks.bold = Some(words().any(|it| matches!(it, "bold" | "bolder")));
+                    looks.bold = Some(words().any(|it| heavy(it) == Some(true)));
                 }
                 "white-space" => {
                     let kept = |it: &str| matches!(it, "pre" | "pre-wrap" | "break-spaces");
                     looks.preformatted = Some(words().any(kept));
                 }
                 "display" => looks.hidden = Some(words().any(|it| it == "none")),
-                "visibility" => looks.hidden = Some(words().any(|it| it == "hidden")),
+                "visibility" => looks.unseen = Some(words().any(|it| it == "hidden")),
                 _ => {}
             }
         }
         looks
+    }
+}
+
+/// Whether the word of a font's weight is a bold one.
+fn heavy(word: &str) -> Option<bool> {
+    match word {
+        "bold" | "bolder" => Some(true),
+        "normal" | "lighter" => Some(false),
+        _ if word.len() == 3 => word.parse::<u32>().ok().map(|weight| weight >= 600),
+        _ => None,
     }
 }
 
