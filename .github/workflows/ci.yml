@@ -1,20 +1,23 @@
 name: CI
 
 on:
-  # Running on main is what gives every other run a cache to restore from. A
-  # GitHub Actions cache written on a branch can only be read back from that
-  # branch and from the runs of pull requests based on it, so until something
-  # ran here, every entry these jobs wrote was one only the branch that wrote
-  # it could ever use.
+  # On main, only what a factory batch leaves out runs: the Android and Firefox jobs
+  # (projects/monorepo/guides/parallel_agents.md, Landing). Nothing here keeps a GitHub Actions
+  # cache: what is built is kept on the build server, whichever run built it.
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The factory has one batch at a time, so all its batches share a group: the next one's run
+  # cancels what still runs for one given up. A fork's branch of such a name is no batch.
+  group: >-
+    ${{ github.workflow }}-${{
+    github.event.pull_request.head.repo.full_name == github.repository &&
+    startsWith(github.head_ref, 'factory/batch/') && 'factory-batch' || github.ref }}
   # A superseded pull request run is work on a commit nobody is waiting for any
-  # more. A run on main is not: it is the one that fills the caches, so it is not
+  # more. A run on main is not: its APK is that commit's only one, so it is not
   # cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -51,9 +54,8 @@ jobs:
   # accepted paintings in each crate's snapshots/ among them. On a pull request it fixes and
   # accepts instead of only reporting, and anything that leaves the checkout
   # changed is uploaded as a patch for the autofix job to push, and fails this
-  # job. Everywhere else nothing may be written: main and a manual
-  # run are asking whether what is there is right, and a fix on either has
-  # nowhere to go.
+  # job. In a manual run nothing may be written: it asks whether what is there is
+  # right, and a fix has nowhere to go.
   #
   # Accepting a painting that changed, or one that is new, is on purpose:
   # the commit that carries it is what a reviewer looks at in the paintings on
@@ -68,10 +70,11 @@ jobs:
   # server token to build with and no token to comment with, so it has no previews.
   #
   # A factory inbox (projects/monorepo/guides/parallel_agents.md) is a pull request for its
-  # comments alone, so nothing runs on one.
+  # comments alone, so nothing runs on one. Nor does this on a push to main, which a factory
+  # batch verified already, as the same commit, and which would run beside the next batch's.
   ci:
     name: ci
-    if: ${{ !startsWith(github.head_ref, 'factory/inbox/') }}
+    if: ${{ github.event_name != 'push' && !startsWith(github.head_ref, 'factory/inbox/') }}
     runs-on: ubuntu-24.04
     env:
       # The build server: Buildbarn on a Hetzner server, behind Caddy (projects/monorepo/guides/build_server.md).
@@ -86,10 +89,9 @@ jobs:
     steps:
       # A pull request is checked out at its head rather than at the merge
       # GitHub makes of it, because what this job fixes is pushed back to that
-      # head and has to apply there. main is checked again after each push. The
-      # whole history, since what a pull request changed in its paintings is
-      # measured from where it left its base rather than from wherever the base
-      # is now.
+      # head and has to apply there. The whole history, since what a pull request
+      # changed in its paintings is measured from where it left its base rather
+      # than from wherever the base is now.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}

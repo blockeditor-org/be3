@@ -7,7 +7,7 @@ The Android emulator needs KVM. Check before anything else:
 Without KVM the emulator's system image never becomes usable, even booted without
 acceleration, so if that does not print `ok`, don't install the SDK or work around it. Claude
 Code's cloud containers have no KVM. GitHub's runners do: the `run-android` job of
-`.github/workflows/ci.yml` starts each pull request's APK in the emulator, fails if the app
+`.github/workflows/ci.yml` starts the APK of each pull request but the factory's, and of main, in the emulator, fails if the app
 stops, shows nothing or does not come back after Back, and keeps `app.log`, `logcat.txt` and `screen.png` as the run's `android-emulator`
 artifact. It is not part of the gate, so look at it after a change to what Android runs.
 
@@ -242,7 +242,7 @@ machine with `be-tool-local apk-sign` (its doc comment has the key sources and f
 (projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
 
-Every pull request from this repository and every push to main has its APK,
+Every pull request from this repository but the factory's batches, and every push to main, has its APK,
 `be-host-<number>-<commit>.apk` or `be-host-main-<commit>.apk`, among the artifacts of its CI
 run for 7 days. The `android` job builds it with the release profile, and
 `sign-android` signs it with CI's key (the `ANDROID_CI_KEYSTORE_BASE64` secret), running nothing from
