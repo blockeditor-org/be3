@@ -12,7 +12,11 @@ use uuid::Uuid;
 
 use std::sync::{Arc, Mutex};
 
-use crate::{AccountRecords, ClientError, connection::Connection, peer::account_block::answered};
+use crate::peer::{
+    account_block::answered,
+    former::{FormerAccount, former_of},
+};
+use crate::{AccountRecords, ClientError, connection::Connection};
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
@@ -758,19 +762,18 @@ pub async fn contacts(
     identity: &RecoverySecret,
     pinned: &HashMap<Uuid, OwnContact>,
 ) -> Result<Vec<Contact>, ClientError> {
-    Ok(contacts_and_retired(connection, account, identity, pinned)
+    Ok(read_contacts(connection, account, identity, pinned)
         .await?
-        .0)
+        .listed)
 }
 
-/// `contacts`, with the identity secrets the account retired (`AccountBlock::retired`) as its
-/// block holds them, which a key a contact sealed to an old key opens with (`KeyBook::retire`).
-pub(crate) async fn contacts_and_retired(
+/// `contacts`, with what else the account's block holds that a device keeps in step.
+pub(crate) async fn read_contacts(
     connection: &Arc<Connection>,
     account: Uuid,
     identity: &RecoverySecret,
     pinned: &HashMap<Uuid, OwnContact>,
-) -> Result<(Vec<Contact>, Vec<RecoverySecret>), ClientError> {
+) -> Result<Pass, ClientError> {
     let block = AccountRecords::open(connection, account, identity).await?;
     if let Some(block) = block.as_deref() {
         // The pass over the block as last read, whose letters go once the block keeps them.
@@ -787,19 +790,19 @@ pub(crate) async fn contacts_and_retired(
             })
             .await;
         match (updated, passed.into_inner().unwrap()) {
-            (Ok(()), Some(pass)) => {
+            (Ok(()), Some(mut pass)) => {
                 if !pass.taken.is_empty() {
                     be_block_protocol::write_all::<(), _>(
                         connection,
                         None,
-                        pass.taken
+                        std::mem::take(&mut pass.taken)
                             .into_iter()
                             .map(be_block_protocol::Op::DeleteMessage)
                             .collect(),
                     )
                     .await??;
                 }
-                return Ok((pass.listed, pass.retired));
+                return Ok(pass);
             }
             // Not readable on this device, as after a new phrase taken on another: listed from
             // the pins, and nothing written or deleted.
@@ -809,16 +812,19 @@ pub(crate) async fn contacts_and_retired(
         }
     }
     let (pass, _) = pass(connection, account, identity, pinned, None, block.is_none()).await?;
-    Ok((pass.listed, pass.retired))
+    Ok(pass)
 }
 
 /// What a pass over the account's block and mailbox lists, and the letters it took into the
 /// block.
-struct Pass {
-    listed: Vec<Contact>,
+pub(crate) struct Pass {
+    pub(crate) listed: Vec<Contact>,
     taken: Vec<u64>,
-    /// The identity secrets the account retired, as the block read holds them.
-    retired: Vec<RecoverySecret>,
+    /// The identity secrets the account retired (`AccountBlock::retired`), as the block read holds
+    /// them, which a key a contact sealed to an old key opens with (`KeyBook::retire`).
+    pub(crate) retired: Vec<RecoverySecret>,
+    /// The accounts whose files came to this one, none where the block was not read.
+    pub(crate) former: Option<Vec<(Uuid, FormerAccount)>>,
 }
 
 /// One pass of `contacts` over `held`, the block as read (none when it was not), answering the
@@ -1025,6 +1031,7 @@ async fn pass(
             listed,
             taken,
             retired,
+            former: root.as_ref().map(former_of),
         },
         edits,
     ))

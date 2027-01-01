@@ -1748,6 +1748,7 @@ dependencies = [
  "be-wasm-host-types",
  "be-wasm-password",
  "be-wasm-stack-api",
+ "rusqlite",
  "uuid",
 ]
 

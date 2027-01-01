@@ -344,6 +344,7 @@ pub(in crate::tests) fn row(
 
 fn names() -> Names {
     Names {
+        account: "Laptop".to_owned(),
         workspace: FILES_FROM.to_owned(),
         unfiled: "Unfiled".to_owned(),
     }
@@ -470,9 +471,10 @@ pub(in crate::tests) async fn list(peer: &Peer<MemoryStore>, workspace: Uuid, ch
     saved.expect("it is saved");
 }
 
-/// The files `peer`'s account has on the server.
+/// The files `peer`'s account has on the server, which its own block is not one of.
 pub(in crate::tests) async fn files(peer: &Peer<MemoryStore>) -> Files {
     let mut shown = Files::new();
+    let own = be_block::account_block(peer.organization(), peer.account());
     let mut below = vec![
         (String::new(), BlockParent::Root, None::<Vec<Uuid>>),
         ("Deleted/".to_owned(), BlockParent::Detached, None),
@@ -485,6 +487,9 @@ pub(in crate::tests) async fn files(peer: &Peer<MemoryStore>) -> Files {
         let listed = peer.listing(listing).await.expect("it is listed").blocks;
         peer.learn(&listed).await.expect("its keys are read");
         for summary in listed {
+            if summary.id == own {
+                continue;
+            }
             let trash = match &lists {
                 Some(lists) if !lists.contains(&summary.id) => " (in the trash)",
                 _ => "",

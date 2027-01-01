@@ -282,8 +282,8 @@ it; the welcome page says so. Making one there has be-root ask the browser to ke
 rather than evict it (`host.keep-storage`: `navigator.storage.persisted()`, then `persist()`), with a
 toast when it will not. Nothing else asks by itself, as what an account on a server has comes back
 from it: a row in Settings, shown in a browser alone, asks for such an account
-(`Account::keep_storage`). It is given no name to fill in (`Book::local_name`). Share says that it
-needs an account, no menu shows a viewing access (`opening.offers-share`, `Editor::offers_share`),
+(`Account::keep_storage`). It is given no name to fill in (`Book::local_name`). Share offers
+to attach it to an account that has one (`Editor::attach_account`), no menu shows a viewing access (`opening.offers-share`, `Editor::offers_share`),
 its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a
 notice (`NO_SERVER`). With one member it holds every block, so it goes without what
@@ -300,7 +300,8 @@ A deployed download connects only to a server of its own build.
 
 A local account's files are added to an account on a server (be-host-core's `attach.rs`; what is
 compared and carried: projects/be3/guides/blocks/client.md, "Attaching a local account"). "Attach to an
-account" in its host menu keeps on the device that it is being attached (`AccountStore::attaching`,
+account" in its host menu, or in the dialog Share opens (`shell-message.attach-account`, which the
+root hears of an editor the person is at), keeps on the device that it is being attached (`AccountStore::attaching`,
 which a restart goes on with), closes it and shows the account pages. The account chosen or signed in
 to opens in its personal organization, and until the person answers, its stack runs but be-root shows
 "What will be added" alone (`CoreWait::Attach`, `CoreView::attaching`): the comparison, or why there is

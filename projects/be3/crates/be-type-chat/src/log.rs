@@ -125,6 +125,9 @@ pub struct ChatLog {
 pub struct History {
     /// Who imported it.
     pub importer: Uuid,
+    /// The block its first messages were written in: the chat itself, where it came with its account
+    /// to another.
+    pub block: Uuid,
     /// Its messages, by their places in the block they were written in; a run from a chat
     /// imported after another goes past the places of the one before it.
     pub log: ChatLog,
@@ -136,13 +139,13 @@ impl ChatLog {
     pub fn of<'a>(items: impl IntoIterator<Item = &'a LogItem>) -> Self {
         let mut log = Self::default();
         let mut imported = Vec::new();
-        let mut importer = None;
+        let mut first = None;
         for item in items {
             match item.imported {
                 // One that may not be history here (replayed into the log) is hidden.
                 Some(_) if item.signer == Signer::Bad => {}
                 Some(from) => {
-                    importer.get_or_insert(from.importer);
+                    first.get_or_insert((from.importer, from.block));
                     imported.push((
                         from.block,
                         LogItem {
@@ -155,7 +158,7 @@ impl ChatLog {
             }
         }
         log.settle();
-        if let Some(importer) = importer {
+        if let Some((importer, block)) = first {
             // History may hold runs from several chats (a chat imported, exported again with
             // its history, and imported): each folds on its own by its places in the chat it was
             // written in, and a later run goes after the one before it.
@@ -181,6 +184,7 @@ impl ChatLog {
             }
             log.history = Some(Box::new(History {
                 importer,
+                block,
                 log: history,
             }));
         }
