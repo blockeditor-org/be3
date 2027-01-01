@@ -115,7 +115,9 @@
       "body": "Step 2 of projects/be3/plans/the_look.md on top of b/look-1b, so that both land together, with the four small things its review of the pictures in a text left: Shift+F10 on a block starts on the first row that isn't a note; the toolbar over a selection has a widest width; a box with a ratio and a least height keeps its shape on the HTML core; `MenuToolbarNotes` in beui-demo. Leave the paintings to CI.\n\nb/look-3b holds the four commits of step 1 (b/look-1b) rebased onto main, then step 2: both are this task, and its review covers both.",
       "branch": "b/look-3d",
       "builder": "glass",
-      "after": [],
+      "after": [
+        30
+      ],
       "hold": null,
       "stage": "working",
       "since": 1798776412,
