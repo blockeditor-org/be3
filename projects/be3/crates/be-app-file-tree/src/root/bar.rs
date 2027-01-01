@@ -1,42 +1,51 @@
-//! What the dock's bar and its More offer of a page of the files, and what the files start with: the
-//! filter and the account.
+//! What is done in a page of the files as a whole: in the dock's bar and its More, and at the head of
+//! the sidebar.
 
-use be_sdk_beui::be_block::{self, FilesSection};
+use be_sdk_beui::be_block::FilesSection;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_EYE, ICON_FILE_PLUS_CORNER, ICON_FOLDER_INPUT,
-    ICON_PENCIL_LINE, ICON_SETTINGS, ICON_SHARE_2, ICON_TRASH,
+    Glyph, ICON_ARROW_LEFT, ICON_BOXES, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS_CORNER,
+    ICON_FOLDER_INPUT, ICON_PENCIL_LINE, ICON_SETTINGS, ICON_SHARE_2, ICON_TRASH,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
+use be_sdk_beui::beui::{Direction, Key, NodeId};
 use be_sdk_beui::block_menu::{
     CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
 };
-use be_sdk_beui::{
-    AccountRole, BlockParent, Editor, EditorExt, LiveExt, PickAnchor, SettingsExt,
-};
-use beui::{Align, Overflow};
+use be_sdk_beui::{AccountRole, BlockParent, Editor, EditorExt, LiveExt, PickAnchor, SettingsExt};
+use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Scale, Sort};
 use super::menu::{MOVE_UNUSED, RowTools, delete_unused, open_settings};
+use super::page::searches;
 use super::rows::{Row, RowKey};
-use super::ui::{PADDING, SEARCH_FILES, new_workspace};
+use super::ui::{PADDING, new_workspace};
 
-/// What New adds to on the page: the container it is of, and at the top of the files My files. None
-/// where the account may add nothing there.
+/// The row of what the page is of, if that is a container or a section.
+pub(crate) fn itself(tools: RowTools) -> Memo<Option<Row>> {
+    let tree = tools.tree;
+    tree.row(move || tree.root().unwrap_or(RowKey::Block(Vec::new())))
+}
+
+/// What New adds to on the page: the container it is of, and on Home Unfiled. None where the account
+/// may add nothing there.
 pub(crate) fn adds_to(tools: RowTools) -> Memo<Option<BlockParent>> {
     let RowTools { editor, tree, .. } = tools;
-    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
-    let place = tree.row(move || tree.root().unwrap_or(RowKey::Block(vec![my_files])));
-    let lists = tree
-        .section()
-        .is_none_or(|section| section == FilesSection::Unfiled);
+    let place = itself(tools);
     let maker = maker(editor);
     create_memo(move || {
-        let holds = |row: &&Row| row.can_add && !row.marked_deleted && !row.deleted;
-        let adds = maker.get() && lists;
-        place.with(|row| row.as_ref().filter(holds)?.as_place().filter(|_| adds))
+        if !maker.get() {
+            return None;
+        }
+        match (tree.root(), tree.section()) {
+            (None, _) | (_, Some(FilesSection::Unfiled)) => Some(BlockParent::Unfiled),
+            (_, Some(FilesSection::Shared | FilesSection::Deleted)) => None,
+            (Some(_), None) => {
+                let holds = |row: &&Row| row.can_add && !row.marked_deleted && !row.deleted;
+                place.with(|row| row.as_ref().filter(holds)?.as_place())
+            }
+        }
     })
 }
 
@@ -54,50 +63,57 @@ pub(crate) fn add_new(tools: RowTools, place: Option<BlockParent>) {
     }
 }
 
-/// Adds to its frame's menu what is done in the page as a whole, and answers it: at the top of the
-/// files what is made there and how large their rows are, on another page what is done to what that
-/// is of.
-pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) -> Memo<Vec<MenuNode>> {
-    let menu = match tools.tree.root() {
-        Some(_) => folder_menu(tools),
-        None => home_menu(tools, query),
-    };
+/// Adds to its frame's menu what is done to what the page is of, and answers it.
+pub(crate) fn page_menu(tools: RowTools) -> Memo<Vec<MenuNode>> {
+    let menu = folder_menu(tools);
     create_effect(move || add_to_menu(menu.get()));
     menu
 }
 
-fn home_menu(tools: RowTools, query: Signal<String>) -> Memo<Vec<MenuNode>> {
-    let editor = tools.editor;
+/// Registers what is done on Home, and answers what opens the account's menu, which the dock's bar
+/// has where Home is a page.
+pub(crate) fn home_actions(tools: RowTools) -> Action {
     let adds = adds_to(tools);
-    let new = Action::new("file-tree.new", "New", move || {
-        query.set(String::new());
-        add_new(tools, adds.get_untracked());
+    Action::new("file-tree.new", "New", move || {
+        add_new(tools, adds.get_untracked())
     })
     .glyph(ICON_FILE_PLUS_CORNER)
     .enabled(move || adds.with(Option::is_some))
-    .pin(Pin::Icon)
     .register();
-    let workspace = Action::new("file-tree.new-workspace", "New workspace", move || {
-        query.set(String::new());
-        new_workspace(editor, tools.renaming, tools.history);
+    Action::new("file-tree.new-workspace", "New workspace", move || {
+        new_workspace(tools)
     })
     .glyph(ICON_BOXES)
+    .enabled(maker(tools.editor))
     .register();
-    let maker = maker(editor);
-    create_memo(move || {
-        let made = maker.get().then_some([&new, &workspace]);
-        let made = made.into_iter().flatten().map(MenuNode::action);
-        // Its rows are of many containers, each listed in an order of its own.
-        let sizes = scaled(tools.arrangements, editor.block_id(), false).collect();
-        let view = MenuNode::submenu("file-tree.view", "View", ICON_EYE, sizes);
-        made.chain([view]).collect()
+    let account = account(tools.editor);
+    let (narrow, shown) = (tools.tree.narrow(), account.clone());
+    create_effect(move || {
+        let page = narrow.get().then(|| MenuNode::action(&shown));
+        add_to_menu(Vec::from_iter(page));
+    });
+    account
+}
+
+/// Opens the account's menu. A dot on it says that changes can't be sent.
+fn account(editor: Editor) -> Action {
+    let held_up = editor.held_up().signal();
+    let label = create_memo(move || match held_up.get() {
+        true => "Account and settings, changes wait to be sent".to_owned(),
+        false => "Account and settings".to_owned(),
+    });
+    Action::new("file-tree.host-menu", label, move || {
+        editor.show_host_menu(PickAnchor::of_action(editor));
     })
+    .glyph(ICON_CIRCLE_USER_ROUND)
+    .marked(held_up)
+    .pin(Pin::Icon)
+    .register()
 }
 
 fn folder_menu(tools: RowTools) -> Memo<Vec<MenuNode>> {
-    let tree = tools.tree;
-    let row = tree.row(move || tree.root().unwrap_or(RowKey::Block(Vec::new())));
-    create_memo(move || match tree.section() {
+    let row = itself(tools);
+    create_memo(move || match tools.tree.section() {
         Some(FilesSection::Unfiled) => vec![unfiled_menu(tools)],
         Some(_) => Vec::new(),
         None => container_menu(tools, row),
@@ -193,10 +209,7 @@ pub(crate) fn scaled(
 }
 
 /// The choices of the order container `id` lists its children in.
-pub(crate) fn sorted_by(
-    arrangements: Arrangements,
-    id: Uuid,
-) -> impl Iterator<Item = MenuNode> {
+pub(crate) fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuNode> {
     let (now, unsorted) = (arrangements.sort(id), arrangements.unsorted(id));
     let there = move |sort: &Sort| *sort != Sort::BlockOrder || *sort == unsorted;
     Sort::ALL.into_iter().filter(there).map(move |sort| {
@@ -207,64 +220,55 @@ pub(crate) fn sorted_by(
     })
 }
 
-/// What the files start with as the sidebar: their name, and what is done in them (`page_menu`).
+/// What Home starts with as the sidebar: the search and the account, and the way back to all of the
+/// files where it lists one container alone.
 #[component]
-pub(crate) fn SidebarHead(menu: Memo<Vec<MenuNode>>) -> NodeId {
+pub(crate) fn SidebarHead(tools: RowTools, account: Action) -> NodeId {
+    let zoomed = tools.tree.zoomed();
+    let search = searches(tools, adds_to(tools));
     view! {
-        <Frame padding={Padding::ZERO.left(PADDING)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>"Files"</Text>
-                </ListItem>
-                <Toolbar
-                    label="Files tools"
-                    actions={menu}
-                    room=ToolbarRoom::Narrow
-                    test_prefix="file-tree.tools"
-                />
+        <Frame padding={Padding::all(PADDING).bottom(Space::None)}>
+            <List spacing=Space::None>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                    <ListItem grow=1.0>
+                        <SearchButton
+                            label="Search"
+                            shortcut={Chord::ctrl(Key::K).label()}
+                            @test_id={"file-tree.search"}
+                            on_click={search}
+                        />
+                    </ListItem>
+                    <Toolbar>||
+                        <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
+                    </Toolbar>
+                </List>
+                <OrganizationName tools />
+                <Show value={move || zoomed.with(Option::is_some)}>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Toolbar>||
+                            <Button
+                                label="All files"
+                                glyph=ICON_ARROW_LEFT
+                                @test_id={"file-tree.all-files"}
+                                on_click={move || zoomed.set(None)}
+                            />
+                        </Toolbar>
+                    </List>
+                </Show>
             </List>
         </Frame>
     }
 }
 
-/// What the files start with: their filter and the account, in reach at once.
+/// The organization the files are of, where the account is in several.
 #[component]
-pub(crate) fn HomeHead(tools: RowTools, query: Signal<String>) -> NodeId {
-    let editor = tools.editor;
-    let account = Action::new("file-tree.host-menu", "Account and settings", move || {
-        editor.show_host_menu(PickAnchor::of_action(editor));
-    })
-    .glyph(ICON_CIRCLE_USER_ROUND)
-    .register();
+pub(crate) fn OrganizationName(tools: RowTools) -> DynamicSegment<ListItem> {
+    let among = tools.editor.organization_among().signal();
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ListItem grow=1.0>
-                <FilterField query />
-            </ListItem>
-            <Button action={account} icon_only=true @test_id={"file-tree.host-menu"} />
-        </List>
-    }
-}
-
-#[component]
-fn FilterField(query: Signal<String>) -> NodeId {
-    let field = NodeRef::new();
-    on_key(
-        KeyAt::Node(field),
-        KeyPhase::Capture,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            let clears = escaped && !query.with_untracked(String::is_empty);
-            if clears {
-                query.set(String::new());
-            }
-            clears
-        },
-    );
-    view! {
-        <SearchField @node_ref={&field} placeholder=SEARCH_FILES @test_id={"file-tree.filter"} />
+        <Show value={among}>|name: ReadSignal<String>|
+            <Frame padding={Padding::vertical(Space::Xs)}>
+                <Text style=TextStyle::CAPTION @test_id={"file-tree.organization"}>{name}</Text>
+            </Frame>
+        </Show>
     }
 }

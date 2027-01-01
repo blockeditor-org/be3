@@ -75,17 +75,19 @@ fn the_desktop_is_one_space_across_its_displays() {
     let files = host.place(files);
     host.run(&["click", &point(files), "in", &second]);
     host.run(&["settle"]);
-    let filter = host.place("SearchInput \"Search files\"");
-    host.run(&["click", &point(filter), "in", &second]);
+    let search = host.place("#file-tree.search");
+    host.run(&["click", &point(search), "in", &second]);
     host.run(&["settle"]);
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("asks for an input method"), "{state}");
     let state = host.run(&["state"]);
     assert!(!state.contains("asks for an input method"), "{state}");
 
-    // A press on the page puts the files away.
-    host.run(&["click", "700,400", "in", &second]);
-    host.run(&["settle"]);
+    // A press on the page puts the search away, and another the files.
+    for page in ["760,400", "700,400"] {
+        host.run(&["click", page, "in", &second]);
+        host.run(&["settle"]);
+    }
 
     // A file dragged from outside over the second display's window lands on what shows there.
     let folder = std::env::temp_dir().join(format!("be3-dropped-there-{}", std::process::id()));

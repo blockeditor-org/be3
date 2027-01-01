@@ -43,8 +43,8 @@ use crate::stack::{Drawn, Keep};
 
 use super::drawn_at::same_shape;
 use super::{
-    ALREADY_OPEN_ABOVE, Child, Editor, Embedded, Embedding, PREVIEW_PIXELS, Showing, SpawnWith,
-    Spawning, Unopened, close, most_open, open_with, preview_screen_of,
+    ALREADY_OPEN_ABOVE, Child, Editor, Embedded, Embedding, Opener, PREVIEW_PIXELS, Showing,
+    SpawnWith, Spawning, Unopened, close, most_open, open_with, preview_screen_of,
 };
 use be_lib_geometry::{Vec2, vec2};
 use uuid::Uuid;
@@ -827,10 +827,11 @@ pub(super) fn spawn(
         };
         let draw_live = matches!(thumb, None | Some(Thumb::Open { .. }));
         *held.thumbnail.borrow_mut() = thumb.unwrap_or(Thumb::Live);
+        let opener = draw_live.then(|| Opener::new(&held));
         drop(held);
-        match draw_live {
-            true => live(app, shown, &with, &editor, &wake).await,
-            false => wake(),
+        match opener {
+            Some(opener) => live(app, shown, &with, &opener, &wake).await,
+            None => wake(),
         }
     });
 }
@@ -905,16 +906,16 @@ fn failure(stale: Option<Picture>, failed: Failed) -> Thumb {
     }
 }
 
-/// Opens `editor`'s editor to draw its preview live.
+/// Opens an editor for `opener` to draw its preview live.
 async fn live(
     app: EditorApp,
     shown: Shown,
     with: &SpawnWith,
-    editor: &Weak<Editor>,
+    opener: &Opener,
     wake: &Rc<dyn Fn()>,
 ) {
     let opened = open_with(app, shown, true, with).await;
-    super::opened_editor(editor, opened, true, wake);
+    super::opened_editor(opener, opened, true, wake);
 }
 
 /// Opens `child`'s editor to draw its preview live, in place of a picture kept,
@@ -923,6 +924,7 @@ fn go_live(child: &Child, stale: Option<Picture>, spawning: &Spawning, now: Dura
     *child.editor.thumbnail.borrow_mut() = Thumb::Open { stale };
     *child.editor.showing.borrow_mut() = Showing::Opening;
     let editor = Rc::downgrade(&child.editor);
+    let opener = Opener::new(&child.editor);
     let shown = child.editor.shown.clone();
     let with = SpawnWith {
         surface: spawning.surface.clone(),
@@ -932,7 +934,7 @@ fn go_live(child: &Child, stale: Option<Picture>, spawning: &Spawning, now: Dura
     let wake = Rc::clone(&spawning.wake);
     be_wasm_ops::guest::spawn(async move {
         match crate::stack::reached(|stack| stack.editor_of(shown.clone(), None)).await {
-            Ok(Ok(app)) => live(app, shown, &with, &editor, &wake).await,
+            Ok(Ok(app)) => live(app, shown, &with, &opener, &wake).await,
             Ok(Err(why)) => fail(&editor, why, &wake),
             Err(error) => fail(
                 &editor,
@@ -971,7 +973,7 @@ pub(super) fn queue(
 /// went (their editor is gone) or that no longer wait.
 pub(super) fn pump(spawning: &Spawning, now: Duration) {
     while let Some((editor, app)) = start_next(now) {
-        let weak = Rc::downgrade(&editor);
+        let opener = Opener::new(&editor);
         let shown = editor.shown.clone();
         let with = SpawnWith {
             surface: spawning.surface.clone(),
@@ -981,7 +983,7 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
         let wake = Rc::clone(&spawning.wake);
         be_wasm_ops::guest::spawn(async move {
             let opened = open_with(app, shown, true, &with).await;
-            match (&opened, weak.upgrade()) {
+            match (&opened, opener.waits()) {
                 // Shows its label, or its stale picture, and is tried again as any that failed.
                 (Err(Unopened::Failed(_)), Some(editor)) => {
                     kept_as(&editor, None);
@@ -991,7 +993,7 @@ pub(super) fn pump(spawning: &Spawning, now: Duration) {
                 (Err(_), Some(editor)) => *editor.thumbnail.borrow_mut() = Thumb::Live,
                 _ => {}
             }
-            super::opened_editor(&weak, opened, true, &wake);
+            super::opened_editor(&opener, opened, true, &wake);
         });
     }
 }
@@ -1287,17 +1289,13 @@ fn turn(
         Turn::Open => go_live(child, stale(), spawning, now),
         Turn::Ask | Turn::Forget => {
             let stale = stale().filter(|_| matches!(next, Turn::Ask));
-            if hosted {
-                close(editor, embedding, None);
-            }
+            close(editor, embedding, None);
             *editor.showing.borrow_mut() = Showing::Opening;
             spawn(child, placer, stale, spawning, now);
         }
         Turn::Hide => {
             let stale = stale();
-            if hosted {
-                close(editor, embedding, None);
-            }
+            close(editor, embedding, None);
             hide(editor, stale);
         }
         Turn::Rest => {

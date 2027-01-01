@@ -16,7 +16,7 @@ use beui_components_unstyled::{
     ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
     CollectionTreeToggleHandle, Edge,
 };
-use beui_view::primitives::{KeepAlive, Kept};
+use beui_view::primitives::{self, KeepAlive, Kept, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
@@ -24,7 +24,7 @@ use beui_view::types::TextAlign;
 use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT,
 };
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Direction, InsetSides, Sides};
 
 const INDENT: Space = Space::Lg;
 const CHEVRON_RADIUS: Radius = Radius::Inner;
@@ -132,7 +132,8 @@ fn metrics(size: TreeSize) -> Metrics {
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
 /// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
 /// one `size`, by the main pointer where the caller names none. With no `on_expand` all of it stays
-/// open, and its rows have no room for a chevron.
+/// open, and its rows have no room for a chevron. Without `menu_buttons` the menu of a row is reached
+/// as a context menu, and by holding the row.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -144,6 +145,7 @@ pub fn CollectionTree<K>(
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
+    #[prop(default = true)] menu_buttons: bool,
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
     above: Option<BuildFn<NodeId>>,
@@ -154,7 +156,9 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
+    // Of the scroll, what no bar over it covers.
     let viewport = NodeRef::new();
+    let covered = create_signal(Sides::ZERO);
     let size = size.map_or_else(by_pointer, Prop::memo);
     let sized = create_memo(move || metrics(size.get()));
     let spacing = create_memo(move || match size.get() {
@@ -173,7 +177,7 @@ where
                 let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                 view! {
                     <Frame padding={margin}>
-                        <TreeRow handle named sized height expands leading content />
+                        <TreeRow handle named sized height expands menu_buttons leading content />
                     </Frame>
                 }
             }</unstyled::CollectionEntry>
@@ -182,21 +186,30 @@ where
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <Scroll @node_ref={&viewport}>
-                    <Frame padding=padding>
-                        <List spacing=Space::None>
-                            {above.map(|above| above.call())}
-                            <unstyled::CollectionTree
-                                keys
-                                depth
-                                ancestors
-                                on_expand={on_expand}
-                            >|rows: CollectionEntriesHandle<K>|
-                                <Rows rows spacing item_size={Some(row_size.into_prop())} row />
-                            </unstyled::CollectionTree>
-                        </List>
-                    </Frame>
-                </Scroll>
+                <Layers>
+                    <primitives::Frame
+                        takes_insets={InsetSides::ALL}
+                        on_insets={covered}
+                        padding={covered}
+                    >
+                        <primitives::Frame @node_ref={&viewport} />
+                    </primitives::Frame>
+                    <Scroll>
+                        <Frame padding=padding>
+                            <List spacing=Space::None>
+                                {above.map(|above| above.call())}
+                                <unstyled::CollectionTree
+                                    keys
+                                    depth
+                                    ancestors
+                                    on_expand={on_expand}
+                                >|rows: CollectionEntriesHandle<K>|
+                                    <Rows rows spacing item_size={Some(row_size.into_prop())} row />
+                                </unstyled::CollectionTree>
+                            </List>
+                        </Frame>
+                    </Scroll>
+                </Layers>
             </ListItem>
             <unstyled::CollectionReveal
                 viewport
@@ -237,6 +250,7 @@ fn TreeRow<K>(
     sized: Memo<Metrics>,
     height: Memo<Size>,
     expands: bool,
+    menu_buttons: bool,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -287,7 +301,7 @@ where
             <Show value={editing}>{field()}</Show>
         </List>
     };
-    let body = match has_menu {
+    let body = match has_menu && menu_buttons {
         false => named_field,
         true => {
             view! {

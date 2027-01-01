@@ -14,7 +14,7 @@ fn a_text_is_made_however_the_calls_between_the_apps_are_held_back() {
         let mut running = in_host_with(setup, true);
         opened(&mut running);
         for words in [
-            &["click", "#file-tree.tools.pin.file-tree.new"][..],
+            &["click", "TreeItem \"My files\" > Button \"New here\""][..],
             &["click", "Button \"Text\""],
             &["wait", "TextInput \"Name\" value=\"Text\" focused"],
         ] {

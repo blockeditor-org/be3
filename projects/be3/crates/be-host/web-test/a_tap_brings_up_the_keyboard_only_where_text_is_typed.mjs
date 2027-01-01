@@ -54,7 +54,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target);
     };
-    await press("#file-tree.tools.pin.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await drive("key", "Enter");
@@ -132,7 +132,7 @@ export default async function (test) {
 
     // A text of its own counts its taps from the first again: as many as the first text's asked
     // anew all the same.
-    await press("#file-tree.tools.pin.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await drive("type", "Other");

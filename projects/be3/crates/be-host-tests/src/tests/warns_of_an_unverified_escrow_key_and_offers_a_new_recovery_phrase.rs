@@ -18,7 +18,7 @@ fn warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase() {
     files_does(&mut host, "host-menu");
     host.click("#host.menu.switch-organization");
     host.click("Button \"Team\"");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     files_does(&mut host, "host-menu");
     host.wait("#host.menu.escrow-warning");
     host.crop("#host-menu.child");
@@ -28,7 +28,7 @@ fn warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase() {
     host.wait("Heading \"Write down your new recovery words\"");
     host.click("Button \"Cancel\"");
     host.gone("Heading \"Write down your new recovery words\"");
-    host.wait("#file-tree.filter");
+    host.wait("#file-tree.search");
     // Escape cancels it too, and the menu opens again after.
     files_does(&mut host, "host-menu");
     host.click("#host.menu.recovery-phrase");
@@ -42,7 +42,7 @@ fn warns_of_an_unverified_escrow_key_and_offers_a_new_recovery_phrase() {
     files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
     host.wait("#account.add");
-    host.gone("#file-tree.filter");
+    host.gone("#file-tree.search");
     host.gone("Button \"Menu\"");
     host.close();
 }

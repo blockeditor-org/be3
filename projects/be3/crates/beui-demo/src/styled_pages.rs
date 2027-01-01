@@ -6,7 +6,7 @@ use beui::TextAlign;
 use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
 use beui::icons::{
-    ICON_A_LARGE_SMALL, ICON_BOOK_OPEN, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE,
+    ICON_A_LARGE_SMALL, ICON_BELL, ICON_BOOK_OPEN, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE,
     ICON_CIRCLE_CHECK, ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER,
     ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE,
     ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT,
@@ -811,6 +811,9 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
+            <Sample title="A button marked with a dot" code={vec![MarkedButton::SOURCE]}>
+                <MarkedButton />
+            </Sample>
             <Sample title="Back button" code={vec![BackToAlbums::SOURCE]}>
                 <BackToAlbums />
             </Sample>
@@ -1075,6 +1078,22 @@ fn ActionTiles() -> NodeId {
                 </ActionGrid>
             </Frame>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn MarkedButton() -> NodeId {
+    let unseen = create_signal(true);
+    let bell = Action::new("demo.bell", "Notifications", move || unseen.set(false))
+        .glyph(ICON_BELL)
+        .marked(unseen)
+        .detached();
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <Button action={bell} icon_only=true />
+            <Button label="Another one" on_click={move || unseen.set(true)} />
         </List>
     }
 }
@@ -3380,6 +3399,25 @@ fn ProgramGrid() -> NodeId {
 
 #[sample]
 #[component]
+fn OpenedSearch() -> NodeId {
+    let opened = create_signal(0u32);
+    let outcome = create_memo(move || format!("Opened {} times", opened.get()));
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <List spacing=Space::Md>
+                <SearchButton
+                    label="Search"
+                    shortcut={Chord::ctrl(Key::K).label()}
+                    on_click={move || opened.update(|opened| *opened += 1)}
+                />
+                <Text style=TextStyle::CAPTION>{outcome}</Text>
+            </List>
+        </Frame>
+    }
+}
+
+#[sample]
+#[component]
 fn PlacedSearch() -> NodeId {
     let query = create_signal(String::new());
     let outcome = create_signal("Nothing opened".to_owned());
@@ -3652,6 +3690,9 @@ pub(crate) fn RowsPage() -> NodeId {
             </Sample>
             <Sample title="Search whose results a page places" code={vec![PlacedSearch::SOURCE]}>
                 <PlacedSearch />
+            </Sample>
+            <Sample title="A button that opens a search" code={vec![OpenedSearch::SOURCE]}>
+                <OpenedSearch />
             </Sample>
             <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
                 <RecipeList />
@@ -4187,18 +4228,19 @@ fn DiskFiles() -> NodeId {
                                         Children::from([into_segment(view! {
                                             <ListItem grow=1.0>
                                                 <Frame align={beui::Align2::CENTER}>
-                                                    <Text
-                                                        size={size.icon()}
-                                                        color=TextColor::Muted
-                                                    >
-                                                        <Icon glyph={move || glyph(tile.key.get())} />
+                                                    <Text size={size.icon()} color=TextColor::Muted>
+                                                        <Icon
+                                                            glyph={move || glyph(tile.key.get())}
+                                                        />
                                                     </Text>
                                                 </Frame>
                                             </ListItem>
                                         })])
                                     }}
                                 >|tile: CollectionEntryHandle<usize>|
-                                    <Text overflow={beui::Overflow::Ellipsis}>{name(tile.key)}</Text>
+                                    <Text overflow={beui::Overflow::Ellipsis}>
+                                        {name(tile.key)}
+                                    </Text>
                                 </CollectionGrid>
                             },
                         }
@@ -6023,19 +6065,17 @@ pub(crate) fn DockPagesPage() -> NodeId {
                     <DockTab id=0u64 title="Home" icon=beui::icons::ICON_FOLDER>
                         <FolderPage folder=0 go />
                     </DockTab>
-                    <ForEach value={open}>|(folder, beneath): (u64, u64)| {
-                        view! {
-                            <DockTab
-                                id=folder
-                                title={folder_name(folder)}
-                                icon=beui::icons::ICON_FOLDER
-                                opens_in={DockOpensIn::Over(DockId::of(&beneath))}
-                                on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
-                            >
-                                <FolderPage folder go />
-                            </DockTab>
-                        }
-                    }</ForEach>
+                    <ForEach value={open}>|(folder, beneath): (u64, u64)|
+                        <DockTab
+                            id=folder
+                            title={folder_name(folder)}
+                            icon=beui::icons::ICON_FOLDER
+                            opens_in={DockOpensIn::Over(DockId::of(&beneath))}
+                            on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
+                        >
+                            <FolderPage folder go />
+                        </DockTab>
+                    </ForEach>
                     <DockTab id=BUDGET title="Budget" icon=beui::icons::ICON_STICKY_NOTE>
                         <Frame padding=PAGE_PADDING>
                             <Text color=TextColor::Muted>

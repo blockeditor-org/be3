@@ -1,7 +1,7 @@
 use super::*;
 
 /// The menu a right press on a tab opens is the root's dock's own, which takes the keyboard while it
-/// is open: the files' filter, or the text typed in, has it again once the menu is escaped. A row that
+/// is open: a row of the files, or the text typed in, has it again once the menu is escaped. A row that
 /// puts two pages together, or closes one, goes on in the one shown then.
 #[test]
 fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
@@ -14,14 +14,13 @@ fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
         host.wait(&format!("TreeItem \"{name}\""));
     }
     host.wait("Tab \"Two\" selected");
-    host.click("SearchInput \"Search files\"");
-    host.type_text("T");
+    host.click("TreeItem \"Two\"");
+    host.wait("TreeItem \"Two\" description=\"Text\" selected focused");
     host.run(&["click", "Tab \"One\"", "right"]);
     host.wait("MenuItem \"Close tab\"");
     host.key("Escape");
     host.gone("MenuItem \"Close tab\"");
-    host.type_text("wo");
-    host.wait("SearchInput \"Search files\" value=\"Two\" focused");
+    host.wait("TreeItem \"Two\" description=\"Text\" selected focused");
 
     host.click("#text.surface");
     host.type_text("more");
@@ -32,7 +31,7 @@ fn a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes() {
     host.type_text("!");
     host.wait("MultilineTextInput value=\"more!\" focused");
 
-    host.click("SearchInput \"Search files\"");
+    host.click("TreeItem \"Two\"");
     host.run(&["click", "Tab \"One\"", "right"]);
     host.click("MenuItem \"Add next tab to this tab\"");
     host.wait("Tab \"Two +1\" selected");

@@ -5,13 +5,11 @@ fn on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x800");
     host.wait("TreeItem \"My files\"");
-    host.run(&[
-        "tap",
-        "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more",
-    ]);
+    let menu = plans_on_a_phone(&mut host);
+    host.run(&["tap", &menu]);
     host.run(&["pause", "900"]);
     let (outside_x, outside_y, outside_width, _) = host.place("#sheet.outside");
-    let (row_x, row_y, row_width, row_height) = host.place("#file-tree.more");
+    let (row_x, row_y, row_width, row_height) = host.place("MenuItem \"More\"");
     assert!(
         outside_y <= 0.0 && outside_x <= 0.0 && outside_width >= 390.0,
         "the sheet's layer spans the whole host, its top bar too: from {outside_y}"
@@ -23,6 +21,6 @@ fn on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host() {
     host.snapshot("on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host");
     host.run(&["tap", "200,200"]);
     host.run(&["pause", "1200"]);
-    host.gone("#file-tree.more");
+    host.gone("MenuItem \"Delete\"");
     host.close();
 }

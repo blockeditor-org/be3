@@ -28,6 +28,7 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
     host.become_a_phone("390x844");
     host.click("#dock.back");
     host.pause(600);
+    goes_into(&mut host, "My files");
     host.wait("TreeItem \"A line of the text.\"");
     host.run(&["present", "late"]);
     host.run(&["step", "on"]);

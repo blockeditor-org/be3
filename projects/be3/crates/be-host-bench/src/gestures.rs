@@ -16,7 +16,6 @@ const INSIDE: &str = "600,500";
 const UNDO: &str = "Button \"Undo\"";
 /// Between two presses that are not to be a double click.
 const APART: &[&str] = &["pause", "1000"];
-const FILTER: &str = "SearchInput \"Search files\"";
 /// Where the files are, beside the open block.
 const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";
@@ -229,10 +228,6 @@ impl Host {
             &["drag", "260,400", "330,400", "10"],
             None,
             &[&["drag", "330,400", "260,400", "10"]],
-        )?;
-        self.run(&["click", FILTER])?;
-        self.twice("filter the files", &["type", "i"], None, &[])?;
-        self.run(&["--no-settle", "key", "ctrl+a", "Delete"])
-            .map(drop)
+        )
     }
 }

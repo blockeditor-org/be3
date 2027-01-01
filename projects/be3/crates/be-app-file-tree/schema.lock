@@ -3,23 +3,24 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct Arrangement
-  1 display
+  1 retired display
   2 sort
+  3 grid
+  4 rows
+  5 pictures
 
-enum Display
-  1 retired Tree
-  2 SmallIcons
-  3 LargeIcons
-  4 CompactTree
-  5 ComfortableTree
+enum Extent
+  1 Small
+  2 Large
 
 struct Folded
   1 retired orphans_open
   2 shared_closed
-  3 system_open
+  3 retired system_open
   4 unfiled_open
   5 recent_closed
   6 deleted_open
+  7 pinned_closed
 
 newtype Opened
 
@@ -29,19 +30,22 @@ enum RowKey
   3 Offer
   4 retired Shared
   5 retired Orphans
-  6 System
+  6 retired System
   7 retired Unfiled
   8 Note
   9 retired SharedNote
   10 retired OrphansNote
-  11 SystemNote
+  11 retired SystemNote
   12 retired UnfiledNote
   13 Pinned
   14 Recent
   15 RecentTab
-  16 RecentMore
+  16 retired RecentMore
   17 Section
   18 SectionNote
+  19 Pin
+  20 Places
+  21 NewWorkspace
 
 enum Sort
   1 BlockOrder

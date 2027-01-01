@@ -22,7 +22,8 @@ fn started(setup: Setup, held: Option<&Hold>) -> (String, Vec<Hold>) {
         running.host.drive(&words);
     }
     let host = &mut running.host;
-    host.drive(&["click", "SearchInput \"Search files\""]);
+    host.drive(&["click", "#file-tree.search"]);
+    host.drive(&["wait", "#picker.search"]);
     host.drive(&["type", "no such file"]);
     host.drive(&["synced"]);
     let tree = host.drive(&["tree"]);

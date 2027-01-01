@@ -25,6 +25,7 @@ fn on_a_phone_an_opened_texts_bar_is_in_pieces_from_its_first_picture() {
     host.restart_on_a_phone("Toolbar \"Second tools\"");
     host.run(&["back"]);
     host.pause(600);
+    goes_into(&mut host, "My files");
     let first = file_row(&mut host, "First");
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "click", &first]);

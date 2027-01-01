@@ -972,6 +972,7 @@ impl Stack {
                         block: pressed.block,
                         block_type: node.content_type,
                         name: node.metadata.name().unwrap_or_default(),
+                        contents: false,
                     },
                     showing,
                 );

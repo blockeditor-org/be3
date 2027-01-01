@@ -36,6 +36,7 @@ struct Mirrored {
     enabled: OwnedSignal<bool>,
     why: OwnedSignal<String>,
     checked: OwnedSignal<bool>,
+    marked: OwnedSignal<bool>,
 }
 
 /// Runs the action named of what something shown has a menu of, with where in the host the control
@@ -98,12 +99,14 @@ impl MenuMirror {
                                 enabled: OwnedSignal::new(false),
                                 why: OwnedSignal::new(String::new()),
                                 checked: OwnedSignal::new(false),
+                                marked: OwnedSignal::new(false),
                             });
                     let label = named.label.as_ref().unwrap_or(&action.label);
                     mirrored.label.handle().set(label.clone());
                     mirrored.enabled.handle().set(action.enabled);
                     mirrored.why.handle().set(action.why.clone());
                     mirrored.checked.handle().set(action.checked == Some(true));
+                    mirrored.marked.handle().set(action.marked);
                     Some(Shape::Command {
                         id: action.id.clone(),
                         glyph: beui::icons::named(&action.glyph),
@@ -156,7 +159,8 @@ impl MenuMirror {
                     })
                     .glyph(*glyph)
                     .enabled(enabled)
-                    .why(mirrored.why.handle());
+                    .why(mirrored.why.handle())
+                    .marked(mirrored.marked.handle());
                     action = match check {
                         None => action,
                         Some(false) => action.checked(checked),

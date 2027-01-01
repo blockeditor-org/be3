@@ -83,7 +83,7 @@ export default async function (test) {
     }
 
     // As on an iPhone: a bar over the top, and the home indicator.
-    const top = async () => Number((await drive("find", "#file-tree.tools.menu")).match(/at -?[\d.]+,(-?[\d.]+)/)[1]);
+    const top = async () => Number((await drive("find", "#file-tree.search")).match(/at -?[\d.]+,(-?[\d.]+)/)[1]);
     const before = await top();
     await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34 } });
     await test.until(async () => (await top()) === before + 47, "the page to keep clear of the top");
