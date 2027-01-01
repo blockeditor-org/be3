@@ -32,7 +32,7 @@ fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
             RowDrop::Among { after, .. } => keys.set(moved(key, after)),
         },
     );
-    let width = create_signal(Size::Custom(400.0));
+    let width = create_signal(Size::Custom(500.0));
     let document = build_node(move || {
         view! {
             <Frame width={width} height={Size::Custom(600.0)}>

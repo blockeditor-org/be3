@@ -47,7 +47,7 @@ fn a_file_dragged_out_of_the_panel_over_a_page_closes_it_and_is_dropped_there() 
             adds(&mut host, "My files", name);
         }
         host.click("Tab \"My files\"");
-        host.wait("SearchInput \"Search My files\"");
+        host.wait(&title_of("My files"));
         glide(&mut host);
         if finger {
             host.become_a_phone("820x720");

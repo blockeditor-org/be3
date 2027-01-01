@@ -34,7 +34,7 @@ mod a_block_tabs_menu_previews_its_access_and_comes_back;
 mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_closed_tab_keeps_its_views_until_its_document_is_opened_again;
 mod a_closed_tab_opens_as_it_was_also_after_a_restart;
-mod a_container_opens_over_the_files_and_its_path_leads_up_from_it;
+mod a_container_opens_over_the_files_or_in_a_tab_of_its_own;
 mod a_copy_goes_on_once_the_picker_closes_and_answers_the_pick;
 mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
@@ -176,6 +176,8 @@ mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
 const TEMPLATE_EDITOR: Uuid = Uuid::from_u128(0x7465_6d70_6c61_7465_2d65_6469_746f_7231);
 const TEMPLATE_TYPE: Uuid = Uuid::from_u128(0x7465_6d70_6c61_7465_2d74_7970_6531_0000);
+
+mod new_of_one_kind_makes_it_with_nothing_to_choose;
 
 struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRoot> {
     test: BeuiTest<A>,

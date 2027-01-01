@@ -13,14 +13,13 @@ use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
     DockClosedTab, DockEntry, DockId, DockLiftedTab, DockNode, DockOpensIn, DockPane,
-    DockPathPlace, DockTab, DockWindow, DockWindowOpening, DockWindowPlace, DockingLayout,
+    DockTab, DockWindow, DockWindowOpening, DockWindowPlace, DockingLayout,
     DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::rename_block;
-use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildId, ChildState, Editor, EditorExt, FailedChild,
     Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane,
@@ -45,7 +44,6 @@ pub const SHELL_BARS: u64 = 1 << 42;
 pub const MY_FILES_TAB: TabId = TabId::new(1 << 38);
 const FIRST_BLOCK_TAB: u64 = 2;
 const MAX_OPENED_VIA_HOPS: usize = 64;
-const MAX_PLACES_ABOVE: usize = 64;
 
 type Tabs = HashMap<TabId, TabItem>;
 
@@ -700,11 +698,6 @@ impl Workspace {
         pages.last().copied().unwrap_or(MY_FILES_TAB)
     }
 
-    /// Whether `tab` is My files or a page over it.
-    fn in_files(&self, tab: TabId) -> bool {
-        self.layout().pages(&MY_FILES_TAB).contains(&tab)
-    }
-
     /// Whether `tab` shows the files or a container in their editor, wherever that is.
     fn shows_files(&self, tab: TabId) -> bool {
         let Some(files) = self.state.value().files.get() else {
@@ -754,70 +747,6 @@ impl Workspace {
                 }
             });
         });
-    }
-
-    /// The containers above the one a page of the files shows, from the outermost, as its path tells
-    /// them: the files themselves are the first where it lies over them.
-    fn places_above(&self, tab: TabId) -> Vec<Place> {
-        let files = self
-            .state
-            .value()
-            .files
-            .get()
-            .filter(|_| self.shows_files(tab));
-        let (Some(files), Some(item)) = (files, self.tab(tab)) else {
-            return Vec::new();
-        };
-        let mut above: Vec<BlockInfo> = Vec::new();
-        let mut at = item.id;
-        // A section of the files is kept in the account's settings, which is no place of theirs.
-        let section = files_section(self.editor, item.id);
-        while section.is_none()
-            && above.len() < MAX_PLACES_ABOVE
-            && let Some(BlockParent::Block(parent)) =
-                self.editor.info(at).get().and_then(|info| info.parent)
-            && let Some(info) = self.editor.info(parent).get()
-            && info.access.can_view()
-        {
-            at = parent;
-            above.push(info);
-        }
-        let files = self.in_files(tab).then_some(Place::Files(files));
-        let above = above.into_iter().rev().map(Place::Container);
-        files.into_iter().chain(above).collect()
-    }
-
-    fn path_of(&self, tab: TabId) -> Vec<DockPathPlace> {
-        let types = self.types();
-        let places = self.places_above(tab).into_iter();
-        let places = places.map(|place| match place {
-            Place::Files(files) => DockPathPlace {
-                title: files.title.to_owned(),
-                icon: Some(files.icon),
-            },
-            Place::Container(info) => {
-                let label = info.label(types.as_ref());
-                DockPathPlace {
-                    icon: be_sdk_beui::label_glyph(&label),
-                    title: label.name,
-                }
-            }
-        });
-        places.collect()
-    }
-
-    /// Goes from the page of `tab` to that place of its path.
-    fn go_to_place(&self, tab: TabId, place: usize) {
-        let place = untrack(|| self.places_above(tab)).into_iter().nth(place);
-        match (place, self.state.value().files.get()) {
-            (Some(Place::Files(files)), _) => self.layout().open(&files.tab),
-            (Some(Place::Container(info)), Some(files)) => {
-                let item = TabItem::new(info.id, info.block_type);
-                let via = info.parent.and_then(BlockParent::block);
-                self.open_place(files, item, tab, via);
-            }
-            _ => {}
-        }
     }
 
     fn open_landing(&self) {
@@ -1987,12 +1916,6 @@ impl Workspace {
     }
 }
 
-/// One of the containers above a page of the files.
-enum Place {
-    Files(FilesTab),
-    Container(BlockInfo),
-}
-
 #[component]
 pub fn BlockTab(
     workspace: Workspace,
@@ -2029,8 +1952,6 @@ pub fn BlockTab(
             group
             may_hide
             opens_in
-            path={create_memo(move || workspace.path_of(tab))}
-            on_path={move |place| workspace.go_to_place(tab, place)}
             on_close
             may_rename={create_memo(move || workspace.names(tab).is_some())}
             on_rename={move |name: String| workspace.rename(tab, &name)}

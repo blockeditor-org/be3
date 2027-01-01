@@ -12,7 +12,7 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
     draw(&mut host, "Rectangle", (0.2, 0.2), (0.4, 0.5));
     host.run(&["settle"]);
     host.click("#file-tree.files > TreeItem \"My files\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click(AS_TILES);
     host.run(&["settle"]);
 
     host.click("Tab \"Canvas\"");
