@@ -122,9 +122,9 @@
       "stage": "working",
       "since": 1798806225,
       "review": {
-        "commit": "e59b6535a65c57da2fa607a2aeb4ac608cca66c9",
+        "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
         "passed": true,
-        "notes": "Reviewed 5deed49820..e59b6535a6, by reading only: nothing was built and the paintings were not looked at. Both things asked for are fixed.\n1. The stack is placed by its cards, leaving ones included, so a notice goes from where it lay. The root also keeps the layer shown while anything of it is drawn: before, the last notice vanished rather than sliding off (my note said it was seen jumping down, which the hidden layer kept from view). A painting a frame after the dismissal holds it.\n2. A host test has a notice over the export sheet on a phone, clear of its buttons, and one over a chat's field. It found that a dialog in a view of its own reported nothing, now fixed in be-sdk-beui/src/instance.rs.\nControl / HostCovers say what they mean.\n\nSuggestions, not blocking:\n- EscapedLayer::kept_clear (beui-core/src/escape.rs, be-sdk-beui-platform/src/escaped.rs), for a dialog that leaves an editor's own document as a layer, still has no test: the export sheet goes by its view's report instead.\n- projects/be3/guides/desktop/login_session.md: the last line of the changed paragraph still runs past the wrap."
+        "notes": "Reviewed at 77cf487c47, by reading only: nothing was built and the paintings were not looked at. The branch was rebased onto c801afa8d3; compared commit by commit with e59b6535a6, which passed, its code is the same but for the lines around it. What main gained in between adds no other use of toasts or keep_clear that the change would have to take along. The new commit only accepts paintings again on main's look and wraps the line of login_session.md.\n\nSuggestion, not blocking, as before: EscapedLayer::kept_clear (beui-core/src/escape.rs, be-sdk-beui-platform/src/escaped.rs) still has no test."
       },
       "commit": null,
       "report": "/tmp/claude-0/s/460153648780/scratchpad/report37.md",
