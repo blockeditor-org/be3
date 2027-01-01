@@ -601,14 +601,14 @@
       "body": "As read in the code, not tested: a row of a `Reorder` (beui-components-unstyled) that is carried over a floating bar that is a window of its own loses its place in the list until the pointer leaves the bar, as a canvas's items did (`Carry::kept_in`, b/drag-over-bar). Make the test first. If it does, cure it, looking at every other source of a carry too (tabs, kanban cards, the video's clips, files' rows, a text's list items): each either stays tied to its window or says why not. A row that may be dropped in another window of the same app must still get there. Also: a canvas stops scrolling at its edge while what is dragged is over such a bar; let it go on.",
       "plan": null,
       "branch": "b/68-a-list-s-row-dragged",
-      "builder": null,
+      "builder": "one",
       "after": [
         67
       ],
       "hold": null,
       "no_review": false,
-      "stage": "queued",
-      "since": 1798811468,
+      "stage": "working",
+      "since": 1798817447,
       "review": null,
       "commit": null,
       "report": "",
