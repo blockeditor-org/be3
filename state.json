@@ -51,15 +51,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798796827,
+      "stage": "submitted",
+      "since": 1798814137,
       "review": {
         "commit": "4c5594d34b411eb2b3809b75120116a62997c788",
         "passed": true,
         "notes": "Review of 4c5594d34b on b/8-step-3-of-files-pages-5: what it changes from a672fe0482, which failed, and how it merges with main. The branch was not built and its tests were not run; two of the new paintings were looked at.\n\nThe four things that had to be fixed:\n1. The filter in the pane: the orchestrator gave its removal to task 9, and the plan says so under step 2.\n2. Update on a row that needs a newer app: the orchestrator left it open, and it is step 3 of the plan again, with why.\n3. Tests: a_troubled_row_says_why_on_rows_and_cards covers damaged, gone, partly damaged, newer, locked, a deleted link and where a link lives, in three sizes with paintings, and several tags as a count, and it presses Restore on the row. MARKS lists every mark.\n4. The leftover comments on DockTabHandle are gone.\n\nAlso taken up: small cards say why a block can't be read, the newer case has the one wording, and \"Large icons\" is gone from the two comments. It merges with main with no conflict.\n\nSuggestions, which don't block:\n- On small cards the reason is cut to a word or so (\"Part of it i...\", \"From a n...\"). A tooltip with the whole line would help.\n- A small card still has no marks, so Move in Unfiled and the unread count are not on it (an unread name is bold).\n- Two small cards in one row differ in height where only one has a second line.\n- The path ends in \"/\" with nothing after it (\"My files /\").\n- schema.lock of be-sdk-api still lists DockPathPlace, DockGoTo and DockTab's path; verify rewrites it."
       },
-      "commit": null,
-      "report": "",
+      "commit": "4c5594d34b411eb2b3809b75120116a62997c788",
+      "report": "Step 3 of files_pages.md: a folder's page lists flat under its own head (path, icon, name, order, list or grid, More, New), as rows or cards with pictures; the path is out of the dock's tabs at every layer. The filter in the pane stays for task 9, and Update on a row that needs a newer app is an open step of the plan, as agreed.\n\nA page that nothing shows no longer has its rows' pictures drawn: they held up everything that waited for the root to settle, and ran in the background on a phone. On e-paper a picture has 250 ms to come before its icon stands in.\n\nTests, all passing on this branch: be-app-file-tree (134, before the last rebase), be-app-workspace, be-sdk-root, be-sdk-app-host, be-sdk-shell, be-sdk-beui, be-sdk-beui-dock, be-sdk-api, be-app-desktop, beui-dock-host, be-root; be-host-tests on_e_paper (18) and on_a_phone (67), and the web test previews-web-host-test. beui-demo, beui-host, beui-components-styled and the whole of be-host-tests passed on the base before (three host tests failed there on stale waits, and passed once corrected). Not run: benches, the other web tests.\n\nLeft, for the backlog: small cards cut why a block can't be read and have no marks, and differ in height; the path ends in \"/\"; a phone's menu of a folder's page has Rename and Share twice (the page's and the frame's, as on main); Home goes to the first row and leaves the page's head beneath a phone's bar; verify rewrites schema.lock for the dock's path that went. CI on main failed once at \"run the page in Firefox\" (the host did not start within 120 s), and passed on the next run.",
       "returned": null
     },
     {
