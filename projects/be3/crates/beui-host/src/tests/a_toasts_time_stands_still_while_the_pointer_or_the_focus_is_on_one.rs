@@ -49,7 +49,11 @@ fn a_toasts_time_stands_still_while_the_pointer_or_the_focus_is_on_one() {
 
     harness.frame(vec![Input::PointerMoved(pos2(2.0, 2.0))]);
     passes(&mut harness, TOAST_DURATION * 3 / 4);
-    assert_eq!(gone.get_untracked(), Vec::<u64>::new(), "their time begins again");
+    assert_eq!(
+        gone.get_untracked(),
+        Vec::<u64>::new(),
+        "their time begins again"
+    );
     passes(&mut harness, TOAST_DURATION / 2);
     assert_eq!(gone.get_untracked(), [1, 2]);
 

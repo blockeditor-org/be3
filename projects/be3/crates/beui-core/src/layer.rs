@@ -919,7 +919,11 @@ impl Document {
     }
 
     /// What `keep_clear` says of `window` of the nodes `of` picks.
-    pub(crate) fn kept_clear_in(&self, window: WindowId, of: impl Fn(NodeId, &KeptClear) -> bool) -> Vec<Rect> {
+    pub(crate) fn kept_clear_in(
+        &self,
+        window: WindowId,
+        of: impl Fn(NodeId, &KeptClear) -> bool,
+    ) -> Vec<Rect> {
         let mut nodes: Vec<(Vec<usize>, NodeId, &KeptClear)> = self
             .clear_of
             .iter()
