@@ -29,6 +29,7 @@ use be_sdk_beui::{
     blocks_there, documents_there, label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
+use be_sdk_beui::Unreadable;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Sort};
@@ -99,8 +100,9 @@ pub(crate) struct Row {
     pub(crate) sets_access: bool,
     pub(crate) settings: Option<Uuid>,
     pub(crate) tags: Vec<ShownTag>,
-    /// What the row says below its name in place of its kind and size: in Unfiled, the app
-    /// that made the block and where it is used.
+    /// What the row says below its name in place of its kind and size: why the block can't be read,
+    /// where one linked to lives, who offers it, and in Unfiled the app that made it and where it is
+    /// used.
     pub(crate) detail: Option<String>,
     /// In Unfiled, a block nothing references.
     pub(crate) unused: bool,
@@ -382,6 +384,29 @@ enum Unlisted {
     Failed(String),
 }
 
+/// What a page has to list, which it says in the place of rows where there are none.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Standing {
+    /// It loads, and has not for long.
+    Waiting,
+    Loading,
+    Failed(String),
+    Empty,
+    Listed,
+}
+
+impl Standing {
+    fn of(listed: &Found<Vec<Child>>) -> Self {
+        match listed {
+            Ok(blocks) if blocks.is_empty() => Self::Empty,
+            Ok(_) => Self::Listed,
+            Err(None) => Self::Waiting,
+            Err(Some(Unlisted::Loading)) => Self::Loading,
+            Err(Some(Unlisted::Failed(why))) => Self::Failed(why.clone()),
+        }
+    }
+}
+
 struct Patient<T: 'static> {
     found: Memo<Found<T>>,
     grace: Timer,
@@ -650,8 +675,8 @@ pub(crate) struct Tree {
     rows: Stored<(SharedScope, KeyedItems<RowKey, Memo<Option<Row>>>)>,
     /// Only where something at the top is shown.
     roots: Option<Patient<Roots>>,
-    /// Whether it is the page of a section that lists nothing, known once that has loaded.
-    empty: Signal<bool>,
+    /// What the page of a container or a section has to list.
+    standing: Signal<Standing>,
     /// Whether the view is still being read, before which nothing is opened or closed.
     pub(crate) loading: Memo<bool>,
     folded: Signal<Folded>,
@@ -719,7 +744,7 @@ impl Tree {
                 })
             })),
             roots: (own || section == Some(FilesSection::Shared)).then(|| Roots::watch(editor)),
-            empty: create_signal(false),
+            standing: create_signal(Standing::Waiting),
             loading,
             folded,
             opened,
@@ -750,22 +775,23 @@ impl Tree {
                 Ok(listed)
             };
             if let Some(root) = root {
-                let mut outline = Outline::new(open, &list);
-                match section {
-                    Some(section) => {
-                        let listed = listed_in(section);
-                        let empty = matches!(&listed, Ok(blocks) if blocks.is_empty());
-                        if !empty {
-                            outline.section_rows(section, 0, listed);
-                        }
-                        tree.empty.set(empty);
-                    }
-                    None => {
-                        outline.container(root, &editor.info(root).get(), || pinned(&pins, root));
-                    }
+                // Flat: what holds others opens as a page of its own.
+                let mut outline = Outline::new(HashSet::default(), &list);
+                let (listed, under) = match section {
+                    Some(section) => (listed_in(section), Vec::new()),
+                    None => (list(BlockQuery::References(root)), vec![root]),
+                };
+                let trashed = match section {
+                    Some(section) => section == FilesSection::Deleted,
+                    None => editor.info(root).get().is_some_and(|info| info.deleted),
+                };
+                let standing = Standing::of(&listed);
+                if standing == Standing::Listed {
+                    outline.walk(self::listed(listed), &under, 0, trashed, section);
                 }
                 containers.retain(&watched.borrow());
-                return tree.place(outline.rows);
+                tree.place(outline.rows);
+                return tree.standing.set(standing);
             }
             let folded = folded.get();
             let roots = tree.roots.map_or(Err(None), |roots| roots.read());
@@ -837,7 +863,7 @@ impl Tree {
                 outline.section(section, folded.deleted_open, || listed_in(section));
                 outline.heading(RowKey::System, folded.system_open);
                 if folded.system_open {
-                    outline.listing(RowKey::SystemNote, "Nothing here yet", 1, system, None);
+                    outline.listing(RowKey::SystemNote, "Nothing here yet", system, None);
                 }
             }
             containers.retain(&watched.borrow());
@@ -851,8 +877,8 @@ impl Tree {
         files_section(self.editor, self.root?)
     }
 
-    pub(crate) fn empty(&self) -> ReadSignal<bool> {
-        self.empty.read_only()
+    pub(crate) fn standing(&self) -> ReadSignal<Standing> {
+        self.standing.read_only()
     }
 
     /// The blocks listed as Unfiled that nothing uses and the person may delete.
@@ -1016,6 +1042,10 @@ impl Tree {
                 path.insert(0, above.id);
             }
             let inside = root.is_none_or(|root| path[0] == root) || listed(path[0]);
+            // A page is flat: what is in one of its rows is there by that.
+            if root.is_some() {
+                path.truncate(if section { 1 } else { 2 });
+            }
             inside.then_some(RowKey::Block(path))
         })
     }
@@ -1032,7 +1062,7 @@ pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
 
 /// The tabs shown last. Beside a tab bar, which shows the open ones, those are the closed: the files
 /// then stay as they are when a tab is opened or switched to. No row moves from under a pointer.
-fn recent_tabs(editor: Editor, pointed: Memo<bool>) -> Memo<Option<Vec<Vec<SavedDocument>>>> {
+pub(crate) fn recent_tabs(editor: Editor, pointed: Memo<bool>) -> Memo<Option<Vec<Vec<SavedDocument>>>> {
     let phone = phone_layout();
     let shell = create_memo(move || shell_view(editor));
     let read = documents_there(editor, move || {
@@ -1065,11 +1095,6 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
         .content_signal::<HomeContent>(home)
         .read(|home| home.root().pinned())
         .unwrap_or_default()
-}
-
-/// What section `id` pins, while its rows show it.
-fn pinned(pins: &KeyedItems<Uuid, Memo<Vec<Uuid>>>, id: Uuid) -> Vec<Uuid> {
-    pins.entry(id).get()
 }
 
 /// The rows' places as they are laid out, one container after another.
@@ -1109,13 +1134,9 @@ impl<'a> Outline<'a> {
     ) {
         self.heading(RowKey::Section(section), open);
         if open {
-            self.section_rows(section, 1, list());
+            let (note, empty) = (RowKey::SectionNote(section), nothing_in(section));
+            self.listing(note, empty, list(), Some(section));
         }
-    }
-
-    fn section_rows(&mut self, section: FilesSection, depth: usize, listed: Found<Vec<Child>>) {
-        let (note, empty) = (RowKey::SectionNote(section), nothing_in(section));
-        self.listing(note, empty, depth, listed, Some(section));
     }
 
     /// What is `listed`, at the top of `section` if that is given, or the `note` that says why there
@@ -1124,17 +1145,16 @@ impl<'a> Outline<'a> {
         &mut self,
         note: RowKey,
         empty: &str,
-        depth: usize,
         listed: Found<Vec<Child>>,
         section: Option<FilesSection>,
     ) {
         match listed {
-            Ok(blocks) if blocks.is_empty() => self.push(Outlined::note(note, depth, empty)),
+            Ok(blocks) if blocks.is_empty() => self.push(Outlined::note(note, 1, empty)),
             Ok(blocks) => {
                 let trashed = section == Some(FilesSection::Deleted);
-                self.walk(Listed::Blocks(blocks), &[], depth, trashed, section);
+                self.walk(Listed::Blocks(blocks), &[], 1, trashed, section);
             }
-            Err(Some(why)) => self.push(Outlined::unlisted(note, depth, why)),
+            Err(Some(why)) => self.push(Outlined::unlisted(note, 1, why)),
             Err(None) => {}
         }
     }
@@ -1149,43 +1169,21 @@ impl<'a> Outline<'a> {
         let Some(pinned) = pinned else {
             return;
         };
-        self.holding(id, 1, false, || pinned.get());
-    }
-
-    /// The page of container `id`: what it holds, without a row of its own.
-    fn container(
-        &mut self,
-        id: Uuid,
-        info: &Option<BlockInfo>,
-        pinned: impl FnOnce() -> Vec<Uuid>,
-    ) {
-        let deleted = info.as_ref().is_some_and(|info| info.deleted);
-        self.holding(id, 0, deleted, pinned);
-    }
-
-    /// What block `id` pins, then what it holds.
-    fn holding(
-        &mut self,
-        id: Uuid,
-        depth: usize,
-        trashed: bool,
-        pinned: impl FnOnce() -> Vec<Uuid>,
-    ) {
         let children = (self.list)(BlockQuery::References(id));
         if children.as_ref().is_ok_and(|children| !children.is_empty()) {
-            self.pinned(id, depth, pinned());
+            self.pinned(id, pinned.get());
         }
-        self.walk(listed(children), &[id], depth, trashed, None);
+        self.walk(listed(children), &[id], 1, false, None);
     }
 
-    fn pinned(&mut self, workspace: Uuid, depth: usize, pinned: Vec<Uuid>) {
+    fn pinned(&mut self, workspace: Uuid, pinned: Vec<Uuid>) {
         if pinned.is_empty() {
             return;
         }
-        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), depth, ""));
+        self.push(Outlined::note(RowKey::Pinned(vec![workspace]), 1, ""));
         for id in pinned {
             let key = RowKey::Pinned(vec![workspace, id]);
-            self.push(Outlined::block(key, depth + 1, id));
+            self.push(Outlined::block(key, 2, id));
         }
     }
 
@@ -1326,12 +1324,15 @@ fn watch_row(
         });
         create_memo(move || listing.read().ok())
     });
-    let beside = KeyedItems::new(move |id| {
-        create_memo(move || {
-            let info = editor.info(id).get()?;
-            Some(info.label(editor.block_types().get().as_ref()).name)
+    let named = move || {
+        KeyedItems::new(move |id| {
+            create_memo(move || {
+                let info = editor.info(id).get()?;
+                Some(info.label(editor.block_types().get().as_ref()).name)
+            })
         })
-    });
+    };
+    let (beside, homes) = (named(), named());
     create_memo(move || {
         let place = placed.try_get(&key)?.get();
         let Some(id) = place.id else {
@@ -1386,6 +1387,22 @@ fn watch_row(
             row.unused = used.as_ref().is_some_and(Vec::is_empty);
             row.detail = Some(unfiled_detail(info.metadata.get(&CREATED_BY), used));
         }
+        let home = info.parent.and_then(BlockParent::block);
+        let home = home.filter(|_| row.is_reference && !is_pointer(&place.key));
+        let home = homes.map(home.into_iter().collect());
+        if row.is_reference {
+            let home = home.items().first().and_then(|home| home.get());
+            row.detail = Some(home.map_or_else(
+                || "Link".to_owned(),
+                |home| format!("Link, lives in {home}"),
+            ));
+        }
+        if let RowKey::Offer(_) = place.key {
+            row.detail = Some("Offered to you".to_owned());
+        }
+        if let Some(trouble) = trouble(&info, row.marked_deleted) {
+            row.detail = Some(trouble.to_owned());
+        }
         Some(row)
     })
 }
@@ -1433,6 +1450,27 @@ fn is_pointer(key: &RowKey) -> bool {
         RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
     )
 }
+
+/// Why a block can't be opened, or not all of it, as its row says.
+fn trouble(info: &BlockInfo, deleted: bool) -> Option<&'static str> {
+    if deleted {
+        return Some("Link to a deleted block");
+    }
+    match info.reach() {
+        Reach::Locked => return Some("Waiting for its key"),
+        Reach::NoAccess => return Some("Ask whoever shared it"),
+        Reach::Open => {}
+    }
+    match info.unreadable {
+        Some(Unreadable::Damaged | Unreadable::Gone) => Some("Damaged, can't be read"),
+        Some(Unreadable::PartDamaged) => Some("Part of it is damaged"),
+        Some(Unreadable::PartNewer) => Some("Needs a newer version of the app"),
+        None => info.out_of_reach.then_some(OFFLINE),
+    }
+}
+
+/// Said of what is not on this device while that is offline.
+pub(crate) const OFFLINE: &str = "You need an internet connection";
 
 /// The row of block `info` at `place`, listed in `holder` if in a block.
 fn describe(

@@ -11,10 +11,6 @@ use crate::tokens::Size;
 /// As much of an icon's colour is behind it.
 const TINT: f32 = 0.16;
 
-/// As much of the colour of text is in the icon: on its own tint a colour alone is too faint in a light
-/// theme.
-const INK: f32 = 0.2;
-
 /// An icon in a square tinted in its `color`, which stands for a kind of thing in tiles, rows and
 /// cards: plain where it has none, and on e-paper, which would only dither it.
 #[component]
@@ -27,7 +23,7 @@ pub fn IconTile(glyph: Prop<Option<Glyph>>, color: Prop<Option<Color32>>) -> Nod
         None => ColorRole::Control,
     });
     let ink = create_memo(move || match (colored.get(), color.get()) {
-        (Some(color), _) => TextColor::Custom(Color::from(color).mix(theme.text.get(), INK)),
+        (Some(color), _) => TextColor::Custom(theme.icon_color(color)),
         (None, Some(_)) => TextColor::Default,
         (None, None) => TextColor::Muted,
     });

@@ -15,7 +15,7 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     let row = file_row(&mut host, "Here");
     carry_to(&mut host, &row, (1094.0, 374.0));
     host.run(&["up"]);
-    host.wait("SearchInput \"Search Here\"");
+    host.wait(&title_of("Here"));
     glide(&mut host);
     // The sidebar lists them no more, so each row is on a page.
     let folds = row_part(&mut host, "My files", "chevron");
@@ -39,7 +39,7 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     });
     assert!(rows.is_sorted(), "it lies where it was dropped: {rows:?}");
 
-    let here = host.place("SearchInput \"Search Here\"");
+    let here = host.place(&title_of("Here"));
     let beneath = (here.0 + here.2 / 2.0, here.1 + here.3 + 200.0);
     carry_to(&mut host, "TreeItem \"First\"", beneath);
     host.run(&["up"]);

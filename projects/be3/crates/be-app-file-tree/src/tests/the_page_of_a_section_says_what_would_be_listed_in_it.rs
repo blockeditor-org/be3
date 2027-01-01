@@ -28,7 +28,7 @@ fn the_page_of_a_section_says_what_would_be_listed_in_it() {
             assert!(page.test.shown("file-tree.empty"));
             assert!(page.says(says));
             page.test.snapshot(&format!("nothing_{named}_{place}"));
-            page.show_as("large-icons");
+            page.show_as("large");
             assert!(page.test.shown("file-tree.empty"), "as icons too");
         }
     }

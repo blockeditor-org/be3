@@ -22,7 +22,7 @@ fn the_page_of_a_block_still_loading_says_so_and_never_that_it_is_empty() {
     fixture.test.advance(Duration::from_millis(300));
     fixture.test.run();
     assert!(
-        !fixture.test.shown("file-tree.filter") && !fixture.says("Nothing here yet"),
+        !fixture.test.shown("file-tree.title") && !fixture.says("Nothing here yet"),
         "the page is loading, and never says that it holds nothing"
     );
     fixture.test.snapshot("the_page_of_a_block_still_loading");

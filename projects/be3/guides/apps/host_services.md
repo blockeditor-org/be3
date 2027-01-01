@@ -343,7 +343,7 @@ answer and what the pick is for (`PickPurpose`), which decides the panel it open
 - `Put`, an editor's own: Search, among the types the editor takes, with those to make as tiles above
   what is there while nothing is typed. What is made lies in the editor's block.
 - `New(place)`: New, which makes a block in that place (`Workspace::create_in`). Where the place is a
-  block, a row at the end of More kinds links one that is there already.
+  block, a row at the end of More kinds links one that is there already. Of one type alone it makes that at once.
 - `GoTo`: Search, which answers any block the account may see to go to it, and offers to make one in the
   place given or the folder that lies in (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's
   switcher).
