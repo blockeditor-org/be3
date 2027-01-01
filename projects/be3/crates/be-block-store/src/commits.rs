@@ -403,6 +403,11 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(self.history(head)?.counts(sealed))
     }
 
+    /// How much `head` counts of the order named `order`: as far as which number, of which run.
+    pub fn counted(&self, head: CommitId, order: u64) -> Result<Option<(u64, u64)>, StoreError> {
+        Ok(self.history(head)?.orders.get(&order).copied())
+    }
+
     /// The commits in `head`'s history past `on` that each add, to what their parent holds, an
     /// edit the server never answered and nothing else, of the edits `taken` names by their
     /// origins and how far: each after those it goes on from. None where one of those edits lies
@@ -553,7 +558,7 @@ impl<S: ObjectStore> CommitStore<S> {
         };
         let order = sealed.run.order;
         let after = match sealed.from {
-            Some(from) => self.history(from)?.orders.get(&order).copied(),
+            Some(from) => self.counted(from, order)?,
             None => None,
         };
         Ok(Some(MergeBase::Replayed {
