@@ -45,7 +45,7 @@
     {
       "id": 8,
       "title": "Step 3 of files_pages.md",
-      "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.",
+      "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.\n\nDecided by the orchestrator: removing the filter in the pane belongs to task 9, which is built on this branch and has done it; this task lands without it, and the plan says so under step 2. \"Update\" on a row that needs a newer app stays an open step of the plan, as no app can ask for the update yet.",
       "branch": "b/8-step-3-of-files-pages-4",
       "builder": "files",
       "after": [],
@@ -53,11 +53,7 @@
       "no_review": false,
       "stage": "working",
       "since": 1798796827,
-      "review": {
-        "commit": "a672fe048274e7cbf4d86e02c5fe814029078dbd",
-        "passed": false,
-        "notes": "Review of a672fe0482. No builds run. Six of the changed paintings were looked at and read well.\n\nMust be fixed:\n\n1. Less than the task: the filter in the pane stays. Step 3 names it as one of the things that become unused (\"the filter in the pane, which Search replaces\"). The branch takes it off a folder's page only. Home keeps HomeHead/FilterField (root/bar.rs), SearchResults, `found`, `filter_of` and `filter` on RowTree (root/ui.rs), and root/hits.rs, and the plan is edited to hand the removal to step 2. Remove it, with a Search button in its place in the sidebar and on Home (`go_to` in root/page.rs is there already), or have the orchestrator change the task. A builder does not move part of its step to another.\n\n2. Less than the task, and dropped without a word: \"needs a newer app (with Update where there is one)\". `trouble` (root/rows.rs) says \"Needs a newer version of the app\", but no Mark or menu item offers Update, and the plan's section that asked for it is deleted. be-root has the update (`Updating`, `run_update`), but nothing I found lets an app reach it. Build it, or leave it in the plan as an open step and say so in the report.\n\n3. No test catches these new row states breaking:\n   - three texts of `trouble`: PartNewer, Damaged/Gone and PartDamaged (nothing in the file tree's tests sets `unreadable`)\n   - \"Link, lives in X\" (the paintings only show the bare \"Link\")\n   - several tags as a count (`Mark::Tags`)\n   - the Restore button on a deleted link's row (`a_link_to_a_deleted_block_is_marked_and_can_restore_it` uses the menu only)\n   MARKS in a_row_says_at_most_two_things_of_its_block.rs leaves out try-again, review, restore, tag, tags and generated. Add them there, with a painting of the troubled rows.\n\n4. Left behind by the removed path: in beui-dock-host/src/unstyled.rs, DockTabHandle, the comment \"What stands before its title, in a row of tabs.\" was `path`'s and now documents `tabs`. Delete it, and the stray \"What marks the tab beside its title.\" above it.\n\nSuggestions, which don't block:\n- A card in Small pictures shows neither marks nor the line under its name (CardFoot, root/icons.rs), so a locked, damaged or deleted block, or one in Unfiled that wants Move, looks like any other there. Show at least the most pressing mark.\n- `trouble` words \"newer\" and \"damaged\" anew; the bar over a document has `unread(Misread::..)` for the newer case (be-sdk-shell/src/unreadable.rs). One wording would do.\n- \"Large icons\" is still said in be-block/src/thumbnail.rs and in the comment of a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online.rs.\n- The path ends in \"/\" with nothing after it (\"My files /\").\n- Merging main conflicts in projects/monorepo/buck/rust/lock.sha256. schema.lock of be-sdk-api and be-app-file-tree still has the removed members; verify rewrites it.\n\nFound right: the dock's path is gone from every layer (beui-dock, its host, the app protocol, the shell, the demo) with no old form left; the page is flat; arrangements are two sizes each for rows and cards; previews in a hidden page take no turn, with a test; no frozen format is touched; the decision and guides are updated; paintings cover three widths in dark, light and e-paper."
-      },
+      "review": null,
       "commit": null,
       "report": "",
       "returned": null
@@ -65,7 +61,7 @@
     {
       "id": 9,
       "title": "Home, the files' first page and the sidebar",
-      "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.",
+      "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.\n\nDecided by the orchestrator: removing the filter in the pane, which step 3 of the plan names, is part of this task.",
       "branch": "b/files-home-1",
       "builder": "home",
       "after": [
