@@ -1,6 +1,6 @@
 use super::*;
 
-const FILTER: &str = "SearchInput \"Find a kind\"";
+const NAME: &str = "TextInput \"Name\"";
 
 /// Where the Apps button is on each display's bar, the first's first.
 fn bars(host: &mut HostTest) -> [String; 2] {
@@ -55,10 +55,10 @@ fn the_on_screen_keyboard_takes_its_room_from_the_display_typed_on() {
         host.run(&["settle"]);
     };
     tap(&mut host, "#file-tree.new");
-    host.wait(FILTER);
+    host.wait(NAME);
 
     let before = bars(&mut host);
-    tap(&mut host, FILTER);
+    tap(&mut host, NAME);
     let after = bars(&mut host);
     assert_ne!(
         after[1], before[1],

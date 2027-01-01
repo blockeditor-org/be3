@@ -1,7 +1,7 @@
 use be_sdk_beui::Preferences;
 use be_sdk_beui::be_block_content::{BlockContent, THUMBHASH, Thumbhash};
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::beui::styled::ThemeKind;
+use be_sdk_beui::beui::styled::{LOADING_GRACE, ThemeKind};
 use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::{BlockTypeDescriptor, Catalog, PagePlace, Press};
 
@@ -120,6 +120,8 @@ fn a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon() {
             for (size, shown) in [("comfortable", "rows"), ("large", "cards")] {
                 fixture.show_as(size);
                 fixture.test.step(vec![Input::PointerLeft]);
+                // No picture comes.
+                fixture.test.advance(LOADING_GRACE);
                 fixture.settle();
                 let named = format!("a_folders_page_{named}_as_{shown}_{lit}");
                 fixture.test.snapshot(&named);
