@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 29,
+  "next_task": 30,
   "next_batch": 23,
   "inbox": 1048,
   "members": {
@@ -257,6 +257,21 @@
       "hold": null,
       "stage": "queued",
       "since": 1798773089,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 29,
+      "title": "submit takes \"--help\" for a report",
+      "body": "`./scripts/factory submit --help` handed task 5 in with \"--help\" as its report, which then was all that `run` printed when it landed. Have every command that takes free text refuse one that begins with \"--\", and print the usage.",
+      "branch": "b/29-submit-takes-help-for-a",
+      "builder": "one",
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798773159,
       "review": null,
       "commit": null,
       "report": "",
