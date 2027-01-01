@@ -67,4 +67,9 @@ fn each_revision_picked_or_left_closes_the_preview_before_it() {
         vec![[2; 32]],
         "going back to the current one closes the last preview"
     );
+
+    preview(&mut fixture, 1);
+    fixture
+        .test
+        .snapshot_looks("a_revision_picked_shows_by_its_rows_fill");
 }

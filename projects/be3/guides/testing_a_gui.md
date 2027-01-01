@@ -164,6 +164,8 @@ Cargo.toml: the shapes and glyphs beui's renderer would hand the GPU, each glyph
 coverage image, compressed to a few kilobytes and compared exactly
 (projects/be3/decisions/paint_snapshots_instead_of_screenshots.md). `record()` keeps the current frame, and
 `snapshot` then writes every kept frame, so a test can show how the editor got somewhere.
+`snapshot_looks(name)` writes a page once more in a light theme, on e-paper, on a phone and with large
+text.
 A host test's `record_frame()` keeps the next frame as it is, without settling
 (`--no-settle paint`), for frames stepped one at a time. Turn on `step on` first (with the clock
 stopped, as host tests start): each command then runs only its own frames, and each frame starts

@@ -14,6 +14,6 @@ that nothing moves as it is chosen.
 
 ## Steps
 
-1. **The pages** that aren't new: Settings, history, sharing, the table, chat, the map, calendars, the terminal's and the
-   canvas's bars. Each in light, dark and on e-paper, wide and on a phone; cards, tiles and empty places with the
+1. **The pages** that aren't new: a repository's (version control), the table, chat, the map, calendars, the terminal's and
+   the canvas's bars. Each in light, dark and on e-paper, wide and on a phone; cards, tiles and empty places with the
    kind's icon in an `IconTile`.

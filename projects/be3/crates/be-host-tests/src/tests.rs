@@ -1341,6 +1341,26 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text opening", |host| tap(host, "TreeItem \"N\""));
 }
 
+/// The row of the revision the open history calls the current one, and how it reads once a later one
+/// is saved.
+fn current_revision(host: &mut HostTest) -> (String, String) {
+    host.wait("Current");
+    let tree = host.tree();
+    let lines: Vec<&str> = tree.lines().map(str::trim).collect();
+    let row = lines
+        .windows(2)
+        .find(|row| row[0].contains("#workspace.revision.") && row[1].contains("Current"))
+        .expect("what is open has a saved revision");
+    let id = row[0]
+        .split_whitespace()
+        .find(|word| word.starts_with('#'))
+        .expect("its row is named");
+    let (named, _) = row[1]
+        .split_once(" description")
+        .expect("it is the current one");
+    (id.to_owned(), format!("{named} at"))
+}
+
 /// What a person does with a chat and in the files pane, each settling at once on an e-paper
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {

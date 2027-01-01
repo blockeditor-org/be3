@@ -5190,6 +5190,19 @@ fn SettingsSections() -> NodeId {
                         on_click={|| {}}
                     />
                 </GroupedRow>
+                <SettingsRow
+                    label="Ada"
+                    description="ada@example.org"
+                    warning="Nobody invited them."
+                >||
+                    <Button label="Make administrator" on_click={|| {}} />
+                    <Button
+                        icon_only=true
+                        glyph={beui::icons::ICON_USER_MINUS}
+                        label="Remove"
+                        on_click={|| {}}
+                    />
+                </SettingsRow>
             </Section>
         </List>
     }
