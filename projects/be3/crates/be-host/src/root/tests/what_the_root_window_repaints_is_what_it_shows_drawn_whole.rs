@@ -160,6 +160,7 @@ pub(super) fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Lay
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }

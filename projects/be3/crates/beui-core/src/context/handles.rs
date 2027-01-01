@@ -424,6 +424,16 @@ impl<'a> Pacing<'a> {
         self.context.inner.pacing.note_prepared(at)
     }
 
+    /// Notes that the display showed what was last presented `at`.
+    pub fn note_shown(&self, at: Instant) {
+        self.context.inner.pacing.shown.set(Some(at));
+    }
+
+    /// When the display last showed something anew, where the platform says so.
+    pub fn last_shown(&self) -> Option<Instant> {
+        self.context.inner.pacing.shown.get()
+    }
+
     /// When the last frame was prepared.
     pub fn last_prepared(&self) -> Option<Instant> {
         self.context.inner.pacing.last_prepared()

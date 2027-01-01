@@ -18,7 +18,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -37,7 +39,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -56,7 +60,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -75,7 +81,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -94,7 +102,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -128,7 +138,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",
@@ -147,7 +159,9 @@ write_package_value("rust.crate", {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-host-shipped:be-host-shipped",
+                "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-wasm-guest-host:be-wasm-guest-host",
                 "//projects/be3/crates/be-wasm-host:be-wasm-host",

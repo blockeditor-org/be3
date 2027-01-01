@@ -16,7 +16,9 @@ beui-font-skrifa = { path = "../beui-font-skrifa" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-host-shipped = { path = "../be-host-shipped" }
+be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-wasm-host = { path = "../be-wasm-host" }
 serde = { workspace = true, features = ["derive"] }
 

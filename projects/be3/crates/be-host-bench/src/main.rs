@@ -79,7 +79,9 @@ fn main() -> ExitCode {
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
-        [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
+        [recorder] if recorder == "recorder" => {
+            run(LATENCY, recorder::measure).and_then(|()| run(LATENCY, recorder::drawn))
+        }
         [desktop] if desktop == "desktop" => run(LATENCY, desktop::measure),
         [glass] if glass == "glass" => run(LATENCY, glass::measure),
         [sheets] if sheets == "sheets" => run(LATENCY, sheets::measure),

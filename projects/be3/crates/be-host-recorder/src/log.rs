@@ -28,6 +28,9 @@ pub struct Header {
     /// How long after that the recording begins, with the guest's memory as it was then
     /// (`Entry::Memory`), if not with its start.
     pub from: Option<Duration>,
+    /// How many times it had presented by then, which number what a window shows of it
+    /// (`Placed::present`).
+    pub presents: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -35,8 +38,6 @@ pub(crate) enum Entry<'a> {
     /// The guest's memory between two steps. A recording can begin here, so its header comes
     /// before it again.
     Memory(Cow<'a, [u8]>),
-    /// The standing calls it has open then (`Replay::open`), after its memory.
-    Open(Vec<Vec<u8>>),
     Delivered(Vec<Given<'a>>),
     Began {
         call: Call,
@@ -59,6 +60,14 @@ pub(crate) enum Entry<'a> {
     },
     /// A frame that recordings name.
     Large(Cow<'a, [u8]>),
+    /// What a window of the host's shows once the root did the steps before this one (`frames`),
+    /// between two of them: in the root's recording alone.
+    Framed(Cow<'a, [u8]>),
+    /// The display showed `at` the frame its host's own window made `of` then, since the root began.
+    Shown {
+        of: Duration,
+        at: Duration,
+    },
 }
 
 /// A frame a guest was given.
@@ -78,12 +87,13 @@ const TRAP: u8 = 5;
 const ENDED: u8 = 6;
 const LARGE: u8 = 7;
 const MEMORY: u8 = 8;
-const OPEN: u8 = 9;
+const FRAMED: u8 = 9;
+const SHOWN: u8 = 10;
 
 /// The calls by their place here.
 const CALLS: [Call; 3] = [Call::Start, Call::Step, Call::Shutdown];
 
-fn number(into: &mut Vec<u8>, mut number: u64) {
+pub(crate) fn number(into: &mut Vec<u8>, mut number: u64) {
     while number >= 0x80 {
         into.push(number as u8 | 0x80);
         number >>= 7;
@@ -91,12 +101,12 @@ fn number(into: &mut Vec<u8>, mut number: u64) {
     into.push(number as u8);
 }
 
-fn bytes(into: &mut Vec<u8>, bytes: &[u8]) {
+pub(crate) fn bytes(into: &mut Vec<u8>, bytes: &[u8]) {
     number(into, bytes.len() as u64);
     into.extend_from_slice(bytes);
 }
 
-fn time(into: &mut Vec<u8>, time: Duration) {
+pub(crate) fn time(into: &mut Vec<u8>, time: Duration) {
     number(into, time.as_micros() as u64);
 }
 
@@ -120,6 +130,7 @@ impl Header {
             into,
             self.from.map_or(0, |from| from.as_micros() as u64 + 1),
         );
+        number(into, self.presents);
     }
 }
 
@@ -135,13 +146,6 @@ impl Entry<'_> {
             Self::Memory(memory) => {
                 before_memory(into, memory.len());
                 into.extend_from_slice(memory);
-            }
-            Self::Open(calls) => {
-                into.push(OPEN);
-                number(into, calls.len() as u64);
-                for call in calls {
-                    bytes(into, call);
-                }
             }
             Self::Delivered(frames) => {
                 into.push(DELIVERED);
@@ -221,6 +225,15 @@ impl Entry<'_> {
                 into.push(LARGE);
                 bytes(into, frame);
             }
+            Self::Framed(frame) => {
+                into.push(FRAMED);
+                bytes(into, frame);
+            }
+            Self::Shown { of, at } => {
+                into.push(SHOWN);
+                time(into, *of);
+                time(into, *at);
+            }
         }
     }
 }
@@ -233,7 +246,7 @@ pub(crate) struct Reader<'a> {
 }
 
 /// Why an entry is not read.
-enum Unread {
+pub(crate) enum Unread {
     /// The recording ends within it.
     Cut,
     Broken(String),
@@ -256,6 +269,15 @@ impl<'a> Reader<'a> {
             Ok(header) => Ok((reader, header)),
             Err(Unread::Cut) => Err("the recording ends before it began".to_owned()),
             Err(Unread::Broken(why)) => Err(why),
+        }
+    }
+
+    /// Reads what one entry holds.
+    pub(crate) fn within(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes: bytes.into(),
+            at: 0,
+            large: HashMap::new(),
         }
     }
 
@@ -283,6 +305,7 @@ impl<'a> Reader<'a> {
             memory_limit: (self.number()? as usize).checked_sub(1),
             at: self.time()?,
             from: self.number()?.checked_sub(1).map(Duration::from_micros),
+            presents: self.number()?,
         }))
     }
 
@@ -323,11 +346,6 @@ impl<'a> Reader<'a> {
         let [kind] = self.array()?;
         Ok(match kind {
             MEMORY => Entry::Memory(self.bytes()?.to_vec().into()),
-            OPEN => {
-                let count = self.number()?;
-                let open = (0..count).map(|_| Ok(self.bytes()?.to_vec()));
-                Entry::Open(open.collect::<Result<_, Unread>>()?)
-            }
             DELIVERED => {
                 let mut frames = Vec::new();
                 for _ in 0..self.number()? {
@@ -352,6 +370,11 @@ impl<'a> Reader<'a> {
                     at: self.time()?,
                 }
             }
+            FRAMED => Entry::Framed(self.bytes()?.to_vec().into()),
+            SHOWN => Entry::Shown {
+                of: self.time()?,
+                at: self.time()?,
+            },
             PASSED => Entry::Passed(self.number()?),
             NUMBER | WRITTEN | TRAP => Entry::Answered {
                 import: MethodId::from_le_bytes(self.array()?),
@@ -405,13 +428,13 @@ impl<'a> Reader<'a> {
         Ok(taken)
     }
 
-    fn array<const SIZE: usize>(&mut self) -> Result<[u8; SIZE], Unread> {
+    pub(crate) fn array<const SIZE: usize>(&mut self) -> Result<[u8; SIZE], Unread> {
         let mut array = [0; SIZE];
         array.copy_from_slice(self.take(SIZE)?);
         Ok(array)
     }
 
-    fn number(&mut self) -> Result<u64, Unread> {
+    pub(crate) fn number(&mut self) -> Result<u64, Unread> {
         let mut number = 0;
         for shift in (0..64).step_by(7) {
             let [byte] = self.array()?;
@@ -423,7 +446,7 @@ impl<'a> Reader<'a> {
         Err("the recording has a number of more than 64 bits".into())
     }
 
-    fn bytes(&mut self) -> Result<&[u8], Unread> {
+    pub(crate) fn bytes(&mut self) -> Result<&[u8], Unread> {
         let length = self.number()?;
         self.taken(length)
     }
@@ -432,7 +455,7 @@ impl<'a> Reader<'a> {
         self.take(usize::try_from(length).map_err(|_| Unread::Cut)?)
     }
 
-    fn time(&mut self) -> Result<Duration, Unread> {
+    pub(crate) fn time(&mut self) -> Result<Duration, Unread> {
         self.number().map(Duration::from_micros)
     }
 }

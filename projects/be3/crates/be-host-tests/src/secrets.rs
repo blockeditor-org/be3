@@ -3,9 +3,10 @@
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
+    time::Instant,
 };
 
-use be_host_root::keeper::{AppShot, Fault, Keeper, Moment, Shot, Told, Zip};
+use be_host_root::keeper::{AppShot, Fault, Keeper, Moment, Shot, Told, WindowFrame, Zip};
 use be_wasm_host::tape::{Answer, Call, Called, Loading, Recorder, Tape};
 use be_wasm_ops::{Secrecy, secrecy};
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
@@ -95,6 +96,10 @@ impl Keeper for Secrets {
     fn recorder(&self) -> Option<Arc<dyn Recorder>> {
         Some(Arc::new(self.clone()))
     }
+
+    fn framed(&self, _: Instant, _: Option<Instant>, _: Vec<WindowFrame>) {}
+
+    fn shown(&self, _: Instant, _: Instant) {}
 
     fn in_front(&self, _: Option<&Device>) {}
 
