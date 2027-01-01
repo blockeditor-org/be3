@@ -1303,7 +1303,9 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   preview goes on with the picture it had if that suits its place, else with its label
   (`Thumb::Failed`), which asks again in another theme or shape, and once its block's head or anything
   it was given changes. In a page that nothing shows (`EditorShown::hidden`) none is drawn, asked for
-  anew or opened live: one that waited its turn there asks again as the page shows.
+  anew or opened live: one that waited its turn there asks again as the page shows. A block
+  that had nothing to picture (`ShownPreview::Empty`) and was edited meanwhile waits for its picture as the page
+  comes, with no label first.
 - **Large previews.** One in a place larger on screen than `THUMBNAIL_PIXELS` is drawn by an editor that
   stays open (`Thumb::Open`), shown once its own content is in, its thumbnail stretched until then. Only
   the `MOST_OPEN` largest that show are so (be-sdk-root's `children/most_open.rs`), chosen as the view
