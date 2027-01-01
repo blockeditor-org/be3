@@ -191,12 +191,16 @@
       "builder": "canvas",
       "after": [],
       "hold": null,
-      "stage": "returned",
-      "since": 1798800316,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798800322,
+      "review": {
+        "commit": "891e97e5dda3589eedff2e4de77b1142cfa4657e",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "891e97e5dda3589eedff2e4de77b1142cfa4657e",
       "report": "Task 39, part 1 of 2: THE MOVE ALONE, as the task asked for first. The abilities (range, typing into a cell, clipboard, fill, widths, header menu, undo, touch, screen reader) and the plan's three points are NOT in this; I am starting on them now and need task 39 kept open, or a new task, for them. Styles stays in the plan as well.\n\nWhat moved: the table's grid, its order, groups and what it shows went from be-app-database to a new library crate, projects/be3/crates/be-sdk-database-view (grid, groups, sort, table). The database app shows its tables with it; its own ViewData keeps only what is the app's (views, open pages, calendar and scatter) and derefs to the library's TableView. Moved, not copied; nothing new is stored; no painting changed.\n\nAlso: a benchmark of a table of 5,000 rows (`sheet` in be-tool-bench, described in guides/performance.md), a commit of its own before the move so that both can be measured.\n\n5,000 rows, p50 of three alternating runs, before -> after the move:\n- open 191/185/191 -> 184/194/190 ms\n- scroll 1.73/1.71/1.79 -> 1.76/1.74/1.76 ms\n- arrow key 1.97/1.96/1.95 -> 1.95/1.98/1.97 ms\n- type a letter 1.45/1.47/1.49 -> 1.49/1.53/1.50 ms\n- type and Enter 3.63/3.73/3.64 -> 3.57/3.84/3.69 ms\nTyping a letter is 2-4 hundredths of a millisecond slower in every run; the others overlap.\n\nRan: be-sdk-database-view suite, 4 passed (after the review's fixes); be-app-database suite, 74 passed (before those fixes, which are small; its test harness and the benchmark were only compiled after them). Compiled: the app's wasm, be-tool-bench's tests (not run). Host tests not run.\n\nNoticed: a library crate whose tests use `app_tests()` must be listed in the `wasi-guest` plan (buck/platforms/plans.bzl); the buck2 guide does not say so. This one's tests are native instead.",
-      "returned": "Batch 44 failed on beui_rules.rs: the grid's new place wasn't in CANVAS_USERS. The orchestrator cured that on this branch. Nothing to do here."
+      "returned": null
     },
     {
       "id": 40,
