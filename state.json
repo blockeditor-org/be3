@@ -10,7 +10,7 @@
     },
     "canvas": {
       "session": "session_01UbiTXzs18dQxvKYYEqGS8Q",
-      "waiting": true
+      "waiting": false
     },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
@@ -176,16 +176,16 @@
       "builder": "canvas",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798776929,
+      "stage": "returned",
+      "since": 1798777326,
       "review": {
         "commit": "9765363b8ed59ede6c3859c0e19f9ae322a9e981",
         "passed": true,
         "notes": "Reviewed 9765363b8e, by reading only; nothing was built. The one commit equals the last reviewed branch (38ee055ceb) merged onto d993a82746, but for what the last review asked: anchored_layers goes by opacity alone, and its test drops the framing parameter and third assertion. A search of projects/be3 finds no struct literal that sets a field this branch removes, and the code main added since c6c47ec7a7 showed no use of the removed names I searched for; only a build of the test harnesses can confirm that. Main's four newer commits (to fa0fff1bbf) touch none of this branch's files, and it merges without conflicts. No suggestions."
       },
-      "commit": "9765363b8ed59ede6c3859c0e19f9ae322a9e981",
+      "commit": null,
       "report": "Rebased onto main of today and folded into one commit. Main's 84ce3467c0 used `Child::framing`, which this removes, without a conflict (the reviewer found it): opacity alone decides there now, and the test's case for a child taking the frame is gone. Every dependent's targets were built again after that, two unrelated commits of main (be-block-client, be-host-stack) before the present tip; be-sdk-root, be-sdk-beui, be-host-stack, be-app-workspace, be-app-example-triangle and be-sdk-beui-platform pass on the tip itself. The suites listed below ran on earlier bases. This branch touches much, so it is best landed soon: each batch before it can break it without a conflict.\n\nCame back from batch 20: two tests still set the removed `ShownView.spec`. Fixed. I had built only the crates I changed; this time the harness, example, bin, module and wasm target of every crate that depends on a changed one was built (319 targets, natively and as wasi guests; the other 11 are host-test fixtures, no code) and all compile. Every public name the branch removes was searched for in the whole tree; what turned up was one stale sentence in guides/beui/overlays.md, fixed. be-app-example-triangle and be-sdk-beui-platform tests pass.\n\nRebased onto main with attach in it: the one conflict was a reflowed import list in be-wasm-stack-api; nothing else changed.\n\nSteps 4 and 5 of simpler_subeditors, so the plan is deleted. Rust without tests: 4579 lines removed, 439 added (whole branch -8745/+819).\n\nGone: takeover and the handing over of chrome, the root's camera with change-view/view-frame/laid-view, turned and scaled live children, children live without a frame, gesture claims, spliced bars, the manifests' `interaction`, `Input::FingerTap`, `EditorShown.size` with `on_resized`.\n\nDiffers from the plan and the task: \n- One commit, not five: the parts don't compile apart.\n- No `DockChrome {Shown, Held, Hidden}`: nothing withholds an editor's chrome any more, so `FrameChrome`, `chrome_shown` and the dock's `chrome` flag are gone instead (the coordinator agreed).\n- No painting changed but one renamed (the audio player's side panel).\n\nRan, all passing:\n- On the final tree: be-sdk-root, be-sdk-api, be-sdk-shell, be-sdk-beui-dock, be-host-blocks, be-host-stack, be-host-wayland, beui-demo, the apps presentation, deterministic-game, audio, file-tree, database, video, image, map, pdf, example-pan-zoom, example-block-debug, desktop, workspace; seven host tests (cards on a canvas, a presented slide, the picker as a sheet and on a second press, a canvas in a text on a phone, the rename card, accessibility of joined docks).\n- Before this rebase, on code otherwise the same but for a few lines in be-sdk-root: be-sdk, be-sdk-beui, be-sdk-test, be-sdk-app-host, be-root, be-lib-input-router, be-lib-ui-types, beui-core, beui-runner, beui-host, be-tool-replay, the apps infinite-canvas and text. The web build of be-host, before this rebase.\nNot run: the whole of be-host-tests, and a compile check for Android or Windows. be-lib-input-router's Cargo.toml changed its description alone, so verify will refresh lock.sha256.\n\nFor the backlog:\n- A bug older than this, by reading: `child-placement.dialog` (narrow, bottom inset, modal) never reaches a dialog. It travels only in a `FrameSpec`, which `child_screen` gives only to live blocks, and pickers, rename, creation and export are none, so `DialogControl::frame` always gets the default. Likely cure: a frame spec whenever `placement.dialog` is set; may change phone paintings.\n- glass.md's wallpaper counted on a live child without a frame or presses; the plan now says `ChildLayer::Behind` has to mean that.\n- Clippy has findings on main (be-sdk-api's large enums, the canvas's state.rs); verify doesn't run it.",
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-app-deterministic-game/snapshots/a_player_joins_by_clicking_the_deck_even_without_the_chrome.paint. Rebase it onto main. It was put on main after tasks 11 (`b/look-3d`), so it may conflict with one of those, which land first."
     },
     {
       "id": 25,
