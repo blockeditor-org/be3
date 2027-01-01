@@ -1287,7 +1287,11 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeCreate<'local>(
             .name("beui".to_owned())
             .spawn(move || {
                 let _ = vm.attach_current_thread(|_| Ok::<_, JniError>(()));
-                unsafe { android_main(program) };
+                let main = std::panic::AssertUnwindSafe(|| unsafe { android_main(program) });
+                // The thread would end alone, and the activity stay with nothing to draw it.
+                if std::panic::catch_unwind(main).is_err() {
+                    std::process::abort();
+                }
             })
             .expect("the program's thread starts");
         Ok(())

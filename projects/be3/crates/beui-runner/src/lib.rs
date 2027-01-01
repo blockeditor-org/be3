@@ -401,6 +401,15 @@ impl Runner {
         }
     }
 
+    /// `contain`, for what the platform calls that fails with an error: a panic is one too.
+    fn contain_error(
+        &mut self,
+        act: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.contain(act)
+            .unwrap_or_else(|| Err(self.failure.clone().unwrap_or_default()))
+    }
+
     fn run_frame(
         &mut self,
         platform: &mut dyn PlatformHandle,
@@ -1052,54 +1061,14 @@ impl App for Runner {
     }
 
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
-        let surface = platform
-            .surface(WindowId::MAIN)
-            .ok_or("the platform has no window to draw into")?;
-        self.surface = Some(surface.clone());
-        // A window no one sees runs every frame without presenting it (`set_occluded`).
-        if let Surface::Offscreen { .. } = surface {
-            self.occluded = true;
+        if self.exited {
+            return Ok(());
         }
-        // A surface the OS may take back is held while the renderer loads and probes it; one
-        // taken back already waits for the next.
-        let held = match &surface {
-            Surface::Leased { lease, handed, .. } => match lease.hold(*handed) {
-                Some(held) => Some(held),
-                None => return Ok(()),
-            },
-            _ => None,
-        };
-        if self.rendering.is_none() && self.loading.is_none() {
-            let load = self
-                .load
-                .take()
-                .ok_or("the runner has no renderer to load")?;
-            let app = platform.waker().ok_or("the platform cannot wake the app")?;
-            let loading = match &surface {
-                Surface::Leased { window, .. } => load(Surface::Native(window.clone())),
-                _ => load(surface.clone()),
-            };
-            self.loading = Some(Loading {
-                loading,
-                woken: Arc::new(LoadWoken {
-                    woken: AtomicBool::new(true),
-                    app,
-                }),
-            });
-        }
-        self.poll_loading(platform)?;
-        drop(held);
-        self.attach_surface(platform)
+        self.contain_error(|runner| runner.resume(platform))
     }
 
     fn suspended(&mut self) {
-        self.surface = None;
-        for beside in &mut self.beside {
-            beside.renderer = None;
-        }
-        if let Some(rendering) = self.rendering.as_mut() {
-            rendering.detach();
-        }
+        self.contain(Runner::suspend);
     }
 
     fn event(&mut self, event: be_lib_window_system::event::Event) {
@@ -1112,9 +1081,10 @@ impl App for Runner {
 
     fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame> {
         if self.loading.is_some() {
-            let loaded = self
-                .poll_loading(platform)
-                .and_then(|()| self.attach_surface(platform));
+            let loaded = self.contain_error(|runner| {
+                runner.poll_loading(platform)?;
+                runner.attach_surface(platform)
+            });
             if let Err(error) = loaded {
                 self.failure.get_or_insert(error);
                 self.exit();
@@ -1215,6 +1185,57 @@ impl Runner {
         let mut setup = Setup::new(app);
         platform.provide(&mut setup);
         self.start(loaded, setup).map_err(|error| error.to_string())
+    }
+
+    fn resume(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
+        let surface = platform
+            .surface(WindowId::MAIN)
+            .ok_or("the platform has no window to draw into")?;
+        self.surface = Some(surface.clone());
+        // A window no one sees runs every frame without presenting it (`set_occluded`).
+        if let Surface::Offscreen { .. } = surface {
+            self.occluded = true;
+        }
+        // A surface the OS may take back is held while the renderer loads and probes it; one
+        // taken back already waits for the next.
+        let held = match &surface {
+            Surface::Leased { lease, handed, .. } => match lease.hold(*handed) {
+                Some(held) => Some(held),
+                None => return Ok(()),
+            },
+            _ => None,
+        };
+        if self.rendering.is_none() && self.loading.is_none() {
+            let load = self
+                .load
+                .take()
+                .ok_or("the runner has no renderer to load")?;
+            let app = platform.waker().ok_or("the platform cannot wake the app")?;
+            let loading = match &surface {
+                Surface::Leased { window, .. } => load(Surface::Native(window.clone())),
+                _ => load(surface.clone()),
+            };
+            self.loading = Some(Loading {
+                loading,
+                woken: Arc::new(LoadWoken {
+                    woken: AtomicBool::new(true),
+                    app,
+                }),
+            });
+        }
+        self.poll_loading(platform)?;
+        drop(held);
+        self.attach_surface(platform)
+    }
+
+    fn suspend(&mut self) {
+        self.surface = None;
+        for beside in &mut self.beside {
+            beside.renderer = None;
+        }
+        if let Some(rendering) = self.rendering.as_mut() {
+            rendering.detach();
+        }
     }
 
     /// Attaches the renderer to the native window the platform handed `resumed`, once both
