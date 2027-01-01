@@ -264,7 +264,13 @@ impl FrameNode {
                     self.height.min.unwrap_or(0.0),
                 );
                 let least = cover(least, ratio);
-                grid.snap_vec(contain(size, ratio).max(least))
+                // Rounded to pixels it is a little off the ratio, and would lose some of its width.
+                let across = grid.snap(size.x / ratio) == size.y;
+                let down = grid.snap(size.y * ratio) == size.x;
+                match across || down {
+                    true => size.max(grid.snap_vec(least)),
+                    false => grid.snap_vec(contain(size, ratio).max(least)),
+                }
             }
             _ => size,
         }
