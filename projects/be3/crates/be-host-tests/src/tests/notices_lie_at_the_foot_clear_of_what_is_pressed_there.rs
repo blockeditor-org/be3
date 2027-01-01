@@ -32,6 +32,7 @@ fn notices_lie_at_the_foot_clear_of_what_is_pressed_there() {
     host.snapshot("two_notices_over_a_canvas_with_its_bars");
 
     host.become_a_phone("390x844");
+    goes_into(&mut host, "My files");
     host.click("TreeItem \"Canvas\"");
     host.wait("Pane \"Canvas\"");
     host.pause(600);
