@@ -8,7 +8,7 @@ use super::*;
 async fn what_is_made_in_a_block_set_aside_already_waits_aside_with_it() {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
-    let [top, parent, child] = std::array::from_fn(|_| Uuid::now_v7());
+    let [top, parent, kept, made] = std::array::from_fn(|_| Uuid::now_v7());
     let make = async |block, kind, above, name| {
         let named = be_block_content::BlockMetadata::named(name);
         owner.keep_creation(block, kind, above, &named, false).await
@@ -27,14 +27,22 @@ async fn what_is_made_in_a_block_set_aside_already_waits_aside_with_it() {
     );
 
     let below = BlockParent::Block(parent);
-    make(child, TextContent::CONTENT_TYPE, below, "Note".to_owned())
+    make(kept, TextContent::CONTENT_TYPE, below, "Note".to_owned())
         .await
         .expect("it is kept");
+    let named = be_block_content::BlockMetadata::named("Other note");
+    owner
+        .create_block(made, TextContent::CONTENT_TYPE, below, &named, false)
+        .await
+        .expect("it is kept too, not sent");
     owner.drain(|_| false).await.unwrap();
     assert_eq!(owner.pending().operations, 0);
-    assert!(owner.unsent().iter().any(|unsent| unsent.block == child));
+    for child in [kept, made] {
+        assert!(owner.unsent().iter().any(|unsent| unsent.block == child));
+    }
 
-    assert_eq!(owner.restore_unsent(top).unwrap(), vec![top, parent, child]);
+    let restored = owner.restore_unsent(top).unwrap();
+    assert_eq!(restored, vec![top, parent, kept, made]);
 
     harness.stop().await;
 }

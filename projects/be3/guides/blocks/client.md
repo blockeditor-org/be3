@@ -972,9 +972,9 @@ sends it. `Peer::write` does both.
   organization's lost-access policy never deletes it, and cached listings leave
   it out. What is made in it, before or after, is set aside with its refusal. A create, move or
   definition the server's store fails on, or that it asks to be sent slower
-  (`ClientError::is_for_now`), waits for the next drain, as a publish does. A publish refused as a change the server will never take
-  (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
-  sent again every round. The server has that block, so it stays in the files, shown as the
+  (`ClientError::is_for_now`), waits for the next drain, as a publish does. A publish
+  refused as a change the server will never take (`InvalidRequest`, `ObjectTooLarge`,
+  `CommitAhead`) is set aside the same way rather than sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
   what is made in it is sent. Only what goes on the refused commit is set aside with it
   (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included

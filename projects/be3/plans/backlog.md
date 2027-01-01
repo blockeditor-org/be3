@@ -92,9 +92,9 @@ Each fails a whole `./scripts/verify` when it flakes.
   January 2027, in CI, its suite taking 100 s on a busy machine: the display settings were not made,
   as their profile "does not exist", and the wait for them ended after 60 s. It passed about 1000
   times since, on a loaded machine, with slow answers, paused and with its connection cut. A server
-  made to answer the settings' creation with `BlockNotFound` gives the same output to the line, so
-  the server refused that creation as one this account may not make, and it was set aside with the
-  profile. Since then what is made in a block set aside is kept, and a wait that ends says what is
+  made to answer the creation of the settings block the profile is made in with `BlockNotFound`
+  gives the same output to the line. So it is inferred, not seen, that the server refused that
+  creation as one this account may not make, and that it was set aside with the profile. Since then what is made in a block set aside is kept, and a wait that ends says what is
   set aside. Done when: why the server refused the creation is found.
 
 ## 64. The focus ring as F6 moves the keyboard
