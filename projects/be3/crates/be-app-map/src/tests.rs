@@ -24,6 +24,7 @@ mod labels_hold_still_between_frames;
 mod labels_stay_while_deeper_tiles_load;
 mod overlapping_labels_keep_the_larger_one;
 mod reloading_fetches_the_tiles_again;
+mod the_inspector_shows_the_region_and_the_point_selected;
 mod the_sidebar_captures_the_preview_region;
 mod the_whole_world_button_redraws_in_the_run_it_is_clicked;
 mod tiles_from_the_tile_source_are_drawn;

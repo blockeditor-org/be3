@@ -13,8 +13,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
-    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, LiveExt,
-    LoadingPane, no_picture_while,
+    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, KindTile,
+    LiveExt, LoadingPane, no_picture_while,
 };
 use uuid::Uuid;
 
@@ -32,7 +32,6 @@ const SLIDE_HEIGHT: f32 = 540.0;
 const DEFAULT_RATIO: f32 = 16.0 / 9.0;
 const FILL: f32 = 0.0;
 const FILMSTRIP_PADDING: Space = Space::Sm;
-const NOTES_PADDING: Space = Space::Sm;
 const TILE_SPACING: Space = Space::Md;
 const PRESENTING: Color32 = Color32::BLACK;
 const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
@@ -223,7 +222,12 @@ fn Stage(
                         <SlideStatus editor state={handle.state} />
                     }}
                 >
-                    <EmptyState title="No slides yet" />
+                    <EmptyState
+                        title="No slides yet"
+                        tile={view! {
+                            <KindTile editor />
+                        }}
+                    />
                 </Show>
             </ChildBlock>
         </Frame>
@@ -435,39 +439,36 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
             <List spacing=Space::None>
                 <Match value={notes}>
                     <Case is={Notes::None}>
-                        <Frame padding=NOTES_PADDING>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <Text style=TextStyle::CAPTION>
-                                    "This slide has no speaker notes."
-                                </Text>
-                                <Button
-                                    glyph=ICON_STICKY_NOTE_PLUS
-                                    label="Add notes"
-                                    disabled={read_only}
-                                    on_click={add}
-                                    @test_id={"presentation.notes.add"}
-                                />
-                            </List>
-                        </Frame>
+                        <ListItem grow=1.0>
+                            <EmptyState
+                                title="This slide has no speaker notes."
+                                action={view! {
+                                    <Button
+                                        glyph=ICON_STICKY_NOTE_PLUS
+                                        label="Add notes"
+                                        disabled={read_only}
+                                        on_click={add}
+                                        @test_id={"presentation.notes.add"}
+                                    />
+                                }}
+                            />
+                        </ListItem>
                     </Case>
                     <Case
                         when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
                     >|notes: ReadSignal<Notes>|
-                        <Frame padding=NOTES_PADDING>
-                            <Text style=TextStyle::CAPTION @test_id={"presentation.notes.status"}>
-                                {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
+                        <ListItem grow=1.0>
+                            <EmptyState
+                                @test_id={"presentation.notes.status"}
+                                title={create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
                                     true if slides.count() == 0 => {
                                         "Each slide has notes of its own.".to_owned()
                                     }
                                     true => "Loading the notes…".to_owned(),
                                     false => "This slide's notes could not be found.".to_owned(),
                                 })}
-                            </Text>
-                        </Frame>
+                            />
+                        </ListItem>
                     </Case>
                 </Match>
             </List>
@@ -542,9 +543,7 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
             view! {
                 <List spacing=Space::None>
                     <Show value={empty}>
-                        <Frame padding=FILMSTRIP_PADDING>
-                            <Text style=TextStyle::CAPTION>"Add a slide to start this deck."</Text>
-                        </Frame>
+                        <EmptyState title="Add a slide to start this deck." />
                     </Show>
                     <ListItem grow=1.0>
                         <Scroll direction={direction} @test_id={"presentation.filmstrip"}>

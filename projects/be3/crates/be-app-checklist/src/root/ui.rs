@@ -1,5 +1,6 @@
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::icons::ICON_X;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{ContentProjection, Editor, EditorExt, no_picture_while};
@@ -103,7 +104,6 @@ pub fn Checklist(editor: Editor) -> NodeId {
 
     let draft = create_signal(String::new());
     let filter = create_signal(Filter::All);
-    let selected_filter = create_selector(move || filter.get());
     let visible = create_memo(move || {
         let filter = filter.get();
         flags.with(|flags| {
@@ -155,27 +155,27 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             wrap=true
                         >
                             <ListItem grow=1.0>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Sm
-                                >
-                                    <ToggleButton
-                                        label="All"
-                                        pressed={Binding::new(selected_filter.memo(|| Filter::All), move |_| filter.set(Filter::All))}
-                                        @test_id={"checklist.filter.all"}
-                                    />
-                                    <ToggleButton
-                                        label="Open"
-                                        pressed={Binding::new(selected_filter.memo(|| Filter::Open), move |_| filter.set(Filter::Open))}
-                                        @test_id={"checklist.filter.open"}
-                                    />
-                                    <ToggleButton
-                                        label="Done"
-                                        pressed={Binding::new(selected_filter.memo(|| Filter::Done), move |_| filter.set(Filter::Done))}
-                                        @test_id={"checklist.filter.done"}
-                                    />
-                                </List>
+                                <SegmentedControl
+                                    label="Show"
+                                    options={view! {
+                                        <ChoiceItem
+                                            value=Filter::All
+                                            label="All"
+                                            @test_id={"checklist.filter.all"}
+                                        />
+                                        <ChoiceItem
+                                            value=Filter::Open
+                                            label="Open"
+                                            @test_id={"checklist.filter.open"}
+                                        />
+                                        <ChoiceItem
+                                            value=Filter::Done
+                                            label="Done"
+                                            @test_id={"checklist.filter.done"}
+                                        />
+                                    }}
+                                    selected={filter}
+                                />
                             </ListItem>
                             <Button
                                 label="Clear completed"
@@ -251,11 +251,15 @@ fn ChecklistRow(
                     />
                 </ListItem>
                 <Show value={move || !pictured}>
-                    <Button
-                        label="Remove"
-                        @test_id={format!("checklist.item.{id}.remove")}
-                        on_click={move || checklist.operate(ChecklistModel::remove(id))}
-                    />
+                    <Toolbar>||
+                        <Button
+                            icon_only=true
+                            glyph=ICON_X
+                            label="Remove"
+                            @test_id={format!("checklist.item.{id}.remove")}
+                            on_click={move || checklist.operate(ChecklistModel::remove(id))}
+                        />
+                    </Toolbar>
                 </Show>
             </List>
         </Frame>

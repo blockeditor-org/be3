@@ -17,7 +17,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentProjection, Editor, EditorExt,
-    KeptEdit, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
+    KeptEdit, KindTile, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
 use beui::{Align, Direction, ScrollPosition};
@@ -771,156 +771,165 @@ pub fn Chat(editor: Editor) -> NodeId {
     };
 
     view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
-                <Scroll
-                    api={scroll}
-                    follow_end=true
-                    on_change={move |position: ScrollPosition| {
-                        at_end.set(position.offset >= position.max_offset() - 1.0);
-                    }}
-                >
-                    <Frame padding={Padding::all(Space::Xl)}>
-                        <List spacing=Space::Md>
-                            <Show value={nothing}>
-                                <EmptyState title="No messages yet" message="Say hello below." />
-                            </Show>
-                            <Show value={has_older}>
-                                <ListItem rows_missing=true>
-                                    <EarlierMessages
-                                        chat={chat}
-                                        id={"chat.older".to_owned()}
-                                        missing={older}
+            <List spacing=Space::None>
+                <ListItem grow=1.0>
+                    <Scroll
+                        api={scroll}
+                        follow_end=true
+                        on_change={move |position: ScrollPosition| {
+                            at_end.set(position.offset >= position.max_offset() - 1.0);
+                        }}
+                    >
+    <ListItem grow=1.0>
+                        <Frame padding={Padding::all(Space::Xl)}>
+                            <List spacing=Space::Md>
+                                <Show value={nothing}>
+    <ListItem grow=1.0>
+                                    <EmptyState
+                                        title="No messages yet"
+                                        message="Say hello below."
+                                        tile={view! {
+                                            <KindTile editor />
+                                        }}
                                     />
-                                </ListItem>
-                            </Show>
-                            <Show value={has_history}>
-                                <Text style=TextStyle::CAPTION @test_id={"chat.history"}>
-                                    {history_heading}
-                                </Text>
-                                <ForEach value={history_ids} view={history_message_rows} />
-                                <Separator />
-                            </Show>
-                            <ForEach value={shown_ids} view={message_rows} />
-                            <Show value={unloaded}>
-                                <EmptyState
-                                    title={unloaded_title}
-                                    message="They show here once they can be."
-                                />
-                            </Show>
-                        </List>
-                    </Frame>
-                </Scroll>
-            </ListItem>
-            <Separator />
-            <Frame padding={Padding::all(Space::Lg)}>
-                <List spacing=Space::Sm>
-                    <Show
-                        value={move || unread.get().filter(|count| *count > 0)}
-                    >|count: ReadSignal<usize>|
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <Button
-                                label={move || match count.get() {
-                                    1 => "1 new message".to_owned(),
-                                    count => format!("{count} new messages"),
-                                }}
-                                glyph=ICON_ARROW_DOWN
-                                @test_id={"chat.unread"}
-                                on_click={move || scroll.get().scroll_to_end()}
-                            />
-                        </List>
-                    </Show>
-                    <Show value={replying}>|reply_label: ReadSignal<String>|
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION @test_id={"chat.replying"}>
-                                    {reply_label}
-                                </Text>
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    label="Cancel the reply"
-                                    glyph=ICON_X
-                                    icon_only=true
-                                    @test_id={"chat.reply.cancel"}
-                                    on_click={move || composer.replying.set(None)}
-                                />
-                            </Toolbar>
-                        </List>
-                    </Show>
-                    <Show value={editing}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION>"Editing a message"</Text>
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    label="Cancel the edit"
-                                    glyph=ICON_X
-                                    icon_only=true
-                                    @test_id={"chat.edit.cancel"}
-                                    on_click={move || {
-                                        composer.editing.set(None);
-                                        composer.draft.set(String::new());
-                                    }}
-                                />
-                            </Toolbar>
-                        </List>
-                    </Show>
-                    <Show value={has_attaching}>
-                        <List spacing=Space::Xs>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Sm
-                                wrap=true
-                            >
-                                <ForEach value={attaching_ids} view={attaching_chip} />
+    </ListItem>
+                                </Show>
+                                <Show value={has_older}>
+                                    <ListItem rows_missing=true>
+                                        <EarlierMessages
+                                            chat={chat}
+                                            id={"chat.older".to_owned()}
+                                            missing={older}
+                                        />
+                                    </ListItem>
+                                </Show>
+                                <Show value={has_history}>
+                                    <Text style=TextStyle::SECTION @test_id={"chat.history"}>
+                                        {history_heading}
+                                    </Text>
+                                    <ForEach value={history_ids} view={history_message_rows} />
+                                    <Separator />
+                                </Show>
+                                <ForEach value={shown_ids} view={message_rows} />
+                                <Show value={unloaded}>
+                                    <EmptyState
+                                        title={unloaded_title}
+                                        message="They show here once they can be."
+                                    />
+                                </Show>
                             </List>
-                            <Show value={makes_children}>
-                                <Text style=TextStyle::CAPTION>
-                                    "What is made here is part of the chat: everyone in it can open it."
-                                </Text>
-                            </Show>
-                        </List>
-                    </Show>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Toolbar>||
+                        </Frame>
+    </ListItem>
+                    </Scroll>
+                </ListItem>
+                <Frame padding={Padding::all(Space::Lg)}>
+                    <List spacing=Space::Sm>
+                        <Show
+                            value={move || unread.get().filter(|count| *count > 0)}
+                        >|count: ReadSignal<usize>|
+                            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                                <Button
+                                    label={move || match count.get() {
+                                        1 => "1 new message".to_owned(),
+                                        count => format!("{count} new messages"),
+                                    }}
+                                    glyph=ICON_ARROW_DOWN
+                                    @test_id={"chat.unread"}
+                                    on_click={move || scroll.get().scroll_to_end()}
+                                />
+                            </List>
+                        </Show>
+                        <Show value={replying}>|reply_label: ReadSignal<String>|
+                            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION @test_id={"chat.replying"}>
+                                        {reply_label}
+                                    </Text>
+                                </ListItem>
+                                <Toolbar>||
+                                    <Button
+                                        label="Cancel the reply"
+                                        glyph=ICON_X
+                                        icon_only=true
+                                        @test_id={"chat.reply.cancel"}
+                                        on_click={move || composer.replying.set(None)}
+                                    />
+                                </Toolbar>
+                            </List>
+                        </Show>
+                        <Show value={editing}>
+                            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION>"Editing a message"</Text>
+                                </ListItem>
+                                <Toolbar>||
+                                    <Button
+                                        label="Cancel the edit"
+                                        glyph=ICON_X
+                                        icon_only=true
+                                        @test_id={"chat.edit.cancel"}
+                                        on_click={move || {
+                                            composer.editing.set(None);
+                                            composer.draft.set(String::new());
+                                        }}
+                                    />
+                                </Toolbar>
+                            </List>
+                        </Show>
+                        <Show value={has_attaching}>
+                            <List spacing=Space::Xs>
+                                <List
+                                    direction=Direction::Horizontal
+                                    align=Align::Center
+                                    spacing=Space::Sm
+                                    wrap=true
+                                >
+                                    <ForEach value={attaching_ids} view={attaching_chip} />
+                                </List>
+                                <Show value={makes_children}>
+                                    <Text style=TextStyle::CAPTION>
+                                        "What is made here is part of the chat: everyone in it can open it."
+                                    </Text>
+                                </Show>
+                            </List>
+                        </Show>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                            <Toolbar>||
+                                <Button
+                                    label="Attach a block"
+                                    glyph=ICON_PAPERCLIP
+                                    icon_only=true
+                                    disabled={editing}
+                                    @node_ref={&attach_button}
+                                    @test_id={"chat.attach"}
+                                    on_click={move || attach(editor, chat, me, composer, attach_button)}
+                                />
+                            </Toolbar>
+                            <ListItem grow=1.0>
+                                <TextInput
+                                    value={composer.draft}
+                                    placeholder="Message"
+                                    label="Message"
+                                    @test_id={"chat.draft"}
+                                    on_submit={move |_| send()}
+                                    on_image_paste={move |file: PickedFile| paste_image(editor, chat, me, composer, file)}
+                                />
+                            </ListItem>
                             <Button
-                                label="Attach a block"
-                                glyph=ICON_PAPERCLIP
-                                icon_only=true
-                                disabled={editing}
-                                @node_ref={&attach_button}
-                                @test_id={"chat.attach"}
-                                on_click={move || attach(editor, chat, me, composer, attach_button)}
+                                label={move || match editing.get() {
+                                    true => "Save".to_owned(),
+                                    false => "Send".to_owned(),
+                                }}
+                                glyph=ICON_SEND
+                                role=ButtonRole::Primary
+                                @test_id={"chat.send"}
+                                on_click={move || send()}
                             />
-                        </Toolbar>
-                        <ListItem grow=1.0>
-                            <TextInput
-                                value={composer.draft}
-                                placeholder="Message"
-                                label="Message"
-                                @test_id={"chat.draft"}
-                                on_submit={move |_| send()}
-                                on_image_paste={move |file: PickedFile| paste_image(editor, chat, me, composer, file)}
-                            />
-                        </ListItem>
-                        <Button
-                            label={move || match editing.get() {
-                                true => "Save".to_owned(),
-                                false => "Send".to_owned(),
-                            }}
-                            glyph=ICON_SEND
-                            role=ButtonRole::Primary
-                            @test_id={"chat.send"}
-                            on_click={move || send()}
-                        />
+                        </List>
                     </List>
-                </List>
-            </Frame>
-        </List>
-    }
+                </Frame>
+            </List>
+        }
 }
 
 /// How many messages others sent since this account last read the chat, among the entries
