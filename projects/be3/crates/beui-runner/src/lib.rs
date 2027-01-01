@@ -835,10 +835,13 @@ impl Runner {
             .unwrap_or_else(|| output.main());
         track_windows(&mut self.windows, &mut self.beside, placed, &output);
         // The window the person is in, of the main one and those it opened as top-level ones.
-        let front = Some(self.context.windows().front())
-            .filter(|_| placed && self.context.windows().top_level().is_some())
-            .filter(|front| self.beside.iter().any(|beside| beside.window == *front))
-            .unwrap_or(WindowId::MAIN);
+        let mut front = self.context.windows().front();
+        if !placed
+            || self.context.windows().top_level().is_none()
+            || !self.beside.iter().any(|beside| beside.window == front)
+        {
+            front = WindowId::MAIN;
+        }
         let mut states = window_states(
             front,
             &mut self.keyboard_toggles,
