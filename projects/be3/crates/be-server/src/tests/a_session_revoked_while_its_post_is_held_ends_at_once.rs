@@ -11,7 +11,7 @@ async fn a_session_revoked_while_its_post_is_held_ends_at_once() {
     browser.prove(&harness, "held@example.com").await;
 
     let started = tokio::time::Instant::now();
-    send(&mut stream, Some(&session), next_post(), &[], None).await;
+    hold(&mut stream, &session, next_post()).await;
     browser
         .submit(&harness, "/auth/sessions", "/auth/sessions/others", &[])
         .await;
