@@ -1,12 +1,7 @@
 //! The window frame by frame, as the host put each together: every layer where the root's recording
 //! says that frame had it, painted as its guest had painted the very present it showed.
 
-use std::{
-    collections::BTreeMap,
-    ops::RangeInclusive,
-    rc::Rc,
-    time::Duration,
-};
+use std::{collections::BTreeMap, ops::RangeInclusive, rc::Rc, time::Duration};
 
 use be_host_recorder::{Archive, Frame, Header, Placed, Recorded, Replay, frames};
 use be_lib_layers::Layer;
@@ -125,7 +120,7 @@ impl Playing {
         if let Some(now) = &self.now {
             return Ok(Rc::clone(now));
         }
-        let painted = Rc::new(painting::painted(&mut self.replay.aside()?)?);
+        let painted = Rc::new(painting::painted(self.replay.aside()?)?);
         self.now = Some(Rc::clone(&painted));
         Ok(painted)
     }
@@ -214,7 +209,7 @@ pub fn shown(
         }
         let of = match &window {
             Some(window) => window,
-            None => window.insert(painting::window(&mut root.aside()?)?),
+            None => window.insert(painting::window(root.aside()?)?),
         };
         let painted = pictured(frame, began, of, &mut playing)?;
         each(Pictured {

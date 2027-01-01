@@ -7,18 +7,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_host_root::keeper::WindowFrame;
 use be_sdk_api::{
     AppInput, Input, ScreenId,
     host::__args::{HOST_INPUT, HOST_LAYOUT, HostLayoutArgs},
 };
-use be_host_root::keeper::WindowFrame;
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape, Wake};
 use be_wasm_ops::{FrameHead, MethodId, OpId, Secrecy, method_id, secrecy};
 
 use crate::{
+    frames::{self, Windows},
     hash::Hash,
     large::{self, Key, Larges},
-    frames::{self, Windows},
     log::{Entry, Given, Header, before_memory},
     logs,
 };
@@ -554,8 +554,7 @@ impl Guests {
             let mut before = std::mem::take(&mut log.windows);
             for frame in windows {
                 let held = before.remove(&frame.window);
-                let written =
-                    frames::written(times, &frame, held.as_ref().map(|(_, frame)| frame));
+                let written = frames::written(times, &frame, held.as_ref().map(|(_, frame)| frame));
                 let times = match (&written, held) {
                     (None, Some((held, _))) => held,
                     _ => times,

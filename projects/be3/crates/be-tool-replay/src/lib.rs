@@ -320,7 +320,9 @@ fn play(
         ));
     }
     let load = || {
-        Replay::load(recording.clone(), &module, |identity| modules.find(identity))
+        Replay::load(recording.clone(), &module, |identity| {
+            modules.find(identity)
+        })
     };
     let mut replay = load()?;
     let libraries = libraries(&module)?;

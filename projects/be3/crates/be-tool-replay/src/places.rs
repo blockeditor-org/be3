@@ -61,9 +61,8 @@ pub(crate) fn seen<'a>(all: &[Frame], named: impl Fn(u64) -> &'a str) -> Vec<See
         }
         // And those that are gone for a moment.
         for layer in before.iter().flat_map(|before| &before.layers) {
-            let back = |later: &&Frame| {
-                in_frame(later, layer.id).is_some_and(|later| alike(layer, later))
-            };
+            let back =
+                |later: &&Frame| in_frame(later, layer.id).is_some_and(|later| alike(layer, later));
             if in_frame(frame, layer.id).is_none()
                 && let Some(frames) = later.iter().position(back)
             {
@@ -106,8 +105,7 @@ fn off(
     if alike(was, layer) {
         return None;
     }
-    let back =
-        |later: &&Frame| in_frame(later, layer.id).is_some_and(|later| alike(was, later));
+    let back = |later: &&Frame| in_frame(later, layer.id).is_some_and(|later| alike(was, later));
     if let Some(frames) = later.iter().position(back) {
         return Some(format!("jumps, and is back {} later", counted(frames + 1)));
     }
@@ -131,7 +129,9 @@ fn bounds(layer: &Placed) -> Rect {
     let surface = vec2(layer.size.0 as f32, layer.size.1 as f32);
     let shown = match layer.fill.is_some() || layer.effect.is_some() {
         true => layer.clip,
-        false => layer.clip.intersect(Rect::from_min_size(Pos2::ZERO, surface)),
+        false => layer
+            .clip
+            .intersect(Rect::from_min_size(Pos2::ZERO, surface)),
     };
     layer.transform.bounds(shown)
 }
@@ -145,7 +145,9 @@ fn told(number: usize, frame: &Frame) -> String {
     format!(
         "{:9.3} s  frame {number}{}{}{}, after the root's step {}",
         frame.at.as_secs_f64(),
-        frame.window.map_or(String::new(), |id| format!(" of its window {id}")),
+        frame
+            .window
+            .map_or(String::new(), |id| format!(" of its window {id}")),
         after(frame.due, "due"),
         after(frame.shown, "shown"),
         frame.steps,

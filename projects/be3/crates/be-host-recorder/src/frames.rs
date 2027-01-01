@@ -202,10 +202,16 @@ pub fn frames(recording: &[u8]) -> Result<Vec<Frame>, String> {
             Entry::Began { .. } => steps += 1,
             Entry::Framed(written) => {
                 let frame = read(&mut Reader::within(&written), steps, &frames);
-                frames.push(frame.map_err(|why| match why {
+                let frame = frame.map_err(|why| match why {
                     Unread::Cut => "a frame of a window ends within it".to_owned(),
                     Unread::Broken(why) => why,
-                })?);
+                })?;
+                // Each copy of the root's memory has every window's last frame after it again.
+                let mut before = frames.iter().rev();
+                let before = before.find(|before| before.window == frame.window);
+                if before.is_none_or(|before| before.at != frame.at) {
+                    frames.push(frame);
+                }
             }
             Entry::Shown { of, at } => {
                 let mut before = frames.iter_mut().rev();

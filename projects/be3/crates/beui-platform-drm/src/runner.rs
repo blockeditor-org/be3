@@ -727,7 +727,11 @@ impl Session {
                 sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
                 hardware_clock,
             };
-            let main = self.outputs.borrow().showing(WindowId::MAIN).map(Output::crtc);
+            let main = self
+                .outputs
+                .borrow()
+                .showing(WindowId::MAIN)
+                .map(Output::crtc);
             if main == Some(crtc)
                 && let Some(at) = Instant::now().checked_sub(self.now().saturating_sub(time))
             {

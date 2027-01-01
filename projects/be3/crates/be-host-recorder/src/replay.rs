@@ -28,10 +28,11 @@ pub struct Replay {
     started: Option<Duration>,
     /// Where it left its recording, after which it runs nothing.
     differs: Option<String>,
-    /// What another of it is loaded from (`aside`).
+    /// Another of it (`aside`), once asked for, and what that is loaded from.
+    aside: Option<Box<Self>>,
     header: Header,
-    module: Arc<[u8]>,
-    libraries: Arc<HashMap<String, Vec<u8>>>,
+    module: Vec<u8>,
+    libraries: HashMap<String, Vec<u8>>,
 }
 
 /// How long a step the recording ends within runs, which may hang as it did: what it called and
@@ -188,25 +189,34 @@ impl Replay {
             interrupter,
             started,
             differs: None,
+            aside: None,
             header,
-            module: module.into(),
-            libraries: Arc::new(libraries.into_inner()),
+            module: module.to_vec(),
+            libraries: libraries.into_inner(),
         })
     }
 
     /// Another of the guest as it stands between two steps, to `ask` while this one plays on.
-    pub fn aside(&self) -> Result<Self, String> {
-        // Compiled once for all of them.
-        be_wasm_host::keep_compiled();
-        let mut recording = Vec::new();
-        self.header.write(&mut recording);
-        Entry::Memory(self.app.copy_memory().into()).write(&mut recording);
-        let aside = Self::load(recording, &self.module, |identity| {
-            let library = self.libraries.get(identity).cloned();
-            library.ok_or_else(|| format!("the guest had no library {identity}"))
-        })?;
-        aside.playing.reading().last = self.playing.reading().last.clone();
-        Ok(aside)
+    pub fn aside(&mut self) -> Result<&mut Self, String> {
+        let memory = self.app.copy_memory();
+        let last = self.playing.reading().last.clone();
+        let aside = match self.aside.take() {
+            Some(mut aside) => {
+                aside.app.go_on_with(&memory)?;
+                aside
+            }
+            None => {
+                let mut recording = Vec::new();
+                self.header.write(&mut recording);
+                Entry::Memory(memory.into()).write(&mut recording);
+                Box::new(Self::load(recording, &self.module, |identity| {
+                    let library = self.libraries.get(identity).cloned();
+                    library.ok_or_else(|| format!("the guest had no library {identity}"))
+                })?)
+            }
+        };
+        aside.playing.reading().last = last;
+        Ok(self.aside.insert(aside))
     }
 
     /// Gives the guest `frames` nobody gave it as it was recorded, steps it once and answers what it

@@ -28,6 +28,7 @@ zip = { workspace = true, features = ["deflate"] }
 zstd.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 wat.workspace = true
 wgpu = { workspace = true, features = ["noop"] }
 

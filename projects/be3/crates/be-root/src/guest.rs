@@ -3692,8 +3692,7 @@ impl Root {
             .map(dock::RootDock::painted)
             .unwrap_or_default();
         let panels = self.panels_painted();
-        dock
-            .into_iter()
+        dock.into_iter()
             .chain(panels)
             .chain(notice)
             .chain(menu)

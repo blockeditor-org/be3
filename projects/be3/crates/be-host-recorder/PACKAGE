@@ -40,6 +40,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -70,6 +71,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -100,6 +102,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -130,6 +133,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -160,6 +164,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -190,6 +195,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
@@ -220,6 +226,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//third-party/rust:wat-1.257.1",
             ],
             "test_features": [],
