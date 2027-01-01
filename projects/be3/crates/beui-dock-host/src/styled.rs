@@ -378,6 +378,10 @@ fn TabPiece(
         },
     );
     let shown = create_memo(move || material.get() == Material::Plate);
+    let behind = create_memo(move || match shown.get() {
+        true => Material::Behind,
+        false => Material::None,
+    });
     let corners = create_memo(move || match (shown.get(), vertical) {
         (false, _) => CornerSet::NONE,
         (true, false) => CornerSet::TOP,
@@ -406,22 +410,23 @@ fn TabPiece(
         true => Padding::new(LINE_INSET, LINE_ENDS, Space::None, LINE_ENDS),
     };
     view! {
-        <Pane
-            material
-            hovered={move || hovered.get() || active.get()}
-            focus={focused}
-            height
-            radius=SHOWN_TAB_RADIUS
-            corners
-            reach
-        >
-            <Layers>
-                {children}
-                <Frame padding=line_padding align=line_align>
-                    <Frame width=line_width height=line_height fill={line} radius=Radius::Full />
-                </Frame>
-                <Frame border={taking(takes)} radius=SHOWN_TAB_RADIUS corners inert=true />
-            </Layers>
+        <Pane material={behind} height>
+            <Pane
+                material
+                hovered={move || hovered.get() || active.get()}
+                focus={focused}
+                radius=SHOWN_TAB_RADIUS
+                corners
+                reach
+            >
+                <Layers>
+                    {children}
+                    <Frame padding=line_padding align=line_align>
+                        <Frame width=line_width height=line_height fill={line} radius=Radius::Full />
+                    </Frame>
+                    <Frame border={taking(takes)} radius=SHOWN_TAB_RADIUS corners inert=true />
+                </Layers>
+            </Pane>
         </Pane>
     }
 }
