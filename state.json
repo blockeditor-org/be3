@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -128,25 +128,6 @@
       },
       "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
       "report": "/tmp/claude-0/s/460153648780/scratchpad/report37.md",
-      "returned": null
-    },
-    {
-      "id": 40,
-      "title": "The look: what is left of the pages",
-      "body": "What projects/be3/plans/the_look.md leaves after task 35: a repository's page (version control), the database's page around its grid (views' tabs, filter and display, the board, lists, a row's page), chat's attached blocks (plain links now), the video's clips (outlined now), the calendar's week (ruled by lines now). The grid of a table itself belongs to task 'One grid for both apps': leave spreadsheet.rs alone.\nThe same rules as task 35: light, dark, e-paper, wide and phone, large text; no app sets a colour, radius or size of its own; what several do by hand becomes one styled component; nothing moves as something is chosen; no new settings or functions. The step goes from the plan, and the plan with it if nothing is left.",
-      "branch": "b/40-the-look-on-main",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798807574,
-      "review": {
-        "commit": "9406bb1ac7c78395af996374538da440f447fea1",
-        "passed": true,
-        "notes": "Passed. Reviewed at 9406bb1ac7: its last commit, and the rebase of the two before it. Code only: I ran no builds or tests and did not look at the paintings.\n\n- The rebase onto main (c801afa8d3) keeps the code of the two commits passed at 6b395f65de: outside the paintings, what differs is formatting main already has. It merges with main without conflicts.\n- A canvas's text with no words and no placeholder is now called by its kind, in the layers and while carried; one with a placeholder still shows that. A test holds both. It lies outside what the task names, but is a small right fix of what task 35's report saw.\n- The long doc line of segmented_control.rs is wrapped.\n\nNot blocking, as before: kanban.rs's CardFace draws by hand the fill and radius that `cards=true` gives a row."
-      },
-      "commit": "9406bb1ac7c78395af996374538da440f447fea1",
-      "report": "Task 40: the last pages have the design's look. The plan the_look.md is gone, as nothing in it is left; the rules it held are in guides/beui/components.md. Rebased onto main with task 35.\n\nWhat changed\n- Version control: a repository and a checkout are grouped rows. An empty repository has its icon. A clash is one group: the block, then Before, Yours and Incoming, each with its button. The test ids `checkout.unsaved.*` are gone.\n- A block as a row that opens it is be-sdk-beui's `BlockRow`, in place of `BlockLink`. Chat's attached blocks use it on a quiet plate; one without access is plain text.\n- Database: views are segments; board cards, the list and its tags, a row's page and the fields use fills, sections and forms instead of lines. spreadsheet.rs is untouched.\n- Calendar: the week's days are filled columns with gaps, made by the same `DayFace` as the month's.\n- Video: clips are filled, with a gap between them and no outline.\n- beui: `Chip` takes a mark before its words, `CollectionList` has `cards`, `SegmentedControl` has `opens` (tabs: an arrow moves, Enter, Space or a press opens).\n- From your message: a canvas text with no words is called \"Text\" in the layers.\n\nNot done from your message: the lone \":\" on the terminal's page. It is beui's own wrapping rule (guides/beui/text.md, \"Wrapping\"): with no word break in a line's last 6 ems, the line breaks at the last letter that fits, so \"placeholder\" stays and \":\" goes on. Changing it changes wrapping everywhere and needs a decision. For the backlog: no such break right before closing punctuation, taking a letter or the word along.\n\nPaintings to look at\n- be-app-version-control: a_repository_*, a_conflict_is_resolved_*, a_block_moved_both_ways_*, the_branches_of_a_checkout_*\n- be-app-chat: blocks_attached_to_messages_*\n- be-app-database: a_board_*, a_list_in_groups_*, the_page_of_a_row_*, the_fields_of_a_database_*, a_week_of_a_calendar_*, a_week_scrolled_on_a_phone\n- be-app-video: clips_beside_each_other_*\n- be-app-infinite-canvas: the_inspector_of_several_things\n\nRan, all passing, on this branch: the whole suites of be-app-version-control (12), be-app-database (75), be-app-chat (35), be-app-video (11), be-app-infinite-canvas (289), and three be-host-tests by name (a_views_tile, a_chat_message_sent, on_e_paper_a_chats). Before the rebase, on task 35's branch: beui-host (1763), beui-demo (211), and the host test on_a_phone_every_kind. Before that, on the first version: be-sdk-test, be-sdk-shell, be-root, be-tool-paint-review. Not run: the rest of be-host-tests, Android and Windows builds.\n\nFor the backlog\n- kanban.rs: `CardFace`, the card being carried, sets by hand the fill and radius that `cards=true` gives a row.\n- A pressed toggle (Display's kinds, a filter's choices) still has beui's accent border, while segments show what is chosen by fill alone.\n- On a phone a `SettingsRow` puts its one short button on a line below its label, which makes the clash's rows tall.\n- A `Binding` made from a fixed value keeps its own state after a press; that is easy to miss, and marked the wrong view as shown until a test found it.",
       "returned": null
     },
     {
@@ -315,25 +296,6 @@
       "since": 1798808302,
       "review": null,
       "commit": null,
-      "report": "",
-      "returned": null
-    },
-    {
-      "id": 53,
-      "title": "cvl, a small language whose compilers are libraries, replaces cvl2 (pull request 1058)",
-      "body": "The user's pull request 1058, its twelve commits rebased onto main (only the lock file's hash conflicted), which the user asked to merge. Reviewed: its changes outside projects/cvl, by the orchestrator; the language itself was not reviewed here.",
-      "branch": "b/cvl",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798807334,
-      "review": {
-        "commit": "e2ace5845863950c72b59a29133ebd2a493104ab",
-        "passed": true,
-        "notes": "yes"
-      },
-      "commit": "e2ace5845863950c72b59a29133ebd2a493104ab",
       "report": "",
       "returned": null
     },
@@ -508,20 +470,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 52,
-    "pull": 1101,
-    "branch": "factory/batch/52",
-    "base": "9edb831f76270c0e74616da982749bf89dd443a0",
-    "built": "8598209af3c51931d548188bc45a5662d7c47f49",
-    "tasks": [
-      40,
-      53
-    ],
-    "approved": null,
-    "since": 1798807779,
-    "looked": 1798807779
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -768,6 +717,20 @@
       "batch": 51,
       "commit": "9edb831f76270c0e74616da982749bf89dd443a0",
       "at": 1798807779
+    },
+    {
+      "id": 40,
+      "title": "The look: what is left of the pages",
+      "batch": 52,
+      "commit": "b9704f9ed7999c789c149bc1651d14556db50d99",
+      "at": 1798810099
+    },
+    {
+      "id": 53,
+      "title": "cvl, a small language whose compilers are libraries, replaces cvl2 (pull request 1058)",
+      "batch": 52,
+      "commit": "b9704f9ed7999c789c149bc1651d14556db50d99",
+      "at": 1798810099
     }
   ]
 }
