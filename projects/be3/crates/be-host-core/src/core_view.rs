@@ -35,9 +35,11 @@ impl StackState {
             (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
             (true, None) if self.arrives() => Some(CoreWait::Arriving),
             (true, None) if self.attaching.is_some() => Some(CoreWait::Attach),
+            (true, None) if self.detaching.is_some() => Some(CoreWait::Detach),
             (true, None) => Some(CoreWait::Organization),
             (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
             (true, Some(_)) if self.attaching.is_some() => Some(CoreWait::Attach),
+            (true, Some(_)) if self.detaching.is_some() => Some(CoreWait::Detach),
             (true, Some(_)) => None,
         }
     }
@@ -156,6 +158,7 @@ impl StackState {
             opening: self.opening(),
             accounts: self.account_rows(listed),
             attaching: self.attaching_view(),
+            detaching: self.detaching_view(),
             signing_in: self.book.signing_in_view(),
             account_error: self.book.error.clone(),
             sign_in_failed: self.book.sign_in_failed.clone(),

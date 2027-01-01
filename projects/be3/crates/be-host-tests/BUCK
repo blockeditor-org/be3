@@ -234,6 +234,7 @@ APPS = {
     "adds_a_local_account_with_nothing_to_fill_in": [],
     "adds_an_account_at_a_server_typed_with_its_gateways_token": [],
     "adds_an_image_a_canvas_picks_through_the_root": ["image", "infinite-canvas"],
+    "an_account_goes_on_without_its_server": [],
     "an_animating_editor_in_a_hidden_tab_draws_nothing_until_it_shows": ["checklist", "example-triangle"],
     "an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again": ["checklist", "infinite-canvas"],
     "an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast": ["image", "settings"],

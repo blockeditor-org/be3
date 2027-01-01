@@ -1,6 +1,7 @@
 use be_sdk_ui::bytes_label;
 use be_wasm_stack_api::{
-    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn, There,
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, NotCarried, SharedBy,
+    SharedIn, There,
 };
 use beui::icons::ICON_CLOUD;
 use beui::reactive::*;
@@ -222,7 +223,7 @@ fn Brings(from: Memo<String>, refused: Memo<usize>, compared: ReadSignal<Compare
 }
 
 #[component]
-fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
+pub(crate) fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
     let of = move |text: fn(&Group) -> String| create_memo(move || group.with(text));
     let files = create_memo(move || {
         group.with(|group| {
@@ -286,21 +287,21 @@ fn FileLine(file: ReadSignal<(usize, File)>) -> NodeId {
 
 /// Files that the same becomes of.
 #[derive(Clone, Debug, PartialEq)]
-struct Group {
-    title: &'static str,
-    amount: String,
-    says: &'static str,
+pub(crate) struct Group {
+    pub(crate) title: &'static str,
+    pub(crate) amount: String,
+    pub(crate) says: &'static str,
     /// Open from the start: what the person has to know of.
-    told: bool,
-    files: Vec<File>,
+    pub(crate) told: bool,
+    pub(crate) files: Vec<File>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct File {
-    name: String,
+pub(crate) struct File {
+    pub(crate) name: String,
     /// What it goes onto or into.
-    goes: Option<String>,
-    detail: String,
+    pub(crate) goes: Option<String>,
+    pub(crate) detail: String,
 }
 
 /// How many blocks are added, and their bytes.
@@ -314,68 +315,89 @@ fn added(compared: &Compared) -> (u64, u64) {
 
 /// How each kind of file is told of, in the order they are: whether others see it, and whether it
 /// is told openly.
-const KINDS: [(&[Arrives], bool, &str, &str, bool); 10] = [
+const KINDS: [(fn(Arrives) -> bool, bool, &str, &str, bool); 10] = [
     (
-        &[Arrives::Another],
+        |arrives| matches!(arrives, Arrives::Another),
         false,
         "In another account",
         "Another account on this server has these, so nothing can be added to this one. Use that account.",
         true,
     ),
     (
-        &[
-            Arrives::Damaged,
-            Arrives::Newer,
-            Arrives::Forged,
-            Arrives::Unsaved,
-            Arrives::SetAside,
-            Arrives::BothWrote,
-            Arrives::Locked,
-        ],
+        |arrives| matches!(arrives, Arrives::Stays(_)),
         false,
         "Stay on this device",
         "These can’t be added. The account on this device keeps them.",
         true,
     ),
     (
-        &[Arrives::Added, Arrives::MyFiles, Arrives::MyFilesBeside],
+        |arrives| {
+            matches!(
+                arrives,
+                Arrives::Added | Arrives::MyFiles | Arrives::MyFilesBeside
+            )
+        },
         true,
         "New files that others see",
         "Everyone who sees what they go into sees them too.",
         true,
     ),
     (
-        &[Arrives::Changed],
+        |arrives| matches!(arrives, Arrives::Changed),
         true,
         "Changed files that others see",
         "Everyone they are shared with sees your changes, merged with what is there.",
         true,
     ),
-    (&[Arrives::Workspace], false, "New workspaces", "", false),
-    (&[Arrives::MyFiles], false, "My files", "", false),
     (
-        &[Arrives::MyFilesBeside],
+        |arrives| matches!(arrives, Arrives::Workspace),
+        false,
+        "New workspaces",
+        "",
+        false,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::MyFiles),
+        false,
+        "My files",
+        "",
+        false,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::MyFilesBeside),
         false,
         "My files, in a workspace of their own",
         "",
         false,
     ),
-    (&[Arrives::Added], false, "New files", "", false),
     (
-        &[Arrives::Changed],
+        |arrives| matches!(arrives, Arrives::Added),
+        false,
+        "New files",
+        "",
+        false,
+    ),
+    (
+        |arrives| matches!(arrives, Arrives::Changed),
         false,
         "Changed files",
         "Your changes are merged with what is there.",
         false,
     ),
-    (&[Arrives::Deleted], false, "Trash", "", false),
+    (
+        |arrives| matches!(arrives, Arrives::Deleted),
+        false,
+        "Trash",
+        "",
+        false,
+    ),
 ];
 
 fn groups(compared: &Compared) -> Vec<Group> {
     let mut groups = Vec::new();
-    for (kinds, others, title, says, told) in KINDS {
+    for (kind, others, title, says, told) in KINDS {
         let rows: Vec<&AttachedRow> = (compared.rows.iter())
-            .filter(|row| kinds.contains(&row.arrives) && row.shared.is_some() == others)
+            .filter(|row| kind(row.arrives) && row.shared.is_some() == others)
             .collect();
         if rows.is_empty() {
             continue;
@@ -412,15 +434,22 @@ fn file(row: &AttachedRow) -> File {
         goes: (row.shared.as_ref().map(shared)).or_else(|| row.there.as_ref().and_then(there)),
         detail: match row.arrives {
             Arrives::Another => String::new(),
-            Arrives::Damaged => "Damaged".to_owned(),
-            Arrives::Newer => "Needs an update of the app".to_owned(),
-            Arrives::Forged => "The server’s copy can’t be trusted".to_owned(),
-            Arrives::Unsaved => "Has unsaved changes".to_owned(),
-            Arrives::SetAside => "Has changes that were set aside".to_owned(),
-            Arrives::BothWrote => "Written in on both sides".to_owned(),
-            Arrives::Locked => "Can’t be opened in the other account yet".to_owned(),
+            Arrives::Stays(why) => not_carried(why).to_owned(),
             _ => amount(row.blocks, row.bytes),
         },
+    }
+}
+
+/// Why a file does not go from one account to another.
+pub(crate) fn not_carried(why: NotCarried) -> &'static str {
+    match why {
+        NotCarried::Damaged => "Damaged",
+        NotCarried::Newer => "Needs an update of the app",
+        NotCarried::Forged => "The server’s copy can’t be trusted",
+        NotCarried::Unsaved => "Has unsaved changes",
+        NotCarried::SetAside => "Has changes that were set aside",
+        NotCarried::BothWrote => "Written in on both sides",
+        NotCarried::Locked => "Can’t be opened in the other account yet",
     }
 }
 
@@ -438,14 +467,18 @@ fn apart(row: &ApartRow) -> File {
 }
 
 fn shared(shared: &SharedIn) -> String {
-    let by = match &shared.by {
-        SharedBy::You => "you",
-        SharedBy::Contact(name) => name,
-        SharedBy::Someone => "someone else",
-    };
+    let by = shared_by(&shared.by);
     match &shared.name {
         Some(name) => format!("In “{name}”, shared by {by}"),
         None => format!("Shared by {by}"),
+    }
+}
+
+pub(crate) fn shared_by(by: &SharedBy) -> &str {
+    match by {
+        SharedBy::You => "you",
+        SharedBy::Contact(name) => name,
+        SharedBy::Someone => "someone else",
     }
 }
 
@@ -457,18 +490,18 @@ fn there(there: &There) -> Option<String> {
     }
 }
 
-fn named(name: Option<&String>) -> String {
+pub(crate) fn named(name: Option<&String>) -> String {
     name.cloned().unwrap_or_else(|| "Untitled".to_owned())
 }
 
-fn count(blocks: u64) -> String {
+pub(crate) fn count(blocks: u64) -> String {
     match blocks {
         1 => "1 item".to_owned(),
         blocks => format!("{blocks} items"),
     }
 }
 
-fn amount(blocks: u64, bytes: u64) -> String {
+pub(crate) fn amount(blocks: u64, bytes: u64) -> String {
     match bytes {
         0 => count(blocks),
         bytes => format!("{}, {}", count(blocks), bytes_label(bytes)),

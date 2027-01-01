@@ -38,6 +38,10 @@ pub(super) fn Onboarding(
         Some(Wait::Attach) => core.with(|view| view.stack.attaching.clone()),
         _ => None,
     });
+    let detach = create_memo(move || match waits.get() {
+        Some(Wait::Detach) => core.with(|view| view.stack.detaching.clone()),
+        _ => None,
+    });
     view! {
         <Layers>
             <Frame fill_insets=true fill=ColorRole::Background />
@@ -75,6 +79,11 @@ pub(super) fn Onboarding(
                 <Show value={attach}>|attaching: ReadSignal<be_wasm_stack_api::Attaching>|
                     <ListItem grow=1.0>
                         <AttachCard core={core} attaching want={want} />
+                    </ListItem>
+                </Show>
+                <Show value={detach}>|detaching: ReadSignal<Detaching>|
+                    <ListItem grow=1.0>
+                        <DetachCard core={core} detaching />
                     </ListItem>
                 </Show>
                 <Show value={failure}>
@@ -270,6 +279,22 @@ fn AttachCard(
             on_again={|| ask_core(CoreCommand::CompareAgain)}
             on_switch={|| ask_core(CoreCommand::SwitchAccount)}
             on_cancel={|| ask_core(CoreCommand::CancelAttach)}
+        />
+    }
+}
+
+/// What detaching the account open from its server takes, and how far it is.
+#[component]
+fn DetachCard(core: Signal<RootView>, detaching: ReadSignal<Detaching>) -> NodeId {
+    view! {
+        <be_root_accounts_ui::DetachPage
+            of={signed_in_as(core)}
+            detaching={create_memo(move || detaching.get())}
+            free={create_memo(move || core.with(|view| view.free_storage))}
+            kept_in_browser={create_memo(move || core.with(|view| view.host.kept_in_browser))}
+            on_detach={|| ask_core(CoreCommand::Detach)}
+            on_again={|| ask_core(CoreCommand::DetachAgain)}
+            on_cancel={|| ask_core(CoreCommand::CancelDetach)}
         />
     }
 }

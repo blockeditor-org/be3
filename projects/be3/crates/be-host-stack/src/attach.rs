@@ -7,7 +7,7 @@ use be_block_store::ObjectStore;
 use be_block_type_host::attach::{self, Arrives, Lists, Names, NotAttached, Row, Survey, Why};
 use be_block_type_host::transfer::Asked;
 use be_sdk_type_api::{Change, Description};
-use be_wasm_stack_api::{ApartRow, AttachedRow, Lies, SharedBy, SharedIn, There};
+use be_wasm_stack_api::{ApartRow, AttachedRow, Lies, NotCarried, SharedBy, SharedIn, There};
 use uuid::Uuid;
 
 use crate::calls::{Ask, At, Unmade, call};
@@ -24,7 +24,7 @@ pub struct Local {
 
 impl Local {
     /// The stack it would run.
-    fn config(&self, beside: &Config) -> Config {
+    pub(crate) fn config(&self, beside: &Config) -> Config {
         Config {
             local: true,
             server_url: String::new(),
@@ -162,23 +162,11 @@ fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
             Arrives::Changed => Shown::Changed,
             Arrives::Deleted => Shown::Deleted,
             Arrives::Another { .. } => Shown::Another,
-            Arrives::Stays(Why::Unread) => Shown::Damaged,
-            Arrives::Stays(Why::Newer) => Shown::Newer,
-            Arrives::Stays(Why::Forged) => Shown::Forged,
-            Arrives::Stays(Why::Unsaved) => Shown::Unsaved,
-            Arrives::Stays(Why::SetAside) => Shown::SetAside,
-            Arrives::Stays(Why::BothWrote) => Shown::BothWrote,
-            Arrives::Stays(Why::Locked) => Shown::Locked,
+            Arrives::Stays(why) => Shown::Stays(not_carried(why)),
         },
         shared: row.shared.as_ref().map(|shared| SharedIn {
             name: (shared.name.clone()).filter(|_| row.block != Some(shared.block)),
-            by: match shared.owner {
-                Some(owner) if owner == peer.account() => SharedBy::You,
-                owner => {
-                    let name = owner.and_then(|owner| peer.contact_name(owner));
-                    name.map_or(SharedBy::Someone, SharedBy::Contact)
-                }
-            },
+            by: shared_by(shared.owner, peer),
         }),
         there: match (&row.there, row.arrives) {
             (Some(attach::There::In(name)), _) => Some(There::In(name.clone())),
@@ -190,6 +178,29 @@ fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
         },
         blocks: row.blocks,
         bytes: row.bytes,
+    }
+}
+
+/// Whose what `owner` owns is, to the account of `peer`.
+pub(crate) fn shared_by<S: ObjectStore>(owner: Option<Uuid>, peer: &Peer<S>) -> SharedBy {
+    match owner {
+        Some(owner) if owner == peer.account() => SharedBy::You,
+        owner => {
+            let name = owner.and_then(|owner| peer.contact_name(owner));
+            name.map_or(SharedBy::Someone, SharedBy::Contact)
+        }
+    }
+}
+
+pub(crate) fn not_carried(why: Why) -> NotCarried {
+    match why {
+        Why::Unread => NotCarried::Damaged,
+        Why::Newer => NotCarried::Newer,
+        Why::Forged => NotCarried::Forged,
+        Why::Unsaved => NotCarried::Unsaved,
+        Why::SetAside => NotCarried::SetAside,
+        Why::BothWrote => NotCarried::BothWrote,
+        Why::Locked => NotCarried::Locked,
     }
 }
 

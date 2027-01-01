@@ -30,11 +30,11 @@ use be_wasm_root_api::{
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
-    CoreView, CoreWait, GatewayToken, HostTask, HostedBlock, HostingStands, InvitationRow,
-    InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD, OpenableBlock,
-    OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
-    SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview, SignInFailed,
-    SyncState, UnsentEdit,
+    CoreView, CoreWait, Detaching, GatewayToken, HostTask, HostedBlock, HostingStands,
+    InvitationRow, InvitationState, Keeps, MemberRole, MemberRow, NewAccount, OTHER_BUILD,
+    OpenableBlock, OrganizationRow, OrganizationsListed, PairingApproval, ProfileRow, RoleChange,
+    SavingState, SecretCommand, ServerAccount, ServerError, SetAside, ShareAccess, SharePreview,
+    SignInFailed, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LINK, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
@@ -118,6 +118,9 @@ pub(crate) struct RootView {
     pub host: HostView,
     pub stack: CoreView,
     pub(crate) reaching: Reaching,
+    /// How many bytes more this device may keep, as its host said when the person was last asked to
+    /// detach an account.
+    pub(crate) free_storage: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -1041,6 +1044,17 @@ impl Root {
         }
     }
 
+    /// Shows how many bytes more this device may keep.
+    async fn measure_storage(self) {
+        if let Ok(free_storage) = host::free_storage().await {
+            let view = RootView {
+                free_storage,
+                ..self.core.borrow().clone()
+            };
+            self.show_core(view);
+        }
+    }
+
     /// Hears whether its host's system is short of memory (`host.memory-pressure`), for its
     /// life: while it is, the apps it idles stop at the next frame, which it asks for.
     async fn hear_memory_pressure(self) {
@@ -1723,7 +1737,11 @@ impl Root {
     /// its dialog while they show it.
     fn show_core(&self, view: RootView) {
         self.hear_links(&view.stack);
-        *self.core.borrow_mut() = view.clone();
+        let asks = |view: &RootView| matches!(view.stack.detaching, Some(Detaching::Asks(_)));
+        let was = std::mem::replace(&mut *self.core.borrow_mut(), view.clone());
+        if asks(&view) && !asks(&was) {
+            be_wasm_ops::guest::spawn(self.clone().measure_storage());
+        }
         if self.making_local.get() {
             let made = (view.stack.accounts.iter())
                 .any(|account| account.current && account.server.is_none());
@@ -2920,6 +2938,7 @@ enum Wait {
     Recovery,
     Unlock,
     Attach,
+    Detach,
     Session,
 }
 
@@ -2935,6 +2954,7 @@ fn waits_for(view: &RootView) -> Option<Wait> {
         Some(CoreWait::Recovery) => Some(Wait::Recovery),
         Some(CoreWait::Unlock) => Some(Wait::Unlock),
         Some(CoreWait::Attach) => Some(Wait::Attach),
+        Some(CoreWait::Detach) => Some(Wait::Detach),
         None if view.stack.choosing_session => Some(Wait::Session),
         None => None,
     }

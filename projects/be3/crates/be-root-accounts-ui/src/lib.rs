@@ -4,6 +4,7 @@ use beui::styled::*;
 use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
 mod attach;
+mod detach;
 mod keys;
 mod open_link;
 mod sign_in;
@@ -12,6 +13,7 @@ mod welcome;
 
 pub use attach::{AttachPage, AttachToPage};
 use be_wasm_stack_api::AttachedTo;
+pub use detach::DetachPage;
 pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
 pub use open_link::LinkPage;
 pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
