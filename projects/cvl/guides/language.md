@@ -27,7 +27,8 @@ atom   = name | "#" name | "." name | number | string | block | list [expr]
 - A block given to a parameter of type `() T` is passed on without being run, and `f(x) { ... } name { ... }` gives it
   more of them by name. `if(a) { b } else { c }` needs nothing else.
 - `"\(value)"` puts a value into text, through its type's `text`.
-- `#import("std")`, `#import("./file")` and `#file("./file")` (the file as text) are read while compiling.
+- `#import("std")`, `#import("./file")` and `#file("./file")` (the file as text) are read while compiling. After
+  `std := #import("std")`, `(List, Text) := std` takes names out of it too.
 
 Order doesn't matter at the top level of a file, and matters in a block.
 
