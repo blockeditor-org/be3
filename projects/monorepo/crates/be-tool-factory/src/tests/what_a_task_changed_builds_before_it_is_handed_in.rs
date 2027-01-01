@@ -14,7 +14,10 @@ fi
 #[test]
 fn what_a_task_changed_builds_before_it_is_handed_in() {
     let world = World::new();
-    world.git("orchestrator").run(&["switch", "-q", "main"]).unwrap();
+    world
+        .git("orchestrator")
+        .run(&["switch", "-q", "main"])
+        .unwrap();
     world.write("orchestrator", "scripts/buck", BUCK);
     world.write("orchestrator", A, "pub fn told() {}\n");
     world.write("orchestrator", B, "fn b() { a::told() }\n");
@@ -32,6 +35,7 @@ fn what_a_task_changed_builds_before_it_is_handed_in() {
     world.commit("ada", &branch, "fix: a");
     world.ok("ada", &["review", "1", "pass"]);
     let failed = world.command("ada", &["submit", "done"]).unwrap_err();
+    assert!(failed.contains("CI: projects/p/crates/a\n"), "{failed}");
     assert!(failed.contains("error: a is broken"), "{failed}");
     assert!(world.state().ready().is_empty());
 
@@ -42,7 +46,8 @@ fn what_a_task_changed_builds_before_it_is_handed_in() {
     let dirty = world.command("ada", &["submit", "done"]).unwrap_err();
     assert!(dirty.contains("not committed"), "{dirty}");
     git.run(&["checkout", "-q", "--", A]).unwrap();
-    git.run(&["switch", "-q", "--detach", "origin/main"]).unwrap();
+    git.run(&["switch", "-q", "--detach", "origin/main"])
+        .unwrap();
     let elsewhere = world.command("ada", &["submit", "done"]).unwrap_err();
     assert!(elsewhere.contains("no worktree"), "{elsewhere}");
 

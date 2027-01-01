@@ -21,7 +21,11 @@ fn names_are_told_apart_by_what_breaks_their_users() {
     let moved = [
         ("pub fn a() {}", "pub fn a(b: u32) {}", &["a"][..]),
         ("pub struct A;", "", &["A"]),
-        ("mod m { pub struct A; }", "mod m { pub struct A(u32); }", &["A"]),
+        (
+            "mod m { pub struct A; }",
+            "mod m { pub struct A(u32); }",
+            &["A"],
+        ),
         ("pub use m::A;", "", &["A", "m"]),
         (
             "pub struct A { pub b: u32 }",
