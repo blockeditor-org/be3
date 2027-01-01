@@ -135,8 +135,7 @@ pub fn TextInput(
     let disabled = disabled.memo();
     let masked = create_memo(move || kind.get().masked());
     let (area, menu_node) = (NodeRef::new(), NodeRef::new());
-    let browser =
-        CORE == Core::Html && !select_on_focus.get_untracked() && grows_to.is_none();
+    let browser = CORE == Core::Html && !select_on_focus.get_untracked() && grows_to.is_none();
     let element = store(RefCell::new(None));
     api.fill(TextInputApi(Input {
         state,

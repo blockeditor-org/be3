@@ -49,8 +49,9 @@ control's exact keys are in its code and tests. The patterns that span them:
   holds the sheet; a key never closes it (Escape does).
 - A single-line text input with no `on_submit` leaves Enter to what is around
   it: a dialog runs its confirm action on an Enter nothing took, unless that
-  action is disabled or destructive. A multiline area takes Tab to indent (an
-  item of a list with what is nested under it); Escape then Tab leaves it.
+  action is disabled or destructive. A `TextArea` takes Tab to indent (an
+  item of a list with what is nested under it); Escape then Tab leaves it. A
+  `TextInput` of several `lines` leaves Tab alone.
 - In a multiline text area Up and Down move through the rows on screen, so a
   wrapped line takes one press per row, keeping the column they started from
   (projects/be3/guides/beui/text.md, Text areas); Home and End go to the source line's ends,

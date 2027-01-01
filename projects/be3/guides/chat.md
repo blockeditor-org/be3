@@ -50,6 +50,17 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
 
 ## The editor
 
+- **Runs.** Messages in a row by one author are a run, under one line that says
+  who, when, and what there is to say of who signed them or of a late arrival
+  (`in_runs`, `Row::follows`). Another author, another such note, five quiet
+  minutes (`QUIET`), messages missing between or a new day starts one. The
+  first of a day has the day over it. The line of a run and each message are
+  items of the list on their own (`Line`).
+- **Acting on a message.** Each is a `ToolRow` (projects/be3/guides/beui/components.md,
+  Rows and tiles): its bar has the time, Reply, React, Copy text, and Edit and
+  Delete on one's own; React puts the five reactions in the bar's place, and
+  Escape or leaving the message takes them back. The sheet a held finger opens
+  has the same. An imported or removed one offers only what it can.
 - It opens on the newest page of the log (`PAGE`, 100 entries): a read from
   past the log's end names its length (`ContentProjection::log_size`), then it
   reads the page before it. Scrolled to its first message, "Earlier messages"
@@ -72,7 +83,7 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   refused shows on its message's row instead ("Not deleted: why", "Edit not
   saved", "Reaction not saved"), all of a message's in one line under it,
   with Dismiss.
-- **Who signed it.** Each row shows its verdict: "not verified" (a key no
+- **Who signed it.** The line over a run shows its verdict: "not verified" (a key no
   contact card vouches for), "key changed", "sent with an old key" (a key its
   author replaced before the server took it), "forged". A message its author
   deleted shows no row, unless the deletion's key is worth saying: "deleted
@@ -91,9 +102,9 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   from `drafts` to `carried` (`ChatContent::send`), by whichever of this
   account's editors is open, so one that closed before its append was
   answered leaves it to the next; a message may be attachments alone, which
-  has no text to edit. Each shows as a `BlockRow` under the message, typed
-  from the chat's children and references; one this account cannot read shows
-  a lock and "No access", not a button. The editor shows this account's
+  has no text to edit. Each shows under the message as its type's icon and its name, which open it,
+  typed from the chat's children and references; one this account cannot read
+  shows a lock and "No access", not a button. The editor shows this account's
   `drafts_of` as chips when it opens, so they survive a reload, and drops a
   chip whose block left the drafts. Removing a made chip takes the block out
   of `drafts` (`drop_draft`, which deletes it) only while it is still the

@@ -46,7 +46,13 @@ pub fn ToggleChip(
 ) -> NodeId {
     let accessibility = accessibility.unwrap_or_else(|| Prop::Static(Node::new(Role::Button)));
     view! {
-        <Toggle checked={pressed} label glyph role=Role::Button accessibility={accessibility}>|handle: ToggleHandle| {
+        <Toggle
+            checked={pressed}
+            label
+            glyph
+            role=Role::Button
+            accessibility={accessibility}
+        >|handle: ToggleHandle| {
             let ToggleHandle {
                 checked,
                 hovered,

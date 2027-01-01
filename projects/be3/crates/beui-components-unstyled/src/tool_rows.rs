@@ -105,19 +105,20 @@ where
         at_hand.set(false);
         None
     });
-    create_effect(move || match over_row.get() || over_bar.get() || keyed.get() {
-        true => {
-            left.stop();
-            at_hand.set(true);
-        }
-        false => left.start(Duration::ZERO),
-    });
+    create_effect(
+        move || match over_row.get() || over_bar.get() || keyed.get() {
+            true => {
+                left.stop();
+                at_hand.set(true);
+            }
+            false => left.start(Duration::ZERO),
+        },
+    );
     let built = create_signal(false);
     let shown = create_memo(move || acts.get() && !built.get() && at_hand.get());
     let key = item_key.clone();
-    let on_key = move |press: KeyPress| {
-        roving.navigate(&key, &press, Navigation::new(RovingLayout::Column))
-    };
+    let on_key =
+        move |press: KeyPress| roving.navigate(&key, &press, Navigation::new(RovingLayout::Column));
     view! {
         <ContextMenu
             items={view! {
@@ -181,7 +182,9 @@ fn hung_over(row: NodeRef, overhang: f32, inset: f32, window: Vec2) -> Rect {
     let Some(rect) = follow_window_rect(node) else {
         return Rect::NOTHING;
     };
-    let covered = node.enclosing_scroll().map_or(0.0, |scroll| scroll.covered.0);
+    let covered = node
+        .enclosing_scroll()
+        .map_or(0.0, |scroll| scroll.covered.0);
     let cut = visible_rect(node)
         .map(|seen| seen.top())
         .filter(|top| *top > rect.top());

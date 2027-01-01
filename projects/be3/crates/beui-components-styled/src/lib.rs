@@ -81,8 +81,8 @@ pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NameEnd;
 pub use beui_components_unstyled::Status;
-pub use beui_components_unstyled::provide_secret_text;
 pub use beui_components_unstyled::ToolRows;
+pub use beui_components_unstyled::provide_secret_text;
 pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{

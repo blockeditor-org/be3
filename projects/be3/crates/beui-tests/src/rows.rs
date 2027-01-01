@@ -882,7 +882,11 @@ pub fn ToolRowsFixture() -> NodeId {
     let report = create_memo(move || format!("Did: {}", done.get()));
     view! {
         <List spacing=Space::Md>
-            <TextInput value={create_signal(String::new())} label="Before" @test_id="tool_rows.before" />
+            <TextInput
+                value={create_signal(String::new())}
+                label="Before"
+                @test_id="tool_rows.before"
+            />
             <Frame width=Size::Custom(280.0) height=Size::Custom(160.0)>
                 <ToolRows keys={keys()} first={Some(2)} label="Rows">||
                     <Scroll @test_id="tool_rows.scroll">||

@@ -1538,9 +1538,7 @@ impl Stops {
         let (count, columns) = self.tiles(index);
         let column = tile % columns;
         match forward {
-            true if column + 1 < columns && tile + 1 < count => {
-                Some(Focus::Tile(index, tile + 1))
-            }
+            true if column + 1 < columns && tile + 1 < count => Some(Focus::Tile(index, tile + 1)),
             false if column > 0 => Some(Focus::Tile(index, tile - 1)),
             _ => Some(at),
         }

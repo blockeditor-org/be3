@@ -779,6 +779,14 @@ fn Links() -> NodeId {
                 <Link label="Unavailable" disabled=true />
             </List>
             <Text style=TextStyle::CAPTION>{followed}</Text>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <Text color=TextColor::Danger>"Not sent"</Text>
+                <TextButton
+                    label="Send again"
+                    on_click={move || followed.set("Sent again".to_owned())}
+                />
+            </List>
+            <Text style=TextStyle::CAPTION>"A few words that do something within a line."</Text>
         </List>
     }
 }
@@ -820,11 +828,17 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
                 <ActionRows />
             </Sample>
+            <Sample title="Rows with their tools over them" code={vec![NotesWithTools::SOURCE]}>
+                <NotesWithTools />
+            </Sample>
             <Sample title="Action tiles" code={vec![ActionTiles::SOURCE]}>
                 <ActionTiles />
             </Sample>
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
+            </Sample>
+            <Sample title="Toggle chips" code={vec![Likes::SOURCE]}>
+                <Likes />
             </Sample>
             <Sample title="Pressable content" code={vec![PressableRow::SOURCE]}>
                 <PressableRow />
@@ -1041,6 +1055,89 @@ fn ActionRows() -> NodeId {
     }
 }
 
+/// Rows that are read, whose tools hang over the one pointed at, and come as a sheet for a finger
+/// held on one.
+#[sample]
+#[component]
+fn NotesWithTools() -> NodeId {
+    const NOTES: [&str; 3] = [
+        "The draft went to Maya",
+        "Floor plans are in the shared folder",
+        "Call the printer before noon",
+    ];
+    const MARKS: [(&str, Glyph); 5] = [
+        ("Bell", ICON_BELL),
+        ("Star", ICON_STAR),
+        ("Done", ICON_CIRCLE_CHECK),
+        ("Later", ICON_CLOCK),
+        ("Book", ICON_BOOK_OPEN),
+    ];
+    let done = create_signal("Nothing done yet".to_owned());
+    let act = move |name: &str, note: usize| done.set(format!("{name}: {}", NOTES[note]));
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Frame width={Extent::at_most(360.0)}>
+                <ToolRows keys={(0..NOTES.len()).collect::<Vec<_>>()} label="Notes">||
+                    <List spacing=Space::None>
+                        <ForEach value={(0..NOTES.len()).collect::<Vec<_>>()}>|note: usize|
+                            <ToolRow
+                                item_key={note}
+                                label={NOTES[note]}
+                                menu={move || view! {
+                                    <MenuCaption label={NOTES[note]} />
+                                    <MenuGrid columns=5>
+                                        <ForEach
+                                            value={(0..MARKS.len()).collect::<Vec<_>>()}
+                                        >|mark: usize|
+                                            <MenuItem
+                                                label={MARKS[mark].0}
+                                                glyph={MARKS[mark].1}
+                                                on_click={move || act(MARKS[mark].0, note)}
+                                            />
+                                        </ForEach>
+                                    </MenuGrid>
+                                    <MenuItem
+                                        label="Copy text"
+                                        glyph=ICON_COPY
+                                        on_click={move || act("Copied", note)}
+                                    />
+                                    <MenuItem
+                                        label="Delete"
+                                        glyph=ICON_TRASH
+                                        danger=true
+                                        on_click={move || act("Deleted", note)}
+                                    />
+                                }}
+                                tools={move || view! {
+                                    <Toolbar label="What can be done with the note">||
+                                        <Button
+                                            label="Copy text"
+                                            glyph=ICON_COPY
+                                            icon_only=true
+                                            on_click={move || act("Copied", note)}
+                                        />
+                                        <Button
+                                            label="Delete"
+                                            glyph=ICON_TRASH
+                                            icon_only=true
+                                            @test_id={format!("demo.note.{note}.delete")}
+                                            on_click={move || act("Deleted", note)}
+                                        />
+                                    </Toolbar>
+                                }}
+                                @test_id={format!("demo.note.{note}")}
+                            >
+                                <Text>{NOTES[note]}</Text>
+                            </ToolRow>
+                        </ForEach>
+                    </List>
+                </ToolRows>
+            </Frame>
+            <Text style=TextStyle::CAPTION>{done}</Text>
+        </List>
+    }
+}
+
 /// Things to do beside each other: one Tab stop, which the arrows walk as they lie.
 #[sample]
 #[component]
@@ -1178,6 +1275,24 @@ fn PressableRow() -> NodeId {
 
 #[sample]
 #[component]
+fn Likes() -> NodeId {
+    let liked = create_signal(true);
+    let waved = create_signal(false);
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+            <ToggleChip
+                label="Liked"
+                glyph=beui::icons::ICON_HEART
+                pressed={liked}
+                @test_id="demo.toggle-chip"
+            />
+            <ToggleChip label="Waved" glyph=beui::icons::ICON_HAND pressed={waved} />
+        </List>
+    }
+}
+
+#[sample]
+#[component]
 fn PinToggle() -> NodeId {
     let pressed = create_signal(false);
     let pinned = create_memo(move || match pressed.get() {
@@ -1277,6 +1392,9 @@ pub(crate) fn InputsPage() -> NodeId {
             >
                 <NameInput />
             </Sample>
+            <Sample title="A message of several lines" code={vec![MessageInput::SOURCE]}>
+                <MessageInput />
+            </Sample>
             <Sample title="On-screen keyboard" code={vec![KeyboardInput::SOURCE]}>
                 <KeyboardInput />
             </Sample>
@@ -1302,6 +1420,54 @@ pub(crate) fn InputsPage() -> NodeId {
                 <LockedControls />
             </Sample>
         </ScrollPage>
+    }
+}
+
+/// A field that grows with its lines, with buttons in it. Enter sends, Shift+Enter starts a line.
+#[sample]
+#[component]
+fn MessageInput() -> NodeId {
+    let draft = create_signal(String::new());
+    let sent = create_signal("Nothing sent yet".to_owned());
+    let empty = create_memo(move || draft.with(|draft| draft.trim().is_empty()));
+    let send = move || {
+        if !empty.get_untracked() {
+            sent.set(format!("Sent: {}", draft.get_untracked()));
+            draft.set(String::new());
+        }
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <TextInput
+                value={draft}
+                placeholder="Message"
+                lines=5
+                leading={move || view! {
+                    <Button
+                        label="Attach"
+                        glyph=ICON_PAPERCLIP
+                        icon_only=true
+                        on_click={move || sent.set("Nothing to attach".to_owned())}
+                    />
+                }}
+                trailing={move || view! {
+                    <Button
+                        label="Send"
+                        glyph=ICON_SEND
+                        icon_only=true
+                        disabled={empty}
+                        role={move || match empty.get() {
+                            true => ButtonRole::Secondary,
+                            false => ButtonRole::Primary,
+                        }}
+                        on_click={send}
+                    />
+                }}
+                @test_id="demo.message"
+                on_submit={move |_| send()}
+            />
+            <Text style=TextStyle::CAPTION>{sent}</Text>
+        </List>
     }
 }
 

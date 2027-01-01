@@ -355,11 +355,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
             <MenuCaptionFace handle padding=PADDING_HORIZONTAL />
         },
         MenuRowKind::Grid(columns) => view! {
-            <MenuGridFace
-                separated={handle.separated}
-                columns
-                tile_padding=PADDING_VERTICAL
-            />
+            <MenuGridFace separated={handle.separated} columns tile_padding=PADDING_VERTICAL />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle named=true padding=PADDING_VERTICAL />
@@ -672,11 +668,7 @@ fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
             <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING />
         },
         MenuRowKind::Grid(columns) => view! {
-            <MenuGridFace
-                separated={handle.separated}
-                columns
-                tile_padding=SHEET_TILE_PADDING
-            />
+            <MenuGridFace separated={handle.separated} columns tile_padding=SHEET_TILE_PADDING />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle named=true padding=SHEET_TILE_PADDING />

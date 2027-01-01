@@ -77,8 +77,8 @@ pub fn TextInput(
         ),
         false => field_geometry(),
     };
-    let grows_to = several
-        .then(|| Prop::dynamic(move || room.get().px() + (lines - 1) as f32 * line.get()));
+    let grows_to =
+        several.then(|| Prop::dynamic(move || room.get().px() + (lines - 1) as f32 * line.get()));
     view! {
         <unstyled::TextInput
             api
