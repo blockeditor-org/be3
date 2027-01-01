@@ -9,8 +9,8 @@ use beui::TextCaret;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{
-    ClipItem, Key, KeyPress, NodeId, Overflow, PointerPress, ScrollGesture, TextLayout, TextScale,
-    Vec2,
+    ClipItem, Key, KeyPress, NodeId, Overflow, PointerPress, ScrollGesture, TextLayout, TextRun,
+    TextScale, Vec2,
 };
 
 use crate::keys::{TerminalInput, key_event, text_event};
@@ -62,7 +62,11 @@ impl Table {
 }
 
 fn cell(scale: f32, text_scale: TextScale) -> Option<Vec2> {
-    let block = lay_out_text("M", TEXT.font(text_scale), TextLayout::DEFAULT, scale)?;
+    let block = lay_out_text(
+        &[TextRun::new("M", TEXT.font(text_scale))],
+        TextLayout::DEFAULT,
+        scale,
+    )?;
     let cell = Vec2::new(block.lines().first()?.rect.max.x, block.size().y);
     (cell.x > 0.0 && cell.y > 0.0).then_some(cell)
 }

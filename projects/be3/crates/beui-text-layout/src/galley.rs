@@ -119,8 +119,6 @@ struct GalleyData {
     text: Rc<str>,
     font: FontId,
     size: Vec2,
-    line_height: f32,
-    baseline: f32,
     pixel_bounds: [f32; 4],
     pixels_per_point: f32,
     glyphs: Vec<Glyph>,
@@ -149,8 +147,12 @@ impl Wraps {
     }
 }
 
+#[derive(Clone)]
 pub struct GalleyLine {
     pub top: f32,
+    pub height: f32,
+    /// How far below its top the line's letters stand.
+    pub baseline: f32,
     pub range: Range<usize>,
     pub cursors: Vec<(usize, f32)>,
 }
@@ -191,8 +193,6 @@ impl Galley {
         text: &str,
         font: FontId,
         size: Vec2,
-        line_height: f32,
-        baseline: f32,
         glyphs: Vec<Glyph>,
         lines: Vec<GalleyLine>,
         pixels_per_point: f32,
@@ -205,8 +205,6 @@ impl Galley {
             text,
             font,
             size,
-            line_height,
-            baseline,
             glyphs,
             lines,
             Wraps::ANY,
@@ -214,8 +212,8 @@ impl Galley {
         )
     }
 
-    /// The galley a rich layout of one string in one font made, laid over `strut`'s line.
-    pub fn of_rich(text: &str, strut: &Galley, rich: &RichLayout, pixels_per_point: f32) -> Self {
+    /// The galley a rich layout of nothing but text made, whose own font is `font`.
+    pub fn of_rich(text: &str, font: FontId, rich: &RichLayout, pixels_per_point: f32) -> Self {
         let mut glyphs = Vec::new();
         let mut lines = Vec::with_capacity(rich.lines.len());
         for line in &rich.lines {
@@ -249,16 +247,16 @@ impl Galley {
             }
             lines.push(GalleyLine {
                 top: line.top,
+                height: line.height,
+                baseline: line.baseline,
                 range: line.range.clone(),
                 cursors,
             });
         }
         Self::split(
             text,
-            strut.font(),
+            font,
             rich.size,
-            strut.line_height(),
-            strut.baseline(),
             glyphs,
             lines,
             rich.wraps(),
@@ -270,8 +268,6 @@ impl Galley {
         text: &str,
         font: FontId,
         size: Vec2,
-        line_height: f32,
-        baseline: f32,
         glyphs: Vec<Glyph>,
         lines: Vec<GalleyLine>,
         wraps: Wraps,
@@ -282,8 +278,6 @@ impl Galley {
                 text: text.into(),
                 font,
                 size,
-                line_height,
-                baseline,
                 pixel_bounds: pixel_bounds(&glyphs),
                 pixels_per_point,
                 glyphs,
@@ -308,20 +302,10 @@ impl Galley {
                 text: Rc::clone(&inner.text),
                 font: inner.font,
                 size: inner.size,
-                line_height: inner.line_height,
-                baseline: inner.baseline,
                 pixel_bounds: pixel_bounds(&glyphs),
                 pixels_per_point,
                 glyphs,
-                lines: inner
-                    .lines
-                    .iter()
-                    .map(|line| GalleyLine {
-                        top: line.top,
-                        range: line.range.clone(),
-                        cursors: line.cursors.clone(),
-                    })
-                    .collect(),
+                lines: inner.lines.clone(),
                 wraps: inner.wraps,
             }),
         }
@@ -333,8 +317,8 @@ impl Galley {
             || (left.text == right.text
                 && left.font == right.font
                 && left.size == right.size
-                && left.line_height == right.line_height
-                && left.baseline == right.baseline
+                && self.line_height() == other.line_height()
+                && self.baseline() == other.baseline()
                 && left.pixels_per_point == right.pixels_per_point
                 && left.glyphs.len() == right.glyphs.len()
                 && left
@@ -348,6 +332,7 @@ impl Galley {
         &self.inner.text
     }
 
+    /// The font of the text, which one of several runs has of its first.
     pub fn font(&self) -> FontId {
         self.inner.font
     }
@@ -364,12 +349,14 @@ impl Galley {
         self.inner.size
     }
 
+    /// How high its first line is, as each is of a text in one font.
     pub fn line_height(&self) -> f32 {
-        self.inner.line_height
+        self.inner.lines.first().map_or(0.0, |line| line.height)
     }
 
+    /// How far below its top the letters of its first line stand.
     pub fn baseline(&self) -> f32 {
-        self.inner.baseline
+        self.inner.lines.first().map_or(0.0, |line| line.baseline)
     }
 
     pub fn line_rects(&self, origin: Pos2) -> Vec<Rect> {
@@ -380,10 +367,7 @@ impl Galley {
                 let top = origin.y + line.top;
                 Rect::from_min_max(
                     pos2(origin.x + line.x(line.range.start), top),
-                    pos2(
-                        origin.x + line.x(line.range.end),
-                        top + self.inner.line_height,
-                    ),
+                    pos2(origin.x + line.x(line.range.end), top + line.height),
                 )
             })
             .filter(|rect| rect.width() > 0.0)
@@ -400,12 +384,9 @@ impl Galley {
                     bytes: line.range.clone(),
                     rect: Rect::from_min_max(
                         pos2(left, line.top),
-                        pos2(
-                            line.x(line.range.end).max(left),
-                            line.top + self.inner.line_height,
-                        ),
+                        pos2(line.x(line.range.end).max(left), line.top + line.height),
                     ),
-                    baseline: line.top + self.inner.baseline,
+                    baseline: line.top + line.baseline,
                 }
             })
             .collect()
@@ -452,7 +433,7 @@ impl Galley {
                 let top = origin.y + line.top;
                 Some(Rect::from_min_max(
                     pos2(origin.x + line.x(start), top),
-                    pos2(origin.x + line.x(end), top + self.inner.line_height),
+                    pos2(origin.x + line.x(end), top + line.height),
                 ))
             })
             .collect()
@@ -486,7 +467,7 @@ impl Galley {
         self.inner
             .lines
             .iter()
-            .find(|line| y < line.top + self.inner.line_height)
+            .find(|line| y < line.top + line.height)
             .or_else(|| self.inner.lines.last())
     }
 }

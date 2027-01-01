@@ -24,22 +24,20 @@ pub(crate) mod painter {
 
     /// The browser lays text out in CSS pixels, whatever a display's scale.
     pub(crate) fn lay_out_text(
-        text: &str,
-        font: beui_types::FontId,
+        runs: &[beui_types::TextRun],
         layout: beui_types::TextLayout,
         _scale: f32,
     ) -> Option<TextBlock> {
-        beui_core_html::text_block::lay_out_text(text, font, layout)
+        beui_core_html::text_block::lay_out_text(runs, layout)
     }
 
     pub(crate) fn lay_out(
         _painter: &Painter,
-        text: &str,
-        font: beui_types::FontId,
+        runs: &[beui_types::TextRun],
         layout: beui_types::TextLayout,
     ) -> TextBlock {
-        beui_core_html::text_block::lay_out_text(text, font, layout)
-            .unwrap_or_else(|| TextBlock::empty(text, font, layout))
+        beui_core_html::text_block::lay_out_text(runs, layout)
+            .unwrap_or_else(|| TextBlock::empty(runs, layout))
     }
 
     pub(crate) fn draw_text(
