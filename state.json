@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -237,10 +237,14 @@
       "builder": null,
       "after": [],
       "hold": null,
-      "stage": "queued",
-      "since": 1798763846,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798763852,
+      "review": {
+        "commit": "05754a0ce994fe502c8c48cd26493f1d95029f18",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "05754a0ce994fe502c8c48cd26493f1d95029f18",
       "report": "",
       "returned": null
     }
