@@ -377,7 +377,8 @@ projects/be3/crates/be-command-text is the one to copy, and be-command-example-c
   (`next`), and `finish` refuses what is left. `command::text` reads standard input for `-`. A
   command opens no files: the shell does.
 - Read a block with `editor.content(block)` and `content.load().await`, which answers once it is
-  there, or why it will not be. Refuse to change one that is not `editable()`.
+  there, or why it will not be, and what the graph knows with `editor.blocks(query).load().await`.
+  Refuse to change a block that is not `editable()`.
 - `run` ending with `Ok` exits 0, once the stack took every edit it made; an `Err` is printed on
   standard error and exits 1. `std::process::exit` leaves with any other code, without waiting for the
   edits. `be` then waits for the server to take them, and fails if it did not.

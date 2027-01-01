@@ -1544,6 +1544,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-command-database"
+version = "0.1.0"
+dependencies = [
+ "be-sdk",
+ "be-type-database",
+ "uuid",
+]
+
+[[package]]
 name = "be-command-example-counter"
 version = "0.1.0"
 dependencies = [

@@ -67,5 +67,10 @@
       "module": "database_types.wasm"
     }
   },
+  "commands": {
+    "module": "database_commands.wasm",
+    "on": ["database", "view"],
+    "help": "A database's columns (or those of a view's):\n  fields                              Its fields, and each choice's colour, icon, whether\n                                      it closes a row and which is the default\n  option FIELD OPTION [SETTING=VALUE]... [--new]\n                                      Change a choice, or add it with --new: color=blue,\n                                      icon=done, closed=yes, default=yes, name=NEW,\n                                      after=OPTION or first=yes\n  add-column NAME TYPE [--options A,B] [--links DATABASE] [--multiple] [--inverse NAME]\n                                      TYPE is text, number, enum, boolean, date, datetime,\n                                      color, block or relation"
+  },
   "entry_point": "database.wasm"
 }

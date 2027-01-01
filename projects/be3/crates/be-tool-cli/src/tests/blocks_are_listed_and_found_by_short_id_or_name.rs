@@ -111,10 +111,6 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
             .expect_err("a row's page takes only the text verbs");
         assert!(refused.contains("a row's page takes cat"), "{refused}");
     }
-    let refused = run(&tracker, &format!("{id} set --new"))
-        .await
-        .expect_err("--new is option's alone");
-    assert!(refused.contains("--new goes with option"), "{refused}");
     assert!(
         run(&tracker, &format!("{id} page"))
             .await

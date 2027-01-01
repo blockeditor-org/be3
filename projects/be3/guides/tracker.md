@@ -69,10 +69,10 @@ be a1f3 terminal-host                   projects/be3/guides/terminal.md
 ```
 
 What `be` has no verb for after a target is the command of the app of the target's type, such as
-the text block's `cat`: a program of that app, which `be` runs on the block with what was typed as
-it was typed, its standard input and its exit code (projects/be3/guides/adding_an_app.md, Commands;
-projects/be3/guides/apps/runtime.md, Headless). `be help` prints what every app's take, `be help TARGET`
-what one block does. `be`'s verbs and the databases' are built in, as is a row's `page`.
+the text block's `cat` or a database's `fields`, `option` and `add-column`: a program of that app,
+which `be` runs on the block with what was typed as it was typed, its standard input and its exit
+code (projects/be3/guides/adding_an_app.md, Commands; projects/be3/guides/apps/runtime.md, Headless). `be help` prints what every app's take, `be help TARGET`
+what one block does. `be`'s verbs are built in, as are a database's other ones and a row's.
 
 `--json`, before the target or with a verb of `be`'s, prints JSON. A target is a full id, the last eight hex digits `be ls` prints, or a
 name, resolved by `Tracker::find`. Field values match option names, row titles or row ids,

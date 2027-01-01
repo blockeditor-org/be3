@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::blocks::Entry;
-use crate::tracker::{Assignment, Body, Filter, NewColumn, PlainText, RowView, Tracker};
+use crate::tracker::{Assignment, Body, Filter, PlainText, RowView, Tracker};
 use be_type_terminal::TerminalContent;
 
 const INTRODUCTION: &str = "\
@@ -57,15 +57,6 @@ A database (or a view of one):
   rows [FILTER]...                    Its rows; FILTER is FIELD=VALUE, FIELD!=VALUE or FIELD~TEXT
   new TITLE [FIELD=VALUE]... [--body TEXT]
                                       Add a row, with a page when --body is given
-  fields                              Its fields, and each choice's colour, icon, whether
-                                      it closes a row and which is the default
-  option FIELD OPTION [SETTING=VALUE]... [--new]
-                                      Change a choice, or add it with --new: color=blue,
-                                      icon=done, closed=yes, default=yes, name=NEW,
-                                      after=OPTION or first=yes
-  add-column NAME TYPE [--options A,B] [--links DATABASE] [--multiple] [--inverse NAME]
-                                      TYPE is text, number, enum, boolean, date, datetime,
-                                      color, block or relation
   import FILE [--page COLUMN]         Add a row for each line of a CSV file, such as
                                       Linear's export (Title, Description, ...)
   pull-request EVENT-FILE             Move the rows of this database a GitHub pull
@@ -152,10 +143,8 @@ pub struct Options {
     pub page: Option<String>,
     pub prefix: Option<String>,
     pub within: Option<String>,
-    pub column: NewColumn,
     pub command: Vec<String>,
     pub watch: Option<u64>,
-    pub new: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,7 +182,7 @@ const COMMANDS: [&str; 6] = ["ls", "whoami", "help", "new-database", "upload", "
 
 /// The verbs `be` has for a target itself, whatever its type: an app's command named as one of
 /// them is never reached.
-const VERBS: [&str; 18] = [
+const VERBS: [&str; 15] = [
     "ls",
     "info",
     "help",
@@ -207,9 +196,6 @@ const VERBS: [&str; 18] = [
     "row",
     "rows",
     "new",
-    "fields",
-    "option",
-    "add-column",
     "import",
     "pull-request",
 ];
@@ -270,8 +256,6 @@ pub fn parse(
                 };
                 options.watch = Some(seconds);
             }
-            "--multiple" => options.column.multiple = true,
-            "--new" => options.new = true,
             "--append" => {
                 return Err("--append is gone; `be ROW page append TEXT`".to_owned());
             }
@@ -279,16 +263,6 @@ pub fn parse(
             "--page" => options.page = Some(value()?),
             "--prefix" => options.prefix = Some(value()?),
             "--in" => options.within = Some(value()?),
-            "--links" => options.column.links = Some(value()?),
-            "--inverse" => options.column.inverse = value()?,
-            "--options" => {
-                options.column.options = value()?
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|option| !option.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-            }
             flag if flag.starts_with("--") => return Err(format!("unknown option {flag}")),
             _ => positional.push(argument),
         }
@@ -323,9 +297,6 @@ pub async fn run<S: ObjectStore>(
     tracker: &Tracker<S>,
     invocation: &Invocation,
 ) -> Result<Outcome, String> {
-    if invocation.options.new && invocation.verb != "option" {
-        return Err("--new goes with option: `be DATABASE option FIELD OPTION --new`".to_owned());
-    }
     let Some(target) = &invocation.target else {
         if invocation.verb == "sync" {
             return sync(tracker, None, invocation).await;
@@ -350,7 +321,10 @@ pub async fn run<S: ObjectStore>(
         return row_verb(tracker, database, invocation).await;
     }
     if invocation.verb.is_empty() {
-        return match crate::apps::commands(entry.block_type).is_some() {
+        // A database alone lists its rows, which `be` does itself.
+        let rows = (invocation.arguments.iter()).all(|argument| argument == "--json")
+            && tracker.database_of(&entry).await.is_ok();
+        return match !rows && crate::apps::commands(entry.block_type).is_some() {
             true => Ok(Outcome::Commands {
                 entry,
                 arguments: invocation.arguments.clone(),
@@ -361,7 +335,8 @@ pub async fn run<S: ObjectStore>(
     block_verb(tracker, &entry, invocation).await
 }
 
-/// `invocation` of a block whose type's app has no commands, and of no verb of `be`'s.
+/// `invocation` of no verb of `be`'s, of a block whose type's app has no commands or which is a
+/// database named alone.
 async fn bare<S: ObjectStore>(
     tracker: &Tracker<S>,
     entry: &Entry,
@@ -652,38 +627,6 @@ async fn block_verb<S: ObjectStore>(
             let row = tracker.create(database, title, &assignments, body).await?;
             print(shown(&row, json))
         }
-        ("fields", Some(database)) => print(tracker.fields(database).await?.join("\n")),
-        ("option", Some(database)) => {
-            let [field, option, settings @ ..] = arguments.as_slice() else {
-                return Err(format!(
-                    "usage: be {} option FIELD OPTION [SETTING=VALUE]...",
-                    entry.short
-                ));
-            };
-            let added = tracker
-                .set_option(
-                    database,
-                    field,
-                    option,
-                    &assignments(settings)?,
-                    invocation.options.new,
-                )
-                .await?;
-            let fields = tracker.fields(database).await?.join("\n");
-            print(match added {
-                Some(added) => format!("{added}\n{fields}"),
-                None => fields,
-            })
-        }
-        ("add-column", Some(database)) => {
-            let [name, kind] = arguments.as_slice() else {
-                return Err(format!("usage: be {} add-column NAME TYPE", entry.short));
-            };
-            tracker
-                .add_column(database, name, kind, &invocation.options.column)
-                .await?;
-            print(tracker.fields(database).await?.join("\n"))
-        }
         ("import", Some(database)) => {
             let file = arguments
                 .first()
@@ -758,7 +701,7 @@ async fn takes<S: ObjectStore>(tracker: &Tracker<S>, entry: &Entry, verb: &str) 
         entry.short,
         entry.kind(),
         match tracker.database_of(entry).await {
-            Ok(_) => "rows, row, new, fields, option, add-column, import, pull-request, ",
+            Ok(_) => "rows, row, new, import, pull-request, ",
             Err(_) => "",
         },
         match crate::apps::has_plain_file(entry.block_type) {
