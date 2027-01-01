@@ -92,20 +92,22 @@ pub(super) fn LockCard(state: Signal<LockState>, shown_at: Signal<Duration>) -> 
 
 /// The date and time where the device is, to the minute, ticking over as each minute starts and as
 /// the device goes to another time zone.
-fn clock() -> ReadSignal<DateTime> {
+fn clock() -> Memo<DateTime> {
     const SECONDS_PER_MINUTE: u64 = 60;
     let until_next_minute = move || {
         let into = beui::reactive::wall_clock().as_secs() % SECONDS_PER_MINUTE;
         Duration::from_secs(SECONDS_PER_MINUTE - into)
     };
-    let clock = create_signal(untrack(beui::clock::now));
-    create_effect(move || clock.set(beui::clock::now()));
+    let minute = create_signal(0_u64);
     let ticking = create_timer(move || {
-        clock.set(beui::clock::now());
+        minute.update(|minute| *minute += 1);
         Some(until_next_minute())
     });
     ticking.start(until_next_minute());
-    clock.read_only()
+    create_memo(move || {
+        minute.track();
+        beui::clock::now()
+    })
 }
 
 /// "Try again in N s" while the host makes the person wait after failed passwords (`retry-at`,

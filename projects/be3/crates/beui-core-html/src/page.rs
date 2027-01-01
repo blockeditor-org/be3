@@ -232,6 +232,8 @@ pub fn utc_offset() -> i32 {
 pub(crate) fn follow_time_zone() {
     #[cfg(target_arch = "wasm32")]
     {
+        use beui_reactive::Set;
+
         let (held, now) = (
             signals().utc_offset,
             beui_web_input::time_zone::utc_offset(),
@@ -284,6 +286,7 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
         }
     };
     report();
+    follow_time_zone();
     signals
         .share_sheet
         .set(beui_web_input::share::has_share_sheet());

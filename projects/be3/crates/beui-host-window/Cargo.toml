@@ -18,6 +18,7 @@ beui-layer-drive = { path = "../beui-layer-drive" }
 beui-layer-space = { path = "../beui-layer-space" }
 beui-layer-xr = { path = "../beui-layer-xr" }
 be-lib-window-dummy = { path = "../be-lib-window-dummy" }
+be-lib-window-services = { path = "../be-lib-window-services" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 beui-runner = { path = "../beui-runner" }
 pollster.workspace = true
@@ -35,7 +36,12 @@ wasm-bindgen-futures.workspace = true
 web-sys = { workspace = true, features = ["Document", "Event", "EventTarget", "Location", "Url", "UrlSearchParams", "Window"] }
 
 [target.'cfg(all(target_arch = "wasm32", not(beui_html)))'.dependencies]
+beui-core = { path = "../beui-core" }
 beui-host = { path = "../beui-host", features = ["web"] }
+beui-web-input = { path = "../beui-web-input" }
+
+[dev-dependencies]
+be-lib-window-conformance = { path = "../be-lib-window-conformance" }
 
 [lints]
 workspace = true
