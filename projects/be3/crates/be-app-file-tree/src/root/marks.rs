@@ -10,14 +10,14 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::block_menu::ask_to_move;
-use be_sdk_beui::{AccessLevel, OpenRequest};
+use be_sdk_beui::{AccessLevel, Editor, OpenRequest};
 use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::Sort;
 use super::menu::{RowTools, menu_block, restore};
 use super::rows::{Row, RowKey, access_hint, access_marker};
-use super::ui::row_test_id;
+use super::ui::{row_test_id, shown_section};
 
 const SHOWN: usize = 2;
 
@@ -45,15 +45,16 @@ enum Mark {
 
 impl Mark {
     /// Those of `row` on the page of `section`, if it is one's, the most telling first.
-    fn of(row: &Row, section: Option<FilesSection>) -> Vec<Self> {
+    fn of(editor: Editor, row: &Row, section: Option<FilesSection>) -> Vec<Self> {
         let offered = match row.key {
             RowKey::Offer(id) => Some(Self::Review(id)),
             _ => None,
         };
         let restores = row.marked_deleted && row.can_edit;
         let unfiled = section == Some(FilesSection::Unfiled) && row.can_delete;
-        // What can't be opened at all says so under its name.
-        let access = row.id.map(|_| row.access);
+        // What can't be opened at all says so under its name, and a section's page is no block to a person.
+        let access = shown_section(editor, row).is_none().then_some(row.access);
+        let access = access.filter(|_| row.id.is_some());
         let access = access.filter(|access| access.can_join() && access_marker(*access).is_some());
         let shares = row.sets_access && row.access.can_manage();
         let tags = match &row.tags[..] {
@@ -110,7 +111,7 @@ pub(crate) fn Marks(
     let marks = create_memo(move || {
         row.with(|row| {
             row.as_ref()
-                .map(|row| Mark::of(row, section))
+                .map(|row| Mark::of(tools.editor, row, section))
                 .unwrap_or_default()
         })
     });

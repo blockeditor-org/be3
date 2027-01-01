@@ -204,7 +204,7 @@ fn PageTop(
                                     >
                                         <ListItem grow=1.0><Title tools /></ListItem>
                                         <Arranging tools menu grid />
-                                                                                <NewButton tools adds wide=false />
+                                        <NewButton tools adds wide=false />
                                     </List>
                                 </List>
                             },
