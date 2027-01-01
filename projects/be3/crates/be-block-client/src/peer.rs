@@ -4327,7 +4327,9 @@ impl<S: ObjectStore> Peer<S> {
                     (asked.iter().map(|block| self.refs.summary(*block))).collect();
                 held.ok_or(error)?
             }
-            answered => answered?,
+            answered => (answered?.into_iter())
+                .map(|summary| self.summary_with_outbox(summary))
+                .collect(),
         };
         known.extend(own.iter().filter_map(|block| self.refs.summary(*block)));
         Ok(known)

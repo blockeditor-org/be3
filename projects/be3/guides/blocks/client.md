@@ -858,14 +858,17 @@ sends it. `Peer::write` does both.
   into the place it has. My files and Unfiled are each account's own: what
   lies in them goes into the account's where those are empty or it came from
   there, else into a workspace made for it, whose id is worked out from the local
-  account, so a second attach finds it, or makes the next one where it was deleted or is another's.
+  account, so a second attach finds it. Only one that lies as it was made is gone on with: where the
+  workspace is not at the top, or the folder for loose things not in it, or either is another's, the
+  next id is taken, up to `PLACES` of them.
   Whose a block is that something goes onto or into is read from its signed logs
   (`Peer::signed_onto`), never from its summary, and so is who else reads it
   (`Peer::shared_at`), which its row tells whoever owns it (`Row::shared`). A My files or Unfiled
   that is another's by its log takes nothing.
   What a block brings is `Peer::brings`: its commits, what it holds for good
   (`Table::ForGood`: a repository's versions, which none of its commits names),
-  its name where no commit holds that, and its signed log as imported history, each
+  its name where no commit holds that (the local account has it as new until the server took it:
+  `Defining::from`), and its signed log as imported history, each
   entry under an id worked out from its own, so one sent twice is there once. A
   log's entries name each other by place, so one that went on on both sides has no
   order to be merged in. That, a block that doesn't read, with what lies in it, one

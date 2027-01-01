@@ -8,7 +8,9 @@ async fn a_new_name_of_a_block_without_content_is_carried() {
     let harness = Harness::start().await;
     let owner = personal(&harness, "owner@example.com").await;
     let (refs, store) = (refs::RefsDb::memory(), MemoryStore::new());
-    let local = local_peer_with(Uuid::now_v7(), Uuid::now_v7(), &refs, &store);
+    let (account, organization) = (Uuid::now_v7(), Uuid::now_v7());
+    let open = || local_peer_with(account, organization, &refs, &store);
+    let local = open();
     let team = workspace(&local, "Team").await;
     let name = async |peer: &Peer<MemoryStore>, name: &str| {
         let named = |metadata: &mut be_block_content::BlockMetadata| {
@@ -19,7 +21,7 @@ async fn a_new_name_of_a_block_without_content_is_carried() {
     let device = harness.device(&owner, &refs, &store).await;
     let phone = harness.second(&owner).await;
     let named = async || {
-        carry(&local, &device, &[(team, BlockParent::Root)])
+        carry(&open(), &device, &[(team, BlockParent::Root)])
             .await
             .unwrap();
         device.drain(|_| false).await.unwrap();
