@@ -9,6 +9,8 @@ pub const HEADLESS_SCREEN: &str = "BEUI_HEADLESS_SCREEN";
 /// The headless platform's displays, WIDTHxHEIGHT[@SCALE] each, comma-separated, laid left to
 /// right: the main window is the first's, and a window placed on another opens at its size.
 pub const HEADLESS_DISPLAYS: &str = "BEUI_HEADLESS_DISPLAYS";
+/// Set to 1, the headless platform opens top-level windows on request, as a phone does.
+pub const HEADLESS_TOP_LEVELS: &str = "BEUI_HEADLESS_TOP_LEVELS";
 /// The headless platform stands in for an e-paper tablet: a touchscreen with no keyboard.
 pub const HEADLESS_EPAPER: &str = "BEUI_HEADLESS_EPAPER";
 pub const HEADLESS_CLOCK: &str = "BEUI_HEADLESS_CLOCK";
@@ -45,6 +47,8 @@ pub enum Base {
         screen: Option<Vec2>,
         /// Its displays, left to right: none for a platform with only its window.
         displays: Vec<WindowSize>,
+        /// Whether it opens top-level windows on request, as a phone does.
+        top_levels: bool,
         epaper: bool,
         pinned_clock: bool,
     },
@@ -192,11 +196,12 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
                 window.scale,
             ));
         }
-        let epaper = match var(HEADLESS_EPAPER).as_deref() {
-            None => false,
-            Some("1") => true,
-            Some(other) => return Err(format!("{HEADLESS_EPAPER} takes 1, not {other}")),
+        let set = |variable: &str| match var(variable).as_deref() {
+            None => Ok(false),
+            Some("1") => Ok(true),
+            Some(other) => Err(format!("{variable} takes 1, not {other}")),
         };
+        let (top_levels, epaper) = (set(HEADLESS_TOP_LEVELS)?, set(HEADLESS_EPAPER)?);
         let pinned_clock = match var(HEADLESS_CLOCK).as_deref() {
             None | Some("real") => false,
             Some("pinned") => true,
@@ -210,6 +215,7 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
             window,
             screen,
             displays,
+            top_levels,
             epaper,
             pinned_clock,
         }
@@ -218,6 +224,7 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
             HEADLESS_WINDOW,
             HEADLESS_SCREEN,
             HEADLESS_DISPLAYS,
+            HEADLESS_TOP_LEVELS,
             HEADLESS_EPAPER,
         ] {
             if var(variable).is_some() {

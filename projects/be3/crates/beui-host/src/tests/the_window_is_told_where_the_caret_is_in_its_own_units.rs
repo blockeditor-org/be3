@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -10,9 +9,9 @@ use beui_runner::renderer::Loaded;
 struct Window(Vec<Option<Rect>>);
 
 impl PlatformHandle for Window {
-    fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, _shown: &WindowState) {
         self.0
-            .push(window.requests.ime.as_ref().map(|area| area.cursor));
+            .push(state.requests.ime.as_ref().map(|area| area.cursor));
     }
 }
 
@@ -49,7 +48,7 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         .set_pixels_per_point(Some(3.0));
     let mut window = Window(Vec::new());
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(runner.context().pixels_per_point(), 3.0);
     assert_eq!(
         std::mem::take(&mut window.0),
@@ -57,14 +56,14 @@ fn the_window_is_told_where_the_caret_is_in_its_own_units() {
         "the caret is in the window's units, twice its points at a zoom of 2"
     );
 
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert!(
         std::mem::take(&mut window.0).is_empty(),
         "an unchanged window is not told again"
     );
 
     runner.context().simulation().set_pixels_per_point(None);
-    runner.frame(&mut window, SafeArea::default());
+    runner.frame(&mut window);
     assert_eq!(
         std::mem::take(&mut window.0),
         [Some(Rect::from_min_max(pos2(12.0, 10.0), pos2(13.0, 20.0)))],

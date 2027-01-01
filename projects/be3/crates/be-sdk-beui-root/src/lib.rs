@@ -820,7 +820,8 @@ impl BeuiSurface {
             right: self.safe_area.right * raster,
             bottom: self.safe_area.bottom * raster,
         };
-        let frame = self.runner.frame(&mut window, safe_area);
+        self.runner.windows()[0].reports.covered(safe_area);
+        let frame = self.runner.frame(&mut window);
         self.runner.present();
         if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);

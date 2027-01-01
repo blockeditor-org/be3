@@ -276,7 +276,10 @@ export_file(
 export_file(
     name = "android-res",
     src = "android/res",
-    visibility = ["//projects/be3/crates/be-tool-launcher:"],
+    visibility = [
+        "//projects/be3/crates/be-tool-launcher:",
+        "//projects/be3/crates/beui-demo:",
+    ],
 )
 
 # be-host with its apps installed under /usr/local (or the prefix given after

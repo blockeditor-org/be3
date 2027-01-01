@@ -1,7 +1,6 @@
 use super::*;
 use crate::ClipItem;
 use crate::clipboard::formats;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::clip::Clip;
@@ -32,10 +31,10 @@ impl PlatformHandle for Recording {
         self.0.update(|log| log.push("pick".to_owned()));
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        if window.requests.cursor != shown.requests.cursor {
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, shown: &WindowState) {
+        if state.requests.cursor != shown.requests.cursor {
             self.0
-                .update(|log| log.push(format!("cursor {:?}", window.requests.cursor)));
+                .update(|log| log.push(format!("cursor {:?}", state.requests.cursor)));
         }
     }
 }
@@ -75,7 +74,7 @@ fn the_runner_tells_the_platform_only_what_changed() {
     let mut runner = Runner::new(context(), Box::new(Typing { frames: 0, typed }));
     let mut platform = Recording(log);
     assert!(
-        runner.frame(&mut platform, SafeArea::default()).is_none(),
+        runner.frame(&mut platform).is_none(),
         "nothing is drawn before the renderers are loaded"
     );
     let loaded = Loaded {
@@ -86,18 +85,14 @@ fn the_runner_tells_the_platform_only_what_changed() {
         .start(loaded, Setup::new(Waker::new(|| {})))
         .expect("the renderer loads");
 
-    let frame = runner
-        .frame(&mut platform, SafeArea::default())
-        .expect("a loaded runner draws");
+    let frame = runner.frame(&mut platform).expect("a loaded runner draws");
     assert_eq!(
         log.update(std::mem::take),
         ["copy copied", "paste [\"text/plain\"]", "cursor Text"]
     );
     assert!(frame.deferred, "the pasted text waits for the next frame");
 
-    runner
-        .frame(&mut platform, SafeArea::default())
-        .expect("a loaded runner draws");
+    runner.frame(&mut platform).expect("a loaded runner draws");
     assert!(
         log.update(std::mem::take).is_empty(),
         "an unchanged cursor is not set again"

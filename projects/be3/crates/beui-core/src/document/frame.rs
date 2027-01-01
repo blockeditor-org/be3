@@ -53,7 +53,7 @@ impl Document {
             embed.release();
         }
         self.place_after_layout(ctx);
-        let reach = self.with_insets(rect);
+        let reach = self.with_insets(WindowId::MAIN, rect);
         let painted = self.paint_frame(ctx, reach, &mut measurement);
         self.publish_frame(ctx, reach, measurement, painted);
     }

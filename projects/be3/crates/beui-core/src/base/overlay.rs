@@ -541,9 +541,7 @@ impl Element for OverlayNode {
                     .size(window.id)
                     .unwrap_or(window.size),
             };
-            let rect = painter
-                .ctx()
-                .keyboard_trimmed(window.id, Rect::from_min_size(Pos2::ZERO, size));
+            let rect = doc.clear_within(window.id, Rect::from_min_size(Pos2::ZERO, size));
             self.placed_in = None;
             doc.laying_out_window(window.id, rect, |doc| {
                 crate::layout::layout(doc, painter, content, rect, out);
@@ -564,8 +562,7 @@ impl Element for OverlayNode {
                 (Placement::Edge(_), Some(space)) => {
                     space.to_host.inverse_rect(space.reach(self.placement))
                 }
-                _ if window.is_main() => doc.with_insets(viewport),
-                _ => viewport,
+                _ => doc.with_insets(window, viewport),
             };
             crate::layout::layout(doc, painter, self.scrim.id(), covered, out);
         }
@@ -588,17 +585,26 @@ impl Element for OverlayNode {
         children
     }
 
-    /// One held to an edge offers what it holds the insets of what it is held to the edge of.
+    /// A window of its own offers what it holds what it keeps clear beside that, and one held to an
+    /// edge the insets of what it is held to the edge of.
     fn pass_insets(&self, doc: &Document, _offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
-        let (Placement::Edge(_), Some(content)) = (self.placement, self.content) else {
+        let Some(content) = self.content else {
             return;
         };
-        let insets = match self.escaped {
-            Some((space, _, _)) => space.insets,
-            None if self.window.is_none() && self.shown_in.is_none() => doc.offered_insets(),
-            None => Sides::ZERO,
+        let held = match &self.window {
+            Some(window) => doc.hosts_window(window),
+            None => matches!(self.placement, Placement::Edge(_)),
         };
-        offer(content, insets);
+        if !held {
+            return;
+        }
+        offer(
+            content,
+            match self.escaped {
+                Some((space, _, _)) => space.insets,
+                None => doc.insets_of(doc.window_of(content)),
+            },
+        );
     }
 
     fn remove_child(&mut self, child: NodeId) {

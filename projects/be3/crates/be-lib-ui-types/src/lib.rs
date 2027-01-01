@@ -548,6 +548,15 @@ pub mod types {
             window: crate::window::WindowId,
             origin: be_lib_geometry::Pos2,
         },
+        /// So much of each of its edges is covered from now on, in points: by the system's bars, a
+        /// cutout or a soft keyboard.
+        Covered {
+            window: crate::window::WindowId,
+            left: f32,
+            top: f32,
+            right: f32,
+            bottom: f32,
+        },
         Closed(crate::window::WindowId),
         Focused {
             window: crate::window::WindowId,

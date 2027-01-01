@@ -11,11 +11,17 @@
 #
 # Usage:
 #   ./scripts/android-emulator [run] [--apk APK] [--package ID] [--no-install]
+#   ./scripts/android-emulator windows [--apk APK] [--no-install]
+#                                       # run beui's demo instead, and open two windows of it
 #   ./scripts/android-emulator boot     # just boot the emulator
 #   ./scripts/android-emulator stop     # shut the emulator down cleanly
 #
 # Build the APK first with: ./scripts/buck run //projects/be3/crates/be-host:android
-# Output goes to $OUT_DIR (default /tmp/be3-android): logcat.txt, app.log, screen.png.
+# and //projects/be3/crates/beui-demo:android for `windows`, which opens a window beside the
+# demo's own, brings each before the other, names it, puts the two side by side and closes one,
+# and fails if the system does not show that or the demo stops.
+# Output goes to $OUT_DIR (default /tmp/be3-android): logcat.txt, app.log, screen.png, and the
+# pictures of `windows`.
 set -euo pipefail
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
@@ -32,11 +38,16 @@ CMD=run
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        windows)
+            CMD="$1"; shift
+            PACKAGE=com.be3.demo
+            ACTIVITY=com.be3.beui.BeuiActivity
+            APK="$REPO/target/android/beui-demo.apk" ;;
         run|boot|stop) CMD="$1"; shift ;;
         --apk) APK="$2"; shift 2 ;;
         --package) PACKAGE="$2"; shift 2 ;;
         --no-install) INSTALL=false; shift ;;
-        -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '3,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -238,6 +249,111 @@ leave_and_return() {
     fi
 }
 
+# The middle of what the screen shows that is called $1, as a screen reader finds it, scrolling down
+# to it: accessibility is on while it looks.
+find_on_screen() {
+    local i dumped bounds
+    for i in $(seq 1 20); do
+        dumped="$("$ADB" exec-out uiautomator dump /dev/tty 2>/dev/null || true)"
+        bounds="$(tr '>' '\n' <<< "$dumped" | grep -E "(text|content-desc)=\"$1\"" |
+            grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1 | grep -oE '[0-9]+' | paste -sd' ' || true)"
+        if [ -n "$bounds" ]; then
+            # shellcheck disable=SC2086
+            set -- $bounds
+            echo "$((($1 + $3) / 2)) $((($2 + $4) / 2))"
+            return 0
+        fi
+        [ "$i" -lt 4 ] || "$ADB" shell input swipe 500 1500 500 900 300
+        sleep 1
+    done
+    return 1
+}
+
+tap() {
+    local at
+    at="$(find_on_screen "$1")" || { echo "nothing on the screen is called $1"; return 1; }
+    # shellcheck disable=SC2086
+    "$ADB" shell input tap $at
+}
+
+# The demo's tasks, a number each: one for each window.
+tasks() {
+    "$ADB" shell dumpsys activity recents | grep -oE "Task\{[0-9a-f]+ #[0-9]+ [^}]*$PACKAGE[^}]*\}" |
+        grep -oE '#[0-9]+' | tr -d '#' | sort -un
+}
+
+# Whether the demo has $1 tasks within a while.
+has_tasks() {
+    local i
+    for i in $(seq 1 30); do
+        [ "$(tasks | wc -l)" != "$1" ] || return 0
+        sleep 1
+    done
+    echo "it has $(tasks | wc -l) windows, not $1"
+    return 1
+}
+
+shot() { "$ADB" exec-out screencap -p > "$OUT_DIR/$1.png"; }
+
+# Opens a window of the demo beside its first, looks at each and at both, and closes it.
+two_windows() {
+    local main other
+    "$ADB" shell "$START -W" > /dev/null
+    pictured || { echo "the demo is one plain colour"; return 1; }
+    main="$(tasks)"
+    tap Windows || return 1
+    tap "Open a window" || return 1
+    has_tasks 2 || return 1
+    other="$(tasks | grep -vx "$main")"
+    pictured || { echo "the window it opened is one plain colour"; return 1; }
+    find_on_screen "Close this window" > /dev/null || { echo "the window it opened does not come to the front"; return 1; }
+    shot window
+    "$ADB" shell "$START -W" > /dev/null
+    pictured || { echo "the first window is one plain colour once another was over it"; return 1; }
+    shot main
+    # The window comes back as it was, in the task it had.
+    tap Show || return 1
+    find_on_screen "Close this window" > /dev/null || { echo "Show does not bring the window back"; return 1; }
+    [ "$(tasks | wc -l)" = 2 ] || { echo "Show opened the window again"; return 1; }
+    # Both at once, each drawing, which not every image of Android can be told from here.
+    "$ADB" shell dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage "$main" 1 > /dev/null 2>&1 || true
+    sleep 3
+    pictured || { echo "the two side by side are one plain colour"; return 1; }
+    shot side-by-side
+    "$ADB" shell dumpsys activity service SystemUIService WMShell splitscreen exitSplitScreen "$other" > /dev/null 2>&1 || true
+    "$ADB" shell input keyevent KEYCODE_HOME
+    "$ADB" shell input keyevent KEYCODE_APP_SWITCH
+    sleep 2
+    shot recents
+    "$ADB" shell "$START -W" > /dev/null
+    tap Close || return 1
+    has_tasks 1 || return 1
+    pictured || { echo "the first window is one plain colour once the other closed"; return 1; }
+}
+
+run_windows() {
+    "$ADB" shell am force-stop "$PACKAGE"
+    "$ADB" logcat -c
+    "$ADB" logcat -v threadtime > "$OUT_DIR/logcat.txt" 2>&1 &
+    logcat_pid=$!
+    trap 'kill "$logcat_pid" 2>/dev/null || true' EXIT
+    log "launching $PACKAGE"
+    local START="am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PACKAGE/$ACTIVITY"
+    local pid status
+    "$ADB" shell "$START -W" > /dev/null
+    pid="$("$ADB" shell pidof "$PACKAGE" | tr -d '\r' || true)"
+    status="$(two_windows)" && status=shown
+    [ -n "$pid" ] && [ "$("$ADB" shell pidof "$PACKAGE" | tr -d '\r' || true)" = "$pid" ] || status="stopped; $status"
+    shot screen
+    kill "$logcat_pid" 2>/dev/null || true
+    ! grep 'a call into Java failed' "$OUT_DIR/logcat.txt" || status="$status, but a call into Java failed"
+    grep -E "RustStdoutStderr|RustPanic|AndroidRuntime|Fatal signal|  F DEBUG" "$OUT_DIR/logcat.txt" > "$OUT_DIR/app.log" || true
+    cat "$OUT_DIR/app.log"
+    echo "---- demo status: $status (pid ${pid:-none})"
+    echo "---- pictures: $OUT_DIR"
+    [ "$status" = shown ]
+}
+
 launch() {
     "$ADB" shell am force-stop "$PACKAGE"
     "$ADB" logcat -c
@@ -306,6 +422,10 @@ case "$CMD" in
     stop)
         if [ -n "$(emulator_serial)" ]; then "$ADB" emu kill; else log "no emulator running"; fi ;;
     boot) boot ;;
+    windows)
+        boot
+        $INSTALL && install_apk
+        run_windows ;;
     run)
         boot
         $INSTALL && install_apk

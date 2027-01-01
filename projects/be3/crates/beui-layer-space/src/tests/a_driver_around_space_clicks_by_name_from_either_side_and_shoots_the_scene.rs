@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use beui_host::native::drive::{Drive, Inbox, Reply, ask};
 use beui_host::primitives::Text;
 use beui_host::reactive::*;
@@ -82,7 +81,7 @@ fn a_driver_around_space_clicks_by_name_from_either_side_and_shoots_the_scene() 
         ));
         let mut waiting = std::task::Context::from_waker(std::task::Waker::noop());
         for _ in 0..600 {
-            runner.frame(&mut window, SafeArea::default());
+            runner.frame(&mut window);
             runner.present();
             if let Poll::Ready(reply) = answered.as_mut().poll(&mut waiting) {
                 return reply;

@@ -1,3 +1,4 @@
+load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
 load("@root//projects/be3/buck/program:drive.bzl", "headless", "web_drive_test")
 load("@root//projects/be3/buck/wasm:defs.bzl", "app_tests", "web_program")
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH")
@@ -5,7 +6,8 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_examp
 
 cargo_package()
 
-cargo_library()
+# On Android the demo is this library, loaded under cargo's name for it.
+cargo_library(soname = "libbeui_demo.so")
 
 # The demo in a window: `./scripts/buck run //projects/be3/crates/beui-demo:native`.
 cargo_binary(name = "native")
@@ -68,4 +70,24 @@ web_drive_test(
     bundle = ":web-html",
     labels = [THOROUGH],
     scripts = glob(["drive/*.drive"]),
+)
+
+# The demo on Android, whose windows are activities: `./scripts/buck run
+# //projects/be3/crates/beui-demo:android -- --install` signs it here and installs it. CI's
+# emulator opens two of them (scripts/android-emulator).
+android_apk(
+    name = "android",
+    activity = "com.be3.beui.BeuiActivity",
+    application_id = "com.be3.demo",
+    java = ["//projects/be3/crates/beui-platform-android:android-java"],
+    label = "beui demo",
+    library = ":beui-demo",
+    manifest = "android/AndroidManifest.xml",
+    min_sdk = 28,
+    package = "com.be3.demo",
+    resources = "//projects/be3/crates/be-host:android-res",
+    target_sdk = 35,
+    version_code = 1,
+    version_name = "0.1.0",
+    visibility = ["//projects/be3/crates/be-tool-local:"],
 )

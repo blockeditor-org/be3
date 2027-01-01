@@ -1039,7 +1039,7 @@ impl Document {
             Some(_) => Sides::ZERO,
             None => ctx.windows().insets_beside(rect),
         });
-        let reach = self.with_insets(rect);
+        let reach = self.with_insets(WindowId::MAIN, rect);
         let previous = self.placement.replace((rect, placement));
         if previous != Some((rect, placement)) {
             ctx.report_damage(reach);
