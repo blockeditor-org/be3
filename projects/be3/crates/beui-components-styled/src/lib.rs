@@ -147,7 +147,9 @@ pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
 pub use command_palette::CommandPalette;
 pub use context_menu::{ContextMenu, MenuAnchor, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
-pub use data_grid::{DataGrid, DataGridMenu, GRID_ROW_HEAD_WIDTH, GRID_ROW_HEIGHT};
+pub use data_grid::{
+    DataGrid, DataGridMenu, GRID_ROW_HEAD_WIDTH, GRID_ROW_HEIGHT, GridFormulaText,
+};
 pub use date_time_picker::DateTimePicker;
 pub use dialog::{Dialog, DialogBody, DialogFrame, DialogMessage};
 pub use disclosure::Disclosure;

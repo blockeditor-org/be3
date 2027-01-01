@@ -27,7 +27,7 @@ pub(crate) fn formulas(data: TableView) -> GridFormulas<Line, Uuid> {
     GridFormulas {
         held: Func::new(move |(line, field): (Option<Line>, Uuid)| {
             let formula = data.formula(line, field)?;
-            Some(format!("={}", data.formula_text(&formula)?))
+            data.formula_text(&formula)
         }),
         read: Func::new(move |typing: Typing| data.read_typing(&typing)),
         named: Func::new(move |(typing, at): (Typing, GridNamed<Uuid>)| data.named(&typing, at)),
@@ -58,8 +58,12 @@ impl TableView {
         self.with_field(field, takes) == Some(true)
     }
 
-    /// The formula with today's names, without the `=` before it.
-    fn formula_text(&self, formula: &Formula) -> Option<String> {
+    /// The formula with today's names, as it is typed.
+    pub fn formula_text(&self, formula: &Formula) -> Option<String> {
+        Some(format!("={}", self.written(formula)?))
+    }
+
+    fn written(&self, formula: &Formula) -> Option<String> {
         self.sheets.track();
         self.sheets.with(|book, own| book.show(own, formula).text)
     }
@@ -340,7 +344,7 @@ impl TableView {
             rows: FormulaRows::This,
             written: ColumnWritten::Name,
         };
-        self.formula_text(&Formula {
+        self.written(&Formula {
             pieces: vec![FormulaPiece::Column(column)],
             ..Formula::default()
         })

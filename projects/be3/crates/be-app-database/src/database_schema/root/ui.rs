@@ -6,6 +6,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{
     ChoiceMark, choice_color_label, choice_glyph, choice_icon_label, watch_fields,
 };
+use be_sdk_formula::{Going, close_ranges};
 use be_type_database::database::DatabaseValue;
 use be_type_database::database::{Database, DatabaseContent};
 use be_type_database::database_schema::{
@@ -69,6 +70,20 @@ impl Schema {
             }
         };
         self.operate(edit.unwrap_or_default());
+    }
+
+    fn remove_field(self, field: Uuid) {
+        let mut edit = match self {
+            Self::Table(table) => {
+                let is_going =
+                    |going: Going| matches!(going, Going::Column(column) if column.id() == field);
+                table.read(|table| close_ranges(table, is_going))
+            }
+            Self::Components(_) => None,
+        }
+        .unwrap_or_default();
+        edit.0.extend(SchemaField::remove(field).0);
+        self.operate(edit);
     }
 
     fn set_field_type(self, field: Uuid, kind: DatabaseFieldType) {
@@ -261,7 +276,7 @@ fn FieldRow(
         schema.set_field_type(id, kind);
     };
     let remove = move || {
-        schema.operate(SchemaField::remove(id));
+        schema.remove_field(id);
     };
     let glyph = create_memo(move || {
         kind.get()

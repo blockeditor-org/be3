@@ -325,6 +325,7 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             std::iter::once(metrics.row_head).chain(ends).collect()
         });
 
+        let formula = selection.watch_formula(source.formulas);
         let sheet = Self {
             selection,
             source,
@@ -350,13 +351,12 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             }),
             active: create_signal(None),
             field: ComponentRef::new(),
-            formula: create_memo(|| None),
+            formula: create_memo(move || Some(formula.get()?.1)),
             suggested: create_signal((0, false)),
             pointed: create_signal(None),
             pointing: create_memo(|| None),
         };
         Self {
-            formula: sheet.watch_formula(),
             pointing: sheet.watch_pointing(),
             ..sheet
         }
