@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -165,25 +165,6 @@
       "returned": null
     },
     {
-      "id": 13,
-      "title": "An offline account taken online: what its last reviews ask for",
-      "body": "Step 3 of projects/be3/plans/attaching_an_account.md: b/attach-5 and the cures of its two reviews, which the builder has.",
-      "branch": "b/attach-6",
-      "builder": "accounts",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798766661,
-      "review": {
-        "commit": "3842d98ff21468c6310e66e827ab734326c88e69",
-        "passed": true,
-        "notes": "Reviewed b/attach-6 at 3842d98ff2 by reading; nothing was run. The last commit was read closely, the rest of the branch with less care, as two reviews had covered it. It merges onto main (10e022381f) without conflicts.\n\nThe returned MUST is cured. Where the folder for loose files isn't there yet and a workspace is made or used beside My files, survey asks goes_onto of that workspace (places[0]), so the row says who else reads it. This also covers a folder deleted there, whose new id isn't there either. Files going into the account's own My files and Unfiled are not affected. The new test shares the workspace, adds one loose file alone and expects the row's Shared; by reading, it would fail without the fix.\n\nSUGGESTIONS, not blocking\na. be-block-type-host/src/attach.rs, Into::beside: `listed.push(folder)` also runs where the folder is there already. If the person moved \"Unfiled\" out of \"Files from NAME\" on the server, the next attach with a loose file lists it in that workspace again, as a link to where it lies now. Push it only where self.there lacks it, and test it beside what_my_files_take_after_an_attach_goes_to_the_same_workspace. Not counted as a must, as the plan leaves files moved on one side to step 5, and nothing is lost.\nb. attach.rs, `deleted` looks one level up only. If that folder was moved into another workspace or folder that was then deleted, loose files go into the trash there while the page names a workspace. The same holds for Arrives::Added in a folder that is in the trash there by an unlisting: no Apart row says so. Belongs to step 5 (deletions); worth naming in the plan.\nc. be-host-core/src/tests/an_account_attached_is_let_go_of_once_all_is_sent_where_it_was_added.rs shows that nothing happens in a company by stepping 100 times with a 5 ms sleep. projects/be3/AGENTS.md says not to sleep in tests, and on a slow machine it could pass without having shown it. The crate's `opens` polls with a sleep on main already, so this is a cleanup for all of them: wait on a signal.\nd. Still open from the earlier reviews: the search for a free id in survey has no limit; versions held before Table::ForGood are left behind without a word; the rest of step 3 needs a task of its own."
-      },
-      "commit": "3842d98ff21468c6310e66e827ab734326c88e69",
-      "report": "b/attach-6 at 3842d98ff2. Since the last hand-in: loose files that go into a shared workspace whose folder for them isn't there yet are told as seen by others (the MUST). Test: loose_files_that_go_into_a_shared_workspace_are_told_as_seen_by_others, which fails without the cure. The suite of be-block-type-host passes (215); nothing else was run again, as nothing else changed.\n\nNot cured, as it is not small: the rename lost when the server account signs out before it is sent. The mark that something was defined may go only once the name is sent, and the sending is done by the other account, long after `carry`; moving the clearing to a later comparison would count a name that only waits as sent, and could bring an old name over one given there since. Needs a file without commits, renamed between two attaches, and a sign-out before it is sent. For the backlog.\n\nAlso for the backlog, from the review:\n- Where \"Unfiled\" was moved out of \"Files from NAME\" on the server, the next loose file has it listed there again, as a link (`Into::beside`, step 5 of the plan).\n- `deleted` looks one level up only: loose files, and files new in a folder, can go into what lies in the trash there, while the page names a workspace (step 5).\n- an_account_attached_is_let_go_of_once_all_is_sent_where_it_was_added shows that nothing happens by 100 steps with a 5 ms sleep between them, as `opens` in that crate does: both should wait on the clock of the host instead.\n\nWhat the report before this one says was not done still isn't.",
-      "returned": null
-    },
-    {
       "id": 14,
       "title": "Edits that the server has not answered, step 3",
       "body": "Step 3 of projects/be3/plans/unanswered_edits.md, with what the plan asks to measure and to sweep before it is handed in.",
@@ -284,26 +265,12 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 18,
-    "pull": 1067,
-    "branch": "factory/batch/18",
-    "base": "d1943cc4ca8a6dc2b2c4b02dd97d94508fcbd648",
-    "built": "c6c47ec7a77bdb1a028214c4b119c9e962b3dfa3",
-    "tasks": [
-      13
-    ],
-    "approved": null,
-    "since": 1798767529,
-    "looked": 1798767529
-  },
+  "batch": null,
   "search": {
     "suspects": [
       13
     ],
-    "next": [
-      13
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -375,6 +342,13 @@
       "batch": 17,
       "commit": "d1943cc4ca8a6dc2b2c4b02dd97d94508fcbd648",
       "at": 1798767529
+    },
+    {
+      "id": 13,
+      "title": "An offline account taken online: what its last reviews ask for",
+      "batch": 18,
+      "commit": "c6c47ec7a77bdb1a028214c4b119c9e962b3dfa3",
+      "at": 1798769386
     }
   ]
 }
