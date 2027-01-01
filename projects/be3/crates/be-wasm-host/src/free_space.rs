@@ -16,6 +16,7 @@ pub fn free_space(directory: &Path) -> Option<u64> {
     let path: Vec<u16> = directory.as_os_str().encode_wide().chain([0]).collect();
     let mut free = 0;
     // SAFETY: the path ends in a nul, and the outputs not asked for may be null.
+    // unsafe(ffi)
     let answered = unsafe {
         GetDiskFreeSpaceExW(
             path.as_ptr(),
