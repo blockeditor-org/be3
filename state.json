@@ -196,7 +196,38 @@
       },
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798839976,
+        "shown": [
+          {
+            "says": "be-host LINK, or a link pressed while it runs: a share link opened from outside asks natively, as in the browser",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/49ab61b8ee21660c245529ae64cb92304bada4a2ba40602be811f026415cce5e.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a file be3 is opened with is not taken in; a notice says how to add it",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f372efffacf7a7c1c98678e7c8ce4897fe4d1b2b0408ed794900cbb5e293becf.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a link that is none of be3's, on a phone",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/173e937d874cc0da5c5cf8503da154d3aa4c1ff337dadde3c90b30f78cdce9f6.webp",
+              "width": 390,
+              "height": 844
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
