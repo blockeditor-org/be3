@@ -643,7 +643,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798823763,
-      "review": null,
+      "review": {
+        "commit": "936346756ef29380a21a987a13a358f403fd867f",
+        "passed": true,
+        "notes": "Reviewed 936346756e by reading the code; the paintings were not rasterized, so look at them before landing. Nothing blocks. Each side's corners follow from TextBlockRoom alone, the 408/430 wide cases and the cutout are tested, the outline is stroked inside its frame so the clip does not cut it, and the aspect ratio fix has its own test.\nSuggestions, none blocking:\n1. hooks.rs TextLineHandle::left/right subtract room.text, then AreaRow (lines.rs) adds it back as `sides` and once more in the extent. Every row of every text area also gets a Frame and two memos for what only a block's row needs. Keeping the line's sides as the text's and letting only the block reach past them would be simpler, if a frame can do that and still take presses there.\n2. TextBlockRoom::of: a line holding its own `>` has its quote indent in its text (quote_in_text), so `start` is before the quote's bar and a block there would lie over it. be-app-text never does this (picture_name takes only whitespace before `![`, so `> ![..](..)` stays a link), but the unstyled TextArea allows it. Say so in its doc comment or add the quote's columns.\n3. Between about 40em and 52em wide the text has a margin at its left only, so a wide block is round and inset at the left, square at the page's edge at the right. That follows the task's rule for each edge, but no painting shows it: worth telling the user.\n4. An embed in a list is tested, one in a quote (a continuation line with no `>`) is not.\n5. The doc comment of LargeEmbed has a line broken early (\"instead. What it shows of the\").\n6. Say in the hand-in what was decided for lists and quotes, as the task asks."
+      },
       "commit": null,
       "report": "",
       "returned": null
