@@ -32,6 +32,7 @@ fn on_a_phone_a_notice_lies_above_a_texts_bar_and_the_keyboard() {
     host.key("Enter");
     host.wait(NOTICE);
     host.become_a_phone("390x844");
+    goes_into(&mut host, "My files");
     host.click("TreeItem \"Bread\"");
     host.wait("Pane \"Text\"");
     host.pause(600);

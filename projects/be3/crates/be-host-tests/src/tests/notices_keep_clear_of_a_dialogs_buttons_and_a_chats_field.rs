@@ -10,6 +10,7 @@ fn notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field() {
     add_to_my_files(&mut host, "Canvas");
     rename_with_notice(&mut host, "Canvas", "Plan");
     host.become_a_phone("390x800");
+    goes_into(&mut host, "My files");
     host.click("TreeItem \"Plan\"");
     host.wait("#infinite-canvas.dock");
     host.click("#dock.menu");
@@ -26,6 +27,7 @@ fn notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field() {
     add_to_my_files(&mut host, "Chat");
     rename_with_notice(&mut host, "Chat", "Talk");
     host.become_a_phone("390x800");
+    goes_into(&mut host, "My files");
     host.click("TreeItem \"Talk\"");
     host.wait_still("#chat.draft");
     host.run(&["settle"]);
