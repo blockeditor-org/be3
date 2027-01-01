@@ -239,7 +239,7 @@ fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
         <Disclosure
             title={of(|group| group.title.to_owned())}
             detail={of(|group| group.amount.clone())}
-            size=TextSize::Base
+            size=TextSize::Body
             open
         >
             <List spacing=Space::Sm>
