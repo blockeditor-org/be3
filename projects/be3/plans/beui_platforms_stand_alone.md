@@ -51,8 +51,9 @@ beui afterwards is projects/be3/plans/host_as_platform_adapter.md step 31a's que
   that display's size and scale (`BEUI_HEADLESS_DISPLAYS`). The runner draws each
   to its own surface.
 - **One OS window on the desktop.** winit creates one window, and the runner defaults to
-  `WindowHosting::None`, so every beui `Window` is an overlay in it. Only DRM (`Placed`), Space,
-  a platform with displays (`Placed`) and the headless tests (`Any`) host several. Several OS windows are set aside
+  `WindowHosting::None`, so every beui `Window` is an overlay in it. Only Space and the headless tests
+  (`Any`), and a platform with displays or one that opens top-level windows on request (`Placed`: DRM, Android and the
+  dummy platform) host several. Several OS windows are set aside
   (projects/be3/plans/deferred/desktop_multiple_windows.md); the contract still names a window on every event
   and request, so they need no change to it.
 - **Layers.** Space, XR and drive are `beui_runner::Layer`s between the platform and the program.

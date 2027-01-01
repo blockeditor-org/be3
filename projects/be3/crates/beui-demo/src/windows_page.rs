@@ -4,7 +4,7 @@
 use super::*;
 use beui::icons::{Glyph, ICON_BOOK_OPEN, ICON_FOLDER, ICON_IMAGE, ICON_STAR, ICON_TABLE};
 use beui::reactive::current_scope;
-use beui::{Align, WindowId, WindowPlacement, WindowReport, opens_windows, top_level_placement};
+use beui::{Align, WindowId, WindowPlacement, WindowReport, top_level_placement};
 
 const OPENED_WINDOW: beui::Vec2 = beui::Vec2::new(360.0, 240.0);
 /// How far below the one before it each window that floats in the page's starts.
@@ -44,18 +44,13 @@ pub(crate) fn WindowsPage() -> NodeId {
     }
 }
 
-/// Whether a window the page opens is one of its own, and not a part of the page's.
-fn opens_beside() -> Memo<bool> {
-    let (opens, top_level) = (opens_windows(), top_level_placement());
-    create_memo(move || opens.get() || top_level.get().is_some())
-}
-
 #[sample]
 #[component]
 fn OpenedWindows() -> NodeId {
     let opened = create_signal(Vec::<Opened>::new());
     let count = create_signal(0_usize);
-    let beside = opens_beside();
+    let top_level = top_level_placement();
+    let beside = create_memo(move || top_level.get().is_some());
     let scope = current_scope().expect("a page is built in a scope");
     let open = move || {
         let (name, glyph) = KINDS[count.get_untracked() % KINDS.len()];
@@ -99,7 +94,8 @@ fn OpenedWindows() -> NodeId {
 #[sample]
 #[component]
 fn OpenedRow(window: Opened, close: Callback<WindowId>) -> NodeId {
-    let beside = opens_beside();
+    let top_level = top_level_placement();
+    let beside = create_memo(move || top_level.get().is_some());
     let show = move || {
         if let Some(handle) = window.handle.get_untracked() {
             handle.raise();
@@ -125,7 +121,7 @@ fn OpenedRow(window: Opened, close: Callback<WindowId>) -> NodeId {
 #[component]
 fn OpenedWindow(window: Opened, close: Callback<WindowId>) -> NodeId {
     let top_level = top_level_placement();
-    let beside = opens_beside();
+    let beside = create_memo(move || top_level.get().is_some());
     let fill = move || match beside.get() {
         true => ColorRole::Background,
         false => ColorRole::Surface,

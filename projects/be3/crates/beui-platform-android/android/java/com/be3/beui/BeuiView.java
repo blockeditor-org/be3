@@ -185,7 +185,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     public void surfaceDestroyed(SurfaceHolder holder) {
         if (kept.drawn != this) return;
         kept.drawn = null;
-        nativeSurfaceDestroyed(window);
+        // The window's surface is another activity's by then, which beui goes on drawing into.
+        if (!BeuiActivity.reopened(window, kept)) nativeSurfaceDestroyed(window);
     }
 
     @Override
