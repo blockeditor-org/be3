@@ -19,6 +19,8 @@ struct FakeGitHub {
     closed: RefCell<Vec<u64>>,
     checks: RefCell<BTreeMap<String, Check>>,
     log: RefCell<String>,
+    /// What another does while the next pull request is opened.
+    meanwhile: RefCell<Option<Box<dyn FnOnce()>>>,
 }
 
 impl GitHub for FakeGitHub {
@@ -27,6 +29,9 @@ impl GitHub for FakeGitHub {
     }
 
     fn open_pull(&self, branch: &str, _: &str, body: &str) -> Result<u64> {
+        if let Some(meanwhile) = self.meanwhile.take() {
+            meanwhile();
+        }
         let mut pulls = self.pulls.borrow_mut();
         pulls.push((branch.to_owned(), body.to_owned()));
         Ok(pulls.len() as u64)
@@ -284,6 +289,7 @@ mod a_batch_lands_as_ci_verified_it;
 mod a_builder_moves_its_task_to_another_branch;
 mod a_builder_takes_up_a_returned_task_first;
 mod a_change_made_at_the_same_time_is_kept;
+mod a_cure_handed_in_while_a_batch_is_made_ends_the_search;
 mod a_cured_task_ends_the_search;
 mod a_failure_is_searched_for_its_task;
 mod a_failure_nobody_is_to_blame_for_is_halved;
