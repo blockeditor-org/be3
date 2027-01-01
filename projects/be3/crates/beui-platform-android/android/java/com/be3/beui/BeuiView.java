@@ -200,6 +200,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         int top = insets.getSystemWindowInsetTop();
         int right = insets.getSystemWindowInsetRight();
         int bottom = insets.getSystemWindowInsetBottom();
+        // What covers the foot without a keyboard.
+        int rest = insets.getStableInsetBottom();
         if (Build.VERSION.SDK_INT >= 28) {
             DisplayCutout cutout = insets.getDisplayCutout();
             if (cutout != null) {
@@ -207,11 +209,10 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 top = Math.max(top, cutout.getSafeInsetTop());
                 right = Math.max(right, cutout.getSafeInsetRight());
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                rest = Math.max(rest, cutout.getSafeInsetBottom());
             }
         }
-        // Nothing but the keyboard covers more than is covered at rest.
-        int keyboard = Math.max(0, bottom - insets.getStableInsetBottom());
-        nativeInsets(left, top, right, bottom, keyboard);
+        nativeInsets(left, top, right, bottom, Math.max(0, bottom - rest));
         return insets;
     }
 

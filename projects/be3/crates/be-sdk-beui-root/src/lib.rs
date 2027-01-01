@@ -819,6 +819,7 @@ impl BeuiSurface {
             top: self.safe_area.top * raster,
             right: self.safe_area.right * raster,
             bottom: self.safe_area.bottom * raster,
+            // The host tells the root of it, for its apps (`Window`): nothing it draws goes by it.
             keyboard: 0.0,
         };
         let frame = self.runner.frame(&mut window, safe_area);
