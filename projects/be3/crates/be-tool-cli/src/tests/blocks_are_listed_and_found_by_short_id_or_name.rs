@@ -79,6 +79,8 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
         pages.starts_with(&page) && pages.contains("text"),
         "a row's page is a child as any other: {pages}"
     );
+    let pages = run(&tracker, "Issues ls --json").await.unwrap();
+    assert!(pages.contains(&page), "{pages}");
     assert_eq!(
         run(&tracker, &format!("{page} cat")).await.unwrap(),
         "Steps to reproduce."

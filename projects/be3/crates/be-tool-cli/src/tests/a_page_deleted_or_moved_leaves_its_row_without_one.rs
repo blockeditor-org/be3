@@ -21,6 +21,12 @@ async fn a_page_deleted_or_moved_leaves_its_row_without_one() {
         let entry = tracker.entry(page).await.unwrap();
         let moved = entry.parent == BlockParent::Block(elsewhere);
         assert_eq!((entry.deleted, moved), (verb == "delete", verb != "delete"));
+        if entry.deleted {
+            let again = run(&tracker, &format!("{page} delete")).await.unwrap();
+            assert!(again.contains("already deleted"), "{again}");
+            let entry = tracker.entry(page).await.unwrap();
+            assert_eq!(entry.parent, BlockParent::Block(board.database));
+        }
         assert_eq!(tracker.text(page).await.unwrap(), "Steps.");
     }
     harness.stop().await;
