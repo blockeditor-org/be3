@@ -37,9 +37,9 @@ TESTS = {
     "edits": ("edits", ["1", "40", "pig"]),
     "examples": ("examples", []),
     "format": ("format", []),
+    "mistakes": ("mistakes", []),
     "programs": ("programs", []),
     "table": ("table", []),
-    "mistakes": ("mistakes", []),
     "unfinished": ("unfinished", []),
 }
 
@@ -53,8 +53,8 @@ THOROUGH_TESTS = {
     "edits-pig-3": ("edits", ["3", "500", "pig"]),
     "edits-pig-4": ("edits", ["4", "500", "pig"]),
     "edits-programs": ("edits", ["2", "100", "programs"]),
-    "edits-waiting": ("edits", ["2", "100", "waiting"]),
     "edits-proofs": ("edits", ["2", "500", "proofs"]),
+    "edits-waiting": ("edits", ["2", "100", "waiting"]),
 }
 
 [
@@ -64,7 +64,9 @@ THOROUGH_TESTS = {
         flags = FLAGS,
         labels = [THOROUGH] if name in THOROUGH_TESTS else [],
         main = "test/{}.ts".format(file),
-        srcs = COMPILER + glob(["examples/**/*"], exclude = ["examples/**/out/**", "examples/**/.cvl/**"]) + ["test/{}.ts".format(file), "test/host.ts", "test/player.ts", "test/programs.cvl", "test/waiting.cvl"],
+        srcs = COMPILER
+        + glob(["examples/**/*"], exclude = ["examples/**/out/**", "examples/**/.cvl/**"])
+        + ["test/{}.ts".format(file), "test/host.ts", "test/player.ts", "test/programs.cvl", "test/waiting.cvl"],
     )
     for name, (file, args) in (TESTS | THOROUGH_TESTS).items()
 ]
