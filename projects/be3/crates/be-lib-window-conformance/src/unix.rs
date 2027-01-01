@@ -1,5 +1,5 @@
 //! The steps every platform on a Unix desktop hears from the system alike, whichever draws its
-//! window: what opens links, the time zone and the signal that stops the program.
+//! window: what opens links, the time zone, a second start and the signal that stops the program.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt as _;
@@ -8,7 +8,10 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc;
 
-use crate::{PATIENCE, Record, Step};
+use be_lib_window_services::instance::{self, Claim};
+use be_lib_window_system::opened::OpenedWith;
+
+use crate::{OPENED, PATIENCE, Record, Step};
 
 /// Runs `test`, the test that calls this, in a process of its own, as the steps change what a
 /// process has one of. Call nothing else in the test.
@@ -32,8 +35,8 @@ pub struct System {
 }
 
 impl System {
-    /// Links open in a program that says which, and the time is UTC. Before the platform starts,
-    /// as it changes the environment.
+    /// Links open in a program that says which, the time is UTC, and the program runs once. Before
+    /// the platform starts, as it changes the environment.
     pub fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("be-conformance-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a directory");
@@ -53,6 +56,10 @@ impl System {
         unsafe {
             std::env::set_var("PATH", format!("{}:{path}", dir.display()));
             std::env::set_var("TZ", "UTC0");
+        }
+        match instance::claim(&dir) {
+            Ok(Claim::First(instance)) => instance.serve(),
+            _ => panic!("the first start claims the directory"),
         }
         Self { dir }
     }
@@ -75,6 +82,13 @@ impl System {
                 // unsafe(env)
                 unsafe { std::env::set_var("TZ", zone) };
                 record.wake();
+            }
+            Step::Open => {
+                let Ok(Claim::Running(running)) = instance::claim(&self.dir) else {
+                    panic!("a second start finds the first running");
+                };
+                let with = [OpenedWith::Link(OPENED.to_owned())];
+                running.hand_over(&with).expect("the first start answers");
             }
             // SAFETY: it sends a signal to this process, which the platform hears.
             // unsafe(ffi)

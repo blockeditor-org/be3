@@ -84,6 +84,12 @@ pub trait Program: std::any::Any {
         false
     }
 
+    /// The program is opened with `opened`, as it starts, before its first frame, or while it
+    /// runs: whether it took it. Else its document hears it (`reactive::on_opened`).
+    fn opened(&mut self, _opened: &be_lib_window_system::opened::Opened) -> bool {
+        false
+    }
+
     fn lifecycle(&mut self, _change: Lifecycle) {}
 
     /// Whether it wants what its own window shows as this frame ends (`captured`), read back from

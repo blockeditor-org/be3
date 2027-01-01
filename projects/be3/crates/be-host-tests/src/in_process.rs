@@ -17,7 +17,11 @@ use std::{
 
 use be_host::testing::{SafeArea, WindowSize};
 use be_host_root::BE_ROOT;
+use be_lib_ui_types::WindowId;
+use be_lib_window_system::app::App as _;
+use be_lib_window_system::event::Event;
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::{Opened, OpenedWith};
 use be_wasm_guest_host::thread::{Hold, Pacer as _};
 use beui_layer_drive::Reply;
 
@@ -413,6 +417,11 @@ impl InProcess {
         self.done(Job::OpenNoLink(why))
     }
 
+    /// Opens it with `with`, as the system does while it runs.
+    pub(crate) fn open_with(&mut self, with: OpenedWith) -> Result<(), String> {
+        self.done(Job::OpenWith(with))
+    }
+
     /// Has its next start recorded into `dir`, and has the first call of a method in it that a
     /// guest starts (`hung`) hang, as `hang` says.
     pub(crate) fn record_start(
@@ -659,6 +668,7 @@ enum Job {
     /// Is pointed at by finger from now on.
     BeTouched,
     OpenNoLink(Option<Unopened>),
+    OpenWith(OpenedWith),
     /// Records its next start into a directory, and does something once the host before it closed.
     RecordStart(PathBuf, Before),
     /// Does something once it closed, before its next start.
@@ -806,6 +816,17 @@ fn run(
                     None => Err("the host is not running".to_owned()),
                 })
             }
+            Job::OpenWith(with) => Answer::Done(match &mut host {
+                Some(host) => {
+                    let opened = Opened {
+                        window: Some(WindowId::MAIN),
+                        with: vec![with],
+                    };
+                    host.runner().event(Event::Opened(opened));
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
             Job::RecordStart(dir, before) => {
                 opening.recorded = Some(dir);
                 opening.before = Some(before);

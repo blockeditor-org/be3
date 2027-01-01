@@ -15,6 +15,9 @@ pub use beui_platform_android::{AndroidApp, forward_stdio_to_logcat, java_failed
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub use beui_platform_winit::winit;
 
+#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+pub use be_lib_window_services::{instance, opened::named};
+
 #[cfg(not(beui_html))]
 pub use beui_host::native::Program;
 #[cfg(beui_html)]

@@ -1,9 +1,13 @@
+#[cfg(target_arch = "wasm32")]
+use be_lib_window_system::{app::Waker, opened::Openings};
 use beui_reactive::{Get, Memo, ReadSignal, Signal, Trigger, create_memo};
 use beui_types::Vec2;
 use beui_types::{
     MainPointer, Motion, PreferenceLayer, PreferenceLayers, PreferenceSource, Preferences,
     TextScale, ThemeKind,
 };
+#[cfg(target_arch = "wasm32")]
+use std::cell::RefCell;
 
 #[derive(Clone, Copy)]
 struct PageSignals {
@@ -228,6 +232,22 @@ pub fn utc_offset() -> i32 {
     signals().utc_offset.get()
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static OPENINGS: RefCell<Option<Openings>> = const { RefCell::new(None) };
+}
+
+/// Tells the view what the page was opened with since the frame before, as each frame starts.
+pub(crate) fn hear_opened() {
+    #[cfg(target_arch = "wasm32")]
+    for opened in OPENINGS
+        .with_borrow(|openings| openings.as_ref().map(Openings::take))
+        .unwrap_or_default()
+    {
+        be_lib_window_system::opened::tell(opened);
+    }
+}
+
 /// Takes in where the device is, as each frame starts.
 pub(crate) fn follow_time_zone() {
     #[cfg(target_arch = "wasm32")]
@@ -287,6 +307,10 @@ pub(crate) fn watch(window: &web_sys::Window) -> Vec<crate::dom::Listener> {
     };
     report();
     follow_time_zone();
+    beui_web_input::opened::watch();
+    OPENINGS.set(Some(Openings::listen(Waker::new(
+        crate::frame::request_frame,
+    ))));
     signals
         .share_sheet
         .set(beui_web_input::share::has_share_sheet());

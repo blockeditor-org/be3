@@ -44,6 +44,7 @@ use be_lib_window_system::event::Event;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickId, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveId, FileSaveRequest};
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::{self, Opened, OpenedWith, Openings};
 use be_lib_window_system::platform::{
     Platform, PlatformHandle, Running, Surface, SurfaceLease, WindowHandle,
 };
@@ -256,8 +257,10 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         .unwrap_or_else(PoisonError::into_inner)
         .take()
         .ok_or("the program is already running")?;
+    let openings = Openings::listen(waker());
     let mut runner = Runner {
         app,
+        openings,
         platform: AndroidPlatform {
             vm: JavaVM::singleton()?,
             view: None,
@@ -290,6 +293,7 @@ fn run(app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
 
 struct Runner {
     app: Box<dyn App>,
+    openings: Openings,
     platform: AndroidPlatform,
     /// The surface the app draws into, and its lease.
     window: Option<(NativeWindow, u64)>,
@@ -317,6 +321,13 @@ struct Refreshes {
     interval: Option<Duration>,
 }
 
+fn waker() -> Waker {
+    let sender = shared().sender.clone();
+    Waker::new(move || {
+        let _ = sender.send(Message::Wake);
+    })
+}
+
 struct AndroidPlatform {
     vm: JavaVM,
     view: Option<Arc<Global<JObject<'static>>>>,
@@ -337,10 +348,7 @@ struct AndroidPlatform {
 
 impl PlatformHandle for AndroidPlatform {
     fn waker(&self) -> Option<Waker> {
-        let sender = shared().sender.clone();
-        Some(Waker::new(move || {
-            let _ = sender.send(Message::Wake);
-        }))
+        Some(waker())
     }
 
     fn surface(&self, window: WindowId) -> Option<Surface> {
@@ -1053,6 +1061,9 @@ impl Runner {
         self.app.windows()[0]
             .reports
             .utc_offset(be_lib_window_services::time_zone::utc_offset());
+        for opened in self.openings.take() {
+            self.app.event(Event::Opened(opened));
+        }
         let Some(frame) = self.app.frame(&mut self.platform, self.safe_area) else {
             self.next_update = None;
             if self.app.exited() {
@@ -1646,6 +1657,35 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeIme<'local>(
     send(Message::Ime {
         event,
         serial: u64::try_from(serial).unwrap_or(0),
+    });
+}
+
+/// The activity was opened with `file` if it is one, of the name `text`, or else with `text`: what a
+/// `notification` opens, or a link's address.
+// unsafe(ffi)
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_be3_beui_BeuiView_nativeOpened<'local>(
+    env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    notification: jboolean,
+    text: JString<'local>,
+    file: jint,
+) {
+    // It closes with whoever holds it last.
+    // unsafe(ffi)
+    let file = (file >= 0).then(|| unsafe { std::fs::File::from_raw_fd(file) });
+    let text = read(env, &text);
+    let with = match file {
+        Some(file) => OpenedWith::File(DroppedFile {
+            name: text,
+            source: FileSource::Open(file.into()),
+        }),
+        None if notification => OpenedWith::Notification(text),
+        None => OpenedWith::Link(text),
+    };
+    opened::send(Opened {
+        window: Some(WindowId::MAIN),
+        with: vec![with],
     });
 }
 

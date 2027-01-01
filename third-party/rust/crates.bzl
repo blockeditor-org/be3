@@ -67689,6 +67689,7 @@ third_party = {
                     "FileList",
                     "FocusEvent",
                     "Headers",
+                    "History",
                     "HtmlAnchorElement",
                     "HtmlAudioElement",
                     "HtmlCanvasElement",

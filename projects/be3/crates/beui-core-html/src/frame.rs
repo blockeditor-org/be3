@@ -281,6 +281,7 @@ pub fn frame() {
     }
     let now = now();
     crate::page::follow_time_zone();
+    crate::page::hear_opened();
     IN_FRAME.with(|held| held.set(true));
     FRAMES.with(|frames| frames.set(frames.get() + 1));
     run_after_input();

@@ -74,6 +74,19 @@ pub(crate) async fn run_program(
             None => native_platform(open_device),
         },
     )?;
+    #[cfg(not(target_os = "android"))]
+    {
+        use be_lib_window_system::opened::{Opened, send};
+        if !options.opened.is_empty() {
+            send(Opened {
+                window: Some(beui::WindowId::MAIN),
+                with: std::mem::take(&mut options.opened),
+            });
+        }
+        if let Some(instance) = options.instance.take() {
+            instance.serve();
+        }
+    }
     let app = Runner::new(beui_host::native::system_context(), program)
         .main_window(MainWindow {
             size: options.size,
