@@ -1351,17 +1351,15 @@ impl Session<'_> {
         self.count_unsealed();
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            let my_files = be_block::my_files(peer.organization(), peer.account());
-            let unfiled = be_block::unfiled(peer.organization(), peer.account());
-            held.graph.want(
-                Owner::Host,
-                vec![
-                    Query::Roots,
-                    Query::Shared,
-                    Query::Block(my_files),
-                    Query::Block(unfiled),
-                ],
-            );
+            let (organization, account) = (peer.organization(), peer.account());
+            let sections = be_block::FilesSection::ALL.map(|it| it.block(organization, account));
+            let mut queries = vec![
+                Query::Roots,
+                Query::Shared,
+                Query::Block(be_block::my_files(organization, account)),
+            ];
+            queries.extend(sections.map(Query::Block));
+            held.graph.want(Owner::Host, queries);
         }
         match open {
             Some(open) => self.arrive(open).await,
