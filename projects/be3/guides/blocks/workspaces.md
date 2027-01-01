@@ -73,7 +73,8 @@ pane's edge or in a row of tabs opens there, a container as its page.
 Unfiled, Shared with me and Recently Deleted (`be_block::FilesSection`) open as such pages too, from
 their rows in the files: Enter, a double click, or Open in the row's menu; one click folds the row.
 The page of each is a block the account has one of in an organization, with an id derived from both, so
-that two devices, or an account used offline and then attached, make the same one: Unfiled is
+that two devices of an account make the same one. A local account's stay behind with its settings as it is
+attached to one on a server, which has its own. Unfiled is
 its own, and the others are views of the files' editor in the account's settings, listed in
 `Settings::pages`. The host makes them without the network (`RootSettings::ensure_pages`; for a guest,
 Shared with me alone), lists them nowhere, and lets no app change, move, share or delete one
@@ -108,10 +109,10 @@ to `created_parent`), an editor with no block of its own, "New file here"
 beside a block nothing holds, a new database view beside one in no folder. `be` imports and `be sync` always name their place. So
 My files holds only what the person put there. Apps name it
 `block-location::unfiled` and list it with `block-query::unfiled`; the host
-resolves it to the account's own and reads a block in it back as `unfiled`. Until the graph has it (it waits for the organization's
-blocks, so offline on a first run it never comes) the host refuses a call
-naming it, and a creation committed there fails with "Your files are still
-loading". Moving a block out files it; moving between workspaces is the host's
+resolves it to the account's own and reads a block in it back as `unfiled`.
+Until the graph has it (it waits for the organization's blocks, so offline on a
+first run it never comes) the host refuses a call naming it, and a creation
+committed there fails with "Your files are still loading". Moving a block out files it; moving between workspaces is the host's
 `move_block`.
 
 Unfiled in the files pane is a flat list, newest made first (block ids are
