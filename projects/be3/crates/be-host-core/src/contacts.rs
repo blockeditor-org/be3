@@ -106,7 +106,7 @@ impl Contacts {
     }
 
     /// Holds the link the host was opened at (`StackState::open_address`) until the
-    /// organization open is ready (`poll`).
+    /// organization open is ready and its server was tried (`poll`).
     pub fn open_from_address(&mut self, text: &str) {
         self.waiting = Some(text.to_owned());
     }
