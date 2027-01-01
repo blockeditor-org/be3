@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 58,
+  "next_task": 65,
   "next_batch": 53,
   "inbox": 1048,
   "members": {
@@ -370,6 +370,125 @@
         "notes": "yes"
       },
       "commit": "8a04920976ee9b13584d4397cf5bdcff47fcc264",
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 58,
+      "title": "Sheets: styles of cells and columns",
+      "body": "Step 1's **Styles** of projects/be3/plans/sheets_in_the_canvas.md: bold, italic, alignment, colours by name and number formats, stored as the plan says, in the grid both apps share, with the controls for them. Take it out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/58-sheets-styles-of-cells-and",
+      "builder": "canvas",
+      "after": [
+        42
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 59,
+      "title": "Sheets: the formula engine, a crate without a UI",
+      "body": "The first half of step 2 of projects/be3/plans/sheets_in_the_canvas.md: the grammar with its recorded texts and the result of each, how a formula is stored, parsing and printing it with names and with A1, working out results and only what depends on a change, cycles and what is gone as errors that say so. Settle what the plan says to settle and write it there. No app uses it yet; nothing of it is frozen.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/59-sheets-the-formula-engine-a",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 60,
+      "title": "Sheets: formulas and totals in tables",
+      "body": "The rest of step 2 of projects/be3/plans/sheets_in_the_canvas.md: formulas of a column and of a cell in the database app, typing them by name, by A1 and by pointing, filling and copying them, totals under a column, sorting and filtering by results. Take step 2 out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/60-sheets-formulas-and-totals-in",
+      "builder": "canvas",
+      "after": [
+        58,
+        59
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 61,
+      "title": "Sheets on the canvas: tables the canvas draws itself",
+      "body": "Step 3 of projects/be3/plans/sheets_in_the_canvas.md: the Sheets profile, drawing and growing tables, pointing at cells of any table, lines to what a cell reads, charts of a selection, copies of tables, and one undo step over several blocks. Large: hand in parts that stand alone as they are done, and say in the report what is left. The canvas and the database app's grid stay one grid.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/61-sheets-on-the-canvas-tables",
+      "builder": "canvas",
+      "after": [
+        60
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 62,
+      "title": "The workbook: a list of blocks with tabs along the bottom",
+      "body": "Step 4 of projects/be3/plans/sheets_in_the_canvas.md.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/62-the-workbook-a-list-of",
+      "builder": null,
+      "after": [
+        60
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 63,
+      "title": "Sheets: the whole of it against the design",
+      "body": "Use the design and the app side by side, doing the same things in both (draw a table, type, select, fill, paste, point at cells for a formula, chart, drag tables, a sheet of 1,200 rows, a workbook's tabs; mouse, keys and a phone's size), and list every difference: what the design does that the app doesn't, or that is clumsier here. Mend what is plainly better in the design. Leave out what the plan, projects/be3/decisions/ or the app's look decided otherwise, and say so. The report names what is left for the user to decide. Send pictures' paths, as the orchestrator looks at them. If nothing of projects/be3/plans/sheets_in_the_canvas.md is left, delete it.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "branch": "b/63-sheets-the-whole-of-it",
+      "builder": "canvas",
+      "after": [
+        61,
+        62
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 64,
+      "title": "The factory: tasks of one plan, what they share, and a picture of what waits for what",
+      "body": "Tasks already form a DAG (`after:`), but a plan's steps are copied onto the board by hand, one or two at a time, and what they all need gets lost on the way: the sheets' tasks went out without the link to their design. Three small things, no more:\n\n- **`plan: NAME`** on a task, and in the sheet a section for a plan: its name and a note all its tasks share (the plan's file, a design's link, decisions that hold for all). `next`, `show` and what the reviewer reads print the note with the task. A plan with no tasks left goes.\n- **Whole plans on the board**: parallel_agents.md says that when a plan lands all its steps become tasks at once, with `after:`, and a last one that compares the whole with its design if it has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it. A loop of `after:` is refused, naming the tasks in it, if it isn't today.\n- **The page** (projects/monorepo/servers/build/factory) draws what waits for what, by plan: each task where it stands, lines to those it waits for, and which are ready to be taken. Look at it on a phone's size too, and at 60 tasks.\n\nMove the tasks of sheets_in_the_canvas.md, beui_platform_services.md and android_activities.md under their plans, the sheets with their design's link, once it has landed (the report can say that the orchestrator is to do it).",
+      "branch": "b/64-the-factory-tasks-of-one",
+      "builder": "glass",
+      "after": [
+        43
+      ],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798809196,
+      "review": null,
+      "commit": null,
       "report": "",
       "returned": null
     }
