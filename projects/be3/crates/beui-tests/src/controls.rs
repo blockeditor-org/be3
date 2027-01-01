@@ -481,3 +481,48 @@ pub fn TextMovedFixture() -> NodeId {
         </List>
     }
 }
+
+/// A message's field: it grows with its lines up to three, and a button in it sends as Enter does.
+#[component]
+pub fn MessageFieldFixture() -> NodeId {
+    let draft = create_signal(String::new());
+    let sent = create_signal(Vec::<String>::new());
+    let send = move || {
+        sent.update(|sent| sent.push(draft.get_untracked()));
+        draft.set(String::new());
+    };
+    let report = create_memo(move || format!("Sent {:?}", sent.get()));
+    let writing = create_memo(move || format!("Writing {:?}", draft.get()));
+    let field = view! {
+        <TextInput
+            value={draft}
+            label="Message"
+            lines=3
+            trailing={move || view! {
+                <Button
+                    label="Send"
+                    glyph=beui::icons::ICON_SEND
+                    icon_only=true
+                    @test_id="message_field.send"
+                    on_click={send}
+                />
+            }}
+            @test_id="message_field.field"
+            on_submit={move |_| send()}
+        />
+    };
+    let rect = crate::measured_rect(field);
+    let height = create_memo(move || {
+        let lines = rect.get().map_or(0.0, |rect| (rect.height() - 23.0) / 17.0);
+        format!("{} lines high", lines.round())
+    });
+    view! {
+        <List spacing=Space::Md>
+            <Frame width=Size::Custom(240.0)>{field}</Frame>
+            <Button label="After" @test_id="message_field.after" />
+            <Text>{report}</Text>
+            <Text>{writing}</Text>
+            <Text>{height}</Text>
+        </List>
+    }
+}

@@ -1,0 +1,45 @@
+# The tools of a row hang over it while the mouse is over it or them, and go as it leaves.
+clock stop
+wait not '#tool_rows.reply.2'
+move '#tool_rows.2+60,8'
+wait '#tool_rows.reply.2'
+move '#tool_rows.reply.2'
+wait '#tool_rows.reply.2'
+click '#tool_rows.reply.2'
+wait 'value="Did: replied to 2"'
+move '#tool_rows.before'
+wait not '#tool_rows.reply.2'
+# A row with nothing to do with it has none.
+move '#tool_rows.3+60,8'
+wait not '#tool_rows.reply.3'
+# A press on a row leaves the keyboard where it was.
+click '#tool_rows.before'
+click '#tool_rows.2+60,8'
+type 'x'
+wait 'value="x"'
+move '#tool_rows.before'
+# Tab goes to the row said to be first, and from there to its tools; the arrows go through the rows.
+key Tab
+wait '#tool_rows.reply.2'
+key Tab Tab
+key Enter
+wait 'value="Did: copied 2"'
+key shift+Tab shift+Tab
+key ArrowDown
+wait not '#tool_rows.reply.2'
+key ArrowDown
+wait '#tool_rows.reply.4'
+# The row is scrolled to, and its tools with it.
+key End
+wait '#tool_rows.reply.12'
+# A finger shows no tools; held still, it opens the row's menu.
+click '#tool_rows.before'
+touch down '#tool_rows.12'
+touch up
+wait not '#tool_rows.reply.12'
+touch down '#tool_rows.12'
+pause 600
+touch up
+wait 'Copy'
+click 'Copy'
+wait 'value="Did: copied 12"'

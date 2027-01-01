@@ -1,11 +1,16 @@
+use accesskit::{Node, Role};
+use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::icons::Glyph;
 use beui_view::types::{Align, Direction, Overflow, TextAlign};
 
-use crate::frame::{ColorRole, Frame, Radius};
+use crate::focus_ring::FocusRing;
+use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::text::{Text, TextSize};
-use crate::tokens::{Padding, Space};
+use crate::state_shade::StateShade;
+use crate::text::{Icon, Text, TextSize};
+use crate::tokens::{Padding, Space, Stroke};
 
 const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs2);
 
@@ -25,5 +30,51 @@ pub fn Chip(label: Prop<String>, children: Children<ListItem>) -> NodeId {
                 </ListItem>
             </List>
         </Frame>
+    }
+}
+
+/// A [`Chip`] that is on or off, by a press: a mark several people leave, with its count. One that
+/// is on has the accent's edge.
+#[component]
+pub fn ToggleChip(
+    label: Prop<String>,
+    glyph: Prop<Option<Glyph>>,
+    pressed: Binding<bool>,
+    /// What assistive technology hears, when the label alone would not say it (a count
+    /// beside an icon); its role should be `Role::Button`.
+    accessibility: Option<Prop<Node>>,
+) -> NodeId {
+    let accessibility = accessibility.unwrap_or_else(|| Prop::Static(Node::new(Role::Button)));
+    view! {
+        <Toggle checked={pressed} label glyph role=Role::Button accessibility={accessibility}>|handle: ToggleHandle| {
+            let ToggleHandle {
+                checked,
+                hovered,
+                focused,
+                label,
+                glyph,
+                ..
+            } = handle;
+            let fill = move || match (checked.get(), hovered.get()) {
+                (true, _) => ColorRole::AccentSoft,
+                (false, true) => ColorRole::State(StateShade::Hover),
+                (false, false) => ColorRole::Control,
+            };
+            view! {
+                <FocusRing focused radius=Radius::Row offset=Stroke::Focus>
+                    <Frame
+                        fill={fill}
+                        border={move || checked.get().then(|| Border::new(ColorRole::Accent))}
+                        radius=Radius::Row
+                        padding=PADDING
+                    >
+                        <Text size=TextSize::Detail align=TextAlign::Center>
+                            <Icon glyph={glyph} />
+                            {label}
+                        </Text>
+                    </Frame>
+                </FocusRing>
+            }
+        }</Toggle>
     }
 }

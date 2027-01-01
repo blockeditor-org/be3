@@ -843,3 +843,56 @@ pub fn HeldSelectionFixture() -> NodeId {
         </List>
     }
 }
+
+/// Rows whose tools hang over them, in a scroll they do not all fit in.
+#[component]
+pub fn ToolRowsFixture() -> NodeId {
+    let done = create_signal(String::from("nothing"));
+    let keys = || (1..=12).collect::<Vec<u32>>();
+    let acts = move |name: &str, row: u32| done.set(format!("{name} {row}"));
+    let row = move |row: u32| {
+        view! {
+            <ToolRow
+                item_key={row}
+                label={format!("Row {row}")}
+                acts={row != 3}
+                menu={move || view! {
+                    <MenuItem label="Copy" on_click={move || acts("copied", row)} />
+                }}
+                tools={move || view! {
+                    <Toolbar label="Row tools">||
+                        <Button
+                            label="Reply"
+                            @test_id={format!("tool_rows.reply.{row}")}
+                            on_click={move || acts("replied to", row)}
+                        />
+                        <Button
+                            label="Copy"
+                            @test_id={format!("tool_rows.copy.{row}")}
+                            on_click={move || acts("copied", row)}
+                        />
+                    </Toolbar>
+                }}
+                @test_id={format!("tool_rows.{row}")}
+            >
+                <Text>{format!("Row {row}")}</Text>
+            </ToolRow>
+        }
+    };
+    let report = create_memo(move || format!("Did: {}", done.get()));
+    view! {
+        <List spacing=Space::Md>
+            <TextInput value={create_signal(String::new())} label="Before" @test_id="tool_rows.before" />
+            <Frame width=Size::Custom(280.0) height=Size::Custom(160.0)>
+                <ToolRows keys={keys()} first={Some(2)} label="Rows">||
+                    <Scroll @test_id="tool_rows.scroll">||
+                        <List spacing=Space::Md>
+                            <ForEach value={keys()} view={row} />
+                        </List>
+                    </Scroll>
+                </ToolRows>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}

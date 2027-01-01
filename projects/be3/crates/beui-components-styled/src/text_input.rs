@@ -13,14 +13,14 @@ use beui_view::types::icons::{ICON_COPY, ICON_X};
 
 use crate::list::List;
 use crate::material::unavailable;
-use crate::tokens::{Padding, Size, Space, Stroke};
+use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
 use crate::button::Button;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, provide_on_fill, use_text_room};
 use beui_view::types::TextAlign;
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Align2, Direction};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
 
@@ -42,6 +42,13 @@ pub fn TextInput(
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] clearable: Prop<bool>,
     #[prop(default = false)] copyable: Prop<bool>,
+    /// About how many lines it shows at most, several for a message: it grows with what is written,
+    /// which from there on scrolls in it. Enter still calls `on_submit`; with Shift it starts a line.
+    #[prop(default = 1)]
+    lines: usize,
+    /// Buttons in the field, before its text and after it.
+    leading: Option<Build<NodeId>>,
+    trailing: Option<Build<NodeId>>,
     on_submit: Callback<String>,
     on_focus_change: Callback<bool>,
     /// An image pasted into the field, which it takes only when this is given.
@@ -56,6 +63,22 @@ pub fn TextInput(
         true => "Copy".to_owned(),
         false => format!("Copy {}", named.get()),
     });
+    let several = lines > 1;
+    let (scale, room) = (use_text_scale(), use_text_room(Size::Control));
+    let line = create_memo(move || TextSize::Body.line(scale.get(), true).unwrap_or_default());
+    let geometry = match several {
+        // One line of it is as high as any other field.
+        true => text_area_geometry(
+            TextSize::Body,
+            create_memo(move || {
+                let above = (room.get().px() - line.get()).max(0.0) / 2.0;
+                Padding::symmetric(PADDING_HORIZONTAL, Space::Custom(above))
+            }),
+        ),
+        false => field_geometry(),
+    };
+    let grows_to = several
+        .then(|| Prop::dynamic(move || room.get().px() + (lines - 1) as f32 * line.get()));
     view! {
         <unstyled::TextInput
             api
@@ -69,7 +92,8 @@ pub fn TextInput(
             autocomplete
             select_on_focus
             label
-            geometry={field_geometry()}
+            geometry
+            grows_to
             text={move |row: TextRowHandle| view! {
                 <FieldText row disabled={off.clone()} />
             }}
@@ -85,6 +109,9 @@ pub fn TextInput(
                     clearable={clearable}
                     copyable={copyable}
                     copy_label={copy_label}
+                    several
+                    leading
+                    trailing
                 />
             </FieldFace>
         </unstyled::TextInput>
@@ -99,6 +126,11 @@ pub(crate) fn TextInputFrame(
     clearable: Memo<bool>,
     copyable: Memo<bool>,
     copy_label: Memo<String>,
+    /// Whether it grows with its lines.
+    #[prop(default = false)]
+    several: bool,
+    leading: Option<Build<NodeId>>,
+    trailing: Option<Build<NodeId>>,
 ) -> NodeId {
     let TextInputHandle {
         field,
@@ -120,14 +152,32 @@ pub(crate) fn TextInputFrame(
         false => ColorRole::None,
     });
     let (_, strength) = unavailable(disabled, || TextColor::Default);
+    let room = use_text_room(Size::Control);
+    let height = create_memo(move || match several {
+        true => Length::AtLeast(room.get()),
+        false => Length::Size(room.get()),
+    });
+    // Its buttons stand beside the last of several lines, and a single one in the field's middle.
+    let (align, field) = match several {
+        true => (
+            Align::End,
+            view! {
+                <Frame height align={Align2::new(Align::Stretch, Align::Center)}>{field}</Frame>
+            },
+        ),
+        false => (Align::Center, field),
+    };
     view! {
         <Frame
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
             radius=Radius::Control
         >
-            <Frame height={use_text_room(Size::Control)} fill={fill} radius=Radius::Control>
+            <Frame height fill={fill} radius=Radius::Control>
                 <Frame opacity={strength}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                    <List direction=Direction::Horizontal align spacing=Space::None>
+                        {leading.map(|button| view! {
+                            <InField>{button.call()}</InField>
+                        })}
                         <Show value={move || glyph.with(Option::is_some)}>
                             <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
                                 <Text color=TextColor::Muted align=TextAlign::Center>
@@ -137,33 +187,42 @@ pub(crate) fn TextInputFrame(
                         </Show>
                         <ListItem grow=1.0>{field}</ListItem>
                         <Show value={move || clearable.get() && !empty.get()}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Field>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_X
-                                        label="Clear"
-                                        on_click={clear}
-                                    />
-                                </AtPlace>
-                            </Interactive>
+                            <InField>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Clear"
+                                    on_click={clear}
+                                />
+                            </InField>
                         </Show>
                         <Show value={copyable}>
-                            <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Field>||
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_COPY
-                                        label={copy_label}
-                                        on_click={copy}
-                                    />
-                                </AtPlace>
-                            </Interactive>
+                            <InField>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_COPY
+                                    label={copy_label}
+                                    on_click={copy}
+                                />
+                            </InField>
                         </Show>
+                        {trailing.map(|button| view! {
+                            <InField>{button.call()}</InField>
+                        })}
                     </List>
                 </Frame>
             </Frame>
         </Frame>
+    }
+}
+
+/// A button in a field, whose press leaves the focus in what is typed.
+#[component]
+fn InField(#[prop(children)] button: Build<NodeId>) -> NodeId {
+    view! {
+        <Interactive capture_presses=true press_focus=false>
+            <AtPlace place=Place::Field>{button.call()}</AtPlace>
+        </Interactive>
     }
 }
 

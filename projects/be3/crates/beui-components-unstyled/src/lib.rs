@@ -69,6 +69,7 @@ pub mod text_menu;
 pub mod time_list;
 pub mod toast;
 pub mod toggle;
+pub mod tool_rows;
 pub mod toolbar;
 pub mod tooltip;
 pub mod treemap;
@@ -157,7 +158,7 @@ pub use layer_stack::{
 pub use link::{Link, LinkHandle};
 pub use menu::pages::MenuPages;
 pub use menu::{
-    GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,
+    MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,
     MenuItem, MenuItems, MenuMark, MenuNodes, MenuNote, MenuRowHandle, MenuRowKind, MenuThen,
     MenuTiles, SUBMENU_DELAY, SUBMENU_GRACE,
 };
@@ -228,6 +229,7 @@ pub use toast::{
     Toasts, ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
+pub use tool_rows::{ToolRow, ToolRowHandle, ToolRows};
 pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use treemap::{

@@ -33,7 +33,7 @@ pub const SUBMENU_DELAY: Duration = Duration::from_millis(120);
 pub const SUBMENU_GRACE: Duration = Duration::from_millis(300);
 
 /// How many tiles stand side by side in a menu's grid, which the arrow keys walk by.
-pub const GRID_COLUMNS: usize = 2;
+const GRID_COLUMNS: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuRowKind {
@@ -41,8 +41,8 @@ pub enum MenuRowKind {
     /// A row that only says something ([`MenuNote`]).
     Note,
     Caption,
-    /// A grid of [`GRID_COLUMNS`] columns, whose face places a [`MenuTiles`] in its own grid.
-    Grid,
+    /// A grid of this many columns, whose face places a [`MenuTiles`] in its own grid.
+    Grid(usize),
     Tile,
     Back,
 }
@@ -100,7 +100,7 @@ enum Kind {
     Row,
     Note,
     Caption,
-    Grid,
+    Grid(usize),
 }
 
 pub struct MenuItem {
@@ -256,9 +256,12 @@ pub fn MenuCaption(label: Prop<String>) -> MenuItem {
 }
 
 #[component]
-pub fn MenuGrid(children: Children<MenuItem>) -> MenuItem {
+pub fn MenuGrid(
+    #[prop(default = GRID_COLUMNS)] columns: usize,
+    children: Children<MenuItem>,
+) -> MenuItem {
     MenuItem {
-        kind: Kind::Grid,
+        kind: Kind::Grid(columns.max(1)),
         ..plain(Prop::Static(String::new()), children.into_run())
     }
 }
@@ -549,7 +552,7 @@ pub fn MenuContent(
                 match item.kind {
                     Kind::Row | Kind::Note => stops.push(Focus::Row(index)),
                     Kind::Caption => {}
-                    Kind::Grid => {
+                    Kind::Grid(_) => {
                         let count = item.children.items().len();
                         stops.extend((0..count).map(|tile| Focus::Tile(index, tile)));
                     }
@@ -883,7 +886,7 @@ pub fn MenuItems(
                 Kind::Row | Kind::Note => view! {
                     <MenuRow state={state} index face />
                 },
-                Kind::Caption | Kind::Grid => view! {
+                Kind::Caption | Kind::Grid(_) => view! {
                     <MenuStill state={state} index face />
                 },
             }
@@ -904,7 +907,7 @@ fn MenuStill(
 ) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
     let kind = match item.kind {
-        Kind::Grid => MenuRowKind::Grid,
+        Kind::Grid(columns) => MenuRowKind::Grid(columns),
         Kind::Row | Kind::Note | Kind::Caption => MenuRowKind::Caption,
     };
     provide_context(GridAt(index));
@@ -1425,7 +1428,14 @@ where
 
 struct Stops {
     stops: Vec<Focus>,
-    grids: Vec<(usize, usize)>,
+    grids: Vec<TileGrid>,
+}
+
+/// The grid at `index` of a list, and how many tiles and columns it has.
+struct TileGrid {
+    index: usize,
+    count: usize,
+    columns: usize,
 }
 
 impl Stops {
@@ -1443,19 +1453,23 @@ impl Stops {
             .iter()
             .enumerate()
             .filter_map(|(index, item)| match item.kind {
-                Kind::Grid => Some((index, item.children.get_untracked().len())),
+                Kind::Grid(columns) => Some(TileGrid {
+                    index,
+                    count: item.children.get_untracked().len(),
+                    columns,
+                }),
                 Kind::Row | Kind::Note | Kind::Caption => None,
             })
             .collect();
         Self { stops, grids }
     }
 
-    /// How many tiles the grid at `index` holds.
-    fn tiles(&self, index: usize) -> usize {
+    /// How many tiles the grid at `index` holds, and in how many columns.
+    fn tiles(&self, index: usize) -> (usize, usize) {
         self.grids
             .iter()
-            .find(|(grid, _)| *grid == index)
-            .map_or(0, |(_, count)| *count)
+            .find(|grid| grid.index == index)
+            .map_or((0, 1), |grid| (grid.count, grid.columns))
     }
 
     fn position(&self, at: Focus) -> Option<usize> {
@@ -1465,11 +1479,8 @@ impl Stops {
     fn entering(&self, stop: Focus, from_below: bool) -> Focus {
         match stop {
             Focus::Tile(index, _) if from_below => {
-                let count = self.tiles(index);
-                Focus::Tile(
-                    index,
-                    (count.saturating_sub(1) / GRID_COLUMNS) * GRID_COLUMNS,
-                )
+                let (count, columns) = self.tiles(index);
+                Focus::Tile(index, (count.saturating_sub(1) / columns) * columns)
             }
             stop => stop,
         }
@@ -1486,9 +1497,9 @@ impl Stops {
     fn down(&self, at: Focus) -> Option<Focus> {
         let leaving = match at {
             Focus::Tile(index, tile) => {
-                let count = self.tiles(index);
-                if tile / GRID_COLUMNS < count.saturating_sub(1) / GRID_COLUMNS {
-                    return Some(Focus::Tile(index, (tile + GRID_COLUMNS).min(count - 1)));
+                let (count, columns) = self.tiles(index);
+                if tile / columns < count.saturating_sub(1) / columns {
+                    return Some(Focus::Tile(index, (tile + columns).min(count - 1)));
                 }
                 Focus::Tile(index, count - 1)
             }
@@ -1503,8 +1514,9 @@ impl Stops {
     fn up(&self, at: Focus) -> Option<Focus> {
         let leaving = match at {
             Focus::Tile(index, tile) => {
-                if tile >= GRID_COLUMNS {
-                    return Some(Focus::Tile(index, tile - GRID_COLUMNS));
+                let (_, columns) = self.tiles(index);
+                if tile >= columns {
+                    return Some(Focus::Tile(index, tile - columns));
                 }
                 Focus::Tile(index, 0)
             }
@@ -1523,10 +1535,10 @@ impl Stops {
         let Focus::Tile(index, tile) = at else {
             return None;
         };
-        let count = self.tiles(index);
-        let column = tile % GRID_COLUMNS;
+        let (count, columns) = self.tiles(index);
+        let column = tile % columns;
         match forward {
-            true if column + 1 < GRID_COLUMNS && tile + 1 < count => {
+            true if column + 1 < columns && tile + 1 < count => {
                 Some(Focus::Tile(index, tile + 1))
             }
             false if column > 0 => Some(Focus::Tile(index, tile - 1)),

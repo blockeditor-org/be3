@@ -17,9 +17,10 @@ pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
     if press.key == Key::Space {
         return true;
     }
-    let handled = match cx.single_line {
-        true => single_line_command(cx, press),
-        false => command(cx, press),
+    let handled = match (cx.single_line, cx.on_submit.is_empty()) {
+        (true, _) => single_line_command(cx, press),
+        (false, false) => field_command(cx, press),
+        (false, true) => command(cx, press),
     };
     let types = matches!(
         press.key,
@@ -71,6 +72,18 @@ fn single_line_command(cx: &Context, press: KeyPress) -> bool {
         {
             false
         }
+        _ => command(cx, press),
+    }
+}
+
+/// The keys of a field of several lines, which is among other controls as one of a single line is.
+fn field_command(cx: &Context, press: KeyPress) -> bool {
+    match press.key {
+        Key::Enter if !press.modifiers.shift => {
+            submit(cx);
+            true
+        }
+        Key::Tab | Key::Escape => false,
         _ => command(cx, press),
     }
 }

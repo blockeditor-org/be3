@@ -175,7 +175,7 @@ pub fn TextArea(
 
 const TEXT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Md);
 const LINE_PADDING: (f32, f32) = (3.0, Space::Xs.px());
-const END_ROOM: f32 = Space::Xl.px();
+const END_ROOM: f32 = Space::Md.px();
 const ELLIPSIS_GAP: f32 = Space::Sm.px();
 const HEADING_SPACE: [f32; 3] = [Space::Xl.px(), Space::Lg.px(), Space::Sm.px()];
 const QUOTE_SPACE: f32 = 7.0;

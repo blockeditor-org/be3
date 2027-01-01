@@ -17,7 +17,7 @@ pub struct TextAreaGeometry {
 pub struct DocumentGeometry {
     /// Above and below the text of every row.
     pub line_padding: (f32, f32),
-    /// Below the last line, for a press there.
+    /// Below the last line, for a press there, where that is more than the padding.
     pub end_room: f32,
     /// The gutter's width beside its digits, where its face puts the folding arrow.
     pub gutter: f32,

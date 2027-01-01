@@ -292,6 +292,12 @@ pub fn Fixture(name: String) -> Root {
         "text_area" => view! {
             <controls::TextAreaFixture />
         },
+        "message_field" => view! {
+            <controls::MessageFieldFixture />
+        },
+        "tool_rows" => view! {
+            <rows::ToolRowsFixture />
+        },
         "pan_zoom" => view! {
             <surfaces::PanZoomFixture />
         },

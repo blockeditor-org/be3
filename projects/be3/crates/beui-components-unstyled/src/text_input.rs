@@ -25,7 +25,7 @@ use beui_view::reactive::NodeId;
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use beui_view::types::Sides;
+use beui_view::types::{Sides, Vec2};
 use beui_view::{CORE, Core};
 
 #[derive(Clone, Copy)]
@@ -85,7 +85,7 @@ struct Input {
     element: HeldElement,
 }
 
-/// A field of one line bound to `value`.
+/// A field bound to `value`, of one line, or, given `grows_to`, of as many as are written in it.
 ///
 /// Its face places the handle's `field` and, unless that is the `browser`'s own, the popup and
 /// toolbar of a [`TextContextMenu`], which it is built in; `text` draws the text itself.
@@ -93,8 +93,8 @@ struct Input {
 /// On the HTML core, without `select_on_focus`, it is a real
 /// `<input>` through the platform escape, so the browser gives it IME, autofill and password managers; `autocomplete` only matters
 /// there. `name` posts the value to a `Form` on HTML either way (a beui-drawn field
-/// through a hidden input). Otherwise it is a `TextArea` in single-line
-/// mode on both cores, so a fix to text editing lands in both.
+/// through a hidden input). Otherwise it is a `TextArea`, in single-line
+/// mode unless it grows, on both cores, so a fix to text editing lands in both.
 #[component]
 pub fn TextInput(
     #[prop(default = ComponentRef::new())] api: ComponentRef<TextInputApi>,
@@ -110,6 +110,9 @@ pub fn TextInput(
     #[prop(default = String::new())] label: Prop<String>,
     /// Its padding is around the text, inside the field.
     geometry: Prop<TextAreaGeometry>,
+    /// How high the field grows with its lines, which scroll in it from there on. Enter still calls
+    /// `on_submit`; with Shift it starts a line.
+    grows_to: Option<Prop<f32>>,
     text: RenderFn<TextRowHandle, NodeId>,
     on_submit: Callback<String>,
     on_focus_change: Callback<bool>,
@@ -132,7 +135,8 @@ pub fn TextInput(
     let disabled = disabled.memo();
     let masked = create_memo(move || kind.get().masked());
     let (area, menu_node) = (NodeRef::new(), NodeRef::new());
-    let browser = CORE == Core::Html && !select_on_focus.get_untracked();
+    let browser =
+        CORE == Core::Html && !select_on_focus.get_untracked() && grows_to.is_none();
     let element = store(RefCell::new(None));
     api.fill(TextInputApi(Input {
         state,
@@ -169,7 +173,11 @@ pub fn TextInput(
         value.set(text_of(state));
     });
 
-    let accessibility = crate::labelled_node(Role::TextInput, accessibility, label);
+    let role = match grows_to {
+        Some(_) => Role::MultilineTextInput,
+        None => Role::TextInput,
+    };
+    let accessibility = crate::labelled_node(role, accessibility, label);
     let form = crate::form::form_submit();
     let submit = match (on_submit.is_empty(), form) {
         (true, None) => Callback::empty(),
@@ -241,6 +249,47 @@ pub fn TextInput(
             }</TextContextMenu>
         }
     };
+    let focus_change = Callback::new(move |focused: bool| {
+        if focused && select_on_focus.get_untracked() {
+            state.execute(EditorCommand::SelectAll);
+        }
+        is_focused.set(focused);
+        on_focus_change.call(focused);
+    });
+    let posted = create_memo(move || Some(value.get()));
+    if let Some(most) = grows_to {
+        let written = create_signal(0.0_f32);
+        let height = create_memo(move || {
+            let (geometry, most) = (geometry.get(), most.get());
+            let least = geometry.font_size + geometry.padding.amount().y;
+            written.get().max(least).min(most)
+        });
+        let field = view! {
+            <Frame height>
+                <TextArea
+                    @node_ref=&area
+                    state={state}
+                    line_numbers=false
+                    geometry
+                    text
+                    placeholder
+                    password={masked}
+                    focused
+                    keyboard_on_focus
+                    disabled={disabled}
+                    accessibility
+                    on_submit={submit}
+                    on_image_paste={on_image_paste}
+                    on_focus_change={focus_change}
+                    on_hover_change={hovered}
+                    on_content_size={move |size: Vec2| written.set(size.y)}
+                />
+            </Frame>
+        };
+        return view! {
+            <Posted name value={posted} disabled content={surround(field)} />
+        };
+    }
     let area_geometry = create_memo(move || TextAreaGeometry {
         padding: Sides::ZERO,
         ..geometry.get()
@@ -266,18 +315,11 @@ pub fn TextInput(
             accessibility
             on_submit={submit}
             on_image_paste={on_image_paste}
-            on_focus_change={move |focused: bool| {
-                if focused && select_on_focus.get_untracked() {
-                    state.execute(EditorCommand::SelectAll);
-                }
-                is_focused.set(focused);
-                on_focus_change.call(focused);
-            }}
-            on_hover_change={move |is_hovered: bool| hovered.set(is_hovered)}
+            on_focus_change={focus_change}
+            on_hover_change={hovered}
             frame={Render::new(move |field: NodeId| surround(padded(field)))}
         />
     };
-    let posted = create_memo(move || Some(value.get()));
     view! {
         <Posted name value={posted} disabled content={field} />
     }

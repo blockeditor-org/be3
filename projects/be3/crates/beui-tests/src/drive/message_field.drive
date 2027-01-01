@@ -1,0 +1,27 @@
+# A field of several lines grows with them, sends with Enter, and starts a line with Shift+Enter.
+clock stop
+wait 'value="1 lines high"'
+click '#message_field.field'
+type 'one'
+key shift+Enter
+type 'two'
+wait 'value="Writing \"one\\ntwo\""'
+wait 'value="2 lines high"'
+key Enter
+wait 'value="Sent [\"one\\ntwo\"]"'
+wait 'value="Writing \"\""'
+wait 'value="1 lines high"'
+# Past three lines what is written scrolls in it.
+type 'a'
+key shift+Enter shift+Enter shift+Enter shift+Enter
+type 'e'
+wait 'value="Writing \"a\\n\\n\\n\\ne\""'
+wait 'value="3 lines high"'
+# A press on the button in it leaves the keyboard in the field.
+click '#message_field.send'
+wait 'value="Sent [\"one\\ntwo\", \"a\\n\\n\\n\\ne\"]"'
+type 'b'
+wait 'value="Writing \"b\""'
+# Tab goes on, as from any field.
+key Tab Tab
+wait 'Button "After" focused'

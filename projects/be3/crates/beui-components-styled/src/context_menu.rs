@@ -354,8 +354,12 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Caption => view! {
             <MenuCaptionFace handle padding=PADDING_HORIZONTAL />
         },
-        MenuRowKind::Grid => view! {
-            <MenuGridFace separated={handle.separated} tile_padding=PADDING_VERTICAL />
+        MenuRowKind::Grid(columns) => view! {
+            <MenuGridFace
+                separated={handle.separated}
+                columns
+                tile_padding=PADDING_VERTICAL
+            />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=PADDING_VERTICAL />
@@ -580,14 +584,14 @@ fn MenuSeparator() -> NodeId {
 }
 
 #[component]
-fn MenuGridFace(separated: Prop<bool>, tile_padding: Space) -> NodeId {
+fn MenuGridFace(separated: Prop<bool>, columns: usize, tile_padding: Space) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={separated}>
                 <MenuSeparator />
             </Show>
             <Grid
-                columns={vec![Track::Fraction(1.0); unstyled::GRID_COLUMNS]}
+                columns={vec![Track::Fraction(1.0); columns]}
                 column_spacing=MENU_ROW_SPACING
                 row_spacing=MENU_ROW_SPACING
             >
@@ -657,8 +661,12 @@ fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Caption => view! {
             <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING />
         },
-        MenuRowKind::Grid => view! {
-            <MenuGridFace separated={handle.separated} tile_padding=SHEET_TILE_PADDING />
+        MenuRowKind::Grid(columns) => view! {
+            <MenuGridFace
+                separated={handle.separated}
+                columns
+                tile_padding=SHEET_TILE_PADDING
+            />
         },
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=SHEET_TILE_PADDING />

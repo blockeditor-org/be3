@@ -17,7 +17,7 @@ pub enum Edge {
 
 #[component]
 pub fn Floating(
-    anchor: NodeRef,
+    anchor: Prop<OverlayAnchor>,
     #[prop(default = Edge::Bottom)] edge: Prop<Edge>,
     #[prop(default = true)] open: Prop<bool>,
     #[prop(default = true)] interactive: Prop<bool>,
@@ -34,7 +34,7 @@ pub fn Floating(
 
     view! {
         <Overlay
-            anchor=anchor
+            anchor
             placement={placement}
             policy={move || match interactive.get() {
                 true => LayerPolicy::Pass,

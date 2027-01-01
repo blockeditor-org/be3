@@ -67,6 +67,7 @@ pub mod theme;
 pub mod tile_button;
 pub mod toast;
 pub mod tokens;
+pub mod tool_rows;
 pub mod toolbar;
 pub mod tooltip;
 pub mod treemap;
@@ -81,6 +82,7 @@ pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NameEnd;
 pub use beui_components_unstyled::Status;
 pub use beui_components_unstyled::provide_secret_text;
+pub use beui_components_unstyled::ToolRows;
 pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{
@@ -135,7 +137,7 @@ pub use button::{Button, ButtonRole};
 pub use calendar::Calendar;
 pub use card::Card;
 pub use checkbox::Checkbox;
-pub use chip::Chip;
+pub use chip::{Chip, ToggleChip};
 pub use collection::{
     Collection, CollectionCell, CollectionEntryMenuButton, CollectionGrid, CollectionGroups,
     CollectionList, CollectionTable, CollectionTree, TreeSize, use_tree_size,
@@ -203,6 +205,7 @@ pub use theme::{
 pub use tile_button::TileButton;
 pub use toast::{TOAST_MARGIN, Toasts};
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
+pub use tool_rows::ToolRow;
 pub use toolbar::{Toolbar, ToolbarRoom};
 pub use tooltip::{Bubble, TOOLTIP_PLACEMENT, Tooltip};
 pub use treemap::Treemap;

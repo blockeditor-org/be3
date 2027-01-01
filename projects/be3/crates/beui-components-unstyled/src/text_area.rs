@@ -1801,6 +1801,9 @@ pub struct TextAreaScrollHandle {
 /// confirm), and Tab, Escape, Alt+Up/Down and the Ctrl chords above are left
 /// alone. Space always inserts text.
 ///
+/// Of several lines with an `on_submit`, it is a field too (a message's): Enter calls that, with
+/// Shift it starts a line, and Tab and Escape are left alone.
+///
 /// `line_numbers` shows the gutter of line numbers (and folding arrows) for a document that is
 /// not rich text, with a `gutter` face; it holds four digits whatever the line count. `scroll_past_end` leaves room
 /// below the last line to scroll it up to the top of the view, as an editor that fills its
@@ -2270,7 +2273,9 @@ pub fn TextArea(
     let whole = NodeRef::new();
     if !single_line {
         action_scope(&whole);
-        actions::register(state, locked, focused, find.is_some());
+        if on_submit.is_empty() {
+            actions::register(state, locked, focused, find.is_some());
+        }
     }
     if find.is_some() {
         on_key(

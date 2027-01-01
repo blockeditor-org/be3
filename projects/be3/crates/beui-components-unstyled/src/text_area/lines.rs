@@ -41,7 +41,7 @@ pub(super) fn AllLines(cx: Context) -> NodeId {
     let bottom = create_memo(move || match cx.prose.get() {
         Some(_) => Some(cx.padding.get().bottom),
         None => {
-            let room = (cx.document.get().end_room - cx.padding.get().bottom).max(0.0);
+            let room = cx.document.get().end_room.max(cx.padding.get().bottom);
             if !cx.scroll_past_end {
                 return Some(room);
             }
