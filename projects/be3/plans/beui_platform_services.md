@@ -47,10 +47,6 @@ Nothing of this is a loose callback of be-host's:
 5. **Receiving a push.** Depends on: step 4. UnifiedPush on Android and the service worker on the web: registering,
    the endpoint and its changes, and the bytes that arrive, also with no window open. What is registered with be3's
    server, decrypting, and what a press opens stay be-host's. It names no be3 in beui's Java or JavaScript.
-6. **Sound and the data directory.** Sound output (`be-host-audio`) takes plain PCM already: it becomes a library
-   beside beui that names no host and that a program without be-host can use. One helper finds a program's own
-   directories, for `RunOptions`' configuration and be-host's `directories-next` alike; where be-host's data lies
-   does not change.
 
 Code for Windows, macOS and Android is compile-checked and reviewed; behaviour is tested on Linux, the dummy
 platform, the web, and CI's Android emulator where its start reaches it.

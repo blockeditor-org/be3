@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-wasm-schema-json = { path = "../be-wasm-schema-json" }
+be-lib-directories = { path = "../be-lib-directories" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 beui = { path = "../beui" }
 

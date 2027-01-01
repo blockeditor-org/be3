@@ -1547,7 +1547,6 @@ dependencies = [
 name = "be-host"
 version = "0.1.0"
 dependencies = [
- "be-host-audio",
  "be-host-base",
  "be-host-desktop",
  "be-host-grants",
@@ -1558,7 +1557,9 @@ dependencies = [
  "be-host-wayland",
  "be-host-win32",
  "be-host-win32-capture",
+ "be-lib-audio-output",
  "be-lib-build-id",
+ "be-lib-directories",
  "be-lib-dmabuf",
  "be-lib-glass",
  "be-lib-layers",
@@ -1570,6 +1571,7 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
+ "be-wasm-capabilities-api",
  "be-wasm-gpu-host",
  "be-wasm-guest-host",
  "be-wasm-host",
@@ -1589,7 +1591,6 @@ dependencies = [
  "beui-renderer-wgpu",
  "beui-root-painting",
  "beui-runner",
- "directories-next",
  "futures-util",
  "image",
  "jni 0.22.4",
@@ -1611,15 +1612,6 @@ version = "0.1.0"
 dependencies = [
  "sha2 0.11.1",
  "zstd",
-]
-
-[[package]]
-name = "be-host-audio"
-version = "0.1.0"
-dependencies = [
- "be-wasm-capabilities-api",
- "cpal",
- "rodio",
 ]
 
 [[package]]
@@ -2156,6 +2148,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-lib-audio-output"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "rodio",
+]
+
+[[package]]
 name = "be-lib-audio-play"
 version = "0.1.0"
 dependencies = [
@@ -2208,6 +2208,13 @@ name = "be-lib-diff"
 version = "0.1.0"
 dependencies = [
  "similar",
+]
+
+[[package]]
+name = "be-lib-directories"
+version = "0.1.0"
+dependencies = [
+ "directories-next",
 ]
 
 [[package]]
@@ -4705,6 +4712,7 @@ dependencies = [
 name = "beui-host-window"
 version = "0.1.0"
 dependencies = [
+ "be-lib-directories",
  "be-lib-window-dummy",
  "be-lib-window-system",
  "be-wasm-schema-json",
