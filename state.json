@@ -6,7 +6,7 @@
   "members": {
     "accounts": {
       "session": "session_01UbiTY1VZotTv4vC6DztuJ4",
-      "waiting": true
+      "waiting": false
     },
     "canvas": {
       "session": "session_01UbiTXzs18dQxvKYYEqGS8Q",
@@ -18,7 +18,7 @@
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
-      "waiting": true
+      "waiting": false
     },
     "helper": {
       "session": "acb3f842127a2f319",
@@ -26,15 +26,15 @@
     },
     "home": {
       "session": "session_01UbiTY2EaSHz5t4euNzTnTJ",
-      "waiting": true
+      "waiting": false
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -123,30 +123,6 @@
           }
         ]
       },
-      "returned": null
-    },
-    {
-      "id": 105,
-      "title": "The database plan: one animation however far the zoom goes",
-      "body": "The orchestrator's own change of the plan and of the guide for orchestrators.",
-      "plan": null,
-      "branch": "b/database-zoom-2",
-      "builder": null,
-      "after": [
-        72
-      ],
-      "hold": null,
-      "no_review": true,
-      "stage": "submitted",
-      "since": 1798840405,
-      "review": {
-        "commit": "5938807678775d4749d4a5576d2c270aafe300fb",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "5938807678775d4749d4a5576d2c270aafe300fb",
-      "report": "",
-      "pictures": null,
       "returned": null
     },
     {
@@ -369,30 +345,6 @@
       "returned": null
     },
     {
-      "id": 96,
-      "title": "Plans for one file type (pull request 1114)",
-      "body": "The user's plans and decisions, docs alone: one_file_type.md, replacing_a_frozen_type.md and what is left of unanswered_edits.md, brought onto task 14's branch, which had done that plan's first step. Read by the orchestrator.",
-      "plan": null,
-      "branch": "b/plans-1114-2",
-      "builder": null,
-      "after": [
-        14
-      ],
-      "hold": null,
-      "no_review": true,
-      "stage": "submitted",
-      "since": 1798840395,
-      "review": {
-        "commit": "54c569e11c8dc3dcf7550b702dd92b01b5d9bb3d",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "54c569e11c8dc3dcf7550b702dd92b01b5d9bb3d",
-      "report": "",
-      "pictures": null,
-      "returned": null
-    },
-    {
       "id": 97,
       "title": "Edits are committed though the server went silent",
       "body": "projects/be3/plans/unanswered_edits.md, both steps. The user asked for it (pull request 1114). The second may end in a sentence in the guide, if a slow server can't be told from a stuck one.",
@@ -597,30 +549,6 @@
       "returned": null
     },
     {
-      "id": 78,
-      "title": "Apps' commands, and the text block's",
-      "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan. The added surface is what the plan's table says and nothing more; if something else turns out to be needed, ask the orchestrator first. Report the times and the download the plan asks for.",
-      "plan": "app_commands",
-      "branch": "b/78-apps-commands-2",
-      "builder": "one",
-      "after": [
-        77
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798841349,
-      "review": {
-        "commit": "360627899cf1642828b94b045bfcbe0b5d1e7160",
-        "passed": true,
-        "notes": "Reviewed 360627899c by reading; nothing was built or run. Apart from projects/monorepo/buck/rust/lock.sha256, which the rebase regenerates, its patch against main is line for line the one passed at 7e45395756. What main gained since does not conflict with it in meaning as far as reading shows: no call, manifest literal or plan of main's is left on an old form. It changes no window, only what `be` prints, so it has no pictures.\n\nNot blocking:\n- No schema.lock has the new types yet (Task, Does, CoreCommand::Do and HeadlessRole::Command in be-wasm-stack-api, Grant::Process and GrantName::Process in be-wasm-sandbox-api). None is frozen, and the batch's verify writes them; they should be in what lands.\n- Main changed how an unanswered edit is sealed and when a wait for sealing is answered (be-host-stack's worker.rs, be-block-type-host), which the commands' wait for the server relies on. Run be-tool-cli's `a_command_` tests on this base if that was not done since the rebase.\n- Open from before: no bound on how long a command's root may take to end, and Ctrl-C does not end it then (hosting.rs); `step_command` waits without a word where no app has commands (stack_editors.rs); the test of a server that went away takes the real 15 seconds; the handoff should say the plan's times are against a local server with 160 ms added."
-      },
-      "commit": "360627899cf1642828b94b045bfcbe0b5d1e7160",
-      "report": "An app's commands run from `be`: the manifest's `commands`, `Grant::Process`, the task and its role, the network over posts, `be_sdk::commands!` with `Arguments`, help from the manifests, and be-command-text with its `run_on`. `be BLOCK edit` is `be`'s own for any type whose plain file is text. A new crate, be-command-example-counter, holds the counter's commands, which the tests run. The step is gone from the plan, and its design is in the guides.\n\nTests, before the rebase onto main (the patch is the same, and submit ran them again on it): the whole suites of be-tool-cli (74), be-sdk (115), be-sdk-root (196), be-root (33), be-sim-host (17), be-block-client (620), be-host-core (59), be-host-blocks (130), be-host-stack, be-wasm-host (68), be-wasm-sandbox-host (35), be-sdk-manifest (19), be-tool-package (8), be-app-text (109) and be-app-example-counter (6) pass. be-host:native, be-host:web, be-tool-cli:dev and :terminal-host build. The tests the step lists are all in be-tool-cli but for be-host's refusal of `Grant::Process`, which is in be-wasm-sandbox-host.\n\nTimes of `be TEXT cat`. NOT measured against the deployed server: it takes only its own build, and this environment has no agent's credentials. They are a release build on a cloud environment of 4 cores against a server of the same tree, beside it and with each answer held back 160 ms, what api.be3.pfg.pw's first byte took from here when I looked earlier. The organization held one block.\n- Beside the server: 2.4 s the first time (a `write`), 1.4 to 1.6 s again. 160 ms away: 6.8 s and 6.4 s.\n- Of the 6.4 s, reading the graph is 0.4 s and fetching the objects 0.7 s. `be` signing in and finding the block is 2.3 s, the stack signing in again 2.0 s, the root and stack starting 0.7 s, the component 0.2 s.\n- Download: 121 MB once per release (39 MB with gzip, which `be` does not ask for), 6 MB of it the app's two modules. Our CDN gave one file of a deployed release at 27 MB/s, so about 4 s, which is an estimate.\n- So the plan does not propose a cache: it could save at most 1.1 s. What would help is signing in with fewer answers waited for in turn, or once and not twice. An organization with many blocks may take longer over the graph; I did not measure one.\n\nTwo bugs fixed on the way, which reach beyond commands:\n- A root whose task began to wait for a frame between two frames never asked its host for one, so a quiet root could sleep for good. `be` hung so in every run of one test on this machine. be-sdk-root now tells the root (`when_frame_awaited`), with a test.\n- be-sdk dropped an edit of a block that is not editable without a word. In a command that now fails it.\n\nFor the backlog:\n- `be` could ask for its release's files with gzip: a third of the download.\n- Signing in waits for about a dozen answers one after another.\n- The test of a server that goes away takes 36 s, as it waits out the real `SERVER_WAIT` of 15 s twice.\n- A stack that finds no app with commands for its task's block says nothing, and the command would wait. `be` checks the same manifests first, so it should not come up.\n- One Ctrl-C asks a command's root to end, with no limit on how long that takes; a second one exits at once (stopping.rs), which the review overlooked.\n- No `schema.lock` has the new types yet (none is frozen); verify writes them in the batch.",
-      "pictures": null,
-      "returned": null
-    },
-    {
       "id": 80,
       "title": "The database's commands: its fields",
       "body": "Step 4 as the plan has it, with its tests. Remove the step from the plan.",
@@ -679,87 +607,6 @@
       "commit": null,
       "report": "",
       "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 70,
-      "title": "The canvas: templates for what one makes, and no profile bar at first",
-      "body": "- The bar that switches the canvas's profile (Prototyping, Vector, Raster; root/mode.rs) starts hidden; the ⋯ menu turns it on, as any bar.\n- New offers the canvas as what one wants to make, each a template of the manifest that starts in its profile with what suits it: **Mockup** (Prototyping), **Vector drawing** and **Raster drawing**. A fourth, Sheet, comes with the task for spreadsheets. They stand under a heading Canvas in More kinds; the tile Canvas among the common kinds makes a mockup. A template gives an empty canvas that is ready (the profile, a raster one's size and layer, a sensible first tool), not one with example content.\n- decisions/canvas_profile_belongs_to_the_viewer.md stands: the template sets what the document remembers as last used.",
-      "plan": null,
-      "branch": "b/70-the-canvas-templates-for-what-2",
-      "builder": "canvas",
-      "after": [
-        69
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798840886,
-      "review": {
-        "commit": "4dfef8e7d07ce115ebccae6566eb5fb88ccf9534",
-        "passed": true,
-        "notes": "Reviewed 4dfef8e7d0 by reading; I ran no builds and did not look at the paintings as pictures.\n\nAll three things are fixed: canvas.md, the doc of `CanvasState::chosen` and plans/deferred/canvas.md say what happens now, and the template test zooms a raster drawing away and checks that Fit all shows it as it opened, at both sizes. Both suggestions are taken too: opening and Fit all share `around_raster`, and a preview no longer reads the entities.\nNothing left to fix, and no further suggestions."
-      },
-      "commit": "4dfef8e7d07ce115ebccae6566eb5fb88ccf9534",
-      "report": "Task 70: New makes a mockup, a vector drawing or a raster drawing, and the canvas's Mode bar starts hidden.\n\nWhat changed\n- The Mode bar starts turned off; the ⋯ menu's Panes and tool bars turns it on, and the layout keeps that. For this `DockBar` takes `starts_shown=false`, as `DockTab` does, and a declared bar says to the root that it starts hidden (be-sdk-api `DockBar.hidden`). The Profile submenu still switches without the bar.\n- The canvas has three templates: Mockup (`main`), Vector drawing (`vector`), Raster drawing (`raster`, with a layer of 32 by 32, the size a stroke on the empty canvas makes).\n- They stand under a heading Canvas in More kinds. That is a new template category, `beginning`: the ways a block of one type begins, under the type's name; the tile of the common one is called what the type is, in New and on the files' page. Sheet only needs its entry in the manifest. Typed in Search, \"canvas\" offers Canvas (a mockup), \"vec\" the Vector drawing. The workspace's own templates of a canvas follow under the same heading.\n- The first tool: an empty canvas opens with the pen in Vector, the pencil in Raster, the cursor in Prototyping. One with something in it opens with the cursor as before, so a finger doesn't draw on it by accident.\n\nWhat I decided beyond the words of the task\n- A canvas last used in Raster opens with its raster layers fitted, as a layer is 32 points wide at 100%. Fit all zooms in on them too (it stopped at 100%). One that was panned or zoomed opens where it was left, as before.\n- The profile is still only what the document remembers as last used (decisions/canvas_profile_belongs_to_the_viewer.md); nothing new is stored in it.\n\nTests run\n- be-app-infinite-canvas whole; of be-app-workspace the picker, new, kind and presentation tests and the new one; of be-app-file-tree kinds and page; be-sdk-beui-dock and be-sdk-manifest whole; the bar tests of be-sdk-api, be-sdk-app-host and be-sdk-beui; the test of the frame's menu in be-sdk-test.\n- After the review's fixes and the rebase on main, only the canvas's tests named raster, fit_all and the templates' own ran again.\n- Host tests: every one I found with a painting that shows a canvas or the add menu (about 80, accepted with --update), accessibility and the restart of a canvas's bars among them, and a new one that makes a Raster drawing from New, paints on it and opens it again. Not run: the web tests.\n\nSmall things seen\n- The pencil's first colour is black, which hardly shows on the dark theme's canvas.\n- The empty canvas's hint says \"Pick a tool to draw\" also where a vector drawing opens with the pen in hand.\n- Every canvas is called \"Canvas\" when made, whichever template it came from.\n- I edited two canvas test files while a build ran, and killed that build as soon as I saw it; it had compiled only dependencies by then, none of them edited.",
-      "pictures": {
-        "at": 1798840836,
-        "shown": [
-          {
-            "says": "More kinds in New lists the canvas's templates under the heading Canvas",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/7e076375f87a0aea002596bdf67fdd299dd35df6bce35c2aff995408290c1d7a.webp",
-              "width": 400,
-              "height": 520
-            }
-          },
-          {
-            "says": "a new Raster drawing opens on its layer, as large as fits, with the pencil in hand",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/f749d67ee951e1dbcd655b030b5aa594ed0584d412ab97a6b38f27f50e4ba1f8.webp",
-              "width": 1100,
-              "height": 720
-            }
-          },
-          {
-            "says": "a new Vector drawing on a phone, the pen in hand",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/17e52e695e4a6afa139dab02b2e64abdb64b1f65795a62766dd8ead831fe1543.webp",
-              "width": 390,
-              "height": 760
-            }
-          },
-          {
-            "says": "the Mode bar starts hidden; the menu turns it on",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/f17dc44f39d24c445bc783bd9e2f0e410a76fa8761ed58a4688c235eb2d3634f.webp",
-              "width": 1100,
-              "height": 720
-            },
-            "after": {
-              "url": "https://be-previews.b-cdn.net/d2465049afa3b527f0f8a127ec921df7bc2d51cc17a8586d21e95f9f233c45c4.webp",
-              "width": 1100,
-              "height": 720
-            }
-          },
-          {
-            "says": "a canvas on a phone in the light theme, without the Mode bar",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/c8dfa2564b2b01d7ed00e6259a25f8dd9faa599d525c454a56ab71be7c9bf2be.webp",
-              "width": 390,
-              "height": 500
-            },
-            "after": {
-              "url": "https://be-previews.b-cdn.net/225f520ef7d0fc25d0017cf1e6a64a3939966f1e0efcf60856251234b2a6bffc.webp",
-              "width": 390,
-              "height": 500
-            }
-          }
-        ]
-      },
       "returned": null
     },
     {
@@ -931,61 +778,6 @@
       "commit": null,
       "report": "",
       "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 90,
-      "title": "beui: links within a text",
-      "body": "Step 4 as the plan has it, with its tests. Remove the step from the plan.",
-      "plan": "book_reader",
-      "branch": "b/90-beui-links-within-a-text-2",
-      "builder": "glass",
-      "after": [
-        85
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798841699,
-      "review": {
-        "commit": "ab6925bde0785b74d14be6c4e01e519840b9074e",
-        "passed": true,
-        "notes": "Review of ab6925bde0, the one new commit since da10c67040, which passed. Read only, nothing built or run.\nBoth suggestions are done: a cut line says where its ellipsis begins, and a span that starts there or after has no rectangle, so neither a tap nor a background reaches a link that is not shown; a link cut part of the way keeps its shown part. The test now taps along the line to its end, and the comment is wrapped. No paintings changed and the pictures still stand. Nothing further."
-      },
-      "commit": "ab6925bde0785b74d14be6c4e01e519840b9074e",
-      "report": "beui's Span takes on_press, which makes it a link in its text on both cores: the hand pointer, a press by mouse, finger and Enter, a Tab stop, the role and name of a link to a screen reader, and a drag or a held finger over it still selects. A link that wraps is pressed on its words only, and one an ellipsis stands for takes no press. It is in beui-demo (Text, Links) and the text guide; step 4 is gone from the plan. Underneath, an unstyled SpanLink and Span::controlled_by put a control over any span.\n\nTests, all passing on the last commit: beui-host, beui-text-layout, beui-demo, beui-core, beui-components-styled, beui-tests and its web-test in Chromium. beui-core-html, beui-view, beui-types and beui-components-unstyled passed on an earlier commit of the branch. Seven new beui-host tests and one drive script that runs on both cores; four new accepted paintings, a_link_in_a_text_*.\n\nLeft undone: nothing of the step.\n\nNoticed, for the plan or the backlog:\n- Each Span is its own link, so a Markdown link with emphasis or code inside it, made of several spans, would be several Tab stops and several links to a screen reader. Step 5 has to join them or this needs a link around spans.\n- on_press takes no arguments, so a footnote's popover at the link (step 5) needs a way to get the link's rectangle; @node_ref and @test_id do nothing on a Span.\n- Tab reaches a link that max_lines cut off, as in a browser, though nobody can see it there.",
-      "pictures": {
-        "at": 1798840269,
-        "shown": [
-          {
-            "says": "The last lines, under Links: two links within a sentence. The first has the keyboard, so it is filled; the second has the mouse over it.",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/34149188eb783f8ee7bc5073df48f6ea9b102f6e359ab03dfb596dbbcd20d12f.webp",
-              "width": 1100,
-              "height": 800
-            }
-          },
-          {
-            "says": "The same in the dark theme.",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/94a2bd557d94b90b362c63b773c04157f7c7372b5975f731a390461f2ed1ef1f.webp",
-              "width": 1100,
-              "height": 800
-            }
-          },
-          {
-            "says": "The same on e-paper, where the underline alone tells a link from the words around it.",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/b12b57379b9511a172ffe9eb998f46d7f8a532a3f966bc6ac0b37ae1fd13b80d.webp",
-              "width": 1100,
-              "height": 800
-            }
-          }
-        ]
-      },
       "returned": null
     },
     {
@@ -1281,23 +1073,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 74,
-    "pull": 1124,
-    "branch": "factory/batch/74",
-    "base": "6a85fb8766d3be86e6e937b0381b8e468859f386",
-    "built": "1104056fc8b405ddc6cd890458781f9253700470",
-    "tasks": [
-      105,
-      96,
-      78,
-      70,
-      90
-    ],
-    "approved": null,
-    "since": 1798841936,
-    "looked": 1798841936
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1835,6 +1611,134 @@
       "commit": "6a85fb8766d3be86e6e937b0381b8e468859f386",
       "at": 1798840173,
       "pictures": null
+    },
+    {
+      "id": 105,
+      "title": "The database plan: one animation however far the zoom goes",
+      "batch": 74,
+      "commit": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
+      "at": 1798845214,
+      "pictures": null
+    },
+    {
+      "id": 96,
+      "title": "Plans for one file type (pull request 1114)",
+      "batch": 74,
+      "commit": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
+      "at": 1798845214,
+      "pictures": null
+    },
+    {
+      "id": 78,
+      "title": "Apps' commands, and the text block's",
+      "batch": 74,
+      "commit": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
+      "at": 1798845214,
+      "pictures": null
+    },
+    {
+      "id": 70,
+      "title": "The canvas: templates for what one makes, and no profile bar at first",
+      "batch": 74,
+      "commit": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
+      "at": 1798845214,
+      "pictures": {
+        "at": 1798840836,
+        "shown": [
+          {
+            "says": "More kinds in New lists the canvas's templates under the heading Canvas",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/7e076375f87a0aea002596bdf67fdd299dd35df6bce35c2aff995408290c1d7a.webp",
+              "width": 400,
+              "height": 520
+            }
+          },
+          {
+            "says": "a new Raster drawing opens on its layer, as large as fits, with the pencil in hand",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f749d67ee951e1dbcd655b030b5aa594ed0584d412ab97a6b38f27f50e4ba1f8.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a new Vector drawing on a phone, the pen in hand",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/17e52e695e4a6afa139dab02b2e64abdb64b1f65795a62766dd8ead831fe1543.webp",
+              "width": 390,
+              "height": 760
+            }
+          },
+          {
+            "says": "the Mode bar starts hidden; the menu turns it on",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/f17dc44f39d24c445bc783bd9e2f0e410a76fa8761ed58a4688c235eb2d3634f.webp",
+              "width": 1100,
+              "height": 720
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/d2465049afa3b527f0f8a127ec921df7bc2d51cc17a8586d21e95f9f233c45c4.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a canvas on a phone in the light theme, without the Mode bar",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/c8dfa2564b2b01d7ed00e6259a25f8dd9faa599d525c454a56ab71be7c9bf2be.webp",
+              "width": 390,
+              "height": 500
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/225f520ef7d0fc25d0017cf1e6a64a3939966f1e0efcf60856251234b2a6bffc.webp",
+              "width": 390,
+              "height": 500
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 90,
+      "title": "beui: links within a text",
+      "batch": 74,
+      "commit": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
+      "at": 1798845214,
+      "pictures": {
+        "at": 1798840269,
+        "shown": [
+          {
+            "says": "The last lines, under Links: two links within a sentence. The first has the keyboard, so it is filled; the second has the mouse over it.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/34149188eb783f8ee7bc5073df48f6ea9b102f6e359ab03dfb596dbbcd20d12f.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "The same in the dark theme.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/94a2bd557d94b90b362c63b773c04157f7c7372b5975f731a390461f2ed1ef1f.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "The same on e-paper, where the underline alone tells a link from the words around it.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/b12b57379b9511a172ffe9eb998f46d7f8a532a3f966bc6ac0b37ae1fd13b80d.webp",
+              "width": 1100,
+              "height": 800
+            }
+          }
+        ]
+      }
     }
   ]
 }
