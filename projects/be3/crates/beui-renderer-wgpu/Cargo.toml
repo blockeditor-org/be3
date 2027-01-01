@@ -40,6 +40,7 @@ objc2-quartz-core.workspace = true
 web-sys = { workspace = true, optional = true, features = ["HtmlCanvasElement", "HtmlElement"] }
 
 [dev-dependencies]
+ash.workspace = true
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-motion = { path = "../be-lib-motion" }
 be-lib-texture-quad = { path = "../be-lib-texture-quad" }
