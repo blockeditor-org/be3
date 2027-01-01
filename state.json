@@ -126,9 +126,9 @@
       "stage": "working",
       "since": 1798778520,
       "review": {
-        "commit": "71b49890b4730a8a288b11fc215d9160119f02ba",
-        "passed": false,
-        "notes": "Reviewed the new commit 71b49890b4, by reading the code and rasterizing its two paintings; no tests were run.\n\nThe earlier must-fix is done: `empty` is cut to the screens laid out, and its test would fail without that. The other changes are right, and the reasons for what was left are accepted.\n\nMust fix, and missed by the first review, which wrongly said the branch merges cleanly (main already had the change then):\n1. The branch conflicts with main in projects/be3/crates/be-app-database/src/database_view/root/ui.rs, and not only in text: a5eb45c910 removed `Editor::chrome_shown`, which `EditorBody` still calls for `heading(chrome)`. Main always shows the heading in an editor. Rebase onto main: drop `chrome` and the `shown` parameter of `heading`, so it answers Above or Scrolled by `narrow_chrome` alone. `Heading::None` then is for previews only, so correct its comment (\"or while its frame shows no chrome\").\n\nThe rebase is a good time to give the wip commits their real titles."
+        "commit": "0df403e0413161b3c8955c57200bcf6dc332f1e0",
+        "passed": true,
+        "notes": "Reviewed the move to b/12-the-heading-scrolls-away at 0df403e041, by comparing its change with the one reviewed at 71b49890b4; no tests were run by the reviewer. The change is the same but for what was asked: heading() goes by narrow_chrome alone, chrome_shown is gone, Heading::None is for previews only. git merge-tree with origin/main exits 0, with no conflict. The paintings are the same files as before. Doesn't block landing: a preview that was empty and gets its first content has no test that its picture shows again; the scroll's edge fade dims weekdays that stick at the top."
       },
       "commit": null,
       "report": "",
