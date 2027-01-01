@@ -123,11 +123,7 @@ pub(crate) fn TextInputFrame(
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
             radius=Radius::Control
         >
-            <Frame
-                height={use_text_room(Size::Control)}
-                fill={fill}
-                radius=Radius::Control
-            >
+            <Frame height={use_text_room(Size::Control)} fill={fill} radius=Radius::Control>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <Show value={move || glyph.with(Option::is_some)}>
                         <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>

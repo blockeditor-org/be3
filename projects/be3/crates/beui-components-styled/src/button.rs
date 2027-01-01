@@ -643,13 +643,7 @@ fn ButtonLabel(
         false => TextAlign::Start,
     });
     let shown = view! {
-        <Text
-            size={size}
-            weight=Weight::Medium
-            color={color}
-            align
-            overflow=Overflow::Ellipsis
-        >
+        <Text size={size} weight=Weight::Medium color={color} align overflow=Overflow::Ellipsis>
             {label}
         </Text>
     };
