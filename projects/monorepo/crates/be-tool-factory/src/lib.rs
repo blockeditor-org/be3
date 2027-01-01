@@ -453,10 +453,14 @@ impl Factory<'_> {
     fn next(&self) -> Result<String> {
         let name = self.name()?;
         let update = self.update(&format!("next for {name}"), |state| {
-            let next = state.next(&name, self.now)?;
-            next.map(|id| state.task(id).cloned()).transpose()
+            let had = state.working(&name).ok().map(|task| task.id);
+            let Some(next) = state.next(&name, self.now)? else {
+                return Ok(None);
+            };
+            let aside = had.filter(|had| *had != next);
+            Ok(Some((state.task(next)?.clone(), aside)))
         })?;
-        let Some(task) = update.answer else {
+        let Some((task, aside)) = update.answer else {
             return Ok(format!(
                 "No task is ready for you. End your turn; a message wakes you when one is.\n{}",
                 update.said
@@ -472,12 +476,17 @@ impl Factory<'_> {
                 "Start its branch from main's tip:\n  git fetch origin main && git switch --no-track -C {branch} origin/main"
             )
         };
+        let aside = aside.map_or_else(String::new, |aside| {
+            format!(
+                "Task {aside} went back to the queue as it is, and comes again after this one. Commit and push what you have of it first.\n\n"
+            )
+        });
         let unless = match &task.review {
             Some(review) if review.passed => " (not if you only rebase it)",
             _ => "",
         };
         Ok(format!(
-            "{}\n{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent{unless}, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
+            "{}\n{aside}{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent{unless}, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
             describe(&task),
             task.id,
             update.said
@@ -490,7 +499,10 @@ impl Factory<'_> {
         let update = self.update(&format!("review {id}"), |state| {
             let task = state.task_mut(id)?;
             if task.stage != Stage::Working {
-                return Err(format!("task {id} is {}", sheet::stage(task.stage)));
+                return Err(format!(
+                    "nothing was recorded: task {id} is {}, and nobody works on it. First its builder runs ./scripts/factory next; once that gives it task {id}, review it again",
+                    sheet::stage(task.stage)
+                ));
             }
             task.review = Some(Review {
                 commit: commit.clone(),

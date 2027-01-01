@@ -97,9 +97,9 @@ function draw(){
  if(d.search)al.push([d.search.suspects[0],'A batch failed. Looking for the task that broke it among '+num(d.search.suspects.length,'task')]);
  put('alerts',al.map(([i,s])=>`<button data-t="${+i}">${esc(s)}</button>`).join(''));
  put('lanes',names.map(n=>{const t=build.find(t=>t.builder===n),m=d.members[n],s=String(m.session);
-  const next=d.tasks.find(t=>t.builder===n&&t.stage==='queued');
+  const next=d.tasks.find(t=>t.builder===n&&t.stage==='returned')||d.tasks.find(t=>t.builder===n&&t.stage==='queued');
   return `<div class="lane ${t?'on':''}"><a href="https://claude.ai/code/${esc(s)}">${esc(n)}</a>`+(t?`<button data-t="${+t.id}"><b>${esc(t.title)}</b><span class="small soft">${ago(t.since)}${t.push?', '+num(t.push.commits,'commit')+', last '+ago(t.push.at)+' ago':', nothing uploaded yet'}${t.review&&!t.review.passed?', review asked for changes':''}</span></button>`
-   :`<p class="soft">${next?'Not begun: '+esc(next.title):m.waiting?'Idle, woken when there is a task':'Between tasks'}</p>`)+'</div>'}).join(''));
+   :`<p class="soft">${next?'Next: '+esc(next.title):m.waiting?'Idle, woken when there is a task':'Between tasks'}</p>`)+'</div>'}).join(''));
  const past=d.spans.flatMap(s=>s.steps.map((x,i)=>x.stage==='ci'&&s.steps[i+1]?.stage==='landed'?s.steps[i+1].at-x.at:0)).filter(Boolean),most=Math.max(1200,...past);
  if(d.batch){const b=d.batch,c=(d.ci||[]).find(c=>c.name==='ci'),el=now-b.since;
   put('press',`<p>Batch ${+b.number}, tested as one</p><p class="big">${Math.round(el/60)} min</p><div class="bar"><i style="width:${Math.min(96,el/most*100)}%"></i></div><p class="small soft">${c?bad(c)?'CI failed':c.status==='completed'?'CI passed, about to land':c.status==='queued'?'CI has not begun':'CI is running':'CI has not begun'}. The longest so far took ${Math.round(most/60)} min.</p><ul>${b.tasks.map(i=>`<li><button data-t="${+i}">${esc(title(i))}</button></li>`).join('')}</ul><p class="small"><a href="https://github.com/blockeditor-org/be3/pull/${+b.pull}">Pull request ${+b.pull}</a></p>`);
