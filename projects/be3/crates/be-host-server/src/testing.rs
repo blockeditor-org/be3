@@ -535,6 +535,22 @@ impl Server {
             .unwrap_or_else(|error| panic!("the test server could not spoil the keys: {error}"));
     }
 
+    /// Has the server say that there is no `account` while `overlooked`, as one that lets another
+    /// take the ids kept for it (`be_block::my_files`) would.
+    pub fn overlook(&self, account: Uuid, overlooked: bool) {
+        let hidden = format!("{account}-");
+        let (from, to) = match overlooked {
+            true => (account.to_string(), hidden),
+            false => (hidden, account.to_string()),
+        };
+        be_lib_sqlite_schema::open(self.inner.data.0.join("metadata.sqlite"))
+            .and_then(|database| {
+                database.execute_batch("PRAGMA foreign_keys = OFF")?;
+                database.execute("UPDATE accounts SET id = ?2 WHERE id = ?1", [&from, &to])
+            })
+            .unwrap_or_else(|error| panic!("the test server could not rename it: {error}"));
+    }
+
     /// Marks every block's journal as one that was started over without entries it held, as when
     /// a build of other formats finds one it cannot replay: a device that opens the block from now
     /// on says edits of it were lost, until the journal moves to another commit.

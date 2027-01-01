@@ -39,7 +39,8 @@ async fn a_carried_block_goes_on_one_of_whoever_its_signed_log_names() {
     there.author = Some(device.account());
     let brings = async |there: &BlockSummary| device.brings(&local, &ours, Some(there)).await;
     let brought = brings(&there).await.unwrap().unwrap();
-    assert_eq!(brought.owner(), Some(bob.account()));
+    let owns = device.signed_onto(&there, false).await.unwrap();
+    assert_eq!(owns, bob.account());
 
     let claimed = BlockSummary {
         parent: Some(BlockParent::Block(mine)),

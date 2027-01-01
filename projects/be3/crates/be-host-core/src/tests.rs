@@ -26,6 +26,7 @@ mod a_session_the_settings_name_that_is_nowhere_is_made_anew;
 mod a_sign_in_answered_is_kept_until_its_account_is;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
+mod an_account_attached_is_let_go_of_once_all_is_sent_where_it_was_added;
 mod an_accounts_only_organization_opens_by_itself;
 mod an_attach_without_its_server_says_so_and_is_cancelled;
 mod every_session_and_profile_the_settings_name_is_there_to_choose;
@@ -139,8 +140,7 @@ fn online_beside(harness: &be_host_testing::Harness, data: &std::path::Path) -> 
         last_organization_id: None,
     };
     let kept = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
-    kept.save_account(&account)
-        .expect("the account is kept");
+    kept.save_account(&account).expect("the account is kept");
     kept.set_identity(&account, harness.identity())
         .expect("its keys are kept");
     account

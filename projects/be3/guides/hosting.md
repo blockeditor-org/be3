@@ -309,10 +309,10 @@ account again.
 
 "Add files" puts what was shown in the outbox, or shows the comparison again where the two accounts
 changed since. The stack then starts again, as it reads the outbox and the refs then. The local account
-is kept, with the one it was attached to (`Attached`), until everything is sent and a new
-comparison finds nothing left (`finish`): then what the device keeps of it goes (`Refs::forget`). Until
-then the account picker leaves it out, unless something stays in it: then it is listed with a sentence
-naming the account that has the rest.
+is kept, with the one it was attached to (`Attached`), until everything is sent from that one's
+personal organization and a new comparison finds nothing left (`finish`): then what the device keeps
+of it goes (`Refs::forget`). Until then it is listed with a sentence naming the other account, whether
+its files are still on their way or some of them stay.
 
 ## Deploying
 

@@ -10,8 +10,20 @@ fn what_attaching_adds_is_told_by_group() {
         row("My files", Arrives::MyFiles, 38, 12 * mb),
         row("Recipes", Arrives::Changed, 1, 40_000),
         row("Budget", Arrives::Changed, 1, 9_000),
-        row("Packing list", Arrives::AddedShared, 1, 2_000),
-        row("Holiday plans", Arrives::Shared, 1, 22_000),
+        AttachedRow {
+            shared: Some(SharedIn {
+                name: Some("Holiday".to_owned()),
+                by: SharedBy::Contact("Robin".to_owned()),
+            }),
+            ..row("Packing list", Arrives::Added, 1, 2_000)
+        },
+        AttachedRow {
+            shared: Some(SharedIn {
+                name: None,
+                by: SharedBy::You,
+            }),
+            ..row("Holiday plans", Arrives::Changed, 1, 22_000)
+        },
         row("Scan 2019", Arrives::Damaged, 1, 0),
         row("Drawing", Arrives::Newer, 1, 0),
         row("Rent", Arrives::Forged, 1, 0),

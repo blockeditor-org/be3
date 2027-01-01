@@ -128,8 +128,8 @@ needs a connection.
   organization of the document the link is in.
 - History names the offline account's ids: the device tells the account of them, so those say "You".
 - A workspace that arrived says in its details from which account and when.
-- What the page shows says under which workspace each new file goes, whose each file of another account is (it is known:
-  `Arrives::Added`, `Arrives::Shared`, `Arrives::Another`), and which workspace has the name of one there.
+- What the page shows says under which workspace each new file goes that only the account reads, whose the files are that
+  stop an attach (both are known: `Arrives::Added`, `Arrives::Another`), and which workspace has the name of one there.
 - Share says that it needs an account: it offers to attach there too, as the account's menu does.
 
 ### 4. Download everything, and detach
