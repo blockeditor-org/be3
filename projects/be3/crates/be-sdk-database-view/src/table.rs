@@ -693,23 +693,20 @@ impl TableView {
 
     /// Sets the row's value as `change` says, and how the cell writes it.
     pub fn change_value(&self, row: ObjectId, change: DatabaseValueChange) {
-        let own = self.inverses.with_untracked(|inverses| {
-            let mut inverses = inverses.iter();
-            !inverses.any(|inverse| inverse.id == change.field_id)
-        });
-        let format = change.format.clone().filter(|_| own);
-        let Some(format) = format.filter(|_| !untrack(|| self.is_locked(row, change.field_id)))
-        else {
+        let Some(format) = change.format else {
             self.set_value(row, change.field_id, change.value);
             return;
         };
-        let Some(mut edit) = self.value_edit(row, change.field_id, change.value) else {
+        // Only the number of a field of the table's own comes with a format.
+        if untrack(|| self.is_locked(row, change.field_id)) {
             return;
-        };
-        let parts = [StylePart::Number(format)];
-        edit.0
-            .extend(self.style_edit([(row, change.field_id, parts)]).0);
-        self.database.operate(edit);
+        }
+        if let Some(mut edit) = self.value_edit(row, change.field_id, change.value) {
+            let parts = [StylePart::Number(format)];
+            edit.0
+                .extend(self.style_edit([(row, change.field_id, parts)]).0);
+            self.database.operate(edit);
+        }
     }
 
     fn value_edit(&self, row: ObjectId, field: Uuid, value: Option<CellValue>) -> Option<Edit> {

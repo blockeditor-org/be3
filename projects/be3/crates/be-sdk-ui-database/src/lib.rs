@@ -90,7 +90,7 @@ pub fn shown_text(cell: &CellValue, field: &DatabaseField, labels: &ValueLabels)
 }
 
 /// What a cell that looks as `style` says holds, as it is typed there: a number with all its
-/// digits.
+/// digits. With no style it is the number itself.
 pub fn held_text(
     cell: &CellValue,
     field: &DatabaseField,
@@ -123,6 +123,7 @@ pub fn copied_text(
     (!stands).then(|| held_text(cell, field, style, labels))
 }
 
+/// A value as its field has it shown, and a number as the field has it written.
 pub fn database_value_text(
     value: &DatabaseValue,
     field: &DatabaseField,
@@ -130,7 +131,7 @@ pub fn database_value_text(
 ) -> String {
     match value {
         DatabaseValue::String(value) => value.clone(),
-        DatabaseValue::Number(value) => value.to_string(),
+        DatabaseValue::Number(value) => number_text(*value, &field.style.number),
         DatabaseValue::Enum(id) => field
             .enum_options
             .iter()

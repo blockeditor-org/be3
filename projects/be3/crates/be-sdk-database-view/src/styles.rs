@@ -27,13 +27,16 @@ fn shown(data: TableView) -> Memo<Option<CellStyle>> {
         let rows = data
             .lines
             .with(|lines| matches!(lines.get(area.rows.start), Some(Line::Row(_))));
-        let locked = match (picked.row, picked.column) {
-            (Line::Row(row), Some(column)) => data.is_locked(row, column),
-            _ => false,
+        let column = picked.column?;
+        let locked = match picked.row {
+            Line::Row(row) => data.is_locked(row, column),
+            Line::New(_) => false,
         };
         let styled = rows && !locked || data.cells.holds_whole_columns();
-        let style = data.with_field(picked.column?, |field| data.style(picked.row, field));
-        style.filter(|_| styled && !data.table_read_only.get())
+        let style = data.with_field(column, |field| {
+            (!field.is_newer()).then(|| data.style(picked.row, field))
+        });
+        style?.filter(|_| styled && !data.table_read_only.get())
     })
 }
 
@@ -134,7 +137,7 @@ fn AlignButton(data: TableView, style: Memo<CellStyle>, disabled: Memo<bool>) ->
         let chosen = style.with(|style| style.align.clone());
         let mut aligns = ALIGNS.into_iter().skip(1);
         let chosen = aligns.find(|(align, ..)| *align == chosen);
-        chosen.map_or(ICON_TEXT_ALIGN_START, |(.., glyph)| glyph)
+        chosen.map_or(ICON_TEXT_INITIAL, |(.., glyph)| glyph)
     };
     view! {
         <Button

@@ -9,7 +9,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::popover::PANEL_PADDING;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, DatabaseBlockPickRequest, DatabaseValueEditor};
-use be_sdk_ui_database::{DatabaseValueChange, ValueLabels, database_value_text, number_text};
+use be_sdk_ui_database::{DatabaseValueChange, ValueLabels, database_value_text};
 use be_type_database::database::{CellValue, DatabaseColor, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{DatabaseView, FilterCondition, ViewFilter, Wanted};
@@ -176,7 +176,6 @@ pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabe
 fn value_name(wanted: &Wanted, field: &DatabaseField, labels: &ValueLabels) -> String {
     match wanted {
         Wanted::Row(link) => labels.row(link),
-        Wanted::Value(DatabaseValue::Number(number)) => number_text(*number, &field.style.number),
         Wanted::Value(value) => database_value_text(value, field, labels),
     }
 }
