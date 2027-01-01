@@ -505,9 +505,9 @@ In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, an
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
 `CollectionEntryMenuButton`. The rename's face is given what a `NameField` takes, the field something
-is named in where its name stands (a dock's tab as well): it opens with all of it selected and tells
-once how it was left (`NameEnd`: Enter, the keyboard gone elsewhere, or Escape), and the caller takes
-it away. An arrangement too long to build whole is laid out in a `VirtualList`
+is named in where its name stands (a dock's tab and a table's cell as well): it opens with all of it
+selected, or behind what was typed already (`select=false`), and tells once how it was left (`NameEnd`:
+Enter, the keyboard gone elsewhere, or Escape), and the caller takes it away. An arrangement too long to build whole is laid out in a `VirtualList`
 given its handle's `entries` and, as its `node_ref`, `virtual_list`: a row that left the view
 is handed on to another entry, so an entry's face reads its handle's `key`, a `Memo`, as a signal
 (only a heading and an entry, or one with a menu and one without, are built apart), and the focus sent to a row not built, or

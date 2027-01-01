@@ -4035,6 +4035,17 @@ pub(crate) fn TreePage() -> NodeId {
                 <Slots />
             </Sample>
             <Sample
+                title="A grid of cells, typed in where they are"
+                code={vec![
+                    Budget::SOURCE,
+                    budget_column::SOURCE,
+                    budget_value::SOURCE,
+                    budget_edit::SOURCE,
+                ]}
+            >
+                <Budget />
+            </Sample>
+            <Sample
                 title="Treemap"
                 code={vec![DiskTreemap::SOURCE, disk_level::SOURCE, disk_size::SOURCE]}
             >
@@ -4046,6 +4057,15 @@ pub(crate) fn TreePage() -> NodeId {
         </ScrollPage>
     }
 }
+
+const COSTS: [[&str; 3]; 6] = [
+    ["Venue", "1200", "yes"],
+    ["Food", "about 800", ""],
+    ["Music", "450", ""],
+    ["Flowers", "180", "yes"],
+    ["Printing", "95.5", ""],
+    ["Travel", "", ""],
+];
 
 /// A disk: (name, parent, size in bytes, opens). A folder's size is its own
 /// field, as a server would report it, never added up from below.
@@ -4384,6 +4404,130 @@ fn frame_time(key: u64) -> ChartBar {
             3.0 + (key % 3) as f32,
             1.0 + (key % 5) as f32 * 0.4,
         ],
+    }
+}
+
+/// What a [`DataGrid`] shows: rows of a name, a cost and whether it is paid, each as its text.
+#[sample]
+#[component]
+fn Budget() -> NodeId {
+    let held = create_signal(COSTS.map(|row| row.map(str::to_owned).to_vec()).to_vec());
+    let widths = create_signal([None::<f32>; 3]);
+    let filled = create_memo(move || held.with(Vec::len));
+    // One more than hold something, to type another in.
+    let rows = create_memo(move || (0..filled.get() + 1).collect::<Vec<usize>>());
+    let columns = create_memo(|| vec![0usize, 1, 2]);
+    let selection = GridSelection::new(create_signal(None), rows, filled, columns);
+    let text = move |(row, column): (usize, usize)| {
+        held.with(|held| held.get(row).map(|row| row[column].clone()))
+            .unwrap_or_default()
+    };
+    let source = GridSource {
+        column: Func::new(move |column: usize| budget_column(column, widths.get()[column])),
+        value: Func::new(move |at: (usize, usize)| budget_value(at.1, text(at))),
+        takes: Func::new(|_: (usize, usize)| true),
+        read_only: create_memo(|| false),
+        widths_read_only: create_memo(|| false),
+        format: None,
+        on_edit: Callback::new(move |edit: GridEdit<usize, usize>| match edit {
+            GridEdit::Widened { column, width } => {
+                widths.update(|widths| widths[column] = Some(width));
+            }
+            edit => held.update(|held| budget_edit(held, edit)),
+        }),
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION>
+                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider."
+            </Text>
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <DataGridMenu selection source parts_test_id="demo.budget" />
+            </List>
+            <DataGrid selection source label="Budget" parts_test_id="demo.budget" />
+        </List>
+    }
+}
+
+#[sample]
+fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
+    let (name, usual) = [("Item", 180.0), ("Cost", 110.0), ("Paid", 80.0)][column];
+    GridColumn {
+        name: name.to_owned(),
+        label: name.to_owned(),
+        width: width.unwrap_or(usual),
+        sorted: None,
+    }
+}
+
+/// What doesn't read as a cost is kept as it was typed, and marked.
+#[sample]
+fn budget_value(column: usize, text: String) -> GridValue {
+    let cost = column == 1;
+    let wrong = cost && !text.is_empty() && text.parse::<f64>().is_err();
+    GridValue {
+        ticked: (column == 2).then(|| text == "yes"),
+        wrong: wrong.then(|| "Not a number".to_owned()),
+        at_end: cost && !wrong,
+        text,
+        swatch: None,
+    }
+}
+
+#[sample]
+fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
+    let mut set = |row: usize, column: usize, text: String| {
+        if column < 3 {
+            held.resize(held.len().max(row + 1), vec![String::new(); 3]);
+            held[row][column] = text;
+        }
+    };
+    match edit {
+        GridEdit::Typed { row, column, text } => set(row, column, text),
+        GridEdit::Toggled { row, column } => {
+            let ticked = held.get(row).is_some_and(|row| row[column] == "yes");
+            let text = if ticked { "" } else { "yes" };
+            budget_edit(
+                held,
+                GridEdit::Typed {
+                    row,
+                    column,
+                    text: text.to_owned(),
+                },
+            );
+        }
+        GridEdit::Cleared(area) => {
+            for row in area.rows {
+                area.columns
+                    .clone()
+                    .for_each(|column| set(row, column, String::new()));
+            }
+        }
+        GridEdit::Pasted { area, item } => {
+            let cells = text_to_cells(&item.as_text().unwrap_or_default());
+            // Over more rows than came, they go on over and over.
+            for down in 0..cells.len().max(area.rows.len()) {
+                for (across, text) in cells[down % cells.len()].iter().enumerate() {
+                    let column = area.columns.start + across;
+                    set(area.rows.start + down, column, text.clone());
+                }
+            }
+        }
+        // Each cell has what is in the first ones, over and over.
+        GridEdit::Filled { from, to } => {
+            let first = from.rows.clone().map(|row| held.get(row).cloned());
+            let first = first.map(Option::unwrap_or_default).collect::<Vec<_>>();
+            for row in to.rows {
+                for column in to.columns.clone() {
+                    let across = (column - from.columns.start) % from.columns.len();
+                    let source = &first[(row - from.rows.start) % first.len()];
+                    let text = source.get(from.columns.start + across);
+                    let text = text.cloned().unwrap_or_default();
+                    held[row][column] = text;
+                }
+            }
+        }
+        GridEdit::Widened { .. } => {}
     }
 }
 
