@@ -4,13 +4,10 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, ChildTarget, Editor, EditorExt, LiveExt, VersionCommand,
+    BlockFilter, BlockRow, ChildTarget, Editor, EditorExt, KindTile, LiveExt, VersionCommand,
     VersionHistory, VersionSteps, short_id,
 };
-use beui::Overflow;
 use beui::{Align, Direction};
-
-use crate::NAME_LEAST;
 
 #[component]
 pub fn RepositoryView(editor: Editor) -> NodeId {
@@ -72,12 +69,15 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
             <Show
                 value={unversioned}
                 fallback={move || view! {
-                    <Section title="Branches">
+                    <Section grouped=true title="Branches">
                         <ForEach value={branches} view={rows} />
                     </Section>
                 }}
             >
                 <EmptyState
+                    tile={view! {
+                        <KindTile editor />
+                    }}
                     title="Nothing is versioned here yet"
                     message="Choose a block, and everything inside it is saved as the first change. From then on its edits gather into changes you describe and save, and any step can be undone."
                     action={view! {
@@ -101,15 +101,19 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                         </Text>
                     }}
                 >
-                    <BlockLink
-                        editor={editor}
-                        block={move || {
-                            upstream
-                                .get()
-                                .map(|upstream| ChildTarget::new(upstream.into(), Repository::CONTENT_TYPE))
-                        }}
-                        @test_id={"repository.upstream"}
-                    />
+                    <Section grouped=true>
+                        <GroupedRow>
+                            <BlockRow
+                                editor={editor}
+                                block={move || {
+                                    upstream
+                                        .get()
+                                        .map(|upstream| ChildTarget::new(upstream.into(), Repository::CONTENT_TYPE))
+                                }}
+                                @test_id={"repository.upstream"}
+                            />
+                        </GroupedRow>
+                    </Section>
                 </Show>
                 <List
                     direction=Direction::Horizontal
@@ -137,10 +141,10 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                     />
                 </List>
             </Section>
-            <Section title="Saved changes">
+            <Section grouped=true title="Saved changes">
                 <VersionHistory log={log} />
             </Section>
-            <Section title="What was done">
+            <Section grouped=true title="What was done">
                 <VersionSteps editor={editor} operations={operations} blocked={blocked} />
             </Section>
         </Page>
@@ -153,16 +157,7 @@ fn BranchRow(editor: Editor, blocked: Memo<bool>, name: String, head: String) ->
     let branch_test_id = format!("repository.branch.{name}");
     let checkout_test_id = format!("repository.checkout.{name}");
     view! {
-        <List
-            direction=Direction::Horizontal
-            align=Align::Center
-            spacing=Space::Md
-            wrap=true
-            @test_id=branch_test_id
-        >
-            <ListItem grow=1.0 min=NAME_LEAST>
-                <Text overflow=Overflow::Ellipsis>{name}</Text>
-            </ListItem>
+        <SettingsRow label={name} @test_id=branch_test_id>||
             <SelectableText>
                 <Text style=TextStyle::CAPTION>{head}</Text>
             </SelectableText>
@@ -172,6 +167,6 @@ fn BranchRow(editor: Editor, blocked: Memo<bool>, name: String, head: String) ->
                 @test_id=checkout_test_id
                 on_click={move || editor.version(VersionCommand::NewCheckout { branch: branch.clone() })}
             />
-        </List>
+        </SettingsRow>
     }
 }

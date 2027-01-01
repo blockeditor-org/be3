@@ -91,9 +91,9 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   from `drafts` to `carried` (`ChatContent::send`), by whichever of this
   account's editors is open, so one that closed before its append was
   answered leaves it to the next; a message may be attachments alone, which
-  has no text to edit. Each shows as a `BlockLink` under the message, typed
+  has no text to edit. Each shows as a `BlockRow` under the message, typed
   from the chat's children and references; one this account cannot read shows
-  a lock and "No access", not a link. The editor shows this account's
+  a lock and "No access", not a button. The editor shows this account's
   `drafts_of` as chips when it opens, so they survive a reload, and drops a
   chip whose block left the drafts. Removing a made chip takes the block out
   of `drafts` (`drop_draft`, which deletes it) only while it is still the

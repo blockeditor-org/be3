@@ -12,6 +12,8 @@ use crate::{BlockList, BlockQuery, ChildTarget, Editor, LiveExt, OpenRequest};
 pub struct BlockDisplay {
     pub name: String,
     pub glyph: Option<Glyph>,
+    /// The colour its type has, where its glyph is that type's.
+    pub color: Option<[u8; 3]>,
     pub type_name: String,
     pub automatic: bool,
     pub resolved: bool,
@@ -63,6 +65,9 @@ pub fn watch_block_label(
         };
         let display = BlockDisplay {
             glyph: label_glyph(&label),
+            color: (label.reach == Reach::Open && !label.deleted)
+                .then(|| types.color(next.block_type))
+                .flatten(),
             reach: label.reach,
             deleted: label.deleted,
             name: label.name,
@@ -77,13 +82,17 @@ pub fn watch_block_label(
     shown.read_only()
 }
 
+/// A block as a row that opens it: its name over `detail`, beside the icon of its type in that
+/// type's colour. Without a block it is a row that does nothing and says `fallback`, as one does
+/// that is not read yet.
 #[component]
-pub fn BlockLink(
+pub fn BlockRow(
     editor: Editor,
     block: Prop<Option<ChildTarget>>,
     #[prop(default = String::from("Loading…"))] fallback: Prop<String>,
-    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
+    #[prop(default = String::new())] detail: Prop<String>,
 ) -> NodeId {
+    let theme = use_theme();
     let target = block.memo();
     let shown = watch_block_label(editor, target);
     let label = move || {
@@ -99,11 +108,12 @@ pub fn BlockLink(
         }
     };
     view! {
-        <Link
+        <ActionRow
             label={label}
+            detail
             glyph={move || shown.with(|shown| shown.glyph)}
+            glyph_color={move || Some(block_icon_color(&theme, shown.with(|shown| shown.color)))}
             disabled={move || target.with(Option::is_none)}
-            size
             on_click={open}
         />
     }

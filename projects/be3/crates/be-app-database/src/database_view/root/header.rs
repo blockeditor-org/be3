@@ -55,7 +55,6 @@ pub fn HeadingAbove(data: Data) -> NodeId {
                     >
                         <NarrowHeader data={data} />
                     </Show>
-                    <Separator />
                 </List>
             }
         }</Container>
@@ -70,7 +69,6 @@ pub fn HeadingScrolled(data: Data, heading: Memo<Heading>) -> NodeId {
         <List spacing=Space::None>
             <Show value={move || heading.get() == Heading::Scrolled}>
                 <NarrowHeader data={data} />
-                <Separator />
             </Show>
         </List>
     }
@@ -206,9 +204,9 @@ fn NarrowHeader(data: Data) -> NodeId {
                     <Show value={data.view_locked}>
                         <ChangedByNewer />
                     </Show>
-                    <Text style=TextStyle::CAPTION>"Filters"</Text>
-                    <FilterList data={data} />
-                    <Separator />
+                    <Section title="Filters">
+                        <FilterList data={data} />
+                    </Section>
                     <DisplayOptions data={data} close={close} />
                 </Dialog>
             </List>
@@ -238,21 +236,27 @@ fn ViewTabs(data: Data) -> NodeId {
     let read_only = create_memo(move || !data.editor().editable().get());
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ForEach value={keys}>|view: Uuid| {
-                let name = create_memo(move || {
-                    data.views.with(|views| {
-                        views.iter().find(|(id, _)| *id == view).map(|(_, name)| name.clone()).unwrap_or_default()
-                    })
-                });
-                let open = move |_: bool| data.open_view(view);
-                view! {
-                    <ToggleButton
-                        label={name}
-                        pressed={Binding::new(view == own, open)}
-                        @test_id={format!("database-view.view.{view}")}
-                    />
-                }
-            }</ForEach>
+            <SegmentedControl
+                label="Views"
+                opens=true
+                options={view! {
+                    <ForEach value={keys}>|view: Uuid| {
+                        let name = create_memo(move || {
+                            data.views.with(|views| {
+                                views.iter().find(|(id, _)| *id == view).map(|(_, name)| name.clone()).unwrap_or_default()
+                            })
+                        });
+                        view! {
+                            <ChoiceItem
+                                value=view
+                                label={name}
+                                @test_id={format!("database-view.view.{view}")}
+                            />
+                        }
+                    }</ForEach>
+                }}
+                selected={Binding::new(own, move |view: Uuid| data.open_view(view))}
+            />
             <Toolbar>||
                 <Button
                     icon_only=true

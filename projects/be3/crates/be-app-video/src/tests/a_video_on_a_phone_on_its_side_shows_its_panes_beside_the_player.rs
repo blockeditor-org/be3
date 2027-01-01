@@ -25,4 +25,7 @@ fn a_video_on_a_phone_on_its_side_shows_its_panes_beside_the_player() {
     fixture
         .editor
         .snapshot("a_video_on_a_phone_on_its_side_shows_its_panes_beside_the_player");
+    fixture
+        .editor
+        .snapshot_light_and_on_e_paper("clips_beside_each_other");
 }
