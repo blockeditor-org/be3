@@ -19,13 +19,17 @@ fn the_first_glass_a_window_shows_has_its_frame_make_no_pipeline() {
 
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 200.0));
     let sheet = |top: f32| {
-        let page = layer(0, 0.0, 200.0);
+        let page = Layer {
+            fill: Some([30, 60, 90, 255]),
+            ..layer(0, 0.0, 200.0)
+        };
         let sheet = Rect::from_min_size(pos2(20.0, top), vec2(160.0, 80.0));
         let sheet = Layer {
             clip: sheet.intersect(whole),
             ..slab(&page, 1, sheet)
         };
-        vec![(sheet, Shown::Glass(Cut::default()))]
+        let sheet = (sheet, Shown::Glass(Cut::default()));
+        vec![(page, Shown::Fill), sheet]
     };
     let layers = Rc::new(RefCell::new(sheet(200.0)));
     let glazed = Rc::new(RefCell::new(Glazed::default()));
