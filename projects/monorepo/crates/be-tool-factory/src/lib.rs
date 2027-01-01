@@ -1,7 +1,8 @@
 //! `./scripts/factory`: the queue, reviews and landing of the work many agents do at once
 //! (projects/monorepo/guides/parallel_agents.md). Each command changes the state, a file on a
 //! branch, and says what its caller does next, which may be to send the message that wakes whoever
-//! was waiting for that. None waits for anything.
+//! was waiting for that. None waits for anything. CI lands batches and makes the next
+//! (.github/workflows/factory.yml).
 
 mod git;
 mod github;
@@ -19,6 +20,7 @@ use std::{
 
 use git::Git;
 use github::{Gh, GitHub};
+use run::Said;
 use state::{Member, ORCHESTRATOR, Review, Stage, State, Task};
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -35,7 +37,7 @@ The orchestrator:
   tasks                     the open tasks as a sheet to edit
   tasks add FILE            add a sheet's tasks to the end of the queue
   tasks apply FILE          make an edited sheet's changes
-  run                       land the batch if it passed, and make the next
+  run                       do what CI does by itself: land the batch if it passed, and make the next
   approve                   land the snapshots CI accepted in this batch
   return ID WHY             send a task back to its builder
   ready ID                  land a task's branch as it is, whatever its review said
@@ -45,6 +47,9 @@ A builder:
   next                      the task to work on
   review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
   submit REPORT             hand in the task it works on
+
+CI:
+  ci FILE                   run, and write to FILE what the orchestrator has to hear
 
 FILE may be - for standard input.
 ";
@@ -59,6 +64,8 @@ struct Factory<'a> {
     now: u64,
     /// The file that says who this machine's agent is.
     me: PathBuf,
+    /// Whether CI runs this, which can send no message.
+    ci: bool,
 }
 
 /// A change to the state that was made.
@@ -66,6 +73,7 @@ struct Update<T> {
     answer: T,
     /// Whom it could not wake, and what to do about that.
     said: String,
+    after: State,
 }
 
 pub fn main(arguments: &[String]) -> Result<String> {
@@ -82,6 +90,7 @@ pub fn main(arguments: &[String]) -> Result<String> {
         github: &github,
         now,
         me: PathBuf::from(home).join(".config/be3/factory-name"),
+        ci: arguments.first() == Some(&"ci"),
     }
     .command(&arguments)
 }
@@ -99,7 +108,12 @@ impl Factory<'_> {
             }
             ["tasks", "add", file] => self.tasks(&read(file)?, false),
             ["tasks", "apply", file] => self.tasks(&read(file)?, true),
-            ["run"] => self.run(),
+            ["run"] => {
+                let mut said = Said::default();
+                self.run(&mut said)?;
+                Ok(said.all)
+            }
+            ["ci", file] => self.ci(file),
             ["approve"] => self.approve(),
             ["return", id, why @ ..] if !why.is_empty() => {
                 self.send_back(number(id)?, &why.join(" "))
@@ -128,27 +142,53 @@ impl Factory<'_> {
         message: &str,
         mut change: impl FnMut(&mut State) -> Result<T>,
     ) -> Result<Update<T>> {
-        let (answer, woken) = self.git.update(message, |state| {
+        let (answer, woken, after) = self.git.update(message, |state| {
             let answer = change(state)?;
-            let woken: Vec<(String, Member)> = state
-                .wake(self.now)
-                .into_iter()
-                .filter_map(|name| Some((name.clone(), state.members.get(&name)?.clone())))
-                .collect();
-            Ok((answer, woken))
+            let woken = match self.ci {
+                true => Vec::new(),
+                false => state.wake(),
+            };
+            Ok((answer, woken, state.clone()))
         })?;
         let mut said = String::new();
         let me = self.name().ok();
-        for (name, member) in woken {
+        for name in woken {
             // Whoever runs this is awake.
             if me.as_ref() == Some(&name) {
                 continue;
             }
-            let command = if name == ORCHESTRATOR { "run" } else { "next" };
-            let text = format!("Run: ./scripts/factory {command}");
-            tell(&mut said, &member.session, &text);
+            if let Some(member) = after.members.get(&name) {
+                tell(&mut said, &member.session, "Run: ./scripts/factory next");
+            }
         }
-        Ok(Update { answer, said })
+        Ok(Update {
+            answer,
+            said,
+            after,
+        })
+    }
+
+    /// An `update` that may give `run` something to do, which CI then does.
+    fn change<T>(
+        &self,
+        message: &str,
+        change: impl FnMut(&mut State) -> Result<T>,
+    ) -> Result<Update<T>> {
+        let mut update = self.update(message, change)?;
+        if update.after.due(self.now)
+            && let Err(error) = self.github.start()
+        {
+            let _ = writeln!(update.said, "CI could not be had to go on: {error}");
+            let orchestrator = update.after.members.get(ORCHESTRATOR);
+            match orchestrator.filter(|_| self.name().ok().as_deref() != Some(ORCHESTRATOR)) {
+                Some(member) => {
+                    let session = member.session.clone();
+                    tell(&mut update.said, &session, "Run: ./scripts/factory run");
+                }
+                None => update.said.push_str("Now run: ./scripts/factory run\n"),
+            }
+        }
+        Ok(update)
     }
 
     fn name(&self) -> Result<String> {
@@ -189,7 +229,7 @@ impl Factory<'_> {
         write().ok_or_else(|| format!("could not write {}", self.me.display()))?;
         Ok(match inbox.filter(|_| name == ORCHESTRATOR) {
             Some(inbox) => format!(
-                "You are {name}. Subscribe to pull request #{inbox} with subscribe_pr_activity: a comment of CI's there says that it is done with a batch.\n{}Then run: ./scripts/factory run\n",
+                "You are {name}. Subscribe to pull request #{inbox} with subscribe_pr_activity: a comment of CI's there says what needs you.\n{}",
                 update.said
             ),
             None => format!(
@@ -226,7 +266,7 @@ impl Factory<'_> {
         self.github.open_pull(
             branch,
             "Factory inbox",
-            "CI's comments here wake the orchestrating agent (projects/monorepo/guides/parallel_agents.md). It is never merged, and closing it leaves finished batches unseen.",
+            "CI's comments here wake the orchestrating agent (projects/monorepo/guides/parallel_agents.md). It is never merged, and closing it leaves what needs a decision unseen.",
         )
     }
 
@@ -246,6 +286,7 @@ impl Factory<'_> {
             let work = state.working(name).ok();
             let doing = match work {
                 Some(task) => format!("works on {}", task.id),
+                None if name == ORCHESTRATOR => "decides".to_owned(),
                 None if member.waiting => "waits".to_owned(),
                 None => "is awake".to_owned(),
             };
@@ -340,7 +381,7 @@ impl Factory<'_> {
                 return Err("the sheet has lost its `# revision:` line; write it again with: ./scripts/factory tasks".to_owned());
             }
         };
-        let update = self.update("tasks", |state| {
+        let update = self.change("tasks", |state| {
             let applied = sheet::apply(text, base.as_ref(), state, self.now)?;
             let tell: Vec<(String, String)> = applied
                 .tell
@@ -368,7 +409,7 @@ impl Factory<'_> {
             self.close(Some(batch), said);
             let _ = writeln!(
                 said,
-                "It was in batch {}, which is over. Make the next one without it: ./scripts/factory run",
+                "It was in batch {}, which is over. CI makes the next one without it.",
                 batch.number
             );
         }
@@ -379,7 +420,7 @@ impl Factory<'_> {
         let batch = state.batch.ok_or("there is no batch")?;
         let head = self.git.needed_tip(&batch.branch)?;
         let update =
-            self.update(
+            self.change(
                 &format!("approve batch {}", batch.number),
                 |state| match &mut state.batch {
                     Some(now) if now.number == batch.number => {
@@ -389,14 +430,11 @@ impl Factory<'_> {
                     _ => Err("the batch is over".to_owned()),
                 },
             )?;
-        Ok(format!(
-            "Approved. Now run: ./scripts/factory run\n{}",
-            update.said
-        ))
+        Ok(format!("Approved. CI lands it.\n{}", update.said))
     }
 
     fn send_back(&self, id: u64, why: &str) -> Result<String> {
-        let update = self.update(&format!("return {id}"), |state| {
+        let update = self.change(&format!("return {id}"), |state| {
             let working = state.task(id)?.stage == Stage::Working;
             let builder = state.task(id)?.builder.clone();
             let session = builder
@@ -422,7 +460,7 @@ impl Factory<'_> {
     fn ready(&self, id: u64) -> Result<String> {
         let (state, _) = self.git.state()?;
         let commit = self.git.needed_tip(&state.task(id)?.branch)?;
-        let update = self.update(&format!("ready {id}"), |state| {
+        let update = self.change(&format!("ready {id}"), |state| {
             if state
                 .batch
                 .as_ref()
@@ -439,7 +477,7 @@ impl Factory<'_> {
             state.submit(id, &commit, &report, self.now)
         })?;
         Ok(format!(
-            "Task {id} lands as it is at {commit}. Now run: ./scripts/factory run\n{}",
+            "Task {id} lands as it is at {commit}, with the next batch.\n{}",
             update.said
         ))
     }
@@ -510,7 +548,7 @@ impl Factory<'_> {
                 "{branch} is at {local} here and at {tip} on origin; push it, and have it reviewed"
             ));
         }
-        let update = self.update(&format!("submit {id}"), |state| {
+        let update = self.change(&format!("submit {id}"), |state| {
             if state.working(&name)?.id != id {
                 return Err(format!("{name} no longer works on task {id}"));
             }

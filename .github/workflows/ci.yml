@@ -68,7 +68,8 @@ jobs:
   # server token to build with and no token to comment with, so it has no previews.
   #
   # A factory inbox (projects/monorepo/guides/parallel_agents.md) is a pull request for its
-  # comments alone, so nothing runs on one.
+  # comments alone, so nothing runs on one. What becomes of a factory batch once this workflow
+  # is done with it, factory.yml does.
   ci:
     name: ci
     if: ${{ !startsWith(github.head_ref, 'factory/inbox/') }}
@@ -116,6 +117,13 @@ jobs:
 
       - uses: $/.github/actions/buck2
         if: ${{ !cancelled() }}
+
+      # Where its tasks each changed the crates' manifests, the factory leaves what
+      # ./scripts/buckify writes to be made again here, as it runs none of their code itself.
+      # autofix pushes it with what verification changes.
+      - name: Make the crates' facts of a factory batch again
+        if: ${{ !cancelled() && startsWith(github.head_ref, 'factory/batch/') }}
+        run: ./scripts/buckify
 
       - name: Run ./scripts/ci
         if: ${{ !cancelled() }}
@@ -435,8 +443,6 @@ jobs:
       needs.publish-bootstrap.result != 'failure'
     needs: [ci, publish-bootstrap]
     runs-on: ubuntu-24.04
-    outputs:
-      pushed: ${{ steps.push.outputs.pushed }}
     steps:
       # A run that failed without changing anything uploaded nothing, so
       # finding no patch here is the ordinary way for this job to have nothing
@@ -489,7 +495,6 @@ jobs:
       # pushed while this ran, their commit wins, and the run their push
       # started has fixes of its own to make.
       - name: Push the fixes to the pull request
-        id: push
         if: steps.patches.outputs.found == 'true'
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
@@ -513,39 +518,6 @@ jobs:
           git show --stat HEAD
 
           git push "https://x-access-token:$TOKEN@github.com/$REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
-          echo 'pushed=true' >> "$GITHUB_OUTPUT"
-
-  # Wakes the factory's orchestrator (projects/monorepo/guides/parallel_agents.md) once a batch's
-  # verification is over, by a comment on the pull request it is subscribed to, which the first
-  # line of the batch's description names. When autofixes were pushed, the run they start does.
-  # projects/monorepo/crates/be-tool-factory/src/github.rs knows this job by its name.
-  wake-factory:
-    name: wake the factory
-    needs: [ci, autofix]
-    if: >-
-      !cancelled() &&
-      github.event_name == 'pull_request' &&
-      startsWith(github.head_ref, 'factory/batch/') &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      needs.autofix.outputs.pushed != 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Comment on the inbox
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          DESCRIPTION: ${{ github.event.pull_request.body }}
-        run: |
-          set -euo pipefail
-          inbox="$(printf '%s\n' "$DESCRIPTION" | tr -d '\r' | sed -n '1s/^<!-- factory-inbox: \([0-9][0-9]*\) -->$/\1/p')"
-          if [ -z "$inbox" ]; then
-            echo '::error::The description names no inbox.'
-            exit 1
-          fi
-          gh api --method POST "repos/$REPOSITORY/issues/$inbox/comments" \
-            -f body='Run: ./scripts/factory run' > /dev/null
 
   # Every script runs projects/monorepo/crates/be-tool-bootstrap's release that scripts/internal/pins
   # names (projects/monorepo/guides/bootstrap.md). When a pull request changes the crate, ci

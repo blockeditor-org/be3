@@ -1,0 +1,127 @@
+name: Factory
+
+# `./scripts/factory run` (projects/monorepo/guides/parallel_agents.md): lands the batch CI
+# verified, or goes on to find what broke it, and makes the next, which CI then verifies. What
+# needs the orchestrating agent is a comment on its inbox. Nobody waits for a run and none needs
+# another's result: each reads the factory's state and does whatever is next, if anything.
+#
+# Its token pushes to main, in a public repository where anyone can open a pull request, and where
+# agents push branches that nobody has read yet. So:
+#
+# - Both events run this file as it is on main, whatever set them off: a pull request's own
+#   version of it, or a branch's, is never run. (workflow_dispatch would run a branch's.)
+# - The code is main's too: checked out by name, and built before there is a token. It is built
+#   on the build server, whose cache whoever holds the server's token can write to
+#   (projects/monorepo/guides/build_server.md). That is no one new: builds of branches pushed
+#   here hold it, a fork's do not, and who can push a branch can push a workflow that reads any
+#   of the repository's secrets, this app's key among them.
+# - Nothing of the event is read, not even which batch it was. A fork can set a run off with a
+#   branch of a batch's name, and gets one that looks at the factory's state and finds nothing new.
+# - It works on the one batch the state names, which takes a push to this repository to change, and
+#   believes only CI's run on that batch's own pull request, not a fork's of the same commit
+#   (own_run in projects/monorepo/crates/be-tool-factory/src/github.rs).
+# - Of the tasks' commits it runs nothing. git picks them onto main in a worktree, and runs only
+#   the filters and merge drivers its configuration names, which no commit changes and which here
+#   is this repository's own, without the runner's, which names git-lfs. What has to be made again from their code, ci.yml's ci
+#   job makes, which holds no token that pushes.
+# - What others wrote (titles, branches' names, logs) the factory hands to git and gh as
+#   arguments, never to a shell, and none of it is in the comment.
+on:
+  # A batch's verification is over, autofix included, however it went. Each try of a run counts.
+  # It starts once the run is over rather than as a job of it, which would be the batch's version.
+  workflow_run: # zizmor: ignore[dangerous-triggers] nothing of the run or its branch is used, as above
+    workflows: [CI]
+    types: [completed]
+    branches: ['factory/batch/**']
+  # A command handed in, returned or approved something (GitHub::start in
+  # projects/monorepo/crates/be-tool-factory/src/github.rs). It takes the right to push here.
+  repository_dispatch:
+    types: [factory]
+
+# One at a time. One more waits, and another that comes takes its place, which loses nothing, as
+# the one that is left does what either would have. None is cancelled halfway through a landing.
+# This holds for every run there is: one that was skipped could take the place of one that counts.
+concurrency:
+  group: factory
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: run the factory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write # the comment
+    steps:
+      # The whole history, which tasks branched off from anywhere in.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      - name: Build the factory
+        env:
+          # The build server and its token, as in ci.yml.
+          BE3_BUILD_SERVER: nl.be3.pfg.pw
+          BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+        run: |
+          set -euo pipefail
+          built="$(./scripts/buck build --show-full-simple-output //projects/monorepo/crates/be-tool-factory:bin)"
+          install -m 755 "$built" "$RUNNER_TEMP/factory"
+
+      # The app that pushes the autofixes, as a push with GITHUB_TOKEN would start no CI, neither
+      # on a batch nor on main. While the app lacks one of these permissions this step fails and
+      # says so, before anything was changed: what waits to land still does.
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.MERGE_QUEUE_APP_ID }}
+          private-key: ${{ secrets.MERGE_QUEUE_APP_PRIVATE_KEY }}
+          permission-contents: write # push batches, main and the factory's state
+          permission-pull-requests: write # open and close batches
+          permission-actions: write # run a batch's failed jobs once more, and read their log
+          permission-workflows: write # push commits that change .github/workflows
+
+      # git asks gh for the token, so that neither .git/config nor a command line holds it.
+      - name: Land what passed and make the next batch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          GIT_CONFIG_NOSYSTEM: 1
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          set -euo pipefail
+          git config user.name "$APP_SLUG[bot]"
+          git config user.email "$APP_SLUG[bot]@users.noreply.github.com"
+          git config credential.https://github.com.helper '!gh auth git-credential'
+          "$RUNNER_TEMP/factory" ci "$RUNNER_TEMP/comment.md"
+
+      # With GITHUB_TOKEN, so that it can also say that there was no token of the app's.
+      - name: Tell the orchestrator what needs it
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          STATUS: ${{ job.status }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          comment="$RUNNER_TEMP/comment.md"
+          if [ "$STATUS" != success ]; then
+            printf '%s\n' "CI's run of the factory ended in $STATUS, and its log says why: $RUN. Nothing is lost. Run: ./scripts/factory run" >> "$comment"
+          fi
+          if [ ! -s "$comment" ]; then
+            echo 'Nothing needs the orchestrator.'
+            exit 0
+          fi
+          inbox="$(gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$REPOSITORY/contents/state.json?ref=factory/state" | jq -e '.inbox | numbers')"
+          jq --raw-input --slurp '{body: .}' "$comment" |
+            gh api --method POST "repos/$REPOSITORY/issues/$inbox/comments" --input - > /dev/null

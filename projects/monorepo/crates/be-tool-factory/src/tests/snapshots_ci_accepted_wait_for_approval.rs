@@ -16,6 +16,9 @@ fn snapshots_ci_accepted_wait_for_approval() {
         "style: apply the fixes from ./scripts/verify",
     );
     world.passes();
+    let notices = world.ci();
+    assert!(notices.contains("run: ./scripts/factory run"), "{notices}");
+    assert!(!notices.contains("x.png"), "{notices}");
     let said = world.ok("orchestrator", &["run"]);
     assert!(said.contains("DECISION"), "{said}");
     assert!(said.contains("snapshots/x.png"), "{said}");

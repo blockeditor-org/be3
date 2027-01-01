@@ -19,8 +19,8 @@ pub const BATCH: usize = 8;
 /// How many landed tasks are remembered.
 const LANDED: usize = 100;
 
-/// How long after `run` last looked at a batch a hand-in wakes the orchestrator all the same, in
-/// case the comment that says CI is done never came.
+/// How long after `run` last looked at a batch a hand-in has it run all the same, in case the run
+/// that CI's end starts never came.
 const LOST: u64 = 2 * 60 * 60;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,7 +28,7 @@ pub struct State {
     pub version: u32,
     pub next_task: u64,
     pub next_batch: u64,
-    /// The pull request the orchestrator is subscribed to, where CI says that it is done.
+    /// The pull request the orchestrator is subscribed to, where CI says what needs it.
     pub inbox: Option<u64>,
     pub members: BTreeMap<String, Member>,
     /// The open tasks, most urgent first.
@@ -297,9 +297,17 @@ impl State {
         ready.into_iter().take(BATCH).collect()
     }
 
-    /// The batch is on main at `commit`.
-    pub fn land(&mut self, commit: &str, now: u64) -> Vec<Landed> {
-        let Some(batch) = self.batch.take() else {
+    /// Whether `run` has something to do that the end of CI's verification will not start.
+    pub fn due(&self, now: u64) -> bool {
+        match &self.batch {
+            None => !self.ready().is_empty(),
+            Some(batch) => batch.approved.is_some() || now.saturating_sub(batch.looked) > LOST,
+        }
+    }
+
+    /// The batch `number` is on main at `commit`. Another run may have said so already.
+    pub fn land(&mut self, number: u64, commit: &str, now: u64) -> Vec<Landed> {
+        let Some(batch) = self.batch.take_if(|batch| batch.number == number) else {
             return Vec::new();
         };
         let mut landed = Vec::new();
@@ -372,26 +380,19 @@ impl State {
         Ok(())
     }
 
-    /// Who is waiting and has something to do now. They wait no longer.
-    pub fn wake(&mut self, now: u64) -> Vec<String> {
+    /// The builders who are waiting and have a task now. They wait no longer.
+    pub fn wake(&mut self) -> Vec<String> {
         let mut woken = Vec::new();
         let waiting: Vec<String> = self
             .members
             .iter()
-            .filter(|(_, member)| member.waiting)
+            .filter(|(name, member)| member.waiting && *name != ORCHESTRATOR)
             .map(|(name, _)| name.clone())
             .collect();
-        let lost = self
-            .batch
-            .as_ref()
-            .is_none_or(|batch| now.saturating_sub(batch.looked) > LOST);
-        if lost && waiting.iter().any(|name| name == ORCHESTRATOR) && !self.ready().is_empty() {
-            woken.push(ORCHESTRATOR.to_owned());
-        }
         for task in &self.tasks {
-            let taker = waiting.iter().find(|name| {
-                *name != ORCHESTRATOR && !woken.contains(*name) && self.offered(task, name)
-            });
+            let taker = waiting
+                .iter()
+                .find(|name| !woken.contains(*name) && self.offered(task, name));
             woken.extend(taker.cloned());
         }
         for name in &woken {
