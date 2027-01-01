@@ -18,7 +18,7 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
     host.key("ctrl+k");
     host.wait("#picker.page");
     host.run(&["settle"]);
-    host.snapshot("the_picker_over_a_canvas_on_the_desktop");
+    host.snapshot("going_to_a_file_over_a_canvas_on_the_desktop");
     host.key("Escape");
     host.gone("#picker.page");
     add_to_my_files(&mut host, "Text");

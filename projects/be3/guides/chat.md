@@ -78,7 +78,7 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   deleted shows no row, unless the deletion's key is worth saying: "deleted
   with an old key".
 - **Attachments** (projects/be3/decisions/chat_attachments_are_references.md). Attach opens
-  the picker (`pick_block`, with templates, never the chat itself): an
+  the picker (`pick_block`, never the chat itself): an
   existing block it picks (`linked`) is a reference, left where it is with its
   own access; a block made in the picker is made in the chat, as is an image
   pasted into the composer (`TextInput`'s `on_image_paste`, `create_child`).
