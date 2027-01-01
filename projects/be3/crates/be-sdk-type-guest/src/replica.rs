@@ -1206,6 +1206,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     positions: Positions,
     /// A commit it is on that waits in this device's outbox, where the server's journal is not.
     head_kept: Option<CommitId>,
+    /// The last such, sent or not, which the session's order goes on beside until this replica is
+    /// on another or the order starts from it.
+    head_beside: Option<CommitId>,
     /// What the edits this replica is given again were made on (`opening.kept-on`).
     kept_on: Option<Positions>,
     /// The commit of that loaded afresh, when no replica before this one holds its content.
@@ -1391,6 +1394,7 @@ where
                 {
                     self.boundaries.clear();
                     if self.is_holder() {
+                        self.head_beside = None;
                         self.rebase_journal();
                     }
                 }
@@ -1782,6 +1786,7 @@ where
                 restarts: 0,
             },
             head_kept,
+            head_beside: head_kept,
             kept_on: opened.kept_on,
             kept_content: None,
             before: None,
@@ -4358,6 +4363,7 @@ where
                 let unanswered = std::mem::take(&mut self.merging_unanswered);
                 self.hold_unanswered(&unanswered, through);
                 self.head_kept = (!held).then_some(head);
+                self.head_beside = self.head_kept;
                 self.take_sealed(head, through, &unanswered, state, value);
                 self.lacking.sealed(through, held, head);
                 self.prune_state_parts();
@@ -6013,8 +6019,13 @@ where
     /// reload on its way.
     fn submit_reloads(&mut self) {
         while let Some(reload) = self.reloads_putting.front() {
-            // Sent as the session ended, it would be numbered before the edits it holds.
-            if self.put_retry.at.is_some() || self.session_ended() {
+            // Sent as the session ended, it would be numbered before the edits it holds. And made
+            // on what the order does not hold yet, it would bring that in a second time.
+            let beside = self.head_beside.is_some_and(|head| self.base == Some(head));
+            if self.put_retry.at.is_some()
+                || self.session_ended()
+                || beside && !self.state.is_made_up()
+            {
                 return;
             }
             let Some(state) = self.payload_of(reload.state.clone()) else {
