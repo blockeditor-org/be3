@@ -275,7 +275,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798787809,
-      "review": null,
+      "review": {
+        "commit": "04e1b8f00a8aa7622ba8f344c51f01b2d3da1bd2",
+        "passed": true,
+        "notes": "Read, not run. The command does what the task asks: it refuses a branch that is not pushed, one that is another open task's, and a task in a batch (only a task being worked on can be moved), and it leaves the review to the commit; the test covers each, and protocol.md and the help are up to date. Suggestions that do not block: (1) 'branch main' or a factory/ branch is accepted, after which next tells the builder to switch to and push that branch; the sheet's branch: field has the same gap, so one check for both would do. (2) The test's in-a-batch case asserts only is_err(); checking for 'working on no task' would pin the reason. (3) next still says 'rebased onto main if it conflicts' without naming ./scripts/factory branch, where a builder would want it."
+      },
       "commit": null,
       "report": "",
       "returned": null
