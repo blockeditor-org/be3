@@ -4078,7 +4078,7 @@ pub mod host_services {
     pub use super::account::NotifyMode;
     pub use super::types::BlockParent;
     pub use super::types::Failure;
-    pub use be_lib_ui_types::KeptStorage;
+    pub use be_lib_ui_types::{Definitions, KeptStorage};
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
@@ -4462,6 +4462,9 @@ pub mod host_services {
         async fn list_data() -> Result<Vec<String>, Failure>;
         /// One file of the app's data directory.
         async fn read_data(path: String) -> Result<Vec<u8>, Failure>;
+        /// What the host's English dictionary says of `text`, a word or a few that are one. The
+        /// text stays on the device.
+        async fn look_up(text: String) -> Result<Definitions, Failure>;
     }
 }
 
@@ -5666,7 +5669,7 @@ pub use be_lib_ui_types::{
     PressClaim, SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, HostDevice, InputDevice, KeptStorage, MainPointer, Motion,
+    CanvasTouch, Definitions, DisplayMode, HostDevice, InputDevice, KeptStorage, MainPointer, Motion,
     PointerSettings, PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};

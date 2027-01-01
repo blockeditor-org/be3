@@ -2341,7 +2341,7 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
-    use be_lib_ui_types::KeptStorage;
+    use be_lib_ui_types::{Definitions, KeptStorage};
     use be_wasm_ops::ids::BlockId;
 
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
@@ -2380,6 +2380,9 @@ pub mod services {
             app: String,
             path: Option<String>,
         ) -> Result<Vec<u8>, String>;
+        /// What the dictionary staged beside the apps says of `text`, or why it can't
+        /// be asked (`host-services.look-up`).
+        async fn look_up(instance: u64, app: String, text: String) -> Result<Definitions, String>;
     }
 }
 

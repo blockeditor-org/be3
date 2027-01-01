@@ -103,6 +103,8 @@ pub trait AreaGeometry: VisualRows {
     fn index_at(&self, pos: Pos2) -> Option<usize>;
     /// Asks for the toolbar over what a finger selected, or at the caret it set.
     fn show_toolbar(&self);
+    /// Where what is selected shows in the window.
+    fn selection_rect(&self) -> Option<Rect>;
 }
 
 #[derive(Clone, Default)]
@@ -128,6 +130,10 @@ impl TextAreaLayout {
 
     pub fn index_at(&self, pos: Pos2) -> Option<usize> {
         self.geometry.as_ref()?.index_at(pos)
+    }
+
+    pub(crate) fn selection_rect(&self) -> Option<Rect> {
+        self.geometry.as_ref()?.selection_rect()
     }
 
     pub(crate) fn show_toolbar(&self) {

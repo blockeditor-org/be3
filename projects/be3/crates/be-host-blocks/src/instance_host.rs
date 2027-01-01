@@ -5,7 +5,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_host_stack::Device;
-use be_sdk_api::{BlockCommand, EditorInstanceId, KeptStorage};
+use be_sdk_api::{BlockCommand, Definitions, EditorInstanceId, KeptStorage};
 use uuid::Uuid;
 
 use std::sync::Arc;
@@ -295,6 +295,21 @@ impl ServingHost for InstanceHost {
         be_wasm_ops::guest::spawn(async move {
             let read = be_wasm_stack_api::services::guest::read_data(instance, app, path).await;
             deliver(read.unwrap_or_else(|error| Err(format!("the root answered {error:?}"))));
+            be_host_base::host::wake();
+        });
+    }
+
+    /// Asked of the root, which reads the dictionary from what its host staged.
+    fn look_up(
+        &self,
+        app_id: &str,
+        text: String,
+        deliver: Box<dyn FnOnce(Result<Definitions, String>) + Send>,
+    ) {
+        let (instance, app) = (self.instance, app_id.to_owned());
+        be_wasm_ops::guest::spawn(async move {
+            let said = be_wasm_stack_api::services::guest::look_up(instance, app, text).await;
+            deliver(said.unwrap_or_else(|error| Err(format!("the root answered {error:?}"))));
             be_host_base::host::wake();
         });
     }

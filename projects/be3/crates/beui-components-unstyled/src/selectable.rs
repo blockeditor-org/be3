@@ -42,6 +42,14 @@ impl SelectableState {
         }
     }
 
+    /// Where what is selected shows in the window: a browser does not say.
+    pub fn selection_rect(&self) -> Option<Rect> {
+        match self {
+            Self::Native(state) => state.toolbar_rect(),
+            Self::Browser(_) => None,
+        }
+    }
+
     pub fn select_all(&self) {
         match self {
             Self::Native(state) => state.select_all(),

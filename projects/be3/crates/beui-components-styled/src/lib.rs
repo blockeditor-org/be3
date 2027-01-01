@@ -31,6 +31,7 @@ pub mod icon_tile;
 pub mod key_cap;
 pub mod link;
 pub mod list;
+mod look_up;
 pub mod material;
 pub mod name_field;
 pub mod number_input;
@@ -81,6 +82,9 @@ pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NameEnd;
 pub use beui_components_unstyled::Status;
 pub use beui_components_unstyled::provide_secret_text;
+pub use beui_components_unstyled::{
+    Definition, Definitions, Meaning, PartOfSpeech, provide_dictionary,
+};
 pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{
