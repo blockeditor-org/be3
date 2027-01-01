@@ -103,8 +103,8 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
         })
     });
     view! {
-        <Page>
-            <Section grouped=true title={move || name_of(editor, owner)} description={description}>
+        <Page title={move || name_of(editor, owner)} description={description}>
+            <Section grouped=true>
                 <ForEach
                     value={here}
                     key={|(kind, _): &(Uuid, Uuid)| *kind}

@@ -302,8 +302,8 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
     let unread = create_memo(move || resolved.with(OfflineSettings::unread_policy));
     view! {
-        <Page>
-            <Section grouped=true title="Offline" description={OFFLINE_ABOUT}>
+        <Page title="Offline" description={OFFLINE_ABOUT}>
+            <Section grouped=true>
                 <ForEach
                     value={workspaces}
                     fallback={|| view! {

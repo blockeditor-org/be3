@@ -17,7 +17,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.click("#dock.editors.pin.child.editor.share");
     // The dialog grows and centres itself anew as who has access arrives from the server,
     // which settling does not wait for: its field is pressed once it has come to rest.
-    host.wait("Label value=\"Can manage, from My files\"");
+    host.wait("Can manage, from My files");
     host.run(&["settle"]);
     host.click("#share.query");
     // The field the press focused, in the dialog the workspace anchored, holds the window's

@@ -37,7 +37,7 @@ use be_wasm_stack_api::{
     SyncState, UnsentEdit,
 };
 use beui::icons::{
-    Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
+    Glyph, ICON_LINK, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,
     ICON_USER_MINUS,
 };
 use beui::native::painting::{Painting, ScreenPaintings};
