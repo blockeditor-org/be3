@@ -1677,7 +1677,12 @@ impl<S: ObjectStore> Peer<S> {
                 self.define(block, |metadata| metadata.defined = defined.clone())
                     .await?;
                 // One kept to be sent later may be let go of before it is.
-                if self.refs.pending_for(block, |ops| ops.next().is_none()) {
+                let waits = self.refs.pending_for(block, |ops| {
+                    ops.filter(|(_, op)| matches!(op, Op::Publish(_) | Op::Define(_)))
+                        .count()
+                        > 0
+                });
+                if !waits {
                     taken()?;
                 }
                 Ok(Drained::Defined { block })
