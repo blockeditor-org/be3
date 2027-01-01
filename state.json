@@ -176,7 +176,7 @@
       "id": 32,
       "title": "What the new look's pictures showed",
       "body": "1. beui-demo `a_collection_as_a_list`: the last row, Readme, lies over the heading below it. Rows with a detail line have grown, and something still counts with the old height. Find out whether that is the demo's own fixed height or the collection's (then lists in the app are cut or overlap too), and cure it where it lies. Look through the paintings for other rows or texts that lie over each other for the same reason.\n2. What is cut from a shown tab's round top corners is filled with the line's colour: on e-paper two black wedges on each tab (be-host-tests `an_e_paper_tablet_types_on_the_on_screen_keyboard`, around 51,13 and 51,86), fainter in the other themes. They should show what lies behind the strip.\n3. From task 11's report: a disabled TextInput looks enabled on e-paper; a disabled date field is half drawn and fainter than a Select; controls on a hovered or pressed row of a panel blend into it.",
-      "branch": "b/look-corners",
+      "branch": "b/32-what-the-looks-pictures-showed",
       "builder": "glass",
       "after": [
         11
