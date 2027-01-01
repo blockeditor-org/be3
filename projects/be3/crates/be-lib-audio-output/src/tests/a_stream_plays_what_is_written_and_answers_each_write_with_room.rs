@@ -1,6 +1,6 @@
 use super::*;
 
-/// What a queue said, and writes it answered, in the order they came.
+/// The writes a queue answered, in the order they came.
 type Heard = Arc<Mutex<Vec<&'static str>>>;
 
 fn hear(heard: &Heard, name: &'static str) -> Box<dyn Fn() + Send> {
@@ -20,7 +20,6 @@ fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
             channels: 2,
         },
         LEAD,
-        hear(&heard, "drained"),
     );
     let mut queue = queue.lock().unwrap();
     let frames = |count: usize, value: f32| vec![value; count * 2];
@@ -40,29 +39,32 @@ fn a_stream_plays_what_is_written_and_answers_each_write_with_room() {
     );
 
     let mut chunk = Vec::new();
-    let rooms = queue.take(100, &mut chunk);
+    let (rooms, drained) = queue.take(100, &mut chunk);
+    assert!(!drained);
     assert_eq!(
         chunk,
         frames(100, 0.5),
         "the device reads the frames as written"
     );
     assert!(rooms.is_empty(), "300 frames still wait ahead of the third");
-    let rooms = queue.take(100, &mut chunk);
+    let (rooms, _) = queue.take(100, &mut chunk);
     assert_eq!(rooms.len(), 1, "200 frames wait ahead of the third now");
     for room in rooms {
         room();
     }
     assert_eq!(queue.played, 200);
 
-    let rooms = queue.take(1000, &mut chunk);
+    let (rooms, drained) = queue.take(1000, &mut chunk);
     assert!(rooms.is_empty());
+    assert!(drained, "everything written has played");
     assert_eq!(chunk.len(), 300 * 2, "it reads what is left, and no more");
     assert_eq!(queue.played, 500);
-    queue.take(100, &mut chunk);
+    let (_, drained) = queue.take(100, &mut chunk);
+    assert!(!drained, "it says so once");
     assert!(chunk.is_empty(), "an empty queue hands the device nothing");
     assert_eq!(
         *heard.lock().unwrap(),
-        ["third", "drained"],
-        "the third write had room once the device caught up, and everything played once"
+        ["third"],
+        "the third write had room once the device caught up"
     );
 }

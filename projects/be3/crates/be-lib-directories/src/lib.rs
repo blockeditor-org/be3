@@ -34,6 +34,7 @@ impl Directories {
             false => data.clone(),
         };
         Some(Self {
+            // Not `own.config_dir()`, which on Windows is a `config` within this.
             configuration: base.config_dir().join(own.project_path()),
             data,
             state,

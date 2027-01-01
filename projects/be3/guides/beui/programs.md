@@ -91,6 +91,10 @@ by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and
 `BEUI_LAYERS` pick the renderer and the layer stack the same way; the stacking
 is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/runner.rs.
 
+A native program finds the directories for its data and logs with be-lib-directories
+(`Directories::of(program)`, where its preferences are kept too), and plays PCM with
+be-lib-audio-output (`Stream::open`).
+
 `Program`'s other methods are optional. The ones with traps:
 
 - `setup(&Setup)` runs once after the gpu exists. `setup.get::<GpuSetup>()` is

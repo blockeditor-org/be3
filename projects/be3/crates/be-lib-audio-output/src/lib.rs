@@ -60,11 +60,11 @@ impl Stream {
         lead: Duration,
         drained: impl FnMut() + Send + 'static,
     ) -> Result<Self, String> {
-        let queue = Queue::new(format, lead, Box::new(drained));
+        let queue = Queue::new(format, lead);
         mixer()
             .as_ref()
             .map_err(Clone::clone)?
-            .play_raw(Reading::new(Arc::clone(&queue), format))
+            .play_raw(Reading::new(Arc::clone(&queue), format, drained))
             .map_err(|error| format!("Could not play on the sound output: {error}"))?;
         Ok(Self(queue))
     }
@@ -123,7 +123,6 @@ struct Queue {
     owed: bool,
     /// Writes waiting for room, by the frame each starts at.
     waiting: Vec<(u64, Room)>,
-    drained: Box<dyn FnMut() + Send>,
 }
 
 fn lock(queue: &Mutex<Queue>) -> std::sync::MutexGuard<'_, Queue> {
@@ -131,7 +130,7 @@ fn lock(queue: &Mutex<Queue>) -> std::sync::MutexGuard<'_, Queue> {
 }
 
 impl Queue {
-    fn new(format: Format, lead: Duration, drained: Box<dyn FnMut() + Send>) -> Arc<Mutex<Self>> {
+    fn new(format: Format, lead: Duration) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             channels: usize::from(format.channels.max(1)),
             lead: (u64::from(format.rate) * lead.as_millis() as u64) / 1000,
@@ -143,7 +142,6 @@ impl Queue {
             stopped: false,
             owed: false,
             waiting: Vec::new(),
-            drained,
         }))
     }
 
@@ -173,27 +171,26 @@ impl Queue {
             .collect()
     }
 
-    /// Up to `frames` frames for the device, into `into`: none while paused. Answers the writes
-    /// that have room now, and says when everything written has played.
-    fn take(&mut self, frames: usize, into: &mut Vec<f32>) -> Vec<Room> {
+    /// Up to `frames` frames for the device, into `into`: none while paused. Hands back
+    /// the writes that have room now, and whether everything written has played, to be told once
+    /// the queue is unlocked, as who hears may use the stream.
+    fn take(&mut self, frames: usize, into: &mut Vec<f32>) -> (Vec<Room>, bool) {
         into.clear();
         if self.paused {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         let samples = (frames * self.channels).min(self.samples.len());
         into.extend(self.samples.drain(..samples));
         let taken = (samples / self.channels) as u64;
         self.taken += taken;
         self.played += taken;
-        if self.samples.is_empty() && std::mem::take(&mut self.owed) {
-            (self.drained)();
-        }
+        let drained = self.samples.is_empty() && std::mem::take(&mut self.owed);
         let (taken, lead) = (self.taken, self.lead);
         let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting)
             .into_iter()
             .partition(|(start, _)| start.saturating_sub(taken) < lead);
         self.waiting = waiting;
-        ready.into_iter().map(|(_, room)| room).collect()
+        (ready.into_iter().map(|(_, room)| room).collect(), drained)
     }
 }
 
@@ -205,15 +202,21 @@ const CHUNK: usize = 256;
 struct Reading {
     queue: Arc<Mutex<Queue>>,
     format: Format,
+    drained: Box<dyn FnMut() + Send>,
     chunk: Vec<f32>,
     at: usize,
 }
 
 impl Reading {
-    fn new(queue: Arc<Mutex<Queue>>, format: Format) -> Self {
+    fn new(
+        queue: Arc<Mutex<Queue>>,
+        format: Format,
+        drained: impl FnMut() + Send + 'static,
+    ) -> Self {
         Self {
             queue,
             format,
+            drained: Box::new(drained),
             chunk: Vec::new(),
             at: 0,
         }
@@ -228,13 +231,16 @@ impl Iterator for Reading {
             self.at += 1;
             return Some(self.chunk[self.at - 1]);
         }
-        let rooms = {
+        let (rooms, drained) = {
             let mut queue = lock(&self.queue);
             if queue.stopped {
                 return None;
             }
             queue.take(CHUNK, &mut self.chunk)
         };
+        if drained {
+            (self.drained)();
+        }
         for room in rooms {
             room();
         }
