@@ -60,7 +60,6 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Color;
 use beui_view::types::DragGesture;
 use beui_view::types::Image;
 use beui_view::types::KeyPhase;
@@ -73,6 +72,7 @@ use beui_view::types::window::{
 use beui_view::types::{Align, Align2, InsetSides, Pos2, Rect, Sides, Vec2, pos2, vec2};
 use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
+use beui_view::types::{Color, Sticky};
 use beui_view::types::{
     CursorIcon, Key, KeyPress, Modifiers, PointerButton, PointerInput, PointerPress, PointerStage,
 };
@@ -4289,7 +4289,7 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
                     <Frame padding={covers}>
                         <List spacing=0.0>
                             <Show value={move || kept.with(Option::is_some)}>
-                                <ListItem sticky=true>
+                                <ListItem sticky=Sticky::Start>
                                     <Dynamic
                                         value={kept}
                                         fallback={|| view! {

@@ -7,7 +7,9 @@ use std::fmt::Display;
 use accesskit::{Action as Does, Node, Role};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use beui_view::types::{Color, KeyPhase, KeyPress, PointerPress, Pos2, Rect, TextAlign, Vec2};
+use beui_view::types::{
+    Color, KeyPhase, KeyPress, PointerPress, Pos2, Rect, Sticky, TextAlign, Vec2,
+};
 
 use crate::actions::action_scope;
 use crate::{Drag, Press};
@@ -609,7 +611,7 @@ where
             on_text={typed}
         >
             <List spacing=0.0>
-                <ListItem sticky=true>
+                <ListItem sticky=Sticky::Start>
                     <Head sheet />
                 </ListItem>
                 <Body sheet />

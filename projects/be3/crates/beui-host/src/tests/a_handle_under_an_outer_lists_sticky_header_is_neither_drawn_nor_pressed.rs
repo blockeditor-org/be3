@@ -11,7 +11,7 @@ fn a_handle_under_an_outer_lists_sticky_header_is_neither_drawn_nor_pressed() {
             <Frame height=200.0>
                 <PlainScroll @test_id="scroll">
                     <List spacing=0.0>
-                        <ListItem sticky=true>
+                        <ListItem sticky=Sticky::Start>
                             <Frame height=60.0 fill=Color32::BLACK />
                         </ListItem>
                         <Frame height=100.0>

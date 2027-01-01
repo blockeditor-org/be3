@@ -6,7 +6,7 @@ use beui::unstyled::{
     self, CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
     ScrollHandle, place_on, use_drop_site,
 };
-use beui::{Align, Direction, FingerClaim, ScrollPosition};
+use beui::{Align, Direction, FingerClaim, ScrollPosition, Sticky};
 use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 
 #[component]
@@ -198,7 +198,7 @@ pub fn CoveredScrollFixture() -> NodeId {
             >
                 <Scroll>
                     <List spacing=Space::None>
-                        <ListItem sticky=true>
+                        <ListItem sticky=Sticky::Start>
                             <Frame @node_ref=&header height=Size::Custom(ROW) />
                         </ListItem>
                         <ForEach value={items}>|item: usize|

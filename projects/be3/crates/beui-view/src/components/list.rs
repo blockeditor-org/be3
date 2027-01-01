@@ -9,8 +9,8 @@ use crate::types::Align;
 use crate::types::Direction;
 use crate::types::ItemSize;
 use crate::types::Justify;
-use crate::types::Sizing;
 pub use crate::types::tree::ListItem;
+use crate::types::{Sizing, Sticky};
 
 #[component]
 pub fn List(
@@ -47,9 +47,9 @@ pub(crate) struct ListProps {
 /// that grow; `length` fixes it, and cannot be given with `grow`. `shrink` gives up length
 /// by weight when the children overflow, down to `min`, and `max` caps the length either
 /// way. `align` overrides the list's cross alignment for this child, and `gap` the spacing
-/// before it. A `whole` child grows or shrinks to no less than what it holds needs. A `sticky` child stays at the start edge of what is visible of its list (the
-/// nearest scroll around it) once scrolled to it, and goes with the list once the list's end
-/// reaches it, as CSS `position: sticky` does; it is drawn, and takes presses, above the
+/// before it. A `whole` child grows or shrinks to no less than what it holds needs. A child `sticky` to `Sticky::Start` stays at the start edge of what is visible of its list (the
+/// nearest scroll around it) once scrolled past it, and goes with the list once the list's end
+/// reaches it, and one sticky to `Sticky::End` stays at the end edge until it is scrolled to, as CSS `position: sticky` does; it is drawn, and takes presses, above the
 /// rest of the list. A wrapping list sticks nothing, and breaks a line before a growing child
 /// only once less than its `min` is left there, so text beside buttons wraps before they do.
 /// Natively a list that holds a sticky child
@@ -68,7 +68,7 @@ pub fn ListItem(
     #[prop(default = None)] align: Prop<Option<Align>>,
     #[prop(default = None)] gap: Prop<Option<f32>>,
     #[prop(default = false)] whole: Prop<bool>,
-    #[prop(default = false)] sticky: Prop<bool>,
+    #[prop(default = None)] sticky: Prop<Option<Sticky>>,
     #[prop(default = false)] rows_missing: Prop<bool>,
     children: Child,
 ) -> ListItem {
