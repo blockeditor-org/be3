@@ -22,6 +22,10 @@ pub async fn add(
         return Err("usage: be DATABASE add-column NAME TYPE".to_owned());
     };
     arguments.finish()?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("a column needs a name".to_owned());
+    }
     let field_type = match kind.trim().to_ascii_lowercase().as_str() {
         "text" | "string" => DatabaseFieldType::String,
         "number" => DatabaseFieldType::Number,
@@ -40,10 +44,10 @@ pub async fn add(
         }
     };
     let table = Table::load(editor, database).await?;
-    if table.has_column(&name) {
+    if table.has_column(name) {
         return Err(format!("{} already has a column called {name}", table.name));
     }
-    let (id, mut edit) = Database::add_field(name.trim(), field_type);
+    let (id, mut edit) = Database::add_field(name, field_type);
     let options = options.split(',').map(str::trim);
     for option in options.filter(|option| !option.is_empty()) {
         edit.0.extend(SchemaField::add_option(id, option).1.0);

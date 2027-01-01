@@ -66,14 +66,26 @@ pub async fn database(editor: Editor, wanted: &str) -> Result<Uuid, String> {
         }
         level.retain(|info| info.access.can_view() && !info.deleted && seen.insert(info.id));
         let mut found: Vec<(Uuid, &BlockInfo)> = Vec::new();
+        let mut failed = None;
         for info in named(&level, wanted) {
-            let database = database_of(editor, info).await?;
+            let database = match database_of(editor, info).await {
+                Ok(database) => database,
+                // Another of the name may be one.
+                Err(error) => {
+                    failed.get_or_insert(error);
+                    continue;
+                }
+            };
             if !found.iter().any(|(held, _)| *held == database) {
                 found.push((database, info));
             }
         }
         match found.as_slice() {
-            [] => {}
+            [] => {
+                if let Some(error) = failed {
+                    return Err(error);
+                }
+            }
             [(database, _)] => return Ok(*database),
             several => {
                 let several = several.iter().map(|(_, info)| short(info.id));

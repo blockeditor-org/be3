@@ -321,10 +321,10 @@ pub async fn run<S: ObjectStore>(
         return row_verb(tracker, database, invocation).await;
     }
     if invocation.verb.is_empty() {
-        // A database alone lists its rows, which `be` does itself.
-        let rows = (invocation.arguments.iter()).all(|argument| argument == "--json")
-            && tracker.database_of(&entry).await.is_ok();
-        return match !rows && crate::apps::commands(entry.block_type).is_some() {
+        // A database or a view alone lists its rows, which `be` does itself.
+        let alone = crate::tracker::is_table(entry.block_type)
+            && (invocation.arguments.iter()).all(|argument| argument == "--json");
+        return match !alone && crate::apps::commands(entry.block_type).is_some() {
             true => Ok(Outcome::Commands {
                 entry,
                 arguments: invocation.arguments.clone(),
@@ -336,7 +336,7 @@ pub async fn run<S: ObjectStore>(
 }
 
 /// `invocation` of no verb of `be`'s, of a block whose type's app has no commands or which is a
-/// database named alone.
+/// database or a view named alone.
 async fn bare<S: ObjectStore>(
     tracker: &Tracker<S>,
     entry: &Entry,
