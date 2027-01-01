@@ -10549,10 +10549,16 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         peer.fetch_history(head).await?;
     }
     // Of a stash the server took no more than of what it was made on.
-    // And of a head that waits here itself, what it was made on: the head this replica is on
-    // came after that, though what the server thinned away may have said so.
-    let waiting = remote.filter(|remote| peer.left_head(block, *remote) != Some(*remote));
-    let left = (waiting.or(on)).and_then(|head| peer.left_head(block, head));
+    let mut left = on.and_then(|on| peer.left_head(block, on));
+    // A head that waits here itself goes on from that only if what it was made on does: this one
+    // may have come after, though what the server thinned away would say so.
+    if let Some(remote) = remote
+        && let Some(under) = peer.left_head(block, remote).filter(|under| *under != remote)
+        && let Some(on) = left
+        && peer.commits().is_ancestor(on, under)? != Descent::Yes
+    {
+        left = Some(under);
+    }
     let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
     // A replacement may have been made on a later head than the order goes on from, which what the
     // order holds past it holds too: merged with that one, it is the base.

@@ -1941,11 +1941,12 @@ where
     }
 
     /// Whether a replica asked to close may seal and go: the order brought back what it
-    /// submitted, or it waited long enough.
+    /// submitted, or it waited long enough, or is to be opened again and does neither until then.
     fn settled_to_close(&self) -> bool {
         let settled = self.unreadable.is_some()
             || !self.loaded
             || self.diverged
+            || self.rejoins()
             || (self.jobs.is_empty()
                 && self.pending.is_empty()
                 && self.unsent.is_empty()
@@ -7683,8 +7684,18 @@ where
         if self.history.gesture_open() || self.holds.holding() {
             return false;
         }
+        // One only this device numbers leaves no commit that holds what the server numbered past
+        // the seal by itself.
+        let numbered = |job: &Job<C>| matches!(job, Job::Ordered(op) if op.received.is_some());
+        if self.state.is_made_up()
+            && (self.server_through > self.sealed || self.jobs.iter().any(numbered))
+        {
+            return false;
+        }
         // Carried over the restart, an edit the server was sent is no longer sealed by itself.
-        if (self.boundaries.iter()).any(|boundary| boundary.unanswered.is_some()) {
+        if (self.boundaries.iter()).any(|boundary| boundary.unanswered.is_some())
+            || (self.pending.iter()).any(|sent| sent.unanswered.is_some())
+        {
             return false;
         }
         let state = self.confirmed.session_state().len();
