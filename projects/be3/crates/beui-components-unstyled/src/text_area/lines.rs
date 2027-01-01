@@ -12,7 +12,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
 use beui_view::types::Placement;
 use beui_view::types::Vec2;
-use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout, Weight};
+use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout, TextRun, Weight};
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -143,10 +143,12 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
             true => cx.placeholder.get(),
             false => String::new(),
         };
-        let whole = lay_out_text(&whole, text_font(cx), TextLayout::DEFAULT, pixels_per_point)
-            .map_or(Vec2::ZERO, |line| {
-                Vec2::new(line.size().x, line.line_height())
-            });
+        let whole = lay_out_text(
+            &[TextRun::new(&whole, text_font(cx))],
+            TextLayout::DEFAULT,
+            pixels_per_point,
+        )
+        .map_or(Vec2::ZERO, |line| line.size());
         laid.max(whole)
     });
     create_effect(move || cx.text_extent.set(text.get()));

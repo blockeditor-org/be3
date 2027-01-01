@@ -77,7 +77,7 @@ pub use region::{Area, Claim, HitRegion};
 pub use text::{
     CaretHandle, DEFAULT_FONT_SIZE, FontFamily, FontId, GapWidth, HANDLE_RADIUS, LineBox, Overflow,
     Piece, RichOptions, SpanBackground, SpanStyle, TextAlign, TextCaret, TextGlyph, TextLayout,
-    TextMark, Weight, WrapAt, handle_center, handle_reached, on_handle, toolbar_anchor,
+    TextMark, TextRun, Weight, WrapAt, handle_center, handle_reached, on_handle, toolbar_anchor,
 };
 pub use window::{
     HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,

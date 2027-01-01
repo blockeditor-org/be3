@@ -18,7 +18,7 @@ use beui_types::NodeId;
 use beui_types::Palette;
 use beui_types::PixelGrid;
 use beui_types::{FillRule, Path, PathStyle, Stroke};
-use beui_types::{FontId, TextLayout};
+use beui_types::{FontId, TextLayout, TextRun};
 use beui_types::{Piece, RichOptions};
 use beui_types::{Pos2, Rect, Rotation, Vec2, pos2};
 
@@ -530,6 +530,11 @@ impl Painter {
 
     pub fn layout_text(&self, text: &str, font: FontId, layout: TextLayout) -> Galley {
         self.context.layout(text, font, layout)
+    }
+
+    pub fn layout_runs(&self, runs: &[TextRun], layout: TextLayout) -> Galley {
+        let scale = self.context.pixels_per_point();
+        self.context.layout_runs(runs, layout, scale)
     }
 
     pub fn rich_layout(&self, pieces: &[Piece], options: RichOptions) -> RichLayout {

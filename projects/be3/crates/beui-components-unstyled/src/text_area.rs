@@ -43,8 +43,8 @@ use beui_view::types::FingerClaim;
 use beui_view::types::FontId;
 use beui_view::types::PickedFile;
 use beui_view::types::ScrollPosition;
-use beui_view::types::TextLayout;
 use beui_view::types::{Area, Claim, SoftKeyboard};
+use beui_view::types::{TextLayout, TextRun};
 
 use crate::drag_on::{DragOn, WORD_CLICKS};
 use crate::text_menu::copied_lately;
@@ -407,12 +407,11 @@ impl Surface {
 
     fn row_estimate(&self) -> f32 {
         let body = lay_out_text(
-            "",
-            FontId::proportional(self.font_size.get()),
+            &[TextRun::new("", FontId::proportional(self.font_size.get()))],
             TextLayout::DEFAULT,
             self.metrics.get().0,
         )
-        .map_or(BODY_SIZE * 1.15, |line| line.line_height());
+        .map_or(BODY_SIZE * 1.15, |line| line.size().y);
         let padding = self.line_padding();
         body + padding.0 + padding.1
     }
@@ -1750,8 +1749,12 @@ fn field_key(cx: &Context, press: KeyPress) -> bool {
 /// (`lines::gutter_number`).
 fn gutter_width(font_size: f32, document: &DocumentGeometry, pixels_per_point: f32) -> f32 {
     let font = FontId::monospace(font_size);
-    let digit = lay_out_text("0", font, TextLayout::DEFAULT, pixels_per_point)
-        .map_or(font_size * 0.6, |line| line.size().x);
+    let digit = lay_out_text(
+        &[TextRun::new("0", font)],
+        TextLayout::DEFAULT,
+        pixels_per_point,
+    )
+    .map_or(font_size * 0.6, |line| line.size().x);
     document.gutter + digit * GUTTER_DIGITS as f32
 }
 

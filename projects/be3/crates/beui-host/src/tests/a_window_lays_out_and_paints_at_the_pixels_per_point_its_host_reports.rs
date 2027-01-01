@@ -28,12 +28,7 @@ fn a_window_lays_out_and_paints_at_the_pixels_per_point_its_host_reports() {
                 <Window id={window} size={vec2(120.0, 80.0)}>|_: WindowHandle| {
                     let scale = pixels_per_point();
                     create_effect(move || {
-                        let block = lay_out_text(
-                            "Panel",
-                            FontId::proportional(14.0),
-                            TextLayout::DEFAULT,
-                            scale.get(),
-                        );
+                        let block = lay_out_text(&[TextRun::new("Panel", FontId::proportional(14.0))], TextLayout::DEFAULT, scale.get());
                         inside.set(block.map(|block| (scale.get(), block.size().x)));
                     });
                     view! {

@@ -6,7 +6,9 @@ use std::rc::Rc;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, FontId, Pos2, Rect, TextAlign, TextLayout, TextScale, Vec2};
+use be_sdk_beui::beui::{
+    Color32, FontId, Pos2, Rect, TextAlign, TextLayout, TextRun, TextScale, Vec2,
+};
 
 use crate::geo::MapView;
 use crate::tiles::TileId;
@@ -76,8 +78,7 @@ impl Measures {
             return *size;
         }
         let measured = lay_out_text(
-            text,
-            FontId::proportional(font_size),
+            &[TextRun::new(text, FontId::proportional(font_size))],
             TextLayout::DEFAULT,
             scale,
         )

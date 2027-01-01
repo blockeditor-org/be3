@@ -1,8 +1,8 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use beui_types::text::{FontId, LineBox, TextAlign, TextLayout};
-use beui_types::{Rect, Vec2, pos2, vec2};
+use beui_types::text::{DEFAULT_FONT_SIZE, FontId, LineBox, TextAlign, TextLayout, TextRun};
+use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod faces;
@@ -20,54 +20,96 @@ pub struct TextBlock(Rc<Block>);
 
 #[derive(PartialEq, Debug)]
 struct Block {
-    text: String,
-    font: FontId,
+    text: Joined,
     size: Vec2,
-    line_height: f32,
-    baseline: f32,
     lines: Vec<Line>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Line {
+    bytes: Range<usize>,
+    /// What it draws of each run, without the spaces it ends with.
+    pub parts: Vec<Part>,
+    left: f32,
+    width: f32,
+    top: f32,
+    height: f32,
+    baseline: f32,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Part {
     pub bytes: Range<usize>,
-    pub shown: Range<usize>,
-    pub left: f32,
+    pub font: FontId,
+    pub at: Pos2,
     pub width: f32,
-    pub top: f32,
+}
+
+/// The runs' text as one, with the bytes each has of it.
+#[derive(PartialEq, Debug)]
+struct Joined {
+    text: String,
+    runs: Vec<(Range<usize>, FontId)>,
+}
+
+impl Joined {
+    fn new(runs: &[TextRun]) -> Self {
+        let mut text = String::new();
+        let runs = runs
+            .iter()
+            .map(|run| {
+                let start = text.len();
+                text.push_str(run.text);
+                (start..text.len(), run.font)
+            })
+            .collect();
+        Self { text, runs }
+    }
+
+    /// The first run's.
+    fn font(&self) -> FontId {
+        let own = FontId::proportional(DEFAULT_FONT_SIZE);
+        self.runs.first().map_or(own, |(_, font)| *font)
+    }
+
+    fn parts(&self, range: Range<usize>) -> impl Iterator<Item = (Range<usize>, FontId)> {
+        self.runs
+            .iter()
+            .map(move |(run, font)| (run.start.max(range.start)..run.end.min(range.end), *font))
+            .filter(|(part, _)| part.start < part.end)
+    }
+
+    fn shown(&self, range: Range<usize>) -> Range<usize> {
+        range.start..range.start + self.text[range].trim_end().len()
+    }
+
+    fn width(&self, range: Range<usize>) -> Option<f32> {
+        self.parts(range)
+            .map(|(part, font)| width(&self.text[part], font))
+            .sum()
+    }
 }
 
 impl TextBlock {
-    pub fn empty(text: &str, font: FontId, layout: TextLayout) -> Self {
-        let line = line_height_of(font, layout);
+    pub fn empty(runs: &[TextRun], layout: TextLayout) -> Self {
+        let text = Joined::new(runs);
         Self(Rc::new(Block {
-            text: text.to_owned(),
-            font,
-            size: vec2(0.0, line),
-            line_height: line,
-            baseline: line,
+            size: vec2(0.0, line_height_of(text.font(), layout)),
+            text,
             lines: Vec::new(),
         }))
     }
 
     pub fn text(&self) -> &str {
-        &self.0.text
+        &self.0.text.text
     }
 
     pub fn font(&self) -> FontId {
-        self.0.font
+        self.0.text.font()
     }
 
     pub fn size(&self) -> Vec2 {
         self.0.size
-    }
-
-    pub fn line_height(&self) -> f32 {
-        self.0.line_height
-    }
-
-    pub fn baseline(&self) -> f32 {
-        self.0.baseline
     }
 
     pub fn lines(&self) -> &[Line] {
@@ -80,21 +122,20 @@ impl TextBlock {
             .iter()
             .map(|line| LineBox {
                 bytes: line.bytes.clone(),
-                rect: Rect::from_min_size(
-                    pos2(line.left, line.top),
-                    vec2(line.width, self.0.line_height),
-                ),
-                baseline: line.top + self.0.baseline,
+                rect: Rect::from_min_size(pos2(line.left, line.top), vec2(line.width, line.height)),
+                baseline: line.top + line.baseline,
             })
             .collect()
     }
 
     pub fn has_every_glyph(&self) -> bool {
-        covers(&self.0.text, self.0.font)
+        let Joined { text, runs } = &self.0.text;
+        runs.iter()
+            .all(|(run, font)| covers(&text[run.clone()], *font))
     }
 }
 
-pub fn line_height_of(font: FontId, layout: TextLayout) -> f32 {
+fn line_height_of(font: FontId, layout: TextLayout) -> f32 {
     let line = layout
         .line_height
         .unwrap_or_else(|| crate::text::line_height(font.size))
@@ -103,40 +144,52 @@ pub fn line_height_of(font: FontId, layout: TextLayout) -> f32 {
     (line * layout.line_spacing.max(0.1)).round().max(1.0)
 }
 
-pub fn lay_out_text(text: &str, font: FontId, layout: TextLayout) -> Option<TextBlock> {
+/// How far a line of `font` reaches above and below where its letters stand.
+fn reach(font: FontId, layout: TextLayout) -> Option<(f32, f32)> {
     let (ascent, descent) = extents(font)?;
-    let line_height = line_height_of(font, layout);
-    let baseline = ((line_height - (ascent + descent)) / 2.0).round() + ascent;
+    let height = line_height_of(font, layout);
+    let above = ((height - (ascent + descent)) / 2.0).round() + ascent;
+    Some((above, height - above))
+}
+
+pub fn lay_out_text(runs: &[TextRun], layout: TextLayout) -> Option<TextBlock> {
+    let text = Joined::new(runs);
+    let own = reach(text.font(), layout)?;
     let wrap = layout.wrap_width + WRAP_SLACK;
     let mut lines: Vec<Line> = Vec::new();
-    let mut start = 0;
+    let (mut start, mut top) = (0, 0.0);
     loop {
-        let end = text[start..].find('\n').map_or(text.len(), |at| start + at);
-        let first = lines.len();
+        let end = text.text[start..]
+            .find('\n')
+            .map_or(text.text.len(), |at| start + at);
         let mut from = start;
         loop {
-            let (to, width) = match width(text[from..end].trim_end(), font)? {
+            let (to, width) = match text.width(text.shown(from..end))? {
                 whole if whole <= wrap => (end, whole),
-                _ => broken(text, from..end, font, wrap)?,
+                _ => broken(&text, from..end, wrap)?,
             };
-            let shown = from..from + text[from..to].trim_end().len();
+            let (mut above, mut below) = own;
+            for (_, font) in text.parts(from..to) {
+                let reach = reach(font, layout)?;
+                (above, below) = (above.max(reach.0), below.max(reach.1));
+            }
             lines.push(Line {
                 bytes: from..to,
-                shown,
+                parts: Vec::new(),
                 left: 0.0,
                 width,
-                top: lines.len() as f32 * line_height,
+                top,
+                height: above + below,
+                baseline: above,
             });
+            top += above + below;
             from = to;
             if from >= end {
                 break;
             }
         }
-        if end == text.len() {
+        if end == text.text.len() {
             break;
-        }
-        if let Some(last) = lines[first..].last_mut() {
-            last.bytes.end = end + 1;
         }
         start = end + 1;
     }
@@ -147,21 +200,29 @@ pub fn lay_out_text(text: &str, font: FontId, layout: TextLayout) -> Option<Text
             TextAlign::Center => ((widest - line.width) / 2.0).round(),
             TextAlign::End => (widest - line.width).round(),
         };
+        let mut at = pos2(line.left, line.top + line.baseline);
+        for (bytes, font) in text.parts(text.shown(line.bytes.clone())) {
+            let width = width(&text.text[bytes.clone()], font)?;
+            line.parts.push(Part {
+                bytes,
+                font,
+                at,
+                width,
+            });
+            at.x += width;
+        }
     }
     Some(TextBlock(Rc::new(Block {
-        text: text.to_owned(),
-        font,
-        size: vec2(widest.ceil(), lines.len() as f32 * line_height),
-        line_height,
-        baseline,
+        text,
+        size: vec2(widest.ceil(), top),
         lines,
     })))
 }
 
-fn broken(text: &str, range: Range<usize>, font: FontId, wrap: f32) -> Option<(usize, f32)> {
+fn broken(text: &Joined, range: Range<usize>, wrap: f32) -> Option<(usize, f32)> {
     let mut chosen = None;
-    for at in good_breaks(text, range.clone()) {
-        let width = width(text[range.start..at].trim_end(), font)?;
+    for at in good_breaks(&text.text, range.clone()) {
+        let width = text.width(text.shown(range.start..at))?;
         if width > wrap {
             break;
         }
@@ -170,9 +231,9 @@ fn broken(text: &str, range: Range<usize>, font: FontId, wrap: f32) -> Option<(u
     if chosen.is_some() {
         return chosen;
     }
-    for (at, ch) in text[range.clone()].char_indices() {
+    for (at, ch) in text.text[range.clone()].char_indices() {
         let to = range.start + at + ch.len_utf8();
-        let width = width(&text[range.start..to], font)?;
+        let width = text.width(range.start..to)?;
         if width > wrap && chosen.is_some() {
             break;
         }

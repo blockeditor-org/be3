@@ -137,9 +137,10 @@ paragraph cut between the two is copied as one line.
 Not be-sdk-text and the text area below it: they draw Markdown as it is written, with its signs; they hold lines of a
 document that scrolls, and none can begin in the middle of a paragraph or end in one.
 
-Pages are measured before they are in the tree. `beui::lay_out_text` measures a text of one font only, so it takes
-runs, each with a font, in place of the one string, as a `Text` does (one API: its callers pass one run), and its
-lines say their bytes. Guests draw with the native core everywhere, where what it measures is what is drawn.
+Pages are measured before they are in the tree, with `beui::lay_out_text`, whose runs are the `Text`'s string and its
+`Span`s and whose lines say their bytes. Guests draw with the native core everywhere, where what it measures is what
+is drawn. Only a tab would make a page's first line differ from what the page before promised, since its width goes by
+where the text begins, so the reader shows spaces for one.
 
 ### Right-to-left books
 
@@ -259,15 +260,9 @@ broken document, both kinds of contents, every sign of copy protection, sizes th
 text the converter counted is the text comrak reads from the Markdown, block by block. Report how long `Open` and a
 chapter take for the Gutenberg books above (not checked in), in release.
 
-### 2. Measuring runs
-
-`lay_out_text` takes runs, on both cores, as "Who draws them" has it; every caller moves over. Its tests: a styled
-`Text` and what was measured have the same lines, over random runs and widths, also for a part that begins at a line's
-start.
-
 ### 3. The app, with its pages
 
-Depends on: steps 1 and 2.
+Depends on: step 1.
 
 be-type-book and be-app-book: opening, places, pages in both directions, two side by side, all ways of turning,
 right-to-left order, the line at the foot with the share and the bar without what was read, the text size, the two

@@ -6,8 +6,8 @@ use foldhash::fast::FixedState;
 use beui_text_layout::Galley;
 use beui_text_layout::rich::{RichLayout, Shaper};
 use beui_types::Color32;
+use beui_types::{DEFAULT_FONT_SIZE, Piece, RichOptions, SpanStyle, TextRun};
 use beui_types::{FontFamily, FontId, TextAlign, TextLayout, Weight};
-use beui_types::{Piece, RichOptions, SpanStyle};
 
 const LINE_HEIGHT_RATIO: f32 = 1.15;
 
@@ -267,9 +267,24 @@ impl Fonts {
         }) {
             return galley;
         }
-        let galley = self.lay_out(text, font, layout, pixels_per_point);
+        let galley = self.lay_out(&[TextRun::new(text, font)], layout, pixels_per_point);
         self.wrapped.remember(hash, request.key(), galley.clone());
         galley
+    }
+
+    /// As `layout`, for a text of several runs, whose own font is the first's: a `Text` whose
+    /// `Span`s are the others has the same lines.
+    pub fn layout_runs(
+        &mut self,
+        runs: &[TextRun],
+        layout: TextLayout,
+        pixels_per_point: f32,
+    ) -> Galley {
+        if let [run] = runs {
+            return self.layout(run.text, run.font, layout, pixels_per_point);
+        }
+        self.generation();
+        self.lay_out(runs, layout, pixels_per_point)
     }
 
     pub fn rastered(&mut self, galley: &Galley, raster: f32) -> Galley {
@@ -296,18 +311,14 @@ impl Fonts {
         galley
     }
 
-    fn lay_out(
-        &mut self,
-        text: &str,
-        font: FontId,
-        layout: TextLayout,
-        pixels_per_point: f32,
-    ) -> Galley {
-        let style = SpanStyle::new(font, Color32::TRANSPARENT);
+    fn lay_out(&mut self, runs: &[TextRun], layout: TextLayout, pixels_per_point: f32) -> Galley {
+        let own = FontId::proportional(DEFAULT_FONT_SIZE);
+        let font = runs.first().map_or(own, |run| run.font);
+        let style = |font| SpanStyle::new(font, Color32::TRANSPARENT);
         let options = RichOptions {
             wrap_width: layout.wrap_width,
             padding: (0.0, 0.0),
-            style,
+            style: style(font),
             hang: 0,
             anywhere: false,
         };
@@ -320,12 +331,16 @@ impl Fonts {
             },
             pixels_per_point,
         };
-        let strut = shaper.galley("", font);
-        let mut rich = RichLayout::new(&[Piece::text(text, style)], options, &mut shaper);
+        let pieces: Vec<Piece> = runs
+            .iter()
+            .map(|run| Piece::text(run.text, style(run.font)))
+            .collect();
+        let mut rich = RichLayout::new(&pieces, options, &mut shaper);
         let width = rich.size.x;
         rich.align(width, layout.align, |x| {
             (x * pixels_per_point).round() / pixels_per_point
         });
-        Galley::of_rich(text, &strut, &rich, pixels_per_point)
+        let text: String = runs.iter().map(|run| run.text).collect();
+        Galley::of_rich(&text, font, &rich, pixels_per_point)
     }
 }

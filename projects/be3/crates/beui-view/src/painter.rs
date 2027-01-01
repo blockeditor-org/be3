@@ -3,7 +3,7 @@ use std::rc::Rc;
 use crate::types::path::{FillRule, Path, Stroke};
 use crate::types::pixel_grid::PixelGrid;
 use crate::types::{
-    Color, Color32, Corners, FontId, Image, LineBox, Palette, Pos2, Rect, TextLayout, Vec2,
+    Color, Color32, Corners, FontId, Image, LineBox, Palette, Pos2, Rect, TextLayout, TextRun, Vec2,
 };
 
 pub type Draw = Rc<dyn Fn(&Painter, Rect)>;
@@ -93,8 +93,9 @@ impl Painter {
         self.0.stroke_path(path, stroke, color.into());
     }
 
-    pub fn lay_out_text(&self, text: &str, font: FontId, layout: TextLayout) -> TextBlock {
-        TextBlock(crate::core::painter::lay_out(&self.0, text, font, layout))
+    /// As [`lay_out_text`](crate::measure::lay_out_text), to be drawn here.
+    pub fn lay_out_text(&self, runs: &[TextRun], layout: TextLayout) -> TextBlock {
+        TextBlock(crate::core::painter::lay_out(&self.0, runs, layout))
     }
 
     pub fn draw_text(&self, origin: Pos2, text: &TextBlock, color: impl Into<Color>) {
@@ -106,10 +107,12 @@ impl Painter {
 pub struct TextBlock(pub(crate) crate::core::painter::TextBlock);
 
 impl TextBlock {
+    /// Its runs' text, as one.
     pub fn text(&self) -> &str {
         self.0.text()
     }
 
+    /// Its first run's font.
     pub fn font(&self) -> FontId {
         self.0.font()
     }
@@ -118,14 +121,7 @@ impl TextBlock {
         self.0.size()
     }
 
-    pub fn line_height(&self) -> f32 {
-        self.0.line_height()
-    }
-
-    pub fn baseline(&self) -> f32 {
-        self.0.baseline()
-    }
-
+    /// Its lines, each with the bytes of `text` it shows, a newline left out.
     pub fn lines(&self) -> Vec<LineBox> {
         self.0.line_boxes()
     }

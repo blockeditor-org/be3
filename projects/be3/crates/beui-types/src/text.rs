@@ -128,6 +128,19 @@ impl FontId {
     }
 }
 
+/// A part of a text that is laid out without a node (`lay_out_text`), in a font of its own.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct TextRun<'a> {
+    pub text: &'a str,
+    pub font: FontId,
+}
+
+impl<'a> TextRun<'a> {
+    pub fn new(text: &'a str, font: FontId) -> Self {
+        Self { text, font }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct SpanStyle {
     pub font: FontId,

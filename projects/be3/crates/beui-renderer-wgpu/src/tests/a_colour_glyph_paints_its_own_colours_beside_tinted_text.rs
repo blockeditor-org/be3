@@ -46,14 +46,14 @@ impl FontBackend for ColorPickerSwatches {
             text,
             FontId::proportional(pixel_size as f32),
             vec2(48.0, 32.0),
-            32.0,
-            24.0,
             vec![
                 glyph(1, 8.0, colours, true),
                 glyph(2, 32.0, vec![255; (SIDE * SIDE) as usize], false),
             ],
             vec![GalleyLine {
                 top: 0.0,
+                height: 32.0,
+                baseline: 24.0,
                 range: 0..text.len(),
                 cursors: vec![(0, 0.0), (text.len(), 48.0)],
             }],
