@@ -195,19 +195,6 @@ impl TextBlock {
             .set(ObjectId::ROOT, &Some(indentation.within()))
             .into()
     }
-
-    pub fn linked_blocks(content: &TextContent, organization: Option<Uuid>) -> Vec<Uuid> {
-        let mut seen = std::collections::HashSet::new();
-        Self::body(content)
-            .map_or_else(Vec::new, be_block_content::block_url::block_urls_in)
-            .into_iter()
-            .filter(|url| {
-                organization.is_none_or(|organization| url.organization_id == organization)
-            })
-            .map(|url| url.block)
-            .filter(|id| seen.insert(*id))
-            .collect()
-    }
 }
 
 /// How many bytes either side of a seam between two parts of a long text its search document
@@ -223,8 +210,16 @@ impl Root for TextBlock {
         crate::name::first_line(Self::body(document)?.iter().copied(), markdown)
     }
 
-    fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
-        Self::linked_blocks(document, organization)
+    /// The blocks its links name, whatever organization they say: one written in a local account
+    /// goes on saying that one's once the text is in another's.
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
+        let mut seen = std::collections::HashSet::new();
+        Self::body(document)
+            .map_or_else(Vec::new, be_block_content::block_url::block_urls_in)
+            .into_iter()
+            .map(|url| url.block)
+            .filter(|id| seen.insert(*id))
+            .collect()
     }
 
     /// A replaced child repoints every block URL naming it, so unlinking a reference works

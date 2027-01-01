@@ -36,7 +36,7 @@ load when first read, through the `read-part` path a `Loads::FirstPart` type
 already uses. Saving hands an unloaded part back as `Reused`, which keeps its
 node's own references (`Part::Node { references }`,
 `be-block-model/src/parts.rs`), so such a document drops only the unloaded
-parts' references from `references_in`. Done when: a document with a lazy list opens
+parts' references from `references`. Done when: a document with a lazy list opens
 without reading that list's parts, and saving it reuses them with their
 references. Until this lands, documents merge as whole bytes (`merge3`), not by parts
 (projects/be3/guides/type_modules.md, "Merging by parts").

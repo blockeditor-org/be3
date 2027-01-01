@@ -28,9 +28,11 @@ taken from the state before an operation, and `revert`/`reapply` produce
 operations against the state as it is *now*, so an undo leaves alone what
 someone else changed since.
 
-`references_in(organization)` is what the peer records for a commit. Text uses
-it: a block URL names its organization, and a URL pasted from another
-organization is a link, not a reference. The URL format (`be_block_content::block_url`,
+`references` is what the peer records for a commit. A text's are the blocks its
+links name, whichever organization a link says: a block that came from another one
+(an account attached) keeps its id, and no text is rewritten. The text editor shows a
+link that names another organization as its block where that is here, and as the plain
+link otherwise. The URL format (`be_block_content::block_url`,
 `<base>#block/<organization>/<block>`) is stored in text and so is read
 forever: a reference is found by its fragment alone, whatever host precedes it.
 A type whose references live in its content (block URLs in text, entities on a
@@ -66,8 +68,8 @@ each was saved as (`publication.saved`), which the replica hands its content.
 
 A `Node` also lists the blocks its own bytes reference (`Part::Node {
 references }`, read back as `LoadedPart::references`). A commit references
-`references_in` and then every node's references in tree order, so content
-that keeps references per part reports only the rest from `references_in`,
+`references` and then every node's references in tree order, so content
+that keeps references per part reports only the rest from `references`,
 and a part it reuses keeps its references without being read or encoded.
 
 A type whose `BlockContent::LOADS` is `Loads::FirstPart` loads only the root's
@@ -279,9 +281,9 @@ blocks its own bytes reference (`DocumentPart::references`), and any other as
 `saved` each part a save wrote (keeping only the loaded parts the save reused),
 so a part whose hash didn't change goes back as `Reused` with everything under
 it, references included: typing into a text of a megabyte saves about one
-part. `references_in` still lists every block reference too
+part. `references` still lists every block reference too
 (`Document::block_refs`), since describing a block for the graph mirror reads
-only `references_in`; the commit lists each once.
+only `references`; the commit lists each once.
 
 Whatever a document can be made to hold loads again. An edit comes from a peer, so
 each replica refuses, by its bytes alone (`stored::sound_change`), one that holds a

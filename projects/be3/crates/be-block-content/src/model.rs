@@ -23,10 +23,9 @@ pub trait Root: Model + Send + Sync + 'static {
     }
 
     /// The blocks it references besides those its fields hold as `BlockRef`s, which the document
-    /// lists itself: those within `organization`, or all. A type whose blocks have an order lists
-    /// them all here, in it.
-    fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
-        let _ = (document, organization);
+    /// lists itself. A type whose blocks have an order lists them all here, in it.
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
+        let _ = document;
         Vec::new()
     }
 
@@ -106,11 +105,7 @@ impl<R: Root> BlockContent for Document<R> {
     }
 
     fn references(&self) -> Vec<Uuid> {
-        joined(R::references(self, None), self.block_refs())
-    }
-
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        joined(R::references(self, Some(organization)), self.block_refs())
+        joined(R::references(self), self.block_refs())
     }
 
     fn describe(&self, metadata: &mut crate::BlockMetadata) {

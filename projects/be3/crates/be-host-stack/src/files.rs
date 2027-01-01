@@ -397,15 +397,10 @@ impl transfer::Open for Exporting<'_> {
         Box::pin(async move { content.await.map_err(ClientError::Disconnected)? })
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         let described = self.0.call(move |replicas, _| {
             Box::pin(async move {
-                let described = (replicas.modules).describe(content_type, &content, organization);
+                let described = (replicas.modules).describe(content_type, &content);
                 described.await.ok()
             })
         });

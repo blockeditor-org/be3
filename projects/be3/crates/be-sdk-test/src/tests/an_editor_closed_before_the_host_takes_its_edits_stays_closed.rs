@@ -9,7 +9,7 @@ use be_type_text::{TextBlock, TextContent};
 #[test]
 fn an_editor_closed_before_the_host_takes_its_edits_stays_closed() {
     let block = Uuid::from_u128(0x7e47);
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     let editor = store.next_instance();
     store.hold(Some(block), TextBlock::of("mine"));
     store.watch_content(editor, block, true);

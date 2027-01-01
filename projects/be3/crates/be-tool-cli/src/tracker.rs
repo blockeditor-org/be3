@@ -366,11 +366,7 @@ impl<S: ObjectStore> Tracker<S> {
         bytes: &[u8],
         expected: Option<CommitId>,
     ) -> Result<bool, String> {
-        let description = self
-            .types()
-            .await
-            .describe(content_type, bytes, self.peer.organization())
-            .await?;
+        let description = self.types().await.describe(content_type, bytes).await?;
         match self
             .peer
             .write(
@@ -408,7 +404,6 @@ impl<S: ObjectStore> Tracker<S> {
         content_type: Uuid,
         make: impl AsyncFnMut(Option<Vec<u8>>) -> Result<Option<Vec<u8>>, String>,
     ) -> Result<Option<Vec<u8>>, String> {
-        let organization = self.peer.organization();
         // Kept outside the futures `update` asks for, which borrow nothing of its closure.
         let make = Mutex::new(make);
         let written = std::sync::Mutex::new(None);
@@ -426,11 +421,7 @@ impl<S: ObjectStore> Tracker<S> {
                     if Some(&changed) == current.as_ref() {
                         return Ok(None);
                     }
-                    let description = self
-                        .types()
-                        .await
-                        .describe(content_type, &changed, organization)
-                        .await?;
+                    let description = self.types().await.describe(content_type, &changed).await?;
                     *written.lock().unwrap() = Some(changed.clone());
                     Ok::<_, Failed>(Some(NewContent {
                         parts: changed.into(),
@@ -1807,13 +1798,7 @@ impl<S: ObjectStore> Tracker<S> {
             .apply(TextContent::CONTENT_TYPE, None, CLIENT, change)
             .await?
             .ok_or("text has no plain-file form")?;
-        let description = types
-            .describe(
-                TextContent::CONTENT_TYPE,
-                &content,
-                self.peer.organization(),
-            )
-            .await?;
+        let description = types.describe(TextContent::CONTENT_TYPE, &content).await?;
         Ok((content, description))
     }
 

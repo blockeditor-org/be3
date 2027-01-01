@@ -168,7 +168,6 @@ pub(crate) const STALE_EDIT: &str = "an edit was not sent, or only in part: it c
 pub(crate) struct Opened {
     pub(crate) replica: ReplicaId,
     pub(crate) content_type: Uuid,
-    pub(crate) organization: Uuid,
     pub(crate) client: ClientId,
     pub(crate) tag: SessionTag,
     pub(crate) origin: u64,
@@ -894,7 +893,6 @@ struct Given<C> {
 pub(crate) struct Replica<C: LiveEdit, H> {
     id: ReplicaId,
     content_type: Uuid,
-    organization: Uuid,
     client: ClientId,
     tag: SessionTag,
     /// What this replica's submissions name it, kept across its reopenings.
@@ -1610,7 +1608,6 @@ where
         Self {
             id: opened.replica,
             content_type: opened.content_type,
-            organization: opened.organization,
             client: opened.client,
             tag: opened.tag,
             origin: opened.origin,
@@ -3344,7 +3341,7 @@ where
     }
 
     fn written(&self, content: &C) -> Written {
-        crate::written(content, self.organization)
+        crate::written(content)
     }
 
     fn read(&mut self, commits: Vec<Option<CommitId>>, then: Then) {
@@ -7036,7 +7033,6 @@ where
         }
         let changed = std::mem::take(&mut self.described);
         self.log_grew = false;
-        let organization = self.organization;
         let description = match self.fold {
             // What the content shows with its log folded onto it, in the log's order: the
             // run of entries from its start this replica holds, up to the first it lacks
@@ -7060,9 +7056,9 @@ where
                 if !changed && *through == from {
                     return;
                 }
-                crate::describe(folded, organization)
+                crate::describe(folded)
             }
-            None => crate::describe(self.unheld(), organization),
+            None => crate::describe(self.unheld()),
         };
         self.out.push(Effect::Described {
             replica: self.id,
@@ -7793,7 +7789,6 @@ pub(crate) struct Replay {
     pub(crate) journal: Journal,
     pub(crate) held: u64,
     pub(crate) commits: Vec<be_sdk_type_api::LoadedCommit>,
-    pub(crate) organization: Uuid,
 }
 
 /// `content` (the type's default for none) with a journal replayed on top, as the order applies
@@ -7810,7 +7805,6 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
             journal,
             held,
             commits,
-            organization,
         } = replay;
         let content = crate::loaded_or_blank::<C>(content)?;
         let commits = commits
@@ -7890,7 +7884,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
         }
         .await;
         let replayed = replayed.map_err(crate::Failure::Malformed)?;
-        Ok(crate::written(&replayed, organization))
+        Ok(crate::written(&replayed))
     })
 }
 

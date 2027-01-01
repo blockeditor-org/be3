@@ -427,7 +427,6 @@ fn outside(journal: be_sdk_type_api::Journal) -> crate::replica::Replay {
         held: journal.base.sequence,
         journal,
         commits: Vec::new(),
-        organization: uuid::Uuid::nil(),
     }
 }
 
@@ -493,7 +492,6 @@ impl Root for Folder {
 type FolderContent = Document<Folder>;
 
 const BLOCK: Uuid = Uuid::from_u128(0xb10c);
-const ORGANIZATION: Uuid = Uuid::from_u128(0x0e9);
 const TAG: SessionTag = SessionTag([7; 32]);
 
 fn checklist_module() -> Module {
@@ -707,7 +705,6 @@ fn opening(
     Opening {
         block: BLOCK,
         content_type: Uuid::nil(),
-        organization: ORGANIZATION,
         account: Uuid::nil(),
         client,
         tag: TAG,

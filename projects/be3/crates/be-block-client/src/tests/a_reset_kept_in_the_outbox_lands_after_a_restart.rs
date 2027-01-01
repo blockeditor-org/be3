@@ -15,7 +15,7 @@ async fn a_reset_kept_in_the_outbox_lands_after_a_restart() {
     let laptop = harness.device(&owner, &refs, &store).await;
     let block = laptop.create::<TextContent>(BlockParent::Root).await;
     let block = block.unwrap();
-    let blank = NewContent::of(&TextContent::default(), laptop.organization());
+    let blank = NewContent::of(&TextContent::default());
     let content = NewContent {
         parts: Part::node(vec![
             Part::from(b"what is".as_slice()),

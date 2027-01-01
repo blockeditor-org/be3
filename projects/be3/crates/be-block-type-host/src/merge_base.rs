@@ -237,11 +237,7 @@ fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
 }
 
 impl Replay {
-    pub(crate) fn ask(
-        self,
-        connection: &mut Connection,
-        organization: Uuid,
-    ) -> Ticket<Result<Written, Failure>> {
+    pub(crate) fn ask(self, connection: &mut Connection) -> Ticket<Result<Written, Failure>> {
         replicas::replay(
             connection,
             self.base.content_type,
@@ -249,7 +245,6 @@ impl Replay {
             self.shared.journal,
             self.shared.held,
             self.commits,
-            organization,
         )
     }
 }

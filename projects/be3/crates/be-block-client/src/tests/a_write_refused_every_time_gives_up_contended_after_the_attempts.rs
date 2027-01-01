@@ -12,7 +12,6 @@ async fn a_write_refused_every_time_gives_up_contended_after_the_attempts() {
     let block = note(&author).await;
     // Its writes are refused on purpose: on a manual clock its backoff waits for no real time.
     harness.on_manual_clock(&author).await;
-    let organization = author.organization();
 
     let made = AtomicUsize::new(0);
     let updated = author
@@ -33,7 +32,7 @@ async fn a_write_refused_every_time_gives_up_contended_after_the_attempts() {
                         .published()
                         .expect("the other device's write lands");
                     let ours = TextBlock::of(&format!("ours {made}"));
-                    Ok::<_, ClientError>(Some(crate::NewContent::of(&ours, organization)))
+                    Ok::<_, ClientError>(Some(crate::NewContent::of(&ours)))
                 }
             },
         )

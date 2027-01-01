@@ -14,7 +14,7 @@ fn an_editor_is_shown_the_content_before_the_host_is_told_what_describes_it() {
     sim.replace(0, &replacement);
     sim.settle();
     assert_eq!(texts(sim.mirror(0, 1)), ["after"]);
-    let expected = crate::describe(&replacement, Uuid::nil()).derived;
+    let expected = crate::describe(&replacement).derived;
     let described = sim.devices[0].described.take();
     assert_eq!(described.map(|told| told.derived), Some(expected));
     assert!(sim.devices[0].described_at > sim.devices[0].shown_at);

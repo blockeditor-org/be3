@@ -59,7 +59,7 @@ pub mod types {
         pub secrets: bool,
         /// The type's default content (`Default`), encoded.
         pub blank: Vec<u8>,
-        /// `blank` described, with no organization.
+        /// `blank` described.
         pub blank_description: Description,
         /// The owner-only settings kind holding where the account read blocks of this
         /// type up to, for a type that counts what is unread (`replicas.unread`); none
@@ -689,7 +689,6 @@ pub mod replicas {
     pub struct Opening {
         pub block: uuid::Uuid,
         pub content_type: uuid::Uuid,
-        pub organization: uuid::Uuid,
         /// The account this device signs in as: what it added is what a restart
         /// shows as still sending (`server-head`).
         pub account: uuid::Uuid,
@@ -894,7 +893,6 @@ pub mod replicas {
             journal: be_block_protocol::Journal,
             held: u64,
             commits: Vec<LoadedCommit>,
-            organization: uuid::Uuid,
         ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
         async fn merge3(
@@ -912,13 +910,9 @@ pub mod replicas {
             base: Option<Loaded>,
             ours: Option<Loaded>,
             theirs: Option<Loaded>,
-            organization: uuid::Uuid,
         ) -> Result<MergedParts, Failure>;
-        async fn describe(
-            content_type: uuid::Uuid,
-            bytes: Vec<u8>,
-            organization: uuid::Uuid,
-        ) -> Result<Description, Failure>;
+        async fn describe(content_type: uuid::Uuid, bytes: Vec<u8>)
+        -> Result<Description, Failure>;
         async fn to_file(
             content_type: uuid::Uuid,
             bytes: Vec<u8>,

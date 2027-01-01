@@ -11,7 +11,7 @@ use be_type_text::{TextBlock, TextContent};
 #[test]
 fn a_gesture_cancelled_before_the_host_takes_it_leaves_no_edit() {
     let block = Uuid::from_u128(0x7e47);
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     store.own(block, TextContent::CONTENT_TYPE);
     store.hold(None, TextBlock::of("as it was"));
     let edit = TextBlock::insert(&store.content::<TextContent>(None), 2, 0, b"not ")
