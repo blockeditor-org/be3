@@ -1227,8 +1227,11 @@ impl StackState {
         self.publish_standing(ready.then_some(&status));
         let local = self.account.server == ServerLocation::Local;
         let base = accounts::server_address(&self.server_url);
-        self.contacts.poll(&base, ready, local);
-        self.share_links.poll(&base, ready, local);
+        // Offline, the first try to connect ends too, and what the link's dialog says then is why it
+        // can't be opened.
+        let asks = ready && (local || !status.connecting);
+        self.contacts.poll(&base, asks, local);
+        self.share_links.poll(&base, asks, local);
         let current = self
             .organization
             .as_ref()
