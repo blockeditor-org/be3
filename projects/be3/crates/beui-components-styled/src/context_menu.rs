@@ -362,7 +362,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
             />
         },
         MenuRowKind::Tile => view! {
-            <MenuTileFace handle padding=PADDING_VERTICAL />
+            <MenuTileFace handle named=true padding=PADDING_VERTICAL />
         },
         MenuRowKind::Row | MenuRowKind::Note | MenuRowKind::Back => view! {
             <MenuRowFace handle />
@@ -583,6 +583,9 @@ fn MenuSeparator() -> NodeId {
     }
 }
 
+/// How many columns a grid may have with room for the names of its tiles.
+const NAMED_COLUMNS: usize = 3;
+
 #[component]
 fn MenuGridFace(separated: Prop<bool>, columns: usize, tile_padding: Space) -> NodeId {
     view! {
@@ -596,7 +599,7 @@ fn MenuGridFace(separated: Prop<bool>, columns: usize, tile_padding: Space) -> N
                 row_spacing=MENU_ROW_SPACING
             >
                 <unstyled::MenuTiles>|handle: MenuRowHandle|
-                    <MenuTileFace handle padding=tile_padding />
+                    <MenuTileFace handle named={columns <= NAMED_COLUMNS} padding=tile_padding />
                 </unstyled::MenuTiles>
             </Grid>
         </List>
@@ -605,7 +608,12 @@ fn MenuGridFace(separated: Prop<bool>, columns: usize, tile_padding: Space) -> N
 
 /// A tile, `padding` above and below what it shows.
 #[component]
-fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
+fn MenuTileFace(
+    handle: MenuRowHandle,
+    /// Whether its label is under its icon, which alone has room in a grid of many columns.
+    named: bool,
+    padding: Space,
+) -> NodeId {
     let MenuRowHandle {
         label,
         glyph,
@@ -641,14 +649,16 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
                     <Text size=TextSize::Title align=TextAlign::Center>
                         <Icon glyph={glyph} color={icon_color} />
                     </Text>
-                    <Text
-                        size=TextSize::Small
-                        color
-                        align=TextAlign::Center
-                        overflow=Overflow::Ellipsis
-                    >
-                        {label}
-                    </Text>
+                    {named.then(|| view! {
+                        <Text
+                            size=TextSize::Small
+                            color
+                            align=TextAlign::Center
+                            overflow=Overflow::Ellipsis
+                        >
+                            {label}
+                        </Text>
+                    })}
                 </List>
             </Frame>
         </Frame>
@@ -669,7 +679,7 @@ fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
             />
         },
         MenuRowKind::Tile => view! {
-            <MenuTileFace handle padding=SHEET_TILE_PADDING />
+            <MenuTileFace handle named=true padding=SHEET_TILE_PADDING />
         },
         MenuRowKind::Row | MenuRowKind::Note | MenuRowKind::Back => view! {
             <MenuSheetRowFace handle />

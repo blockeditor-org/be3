@@ -114,6 +114,8 @@ fn a_message_carries_the_blocks_attached_to_it() {
             .contains("Floor plans"),
         "the message links what it carries"
     );
+    chat.point_at(sent);
+    assert!(chat.editor.shown(&format!("chat.message.{sent}.delete")));
     assert!(
         !chat.editor.shown(&format!("chat.message.{sent}.edit")),
         "a message with no text has none to edit"
@@ -124,14 +126,14 @@ fn a_message_carries_the_blocks_attached_to_it() {
     // A deletion the server refuses leaves what the message carries listed; one it takes
     // unlists it.
     chat.editor.store().refuse_appends(Some("no access"));
-    chat.click(&format!("chat.message.{sent}.delete"));
+    chat.act(sent, "delete");
     assert!(
         chat.content().references().contains(&sketch),
         "a refused deletion unlists nothing"
     );
     chat.editor.store().refuse_appends(None);
     chat.click(&format!("chat.message.{sent}.dismiss"));
-    chat.click(&format!("chat.message.{sent}.delete"));
+    chat.act(sent, "delete");
     assert!(
         !chat.content().references().contains(&sketch),
         "a deletion in the log unlists what the message carried"

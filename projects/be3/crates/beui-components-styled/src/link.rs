@@ -25,6 +25,38 @@ pub fn Link(
     }
 }
 
+/// A few words that do something, where a button would be more than it is (a line's "Send again"):
+/// a [`Link`] to look at, which goes nowhere.
+#[component]
+pub fn TextButton(
+    label: Prop<String>,
+    #[prop(default = None)] glyph: Prop<Option<Glyph>>,
+    #[prop(default = false)] disabled: Prop<bool>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
+    on_click: Callback<()>,
+) -> NodeId {
+    view! {
+        <unstyled::Button
+            label
+            glyph
+            disabled
+            on_click={on_click}
+        >|handle: unstyled::ButtonHandle| {
+            let handle = unstyled::LinkHandle {
+                hovered: handle.hovered,
+                active: handle.active,
+                focused: handle.focused,
+                disabled: handle.disabled,
+                label: handle.label,
+                glyph: handle.glyph,
+            };
+            view! {
+                <LinkFace handle size />
+            }
+        }</unstyled::Button>
+    }
+}
+
 #[component]
 fn LinkFace(handle: unstyled::LinkHandle, size: Prop<TextSize>) -> NodeId {
     let unstyled::LinkHandle {

@@ -159,7 +159,7 @@ pub use frame::{Border, ColorRole, Frame, Radius};
 pub use fullscreen::Fullscreen;
 pub use icon_tile::IconTile;
 pub use key_cap::KeyCap;
-pub use link::Link;
+pub use link::{Link, TextButton};
 pub use list::{Grid, List, Spacer};
 pub use material::{BEAK, Material, Pane, has_glass};
 pub use name_field::NameField;

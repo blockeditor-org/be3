@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::{BlockContent, LogItem, Signer};
-use be_sdk_beui::beui::vec2;
+use be_sdk_beui::beui::{MainPointer, TouchPhase, vec2};
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_beui::{
@@ -22,10 +22,12 @@ mod a_deletion_or_reaction_the_server_refuses_says_so_on_its_message;
 mod a_discarded_message_does_not_return_as_not_sent_when_the_chat_opens_again;
 mod a_draft_stays_in_the_editor_until_it_is_sent;
 mod a_drafts_made_blocks_come_back_as_chips_when_the_chat_opens_again;
+mod a_finger_held_on_a_message_opens_its_sheet;
 mod a_made_block_moved_out_of_the_chat_survives_the_composer;
 mod a_message_carries_the_blocks_attached_to_it;
 mod a_message_deleted_with_an_old_key_says_so_in_its_place;
 mod a_message_kept_offline_tells_the_other_members_only_once_it_reaches_the_server;
+mod a_message_pointed_at_has_its_actions_over_it_and_the_reactions_in_their_place;
 mod a_message_refused_while_the_chat_is_closed_shows_as_not_sent_when_it_opens_again;
 mod a_message_removed_by_someone_else_says_so_in_its_place;
 mod a_message_sent_after_a_discarded_one_does_not_show_as_not_sent_when_the_chat_opens_again;
@@ -45,10 +47,14 @@ mod editing_one_message_of_many_lays_out_only_that_message;
 mod imported_history_shows_apart_and_read_only;
 mod members_show_by_their_names_and_a_name_the_server_gave_is_marked;
 mod messages_are_sent_edited_reacted_to_and_deleted;
+mod messages_in_a_row_show_under_one_line_until_a_note_a_quiet_or_a_new_day;
 mod missing_messages_that_cannot_be_read_say_so_where_they_were_asked_for;
 mod reactions_show_under_a_message_with_their_counts;
 mod reading_on_one_device_clears_the_count_on_another;
+mod the_draft_grows_with_its_lines_and_says_what_it_is;
+mod the_keyboard_reaches_every_action_of_a_message;
 mod what_came_while_away_longer_than_a_page_is_read_between_the_rows;
+mod what_is_to_be_said_of_a_message_is_one_quiet_line;
 
 const TEXT: Uuid = Uuid::from_u128(0x7e47);
 
@@ -148,6 +154,34 @@ impl Harness {
         self.run();
     }
 
+    /// Presses `act` in the bar over the message at `seq`, which pointing at the message brings.
+    fn act(&mut self, seq: u64, act: &str) {
+        self.point_at(seq);
+        self.click(&format!("chat.message.{seq}.{act}"));
+    }
+
+    fn point_at(&mut self, key: impl std::fmt::Display) {
+        self.editor.hover(format!("chat.message.{key}"));
+        self.run();
+    }
+
+    /// The chat as a phone shows it, pointed at by a finger.
+    fn on_a_phone(&mut self) {
+        self.editor.main_pointer(MainPointer::Coarse);
+        self.editor.set_size(vec2(390.0, 620.0));
+        self.editor.leave();
+        self.run();
+    }
+
+    /// Holds a finger on `test_id` until what that opens is there, and lifts it.
+    fn hold(&mut self, test_id: &str) {
+        self.editor.fingers(TouchPhase::Start, &[(1, test_id)]);
+        self.editor.pause(Duration::from_millis(700));
+        self.editor.fingers(TouchPhase::End, &[(1, test_id)]);
+        self.editor.pause(Duration::from_millis(700));
+        self.run();
+    }
+
     fn type_text(&mut self, text: &str) {
         self.editor.type_text(text);
         self.run();
@@ -220,14 +254,21 @@ impl Harness {
         format!("kept.{id}")
     }
 
-    /// The text a message's row shows, without its buttons' icons.
+    /// What a message's row shows, after the line over its run where it is the first of it,
+    /// without icons.
     fn row(&self, key: impl std::fmt::Display) -> String {
-        let label = self.editor.label(&format!("chat.message.{key}"));
-        label
-            .split(' ')
-            .filter(|word| !word.chars().all(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)))
-            .collect::<Vec<_>>()
-            .join(" ")
+        let head = format!("chat.head.{key}");
+        let head = match self.editor.shown(&head) {
+            true => self.editor.label(&head),
+            false => String::new(),
+        };
+        let message = self.editor.label(&format!("chat.message.{key}"));
+        without_icons(&format!("{head} {message}"))
+    }
+
+    /// What is written in the field, or its placeholder.
+    fn draft(&self) -> String {
+        without_icons(&self.editor.label("chat.draft"))
     }
 
     /// How far down the window what `test_id` names is.
@@ -247,6 +288,14 @@ impl Harness {
     fn snapshot(&mut self, name: &str) {
         self.editor.snapshot(name);
     }
+}
+
+fn without_icons(label: &str) -> String {
+    label
+        .split_whitespace()
+        .filter(|word| !word.chars().all(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Picks `block` to attach: an existing block (`linked`), or one the picker made in the chat.

@@ -8,7 +8,7 @@ fn a_draft_stays_in_the_editor_until_it_is_sent() {
 
     chat.arrive(ROSA, &message(MORNING + MINUTE, "Or one?"));
     assert_eq!(
-        chat.editor.label("chat.draft"),
+        chat.draft(),
         "Sure, at noon",
         "a message arriving leaves the draft alone"
     );
@@ -16,7 +16,7 @@ fn a_draft_stays_in_the_editor_until_it_is_sent() {
     chat.click("chat.send");
     assert_eq!(chat.bodies(), ["Lunch?", "Or one?", "Sure, at noon"]);
     assert!(
-        !chat.editor.label("chat.draft").contains("Sure"),
+        !chat.draft().contains("Sure"),
         "sending empties the draft"
     );
 }

@@ -16,7 +16,7 @@ fn a_sent_message_tells_the_chats_other_members_once_the_server_holds_it() {
     );
 
     let late = chat.seq(1);
-    chat.click(&format!("chat.message.{late}.edit"));
+    chat.act(late, "edit");
     chat.type_text(", sorry");
     chat.click("chat.send");
     chat.editor.advance(Duration::from_secs(5));
@@ -27,7 +27,7 @@ fn a_sent_message_tells_the_chats_other_members_once_the_server_holds_it() {
     );
 
     let rosas = chat.seq(0);
-    chat.click(&format!("chat.message.{rosas}.reply"));
+    chat.act(rosas, "reply");
     chat.send("Yes, I can");
     assert_eq!(
         chat.editor.take_announced(),

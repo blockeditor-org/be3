@@ -98,22 +98,22 @@ where
     let (in_row, in_bar) = (holds_focus(row), holds_focus(bar));
     let keyed = focus_ring(create_memo(move || in_row.get() || in_bar.get()));
     let window = use_viewport_size();
-    // A browser says that the mouse left the row before it says that it is over the tools.
-    let pointed = create_signal(false);
+    // A browser says that the mouse left the row before it says that it is over the tools, and a
+    // tool may put others in its place, which take the focus once it is gone.
+    let at_hand = create_signal(false);
     let left = create_timer(move || {
-        pointed.set(false);
+        at_hand.set(false);
         None
     });
-    create_effect(move || match over_row.get() || over_bar.get() {
+    create_effect(move || match over_row.get() || over_bar.get() || keyed.get() {
         true => {
             left.stop();
-            pointed.set(true);
+            at_hand.set(true);
         }
         false => left.start(Duration::ZERO),
     });
     let built = create_signal(false);
-    let shown =
-        create_memo(move || acts.get() && !built.get() && (pointed.get() || keyed.get()));
+    let shown = create_memo(move || acts.get() && !built.get() && at_hand.get());
     let key = item_key.clone();
     let on_key = move |press: KeyPress| {
         roving.navigate(&key, &press, Navigation::new(RovingLayout::Column))

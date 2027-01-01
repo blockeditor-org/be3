@@ -10,7 +10,7 @@ fn a_message_removed_by_someone_else_says_so_in_its_place() {
         (ROSA, "Great, I'll check the installers once they're up."),
     ]);
     let (first, gone, last) = (chat.seq(0), chat.seq(1), chat.seq(2));
-    chat.click(&format!("chat.message.{gone}.reply"));
+    chat.act(gone, "reply");
     assert!(chat.editor.shown("chat.replying"));
 
     chat.editor.store().redact_entry(None, gone);
@@ -20,6 +20,7 @@ fn a_message_removed_by_someone_else_says_so_in_its_place() {
         "You 09:03 Removed, not by its author",
         "it shows who wrote it, and that someone else removed it"
     );
+    chat.point_at(gone);
     assert!(
         !chat.editor.shown(&format!("chat.message.{gone}.reply")),
         "a removed message takes no reply"

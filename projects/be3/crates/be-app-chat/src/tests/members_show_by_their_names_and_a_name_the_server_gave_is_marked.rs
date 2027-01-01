@@ -44,23 +44,14 @@ fn members_show_by_their_names_and_a_name_the_server_gave_is_marked() {
     );
     assert_eq!(
         chat.row(teo),
-        "Teo Lind unverified name 09:03 I can check the installers.",
-        "a name the server gave carries one caption, for the key not verified too"
+        "Teo Lind 09:03 unverified name I can check the installers.",
+        "a name the server gave has one note, for the key not verified too"
     );
     assert_eq!(chat.row(mine), "You 09:06 It is. Thanks, both.");
-    assert!(
-        !chat
-            .editor
-            .shown(&format!("chat.message.{rosa}.name_unverified"))
-    );
-    assert!(
-        chat.editor
-            .shown(&format!("chat.message.{teo}.name_unverified"))
-    );
 
     // A reply quotes its message's author by name too, and a name the server gave says so in
-    // the quote, as in the composer's "Replying to", where no caption follows it.
-    chat.click(&format!("chat.message.{teo}.reply"));
+    // the quote, as in the composer's "Replying to", where no note follows it.
+    chat.act(teo, "reply");
     chat.send("Great, thank you.");
     let reply = chat.seq(3);
     assert!(
@@ -69,7 +60,7 @@ fn members_show_by_their_names_and_a_name_the_server_gave_is_marked() {
         "{}",
         chat.row(reply)
     );
-    chat.click(&format!("chat.message.{rosa}.reply"));
+    chat.act(rosa, "reply");
     assert!(
         chat.editor
             .label("chat.replying")
@@ -77,7 +68,7 @@ fn members_show_by_their_names_and_a_name_the_server_gave_is_marked() {
         "a contact's name is quoted as it is: {}",
         chat.editor.label("chat.replying")
     );
-    chat.click(&format!("chat.message.{teo}.reply"));
+    chat.act(teo, "reply");
     assert!(
         chat.editor
             .label("chat.replying")

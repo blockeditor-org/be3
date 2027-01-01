@@ -30,12 +30,14 @@ fn imported_history_shows_apart_and_read_only() {
         "Imported by You from an export"
     );
     assert!(chat.row("history.7").contains("Minutes from the kickoff"));
+    chat.point_at("history.7");
+    assert!(chat.editor.shown("chat.message.history.7.copy"));
     assert!(
         !chat.editor.shown("chat.message.history.7.reply"),
         "imported history takes no reply"
     );
     assert!(!chat.editor.shown("chat.message.history.7.react"));
-    assert!(!chat.editor.shown("chat.message.history.8.arrived"));
+    assert!(!chat.says("sent offline"));
     assert_eq!(chat.bodies(), ["Welcome to the new chat"]);
     chat.snapshot("imported_history_shows_apart_and_read_only");
 }

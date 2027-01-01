@@ -8,22 +8,25 @@ use be_sdk_beui::be_block_content::{Along, SettingsLayer, Signer};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::accesskit::{Node, Role};
-use be_sdk_beui::beui::datetime::{DateTime, HourCycle};
+use be_sdk_beui::beui::datetime::{Date, DateTime, HourCycle};
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHECK, ICON_EYE, ICON_HEART, ICON_LOCK,
-    ICON_PAPERCLIP, ICON_PARTY_POPPER, ICON_PENCIL, ICON_REPLY, ICON_SEND, ICON_STICKER,
-    ICON_THUMBS_UP, ICON_TRASH, ICON_X,
+    ICON_PAPERCLIP, ICON_PARTY_POPPER, ICON_SEND, ICON_THUMBS_UP, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockQuery, BlockRow, ChildTarget, ContentProjection, Editor, EditorExt, KeptEdit,
-    KindTile, LayeredSettings, LiveExt, PickedFile, block_icon_color, utc_offset,
+    BlockFilter, BlockQuery, ChildTarget, ContentProjection, Editor, EditorExt, KeptEdit, KindTile,
+    LayeredSettings, LiveExt, OpenRequest, PickedFile, block_icon_color, utc_offset,
     watch_block_label,
 };
+use message::{MessageRow, RunHead};
+
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
-use beui::{Align, Direction, KeptClear, Overflow, ScrollPosition};
+use beui::{Align, Align2, Direction, Justify, KeptClear, Overflow, ScrollPosition, TextAlign};
 use uuid::Uuid;
+
+mod message;
 
 type Chat = ContentProjection<ChatContent>;
 
@@ -48,18 +51,27 @@ enum RowKey {
     Logged(u64),
     /// A message of the history an import brought, by its place in the block it was written in.
     History(u64),
+    Kept(Uuid),
+    Refused(u64),
+}
+
+/// What the log shows, from the top down: each message on its own, as what stands over one comes
+/// and goes with what is before it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+enum Line {
+    /// The day and the run that start with a message, `parted` where that is for the messages
+    /// missing before it: read, they may take it over.
+    Head { key: RowKey, parted: bool },
+    Message(RowKey),
     /// Messages not loaded between those shown, by the first place of them, which stays as
     /// they are read from the last on.
     Gap(u64),
-    Kept(Uuid),
-    Refused(u64),
 }
 
 impl std::fmt::Display for RowKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Logged(seq) => write!(formatter, "{seq}"),
-            Self::Gap(seq) => write!(formatter, "gap.{seq}"),
             Self::History(seq) => write!(formatter, "history.{seq}"),
             Self::Kept(id) => write!(formatter, "kept.{id}"),
             Self::Refused(token) => write!(formatter, "refused.{token}"),
@@ -89,10 +101,13 @@ enum State {
 struct Row {
     author: Uuid,
     mine: bool,
-    time: String,
+    /// When it says it was written, or, removed, when the server took it.
+    at: i64,
     /// When the server took it, for a message that arrived well after its claimed time: it was
     /// written offline.
-    arrived: Option<String>,
+    arrived: Option<i64>,
+    /// Where it stands among the rows (`in_runs`).
+    spot: Spot,
     body: String,
     edited: bool,
     reply: Option<Quote>,
@@ -104,6 +119,100 @@ struct Row {
     /// to say of them all, and the tokens of their appends, to dismiss together.
     undone: Option<(String, Vec<u64>)>,
 }
+
+/// What a row shows for where it stands.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Spot {
+    /// The day it is the first message of.
+    day: Option<String>,
+    /// Its clock time, with the date where that is not the day it stands under.
+    time: String,
+    /// That it was sent offline, and when it arrived.
+    arrived: Option<String>,
+}
+
+/// How long a run of one author's messages may be quiet.
+const QUIET: i64 = 5 * 60 * 1000;
+
+impl RowKey {
+    /// Whether it stands before the messages missing in `gap`.
+    fn is_before(self, gap: &Range<u64>) -> bool {
+        matches!(self, Self::Logged(seq) if seq < gap.end)
+    }
+}
+
+/// Parts `rows` into days and runs: messages in a row by one author, with the same to say of who
+/// signed them and when they came, none of them long after the one before. Answers the lines they
+/// show in, with the messages missing in `gaps`, and before the first of them where `older` ones are.
+fn in_runs(
+    rows: &mut [(RowKey, Row)],
+    older: bool,
+    gaps: &[Range<u64>],
+    today: i64,
+) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let mut under = None;
+    let mut gaps = gaps.iter().peekable();
+    for index in 0..rows.len() {
+        let (before, from) = rows.split_at_mut(index);
+        let (key, row) = &mut from[0];
+        // A message that came late stands under the day it came in.
+        let day = local_date(row.at).max(under.unwrap_or(i64::MIN));
+        let new_day = under != Some(day);
+        under = Some(day);
+        let mut parted = older && index == 0;
+        while let Some(gap) = gaps.next_if(|gap| !key.is_before(gap)) {
+            lines.push(Line::Gap(gap.start));
+            parted = true;
+        }
+        let heads = new_day
+            || parted
+            || !before.last().is_some_and(|(_, last)| row.follows(last));
+        if heads {
+            lines.push(Line::Head { key: *key, parted });
+        }
+        lines.push(Line::Message(*key));
+        row.spot = Spot {
+            day: new_day.then(|| day_name(day, today)),
+            time: time(row.at, day),
+            arrived: row
+                .arrived
+                .map(|arrival| format!("sent offline, arrived {}", time(arrival, day))),
+        };
+    }
+    lines.extend(gaps.map(|gap| Line::Gap(gap.start)));
+    lines
+}
+
+impl Row {
+    fn follows(&self, last: &Self) -> bool {
+        self.author == last.author
+            && self.state.said() == last.state.said()
+            && self.arrived == last.arrived
+            && (self.at - last.at).abs() <= QUIET
+    }
+}
+
+impl State {
+    /// What there is to say of who signed it, for a key that is not simply trusted, and the
+    /// colour that says it.
+    fn said(&self) -> Option<(&'static str, TextColor)> {
+        let deleted = matches!(self, Self::Deleted(_));
+        match self {
+            Self::Logged(signer) | Self::Deleted(signer) => match signer {
+                Signer::Unverified => Some((NOT_VERIFIED, TextColor::Muted)),
+                Signer::Changed => Some(("key changed", TextColor::Warning)),
+                Signer::Replaced if deleted => Some(("deleted with an old key", TextColor::Warning)),
+                Signer::Replaced => Some(("sent with an old key", TextColor::Warning)),
+                Signer::Bad => Some(("forged", TextColor::Danger)),
+                _ => None,
+            },
+            Self::Removed | Self::Sending | Self::NotSent(..) => None,
+        }
+    }
+}
+
+const NOT_VERIFIED: &str = "not verified";
 
 #[derive(Clone, Debug, PartialEq)]
 struct Reacted {
@@ -124,9 +233,10 @@ enum Quote {
 }
 
 /// What the chat calls each account: "You", or a member by the name the host gives
-/// (`Editor::members`): its contact card's, or the one the server gave, which the row marks with
-/// an "unverified name" caption and a quote or "Replying to" with "(unverified name)" after it. An account the host has not named (before it answers, offline, or one that may no
-/// longer view the chat) shows as "Member" and its account's first digits.
+/// (`Editor::members`): its contact card's, or the one the server gave, which the line over its
+/// run marks "unverified name" and a quote or "Replying to" with "(unverified name)" after it. An
+/// account the host has not named (before it answers, offline, or one that may no longer view the
+/// chat) shows as "Member" and its account's first digits.
 #[derive(Clone, Copy)]
 struct Names {
     me: Uuid,
@@ -193,9 +303,32 @@ struct Composer {
     /// The message replied to, by its place.
     replying: Signal<Option<u64>>,
     editing: Signal<Option<u64>>,
-    picking: Signal<Option<u64>>,
+    /// Whether the keyboard is in the draft, or asked to be.
+    writing: Signal<bool>,
     /// The blocks to send with the next message.
     attaching: Signal<Vec<Pending>>,
+}
+
+impl Composer {
+    fn reply(&self, seq: u64) {
+        self.end_edit();
+        self.replying.set(Some(seq));
+        self.writing.set(true);
+    }
+
+    fn edit(&self, seq: u64, body: String) {
+        self.replying.set(None);
+        self.editing.set(Some(seq));
+        self.draft.set(body);
+        self.writing.set(true);
+    }
+
+    fn end_edit(&self) {
+        if self.editing.get_untracked().is_some() {
+            self.editing.set(None);
+            self.draft.set(String::new());
+        }
+    }
 }
 
 /// A block the draft carries (projects/be3/decisions/chat_attachments_are_references.md): an existing block
@@ -307,10 +440,10 @@ fn drop_made(chat: Chat, attached: Attached, pending: Pending) {
     }
 }
 
-/// A block sent with a message: a row that opens it, or a lock and "No access" for a block this
-/// account cannot read.
+/// A block sent with a message: its icon and name as a link that opens it, or a lock and "No
+/// access" for a block this account cannot read.
 #[component]
-fn AttachmentChip(editor: Editor, attached: Attached, id: Uuid, link_id: String) -> NodeId {
+fn Attachment(editor: Editor, attached: Attached, id: Uuid) -> NodeId {
     let target = create_memo(move || {
         attached.with(|attached| {
             attached
@@ -318,32 +451,27 @@ fn AttachmentChip(editor: Editor, attached: Attached, id: Uuid, link_id: String)
                 .map(|(block_type, _)| ChildTarget::new(id, *block_type))
         })
     });
+    let shown = watch_block_label(editor, target);
+    let name = create_memo(move || shown.with(|shown| shown.name.clone()));
+    let open = move || {
+        if let Some(target) = target.get_untracked() {
+            editor.open(OpenRequest::of(target.id, target.block_type));
+        }
+    };
     view! {
-        <List spacing=Space::None @test_id={link_id}>
+        <List spacing=Space::None>
             <Show
                 value={move || target.with(Option::is_some)}
                 fallback={|| view! {
                     <NoAccess />
                 }}
             >
-                <AttachmentPlate>
-                    <BlockRow editor block={target} />
-                </AttachmentPlate>
+                <TextButton
+                    label={name}
+                    glyph={move || shown.with(|shown| shown.glyph)}
+                    on_click={open}
+                />
             </Show>
-        </List>
-    }
-}
-
-/// What an attached block is shown on, as wide as it.
-#[component]
-fn AttachmentPlate(children: Children<ListItem>) -> NodeId {
-    view! {
-        <List direction=Direction::Horizontal spacing=Space::None>
-            <ListItem shrink=1.0>
-                <Frame fill=ColorRole::Control radius=Radius::Row>
-                    <List spacing=Space::None>{children}</List>
-                </Frame>
-            </ListItem>
         </List>
     }
 }
@@ -383,34 +511,76 @@ fn PendingChip(editor: Editor, pending: Pending, on_remove: Callback<()>) -> Nod
     });
     let made = pending.made;
     view! {
-        <AttachmentPlate @test_id={format!("chat.attaching.{id}")}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <ListItem shrink=1.0>
-                    <Frame padding={Padding::symmetric(Space::Lg, Space::Sm)}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <Text color={move || block_icon_color(&theme, kind.get().1)}>
-                                <Icon glyph={move || kind.get().0} />
-                            </Text>
-                            <ListItem shrink=1.0>
-                                <Text overflow=Overflow::Ellipsis>{name}</Text>
-                            </ListItem>
-                            {made.then(|| view! {
-                                <Text style=TextStyle::CAPTION>"New"</Text>
-                            })}
-                        </List>
-                    </Frame>
-                </ListItem>
-                <Toolbar>||
-                    <Button
-                        label="Remove the attachment"
-                        glyph=ICON_X
-                        icon_only=true
-                        @test_id={format!("chat.attaching.{id}.remove")}
-                        on_click={on_remove}
+        <List
+            direction=Direction::Horizontal
+            align=Align::Center
+            spacing=Space::Xs
+            @test_id={format!("chat.attaching.{id}")}
+        >
+            <ListItem shrink=1.0>
+                <Text overflow=Overflow::Ellipsis>
+                    <Icon
+                        glyph={move || kind.get().0}
+                        color={move || block_icon_color(&theme, kind.get().1)}
                     />
-                </Toolbar>
-            </List>
-        </AttachmentPlate>
+                    " "
+                    {name}
+                    <Span size=TextSize::Detail color=TextColor::Muted>
+                        {made.then_some("  New").unwrap_or_default()}
+                    </Span>
+                </Text>
+            </ListItem>
+            <Toolbar>||
+                <Button
+                    label="Remove the attachment"
+                    glyph=ICON_X
+                    icon_only=true
+                    @test_id={format!("chat.attaching.{id}.remove")}
+                    on_click={on_remove}
+                />
+            </Toolbar>
+        </List>
+    }
+}
+
+/// What the draft is, other than a new message: one quiet line over it, and a cross that ends it.
+#[component]
+fn DraftLine(
+    children: Child,
+    cancel: &'static str,
+    cancel_id: &'static str,
+    on_cancel: Callback<()>,
+) -> NodeId {
+    view! {
+        <RowWithControls
+            controls={move || view! {
+                <Button
+                    label={cancel}
+                    glyph=ICON_X
+                    icon_only=true
+                    @test_id={cancel_id}
+                    on_click={on_cancel}
+                />
+            }}
+        >
+            <Frame align={Align2::new(Align::Stretch, Align::Center)}>{children}</Frame>
+        </RowWithControls>
+    }
+}
+
+/// A thin line across the log with what starts there in its middle.
+#[component]
+fn LogLine(label: Prop<String>) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <ListItem grow=1.0>
+                <Separator />
+            </ListItem>
+            <Text style=TextStyle::CAPTION>{label}</Text>
+            <ListItem grow=1.0>
+                <Separator />
+            </ListItem>
+        </List>
     }
 }
 
@@ -432,14 +602,33 @@ fn EarlierMessages(chat: Chat, id: String, missing: Memo<Option<Range<u64>>>) ->
         }
     };
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Button label="Earlier messages" glyph=ICON_ARROW_UP @test_id={id} on_click={ask} />
-            <Show value={failed}>
-                <Text style=TextStyle::CAPTION>"The messages couldn't be loaded"</Text>
-            </Show>
-        </List>
+        <Frame padding=LINE_PADDING>
+            <List
+                direction=Direction::Horizontal
+                align=Align::Center
+                justify=Justify::Center
+                spacing=Space::Md
+                wrap=true
+            >
+                <TextButton
+                    label="Earlier messages"
+                    glyph=ICON_ARROW_UP
+                    size=TextSize::Detail
+                    @test_id={id}
+                    on_click={ask}
+                />
+                <Show value={failed}>
+                    <Text style=TextStyle::CAPTION>"The messages couldn't be loaded"</Text>
+                </Show>
+            </List>
+        </Frame>
     }
 }
+
+/// Beside the rows, which have room of their own around what they say.
+const LOG_PADDING: Padding = Padding::symmetric(Space::Sm, Space::Md);
+/// Around a line of the log that is no message.
+const LINE_PADDING: Padding = Padding::symmetric(Space::Md, Space::Sm);
 
 #[component]
 // A view! prop takes its own closure: a reference to the function does not live long enough.
@@ -480,6 +669,7 @@ pub fn Chat(editor: Editor) -> NodeId {
     let gaps = create_memo(move || chat.log_gaps());
 
     let rows: KeyedStore<RowKey, Row> = KeyedStore::new();
+    let lines = create_signal(Vec::new());
     create_effect(move || {
         let today = local_date(now());
         let mut list = Vec::new();
@@ -505,13 +695,13 @@ pub fn Chat(editor: Editor) -> NodeId {
         });
         log.with(|log| {
             list.extend(log.messages().filter_map(|shown| {
-                let mut row = row(log, shown, me, today)?;
+                let mut row = row(log, shown, me)?;
                 row.undone = undone.get(&shown.seq).cloned();
                 Some((RowKey::Logged(shown.seq), row))
             }));
             kept.with(|kept| {
                 list.extend(kept.iter().filter_map(|(id, bytes)| {
-                    let row = unsent_row(log, bytes, me, State::Sending, today)?;
+                    let row = unsent_row(log, bytes, me, State::Sending)?;
                     Some((RowKey::Kept(*id), row))
                 }));
             });
@@ -520,36 +710,26 @@ pub fn Chat(editor: Editor) -> NodeId {
                     refused
                         .iter()
                         .filter_map(|(token, bytes, why)| {
-                            unsent_row(log, bytes, me, State::NotSent(why.clone(), *token), today)
+                            unsent_row(log, bytes, me, State::NotSent(why.clone(), *token))
                         })
                         .enumerate()
                         .map(|(index, row)| (RowKey::Refused(index as u64), row)),
                 );
             });
         });
+        let shown = gaps.with(|gaps| in_runs(&mut list, has_older.get(), gaps, today));
         rows.reconcile_owned(list);
+        lines.set(shown);
     });
     let ids = rows.keys();
-    let shown_ids = create_memo(move || {
-        let mut shown = Vec::new();
-        let mut gaps = gaps.get().into_iter().peekable();
-        for id in ids.get() {
-            let over = |gap: &Range<u64>| !matches!(id, RowKey::Logged(seq) if seq < gap.end);
-            while let Some(gap) = gaps.next_if(over) {
-                shown.push(RowKey::Gap(gap.start));
-            }
-            shown.push(id);
-        }
-        shown.extend(gaps.map(|gap| RowKey::Gap(gap.start)));
-        shown
-    });
     let empty = create_memo(move || ids.with(Vec::is_empty));
     // The history an import brought: read-only, as the file says it was written, with no
     // verdict on when (its times are the file's word).
     let history_rows: KeyedStore<RowKey, Row> = KeyedStore::new();
+    let history_lines = create_signal(Vec::new());
     create_effect(move || {
         let today = local_date(now());
-        let list: Vec<(RowKey, Row)> = log.with(|log| {
+        let mut list: Vec<(RowKey, Row)> = log.with(|log| {
             let Some(history) = log.history() else {
                 return Vec::new();
             };
@@ -557,13 +737,15 @@ pub fn Chat(editor: Editor) -> NodeId {
                 .log
                 .messages()
                 .filter_map(|shown| {
-                    let mut row = row(&history.log, shown, me, today)?;
+                    let mut row = row(&history.log, shown, me)?;
                     row.arrived = None;
                     Some((RowKey::History(shown.seq), row))
                 })
                 .collect()
         });
+        let shown = in_runs(&mut list, false, &[], today);
         history_rows.reconcile_owned(list);
+        history_lines.set(shown);
     });
     let history_ids = history_rows.keys();
     let came = create_memo(move || {
@@ -651,7 +833,7 @@ pub fn Chat(editor: Editor) -> NodeId {
         draft: create_signal(String::new()),
         replying: create_signal(None),
         editing: create_signal(None),
-        picking: create_signal(None),
+        writing: create_signal(false),
         attaching: create_signal(Vec::new()),
     };
     let attached = attached(editor, block);
@@ -728,8 +910,7 @@ pub fn Chat(editor: Editor) -> NodeId {
             <PendingChip editor pending on_remove={remove} />
         }
     };
-    // A message replied to, being edited or reacted to can be deleted or removed, here or
-    // elsewhere.
+    // A message replied to or being edited can be deleted or removed, here or elsewhere.
     create_effect(move || {
         log.with(|log| {
             let gone = |seq: Option<u64>| {
@@ -742,11 +923,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                 composer.replying.set(None);
             }
             if gone(composer.editing.get_untracked()) {
-                composer.editing.set(None);
-                composer.draft.set(String::new());
-            }
-            if gone(composer.picking.get_untracked()) {
-                composer.picking.set(None);
+                composer.end_edit();
             }
         });
     });
@@ -767,31 +944,43 @@ pub fn Chat(editor: Editor) -> NodeId {
         Some(format!("Replying to {}: {body}", names.inline(author)))
     });
     let editing = create_memo(move || composer.editing.get().is_some());
+    let sends = create_memo(move || {
+        let written = composer.draft.with(|draft| !draft.trim().is_empty());
+        written || has_attaching.get() && !editing.get()
+    });
+    // What the arrows go through, and where Tab lands before they did.
+    let messages = create_memo(move || {
+        let mut keys = history_ids.get();
+        keys.extend(ids.get());
+        keys
+    });
+    let newest = create_memo(move || messages.with(|keys| keys.last().copied()));
 
-    let history_message_rows = {
-        move |key: RowKey| {
-            let shown = history_rows.get(&key);
+    let show = move |rows: KeyedStore<RowKey, Row>, line: Line| match line {
+        Line::Head { key, parted } => {
+            let row = rows.get(&key);
             view! {
-                <MessageRow chat={chat} editor me names key row={shown} composer log attached />
+                // What stays in its place as they are read is the message under it.
+                <ListItem rows_missing={parted}>
+                    <RunHead names key row />
+                </ListItem>
             }
         }
-    };
-    let message_rows = {
-        move |key: RowKey| {
-            if let RowKey::Gap(start) = key {
-                let missing = create_memo(move || {
-                    gaps.with(|gaps| gaps.iter().find(|gap| gap.start == start).cloned())
-                });
-                return view! {
-                    <ListItem rows_missing=true>
-                        <EarlierMessages chat={chat} id={format!("chat.gap.{start}")} missing />
-                    </ListItem>
-                };
-            }
-            let shown = rows.get(&key);
+        Line::Message(key) => {
+            let row = rows.get(&key);
             view! {
                 <ListItem>
-                    <MessageRow chat={chat} editor me names key row={shown} composer log attached />
+                    <MessageRow chat={chat} editor me names key row composer log attached />
+                </ListItem>
+            }
+        }
+        Line::Gap(start) => {
+            let missing = create_memo(move || {
+                gaps.with(|gaps| gaps.iter().find(|gap| gap.start == start).cloned())
+            });
+            view! {
+                <ListItem rows_missing=true>
+                    <EarlierMessages chat={chat} id={format!("chat.gap.{start}")} missing />
                 </ListItem>
             }
         }
@@ -801,115 +990,123 @@ pub fn Chat(editor: Editor) -> NodeId {
     let page = view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <Scroll
-                    api={scroll}
-                    follow_end=true
-                    on_change={move |position: ScrollPosition| {
-                        at_end.set(position.offset >= position.max_offset() - 1.0);
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Frame padding={Padding::all(Space::Xl)}>
-                            <List spacing=Space::Md>
-                                <Show value={nothing}>
-                                    <ListItem grow=1.0>
-                                        <EmptyState
-                                            title="No messages yet"
-                                            message="Say hello below."
-                                            tile={view! {
-                                                <KindTile editor />
-                                            }}
+                <ToolRows keys={messages} first={newest} label="Messages">||
+                    <Scroll
+                        api={scroll}
+                        follow_end=true
+                        on_change={move |position: ScrollPosition| {
+                            at_end.set(position.offset >= position.max_offset() - 1.0);
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Frame padding=LOG_PADDING>
+                                <List spacing=Space::None>
+                                    <Show value={nothing}>
+                                        <ListItem grow=1.0>
+                                            <EmptyState
+                                                title="No messages yet"
+                                                message="Say hello below."
+                                                tile={view! {
+                                                    <KindTile editor />
+                                                }}
+                                            />
+                                        </ListItem>
+                                    </Show>
+                                    <Show value={has_older}>
+                                        <ListItem rows_missing=true>
+                                            <EarlierMessages
+                                                chat={chat}
+                                                id={"chat.older".to_owned()}
+                                                missing={older}
+                                            />
+                                        </ListItem>
+                                    </Show>
+                                    <Show value={has_history}>
+                                        <Frame padding=LINE_PADDING>
+                                            <Text
+                                                style=TextStyle::CAPTION
+                                                align=TextAlign::Center
+                                                @test_id={"chat.history"}
+                                            >
+                                                {history_heading}
+                                            </Text>
+                                        </Frame>
+                                        <ForEach
+                                            value={history_lines}
+                                            view={move |line: Line| show(history_rows, line)}
                                         />
-                                    </ListItem>
-                                </Show>
-                                <Show value={has_older}>
-                                    <ListItem rows_missing=true>
-                                        <EarlierMessages
-                                            chat={chat}
-                                            id={"chat.older".to_owned()}
-                                            missing={older}
-                                        />
-                                    </ListItem>
-                                </Show>
-                                <Show value={has_history}>
-                                    <Text style=TextStyle::SECTION @test_id={"chat.history"}>
-                                        {history_heading}
-                                    </Text>
-                                    <ForEach value={history_ids} view={history_message_rows} />
-                                    <Separator />
-                                </Show>
-                                <ForEach value={shown_ids} view={message_rows} />
-                                <Show value={unloaded}>
-                                    <EmptyState
-                                        title={unloaded_title}
-                                        message="They show here once they can be."
+                                        <Frame padding=LINE_PADDING>
+                                            <Separator />
+                                        </Frame>
+                                    </Show>
+                                    <ForEach
+                                        value={lines}
+                                        view={move |line: Line| show(rows, line)}
                                     />
-                                </Show>
-                            </List>
-                        </Frame>
-                    </ListItem>
-                </Scroll>
+                                    <Show value={unloaded}>
+                                        <EmptyState
+                                            title={unloaded_title}
+                                            message="They show here once they can be."
+                                        />
+                                    </Show>
+                                </List>
+                            </Frame>
+                        </ListItem>
+                    </Scroll>
+                </ToolRows>
             </ListItem>
-            <Frame @node_ref=&write padding={Padding::all(Space::Lg)}>
+            <Frame @node_ref=&write padding={Padding::symmetric(Space::Lg, Space::Md)}>
                 <List spacing=Space::Sm>
                     <Show
                         value={move || unread.get().filter(|count| *count > 0)}
                     >|count: ReadSignal<usize>|
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <Button
+                        <List
+                            direction=Direction::Horizontal
+                            justify=Justify::Center
+                            spacing=Space::None
+                        >
+                            <TextButton
                                 label={move || match count.get() {
                                     1 => "1 new message".to_owned(),
                                     count => format!("{count} new messages"),
                                 }}
                                 glyph=ICON_ARROW_DOWN
+                                size=TextSize::Detail
                                 @test_id={"chat.unread"}
                                 on_click={move || scroll.get().scroll_to_end()}
                             />
                         </List>
                     </Show>
                     <Show value={replying}>|reply_label: ReadSignal<String>|
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION @test_id={"chat.replying"}>
-                                    {reply_label}
-                                </Text>
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    label="Cancel the reply"
-                                    glyph=ICON_X
-                                    icon_only=true
-                                    @test_id={"chat.reply.cancel"}
-                                    on_click={move || composer.replying.set(None)}
-                                />
-                            </Toolbar>
-                        </List>
+                        <DraftLine
+                            cancel="Cancel the reply"
+                            cancel_id="chat.reply.cancel"
+                            on_cancel={move || composer.replying.set(None)}
+                        >
+                            <Text
+                                style=TextStyle::CAPTION
+                                overflow=Overflow::Ellipsis
+                                @test_id={"chat.replying"}
+                            >
+                                {reply_label}
+                            </Text>
+                        </DraftLine>
                     </Show>
                     <Show value={editing}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                            <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION>"Editing a message"</Text>
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    label="Cancel the edit"
-                                    glyph=ICON_X
-                                    icon_only=true
-                                    @test_id={"chat.edit.cancel"}
-                                    on_click={move || {
-                                        composer.editing.set(None);
-                                        composer.draft.set(String::new());
-                                    }}
-                                />
-                            </Toolbar>
-                        </List>
+                        <DraftLine
+                            cancel="Cancel the edit"
+                            cancel_id="chat.edit.cancel"
+                            on_cancel={move || composer.end_edit()}
+                        >
+                            <Text style=TextStyle::CAPTION>"Editing your message"</Text>
+                        </DraftLine>
                     </Show>
                     <Show value={has_attaching}>
                         <List spacing=Space::Xs>
                             <List
                                 direction=Direction::Horizontal
                                 align=Align::Center
-                                spacing=Space::Sm
+                                spacing=Space::Lg
                                 wrap=true
                             >
                                 <ForEach value={attaching_ids} view={attaching_chip} />
@@ -921,8 +1118,13 @@ pub fn Chat(editor: Editor) -> NodeId {
                             </Show>
                         </List>
                     </Show>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Toolbar>||
+                    <TextInput
+                        value={composer.draft}
+                        placeholder="Message"
+                        label="Message"
+                        lines=6
+                        focused={composer.writing}
+                        leading={move || view! {
                             <Button
                                 label="Attach a block"
                                 glyph=ICON_PAPERCLIP
@@ -932,28 +1134,29 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 @test_id={"chat.attach"}
                                 on_click={move || attach(editor, chat, me, composer, attach_button)}
                             />
-                        </Toolbar>
-                        <ListItem grow=1.0>
-                            <TextInput
-                                value={composer.draft}
-                                placeholder="Message"
-                                label="Message"
-                                @test_id={"chat.draft"}
-                                on_submit={move |_| send()}
-                                on_image_paste={move |file: PickedFile| paste_image(editor, chat, me, composer, file)}
+                        }}
+                        trailing={move || view! {
+                            <Button
+                                label={move || match editing.get() {
+                                    true => "Save".to_owned(),
+                                    false => "Send".to_owned(),
+                                }}
+                                glyph=ICON_SEND
+                                icon_only=true
+                                role={move || match sends.get() {
+                                    true => ButtonRole::Primary,
+                                    false => ButtonRole::Secondary,
+                                }}
+                                disabled={move || !sends.get()}
+                                @test_id={"chat.send"}
+                                on_click={move || send()}
                             />
-                        </ListItem>
-                        <Button
-                            label={move || match editing.get() {
-                                true => "Save".to_owned(),
-                                false => "Send".to_owned(),
-                            }}
-                            glyph=ICON_SEND
-                            role=ButtonRole::Primary
-                            @test_id={"chat.send"}
-                            on_click={move || send()}
-                        />
-                    </List>
+                        }}
+                        @test_id={"chat.draft"}
+                        on_submit={move |_| send()}
+                        on_focus_change={composer.writing}
+                        on_image_paste={move |file: PickedFile| paste_image(editor, chat, me, composer, file)}
+                    />
                 </List>
             </Frame>
         </List>
@@ -1012,14 +1215,15 @@ fn unread_count(
 /// The row of a message in the log, or none for one that shows no row: deleted by its author
 /// with a key worth nothing to say about, or one no key this device holds opens. An entry
 /// someone else redacted shows in its place, saying so.
-fn row(log: &ChatLog, shown: &Shown, me: Uuid, today: i64) -> Option<Row> {
+fn row(log: &ChatLog, shown: &Shown, me: Uuid) -> Option<Row> {
     let mine = shown.author == me;
     if shown.removed {
         return Some(Row {
             author: shown.author,
             mine,
-            time: time(shown.arrival, today),
+            at: shown.arrival,
             arrived: None,
+            spot: Spot::default(),
             body: "Removed, not by its author".to_owned(),
             edited: false,
             reply: None,
@@ -1033,8 +1237,9 @@ fn row(log: &ChatLog, shown: &Shown, me: Uuid, today: i64) -> Option<Row> {
         return matches!(signer, Signer::Changed | Signer::Replaced | Signer::Bad).then(|| Row {
             author: shown.author,
             mine,
-            time: time(shown.time, today),
+            at: shown.time,
             arrived: None,
+            spot: Spot::default(),
             body: "Message deleted".to_owned(),
             edited: false,
             reply: None,
@@ -1057,9 +1262,9 @@ fn row(log: &ChatLog, shown: &Shown, me: Uuid, today: i64) -> Option<Row> {
     Some(Row {
         author: shown.author,
         mine,
-        time: time(shown.time, today),
-        arrived: (shown.arrival - shown.time > OFFLINE_AFTER)
-            .then(|| format!("sent offline, arrived {}", time(shown.arrival, today))),
+        at: shown.time,
+        arrived: (shown.arrival - shown.time > OFFLINE_AFTER).then_some(shown.arrival),
+        spot: Spot::default(),
         body,
         edited: shown.edited,
         reply: shown.reply_to.map(|quoted| quote(log, quoted)),
@@ -1076,7 +1281,7 @@ fn row(log: &ChatLog, shown: &Shown, me: Uuid, today: i64) -> Option<Row> {
 
 /// The row of a message this device sent that is not in the log: waiting for the server, or
 /// refused. None for an entry that is no message (an edit, a reaction), which shows no row.
-fn unsent_row(log: &ChatLog, bytes: &[u8], me: Uuid, state: State, today: i64) -> Option<Row> {
+fn unsent_row(log: &ChatLog, bytes: &[u8], me: Uuid, state: State) -> Option<Row> {
     let ChatEntry::Message {
         time: written,
         body,
@@ -1089,8 +1294,9 @@ fn unsent_row(log: &ChatLog, bytes: &[u8], me: Uuid, state: State, today: i64) -
     Some(Row {
         author: me,
         mine: true,
-        time: time(written, today),
+        at: written,
         arrived: None,
+        spot: Spot::default(),
         body,
         edited: false,
         reply: reply_to.map(|quoted| quote(log, quoted)),
@@ -1124,11 +1330,22 @@ fn local_date(millis: i64) -> i64 {
     local_seconds(millis).div_euclid(SECONDS_PER_DAY)
 }
 
-/// When a message was written in local time, with its date unless that was today.
-fn time(millis: i64, today: i64) -> String {
+/// What a day is called, `today` being the day it is.
+fn day_name(day: i64, today: i64) -> String {
+    let date = Date::from_days(day);
+    match today - day {
+        0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        2..=6 => date.weekday().name().to_owned(),
+        _ => date.label(),
+    }
+}
+
+/// `millis` in local time, with its date unless that is `day`.
+fn time(millis: i64, day: i64) -> String {
     let at = DateTime::from_unix(local_seconds(millis));
     let clock = at.time.format(HourCycle::H24);
-    match local_date(millis) == today {
+    match local_date(millis) == day {
         true => clock,
         false => format!(
             "{} {} {} {clock}",
@@ -1270,390 +1487,4 @@ fn toggle_reaction(chat: Chat, log: Memo<ChatLog>, me: Uuid, seq: u64, reaction:
             redacts,
         },
     );
-}
-
-#[component]
-fn MessageRow(
-    chat: Chat,
-    editor: Editor,
-    me: Uuid,
-    names: Names,
-    key: RowKey,
-    row: ReadSignal<Row>,
-    composer: Composer,
-    log: Memo<ChatLog>,
-    attached: Attached,
-) -> NodeId {
-    let attachment_ids = create_memo(move || row.with(|row| row.attachments.clone()));
-    let has_attachments = create_memo(move || attachment_ids.with(|ids| !ids.is_empty()));
-    // A message of attachments alone has no line of text.
-    let has_body = create_memo(move || row.with(|row| !row.body.is_empty()));
-    let attachment_chip = move |attachment: Uuid| {
-        view! {
-            <AttachmentChip
-                editor
-                id={attachment}
-                attached
-                link_id={format!("chat.message.{key}.attachment.{attachment}")}
-            />
-        }
-    };
-    let state = create_memo(move || row.with(|row| row.state.clone()));
-    let signer = create_memo(move || match state.get() {
-        State::Logged(signer) | State::Deleted(signer) => Some(signer),
-        State::Removed | State::Sending | State::NotSent(..) => None,
-    });
-    let unverified = create_memo(move || signer.get() == Some(Signer::Unverified));
-    let changed = create_memo(move || signer.get() == Some(Signer::Changed));
-    let replaced = create_memo(move || signer.get() == Some(Signer::Replaced));
-    let forged = create_memo(move || signer.get() == Some(Signer::Bad));
-    let old_key = create_memo(move || match matches!(state.get(), State::Deleted(_)) {
-        true => "deleted with an old key".to_owned(),
-        false => "sent with an old key".to_owned(),
-    });
-    let account = create_memo(move || row.with(|row| row.author));
-    let author = create_memo(move || names.name(account.get()));
-    let name_unverified = create_memo(move || names.unverified(account.get()));
-    // A name the server gave says so already; one caption is enough for a key not verified too.
-    let key_unverified = create_memo(move || unverified.get() && !name_unverified.get());
-    let time = create_memo(move || row.with(|row| row.time.clone()));
-    let arrived = create_memo(move || row.with(|row| row.arrived.clone().unwrap_or_default()));
-    let late = create_memo(move || row.with(|row| row.arrived.is_some()));
-    let body = create_memo(move || row.with(|row| row.body.clone()));
-    let edited = create_memo(move || row.with(|row| row.edited));
-    let mine = create_memo(move || row.with(|row| row.mine));
-    let deleted = create_memo(move || matches!(state.get(), State::Deleted(_) | State::Removed));
-    // Only a message in the log takes a reply, a reaction, an edit or a deletion.
-    let logged = match key {
-        RowKey::Logged(seq) => Some(seq),
-        RowKey::History(_) | RowKey::Gap(_) | RowKey::Kept(_) | RowKey::Refused(_) => None,
-    };
-    let actionable = create_memo(move || logged.is_some() && !deleted.get());
-    let own_actions = create_memo(move || actionable.get() && mine.get());
-    let quote = create_memo(move || {
-        row.with(|row| {
-            row.reply
-                .as_ref()
-                .map(|quote| names.quote(quote))
-                .unwrap_or_default()
-        })
-    });
-    let replies = create_memo(move || row.with(|row| row.reply.is_some()));
-    let reactions = create_memo(move || {
-        row.with(|row| {
-            row.reactions
-                .iter()
-                .map(|reacted| reacted.reaction.clone())
-                .collect::<Vec<String>>()
-        })
-    });
-    let reacted = create_memo(move || reactions.with(|reactions| !reactions.is_empty()));
-    let picking = create_memo(move || logged.is_some() && composer.picking.get() == logged);
-    let sending = create_memo(move || matches!(state.get(), State::Sending));
-    let failed = create_memo(move || matches!(state.get(), State::NotSent(..)));
-    let undone = create_memo(move || row.with(|row| row.undone.clone()));
-    let has_undone = create_memo(move || undone.with(Option::is_some));
-    let undone_text =
-        create_memo(move || undone.with(|undone| undone.clone().unwrap_or_default().0));
-    let dismiss_undone = move || {
-        if let Some((_, tokens)) = undone.get_untracked() {
-            for token in tokens {
-                chat.dismiss_refused(token);
-            }
-        }
-    };
-    // A message the server refused is sent again as a new one, or given up; either way the
-    // one that failed goes.
-    let let_go = move |again: bool| {
-        let State::NotSent(_, token) = state.get_untracked() else {
-            return;
-        };
-        if again {
-            let entry = chat.with_refused(|refused| {
-                for (refused, bytes, _) in refused {
-                    if refused == token {
-                        return ChatEntry::decode(bytes);
-                    }
-                }
-                None
-            });
-            if let Some(entry) = entry {
-                send_message(chat, log, me, entry);
-            }
-        }
-        chat.dismiss_refused(token);
-    };
-
-    let reaction_chips = move |reaction: String| {
-        let name = reaction.clone();
-        let name_for_id = reaction.clone();
-        let held = create_memo(move || {
-            row.with(|row| {
-                row.reactions
-                    .iter()
-                    .find(|reacted| reacted.reaction == name)
-                    .map(|reacted| (reacted.count, reacted.mine))
-                    .unwrap_or_default()
-            })
-        });
-        let count = create_memo(move || held.get().0.to_string());
-        let pressed = create_memo(move || held.get().1);
-        let glyph = be_sdk_beui::beui::icons::named(&reaction);
-        let said = REACTIONS
-            .iter()
-            .find(|(offered, _, _)| *offered == reaction)
-            .map_or_else(|| reaction.clone(), |(_, _, said)| (*said).to_owned());
-        let accessible = create_memo(move || {
-            let mut node = Node::new(Role::Button);
-            node.set_label(format!("{said}, {}", count.get()));
-            node
-        });
-        view! {
-            <ToggleButton
-                label={count}
-                glyph={glyph}
-                pressed={Binding::new(pressed, move |_| {
-                    if let Some(seq) = logged {
-                        toggle_reaction(chat, log, me, seq, &reaction);
-                    }
-                })}
-                accessibility={accessible}
-                @test_id={format!("chat.message.{key}.reaction.{name_for_id}")}
-            />
-        }
-    };
-    let picker = move |index: usize| {
-        let (reaction, glyph, label) = REACTIONS[index];
-        view! {
-            <Button
-                label
-                glyph
-                icon_only=true
-                @test_id={format!("chat.message.{key}.react.{reaction}")}
-                on_click={move || {
-                    if let Some(seq) = logged {
-                        toggle_reaction(chat, log, me, seq, reaction);
-                    }
-                    composer.picking.set(None);
-                }}
-            />
-        }
-    };
-    let picks = create_memo(|| (0..REACTIONS.len()).collect::<Vec<usize>>());
-
-    view! {
-        <Frame
-            fill={move || match mine.get() {
-                true => ColorRole::AccentSoft,
-                false => ColorRole::Control,
-            }}
-            radius=Radius::Group
-            padding={Padding::symmetric(Space::Lg, Space::Md)}
-            @test_id={format!("chat.message.{key}")}
-        >
-            <List spacing=Space::Sm>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                    <ListItem grow=1.0>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Sm
-                            wrap=true
-                        >
-                            <Text weight=Weight::Semibold>{author}</Text>
-                            <Show value={name_unverified}>
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    @test_id={format!("chat.message.{key}.name_unverified")}
-                                >
-                                    "unverified name"
-                                </Text>
-                            </Show>
-                            <Text style=TextStyle::CAPTION>{time}</Text>
-                            <Show value={late}>
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    @test_id={format!("chat.message.{key}.arrived")}
-                                >
-                                    {arrived}
-                                </Text>
-                            </Show>
-                            <Show value={edited}>
-                                <Text style=TextStyle::CAPTION>"edited"</Text>
-                            </Show>
-                            <Show value={sending}>
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    @test_id={format!("chat.message.{key}.sending")}
-                                >
-                                    "Sending"
-                                </Text>
-                            </Show>
-                            <Show value={failed}>
-                                <Text
-                                    style=TextStyle::CAPTION
-                                    color=TextColor::Danger
-                                    @test_id={format!("chat.message.{key}.not_sent")}
-                                >
-                                    "Not sent"
-                                </Text>
-                                <Toolbar label="Unsent message" spacing=Space::Xs>||
-                                    <Button
-                                        label="Send again"
-                                        @test_id={format!("chat.message.{key}.retry")}
-                                        on_click={move || let_go(true)}
-                                    />
-                                    <Button
-                                        label="Discard"
-                                        @test_id={format!("chat.message.{key}.discard")}
-                                        on_click={move || let_go(false)}
-                                    />
-                                </Toolbar>
-                            </Show>
-                            <Show value={key_unverified}>
-                                <Text style=TextStyle::CAPTION>"not verified"</Text>
-                            </Show>
-                            <Show value={changed}>
-                                <Text style=TextStyle::CAPTION color=TextColor::Warning>
-                                    "key changed"
-                                </Text>
-                            </Show>
-                            <Show value={replaced}>
-                                <Text style=TextStyle::CAPTION color=TextColor::Warning>
-                                    {old_key}
-                                </Text>
-                            </Show>
-                            <Show value={forged}>
-                                <Text style=TextStyle::CAPTION color=TextColor::Danger>
-                                    "forged"
-                                </Text>
-                            </Show>
-                        </List>
-                    </ListItem>
-                    <Show value={move || actionable.get() || own_actions.get()}>
-                        <Toolbar label="Message">||
-                            <Show value={actionable}>
-                                <Button
-                                    label="Reply"
-                                    glyph=ICON_REPLY
-                                    icon_only=true
-                                    @test_id={format!("chat.message.{key}.reply")}
-                                    on_click={move || {
-                                        if composer.editing.get_untracked().is_some() {
-                                            composer.editing.set(None);
-                                            composer.draft.set(String::new());
-                                        }
-                                        composer.replying.set(logged);
-                                    }}
-                                />
-                                <Button
-                                    label="React"
-                                    glyph=ICON_STICKER
-                                    icon_only=true
-                                    @test_id={format!("chat.message.{key}.react")}
-                                    on_click={move || {
-                                        let open = composer.picking.get_untracked() == logged;
-                                        composer.picking.set(if open { None } else { logged });
-                                    }}
-                                />
-                            </Show>
-                            <Show value={own_actions}>
-                                <Show value={has_body}>
-                                    <Button
-                                        label="Edit"
-                                        glyph=ICON_PENCIL
-                                        icon_only=true
-                                        @test_id={format!("chat.message.{key}.edit")}
-                                        on_click={move || {
-                                            composer.replying.set(None);
-                                            composer.editing.set(logged);
-                                            composer.draft.set(body.get_untracked());
-                                        }}
-                                    />
-                                </Show>
-                                <Button
-                                    label="Delete"
-                                    glyph=ICON_TRASH
-                                    icon_only=true
-                                    @test_id={format!("chat.message.{key}.delete")}
-                                    on_click={move || {
-                                        if let Some(seq) = logged {
-                                            delete(chat, seq);
-                                            if composer.editing.get_untracked() == Some(seq) {
-                                                composer.editing.set(None);
-                                                composer.draft.set(String::new());
-                                            }
-                                        }
-                                    }}
-                                />
-                            </Show>
-                        </Toolbar>
-                    </Show>
-                </List>
-                <Show value={replies}>
-                    <Frame
-                        fill=ColorRole::Shade
-                        radius=Radius::Row
-                        padding={Padding::symmetric(Space::Md, Space::Xs)}
-                    >
-                        <Text style=TextStyle::CAPTION>{quote}</Text>
-                    </Frame>
-                </Show>
-                <Show value={has_body}>
-                    <Text
-                        italic={deleted}
-                        color={move || match deleted.get() {
-                            true => TextColor::Muted,
-                            false => TextColor::Default,
-                        }}
-                    >
-                        {body}
-                    </Text>
-                </Show>
-                <Show value={has_undone}>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=Space::Xs
-                        wrap=true
-                    >
-                        <Text
-                            style=TextStyle::CAPTION
-                            color=TextColor::Danger
-                            @test_id={format!("chat.message.{key}.undone")}
-                        >
-                            {undone_text}
-                        </Text>
-                        <Toolbar>||
-                            <Button
-                                label="Dismiss"
-                                @test_id={format!("chat.message.{key}.dismiss")}
-                                on_click={dismiss_undone}
-                            />
-                        </Toolbar>
-                    </List>
-                </Show>
-                <Show value={has_attachments}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                        <ForEach value={attachment_ids} view={attachment_chip} />
-                    </List>
-                </Show>
-                <Show value={reacted}>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=Space::Sm
-                        wrap=true
-                    >
-                        <ForEach value={reactions} view={reaction_chips} />
-                    </List>
-                </Show>
-                <Show value={picking}>
-                    <Toolbar label="Reactions">||
-                        <ForEach value={picks} view={picker} />
-                    </Toolbar>
-                </Show>
-            </List>
-        </Frame>
-    }
 }

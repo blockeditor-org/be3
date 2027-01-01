@@ -22,7 +22,7 @@ fn reactions_show_under_a_message_with_their_counts() {
         );
     }
     chat.click(&format!("chat.message.{release}.reaction.heart"));
-    chat.click(&format!("chat.message.{thanks}.react"));
+    chat.act(thanks, "react");
 
     assert_eq!(
         chat.log().message(release).unwrap().reactions,
@@ -46,7 +46,7 @@ fn reactions_show_under_a_message_with_their_counts() {
     assert!(
         chat.editor
             .shown(&format!("chat.message.{thanks}.react.thumbs-up")),
-        "the reactions to choose from open under the message"
+        "the reactions to choose from take the place of the bar's buttons"
     );
     chat.snapshot("reactions_show_under_a_message_with_their_counts");
 }

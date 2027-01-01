@@ -8,7 +8,7 @@ fn a_reply_quotes_the_message_it_answers() {
     ]);
     let keys = chat.seq(0);
 
-    chat.click(&format!("chat.message.{keys}.reply"));
+    chat.act(keys, "reply");
     assert!(chat.editor.shown("chat.reply.cancel"));
     chat.send("I do, I'll leave them at the desk");
 

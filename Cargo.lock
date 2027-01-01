@@ -880,6 +880,7 @@ name = "be-app-chat"
 version = "0.1.0"
 dependencies = [
  "be-block-commit",
+ "be-lib-window-system",
  "be-sdk-beui",
  "be-sdk-test",
  "be-type-chat",

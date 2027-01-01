@@ -18,8 +18,8 @@ fn messages_are_sent_edited_reacted_to_and_deleted() {
     let (not_yet, typo) = (chat.seq(1), chat.seq(2));
     assert_eq!(chat.log().message(typo).unwrap().author, ME);
 
-    chat.click(&format!("chat.message.{typo}.edit"));
-    assert_eq!(chat.editor.label("chat.draft"), "Almost thre");
+    chat.act(typo, "edit");
+    assert_eq!(chat.draft(), "Almost thre");
     chat.click("chat.draft");
     chat.editor.key(Key::End, Modifiers::NONE);
     chat.type_text("e there");
@@ -30,8 +30,8 @@ fn messages_are_sent_edited_reacted_to_and_deleted() {
     );
     assert!(chat.row(typo).contains("edited"));
 
-    chat.click(&format!("chat.message.{question}.react"));
-    chat.click(&format!("chat.message.{question}.react.thumbs-up"));
+    chat.act(question, "react");
+    chat.act(question, "react.thumbs-up");
     assert_eq!(
         chat.log().message(question).unwrap().reactions,
         [("thumbs-up".to_owned(), vec![ME])]
@@ -48,7 +48,7 @@ fn messages_are_sent_edited_reacted_to_and_deleted() {
         "and the record that kept it is redacted"
     );
 
-    chat.click(&format!("chat.message.{not_yet}.delete"));
+    chat.act(not_yet, "delete");
     assert_eq!(chat.bodies(), ["Is the build green?", "Almost three there"]);
     assert_eq!(
         chat.editor.store().log(None)[not_yet as usize].payload,
@@ -56,6 +56,7 @@ fn messages_are_sent_edited_reacted_to_and_deleted() {
         "a deleted message's entry is redacted"
     );
     assert!(!chat.editor.shown(&format!("chat.message.{not_yet}")));
+    chat.point_at(question);
     assert!(
         !chat
             .editor

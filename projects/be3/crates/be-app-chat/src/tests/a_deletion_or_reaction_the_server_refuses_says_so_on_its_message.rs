@@ -8,7 +8,7 @@ fn a_deletion_or_reaction_the_server_refuses_says_so_on_its_message() {
     let (question, answer) = (chat.seq(0), chat.seq(1));
     chat.editor.store().refuse_appends(Some("no access"));
 
-    chat.click(&format!("chat.message.{answer}.delete"));
+    chat.act(answer, "delete");
     assert!(
         chat.row(answer).contains("Sounds good"),
         "the message is still there"
@@ -18,8 +18,8 @@ fn a_deletion_or_reaction_the_server_refuses_says_so_on_its_message() {
         "Not deleted: no access"
     );
 
-    chat.click(&format!("chat.message.{question}.react"));
-    chat.click(&format!("chat.message.{question}.react.thumbs-up"));
+    chat.act(question, "react");
+    chat.act(question, "react.thumbs-up");
     assert_eq!(
         chat.editor
             .label(&format!("chat.message.{question}.undone")),
@@ -36,8 +36,8 @@ fn a_deletion_or_reaction_the_server_refuses_says_so_on_its_message() {
     assert_eq!(chat.editor.store().refused_appends(None).len(), 1);
 
     // Another refused on the same message joins the one caption, and goes with it.
-    chat.click(&format!("chat.message.{question}.react"));
-    chat.click(&format!("chat.message.{question}.react.heart"));
+    chat.act(question, "react");
+    chat.act(question, "react.heart");
     assert_eq!(
         chat.editor
             .label(&format!("chat.message.{question}.undone")),
