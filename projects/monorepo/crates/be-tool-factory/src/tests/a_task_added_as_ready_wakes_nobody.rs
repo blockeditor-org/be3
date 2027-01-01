@@ -4,6 +4,9 @@ use super::*;
 fn a_task_added_as_ready_wakes_nobody() {
     let world = World::new();
     world.ok("ada", &["next"]);
+    let why = world.sheet("=== a: Change a\nbranch: by-hand\nready:\n");
+    let why = world.command("orchestrator", &["tasks", "add", &why]);
+    assert!(why.unwrap_err().contains("why it is ready"));
     let sheet = "=== a: Change a\nbranch: by-hand\nready: the user made it\n";
     let sheet = world.sheet(sheet);
     let missing = world.command("orchestrator", &["tasks", "add", &sheet]);
