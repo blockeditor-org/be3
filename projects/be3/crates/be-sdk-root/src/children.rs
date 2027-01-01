@@ -2145,6 +2145,8 @@ impl Children {
             #[cfg(test)]
             visits::note(|visits| visits.settled += 1);
             drawn_at::settled(child, settling.now);
+            let editor = Rc::clone(&child.editor);
+            *editor.placer.borrow_mut() = Some((parent.clone(), child.placer));
             thumbnails::step(
                 child,
                 placer_app,
@@ -2154,8 +2156,6 @@ impl Children {
                 settling.embedding,
                 &settling.live,
             );
-            let editor = Rc::clone(&child.editor);
-            *editor.placer.borrow_mut() = Some((parent.clone(), child.placer));
             editor.tab_asks.borrow_mut().clear();
             POOL.with_borrow_mut(|pool| pool.settled.push(Rc::clone(&editor)));
             let failed = match &*editor.showing.borrow() {
