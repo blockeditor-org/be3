@@ -741,7 +741,9 @@ impl Editor {
                 raster: ask.raster.unwrap_or(1.0),
             });
             let mut placement = ask.placement.clone();
-            placement.rect = Rect::from_min_size(placement.rect.min, size.points);
+            // At no place of its own: a size taken back from two corners is a hair off it, another
+            // hair in each, and would have it drawn anew wherever its place moves.
+            placement.rect = Rect::from_min_size(Pos2::ZERO, size.points);
             match thumbnails::drawn_small(self) {
                 // Drawn as a thumbnail, at its size.
                 true => thumbnails::screen(&placement, editor),

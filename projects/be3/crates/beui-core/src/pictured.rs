@@ -29,25 +29,28 @@ pub struct TextureImage(Rc<Held>);
 
 struct Held {
     id: ImageId,
+    size: [u32; 2],
     key: TextureKey,
     texture: Option<Rc<dyn Any>>,
 }
 
 impl TextureImage {
     /// `texture` is what the renderer that draws it takes (beui-renderer-wgpu: a `wgpu::Texture`;
-    /// a debug build of it panics at any other). A painting names it by `key`.
-    pub fn new<T: Any>(texture: Rc<T>, key: TextureKey) -> Self {
-        Self::of(Some(texture), key)
+    /// a debug build of it panics at any other), `size` its pixels across and down. A painting
+    /// names it by `key`.
+    pub fn new<T: Any>(texture: Rc<T>, size: [u32; 2], key: TextureKey) -> Self {
+        Self::of(Some(texture), size, key)
     }
 
     /// One whose texture isn't at hand: a painting names it, and a renderer draws nothing for it.
-    pub fn named(key: TextureKey) -> Self {
-        Self::of(None, key)
+    pub fn named(size: [u32; 2], key: TextureKey) -> Self {
+        Self::of(None, size, key)
     }
 
-    fn of(texture: Option<Rc<dyn Any>>, key: TextureKey) -> Self {
+    fn of(texture: Option<Rc<dyn Any>>, size: [u32; 2], key: TextureKey) -> Self {
         Self(Rc::new(Held {
             id: ImageId::fresh(),
+            size,
             key,
             texture,
         }))
@@ -55,6 +58,10 @@ impl TextureImage {
 
     pub fn id(&self) -> ImageId {
         self.0.id
+    }
+
+    pub fn size(&self) -> [u32; 2] {
+        self.0.size
     }
 
     pub fn key(&self) -> TextureKey {
