@@ -1,0 +1,25 @@
+# A `Span` with `on_press` is a link in its text on both cores: a click, a tap and Enter follow it,
+# Space does not, and a drag over it, which selects, is no press. It wraps, and what is before its
+# first word on that line is no part of it.
+clock stop
+wait 'Link "the chapter on tides and the moon"'
+wait 'value="Followed 0"'
+#web role link "the chapter on tides and the moon"
+#web elements "[role=link]" 1
+click 'Link "the chapter on tides and the moon"'
+wait 'value="Followed 1"'
+click '#text_link.text+4,8'
+wait 'value="Followed 1"'
+touch down 'Link "the chapter on tides and the moon"'
+touch up
+pause 600
+wait 'value="Followed 2"'
+drag '#text_link.text+4,30' '#text_link.text+70,30'
+wait 'value="Followed 2"'
+#web selection some
+click '#text_link.before'
+key tab
+key space
+wait 'value="Followed 2"'
+key Enter
+wait 'value="Followed 3"'

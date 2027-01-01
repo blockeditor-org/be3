@@ -242,15 +242,9 @@ app claims and need another: `a_picked_file_becomes_a_block_of_the_type_that_cla
 `a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension` (be-app-workspace). Measured in release: the
 first page of *War and Peace* is up no more than 20 ms after that of a book of one chapter and the same file size.
 
-### 4. Links in a text
-
-beui's `Span` takes `on_press`, which makes it a link on both cores: the pointer's shape, a press by mouse, finger and
-key, a Tab stop, and a link to a screen reader, while a drag over it still selects. It is in beui-demo and
-projects/be3/guides/beui/text.md.
-
 ### 5. Links, footnotes, tables and pictures
 
-Depends on: steps 3 and 4.
+Depends on: step 3.
 
 As "What becomes of…", "Pictures" and "Tables" have them, with "Back to" in the foot's line. Tests as in step 3 with
 these among the random blocks, runs of pictures too, and that a book of 300 pictures never holds more of them than

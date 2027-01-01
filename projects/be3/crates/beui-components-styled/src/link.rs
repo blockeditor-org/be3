@@ -47,7 +47,7 @@ fn LinkFace(handle: unstyled::LinkHandle, size: Prop<TextSize>) -> NodeId {
     }
 }
 
-fn text_color(disabled: bool, hovered: bool, active: bool) -> TextColor {
+pub(crate) fn text_color(disabled: bool, hovered: bool, active: bool) -> TextColor {
     if disabled {
         return TextColor::Muted;
     }
