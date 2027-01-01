@@ -19,6 +19,10 @@ const OUTLINE: Stroke = Stroke::Hairline;
 #[component]
 pub fn NameField(
     name: String,
+    #[prop(default = String::from("Name"))] label: Prop<String>,
+    /// Whether everything is selected as it opens.
+    #[prop(default = true)]
+    select: bool,
     height: Prop<Size>,
     padding: Space,
     on_focus: Callback<()>,
@@ -30,6 +34,8 @@ pub fn NameField(
     view! {
         <unstyled::NameField
             name
+            label
+            select
             on_focus
             on_end
             geometry={text_area_geometry(TextSize::Body, padding)}
