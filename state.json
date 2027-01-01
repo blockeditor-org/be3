@@ -196,14 +196,14 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798844049,
+      "stage": "returned",
+      "since": 1798845214,
       "review": {
         "commit": "fa1369c4a9b709333d4f3131ab9091ccefe3905c",
         "passed": true,
         "notes": "Reviewed fa1369c4a9 (read only, nothing built); the five commits before it are unchanged. The one point is answered: after the launch that should be dropped settles, the test opens a contact link that is none, which shows Contacts itself. A link asked of the server meanwhile keeps its New contact link button disabled until the answer, and \"Connect?\" comes with that answer, so the two checks after it can fail whenever the server answers. The comment says so correctly, and the commit says the test fails with the first launch's check taken out.\n\nSuggestion, not blocking:\n- opened::tell and hear sit in be-lib-window-system as one list per thread, where open_link and use_share_sheet go through each core (as said before)."
       },
-      "commit": "fa1369c4a9b709333d4f3131ab9091ccefe3905c",
+      "commit": null,
       "report": "It came back for a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over, which failed in CI. Not a flake: the test runs headless, yet still asked for a graphics adapter, which that machine had none of. It now draws nothing (BEUI_RENDERER=none). With the graphics drivers hidden it failed here in the same way before the change, and passes after it.\n\nAlso: the web test that a link is opened once had a check that could miss a second opening. It can't any more; run with the protection taken out, it failed as it should.\n\nThe branch is rebased onto main (only lock.sha256 conflicted), so it has a new name.\n\nRun for this: beui-host-window's tests (3 pass), be-host's installed-web-host-test (passes). The rest was not run again after the rebase, but for what submit runs.\n\nThe report from before:\n\nTask 46: beui says what a program was opened with, and runs it once (steps 2 and 3, both out of the plan).\n\nWhat it does:\n- `Event::Opened` of the window contract: links, files and a pressed notification, as the program starts and while it runs, with the window it came to. A second start has no window and may bring nothing; its platform raises the main one. Every platform sends it: winit, DRM, the dummy platform, Android, and both web cores. The conformance suite has a case for it.\n- A program hears it in `Program::opened`; what it doesn't take, its document hears with `reactive::on_opened`. The demo opens the page that a link's fragment names.\n- One instance: `instance::claim` in be-lib-window-services, moved from be-host. A second start now hands over its links and files as well.\n- Gone from be-host: instance.rs, the intents in MainActivity, the hash and launch listeners in host.js, web_links.rs. What a be3 link is stays in be-host's links.rs.\n\nWhat is new for a person in be3:\n- `be-host LINK` opens an invite, share or contact link natively, in the be-host that runs if one does. Another link gets a notice that it is none.\n- A file handed to be-host is not taken in: a notice says to drag it into a folder. be3 registers for no files on any system.\n\nAlso fixed, older than this task:\n- A contact or share link that started be3 was asked of the server before the device had connected, and failed with \"This needs a connection to the server\". It now waits for the first try to connect to end (be-host-core).\n\nTests, all passing: be-lib-window-services (7), be-lib-window-dummy's conformance, winit's under X11, the web conformance page, be-host's installed and push web tests, beui-demo's web-html-test, and the new ones: a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over, opens_a_block_whose_notification_is_pressed, a_link_opened_before_the_server_is_reached_waits_for_it, opens_a_link_it_is_opened_with_from_elsewhere (host), a_program_takes_what_it_is_opened_with_or_its_document_hears_it, a_link_the_demo_is_opened_with_shows_the_page_it_names. Windows and macOS are compile-checked; so is Android, whose Java I compiled against the SDK by itself. The APK was not built.\n\nNot tested or not there:\n- Android: that an intent, a pressed notification or a content: file arrives. Only CI's emulator or a device can say.\n- The HTML core: that on_opened hears the page's address. Its page starts and its drives pass, but none opens a link.\n- The web test that a page loaded at a link opens it once was run with the check taken out too, and failed as it should.\n- No files on the web, which would need file_handlers in the manifest. No SEND intents on Android.\n- A pressed notification that the root can't open is no longer warned of in the browser's console.\n\nNotes:\n- What a document hears (`opened::tell`, `hear`) is one list per thread, not per program; it matters only to a thread that runs several programs, which none does today.\n- the_window_contract_holds_under_x11 failed once on its key cases (\"waited 10s; saw []\") while other web tests ran beside it, and passed in both runs since.",
       "pictures": {
         "at": 1798839976,
@@ -237,7 +237,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/beui-demo/src/tests.rs. Rebase it onto main. It was put on main after tasks 104 (`b/104-a-tall-picture-in-a`), so it may conflict with one of those, which land first."
     },
     {
       "id": 47,
@@ -251,14 +251,14 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798841189,
+      "stage": "returned",
+      "since": 1798845214,
       "review": {
         "commit": "0d2a16d344d768ce6137e4b554e2b44b2d5fb27f",
         "passed": true,
         "notes": "Reviewed 0d2a16d344: nothing is left to fix. An activity whose window closed before it was made is now taken away as its View arrives. A window being opened has its Shown before its activity is asked for, so none that is wanted is closed by this. What the two earlier reviews asked for is done.\n\nBefore landing, the orchestrator still has to run both emulator checks (be-host left and brought back, and `scripts/android-emulator windows`) and look at window.png, main.png, side-by-side.png and recents.png. The Android side was reviewed by reading only, and nothing yet shows the demo's two windows on Android."
       },
-      "commit": "0d2a16d344d768ce6137e4b554e2b44b2d5fb27f",
+      "commit": null,
       "report": "Step 1 of android_activities.md: beui opens windows as activities, now on b/47-android-beui-opens-windows-as-6, rebased on main at 59274cde54.\n\nWHY THE EMULATOR FAILED: the check waited for the wrong line; the page did come back. Android made a second activity (task #9, displayed at 20:55:14.545) before the old one's window went (14.590), so the app never went to the background, and be-host said \"the root shows\" again only on coming back from there. Main passes because it sends background and foreground for each activity; in this order that tells the app it is in the background while it is shown, which this branch no longer does.\n\nTHE FIX: beui's Android platform logs \"beui: window 0 shows on a new surface\" once for each surface a whole frame is on, and scripts/android-emulator waits for that after Back. It no longer checks that be-host's root says again that it shows: the page was open already, and the frame on the new surface is what has to come. There was no fault of the app to reproduce on the dummy platform, but what it relies on had no test of its own and has one now: a window given another surface at once, nothing else changed, is drawn on it.\n\nFound by the review of this round and fixed: an activity that ends late closed a window another activity already showed (Back then Show at once, or a window closed and opened again under the same id). That is in the Java, compile-checked only.\n\nPLEASE RUN BOTH EMULATOR CHECKS before landing: be-host's, and the demo's two windows, which have never run. Look at window.png, main.png, side-by-side.png and recents.png: the job fails on a window that is missing, blank or doubled, but does not check that the two stood side by side.\n\nTests on this branch, all passing:\nbeui-host 1784, beui-runner 21, be-sdk-beui-platform 39, beui-demo 212, be-host-tests window 48. The Android libraries and Java of be-host, beui-demo and be-tool-launcher build. :fix of the crates this round changed is clean.\nReviewed by a new subagent: pass, after two rounds of fixes.\nBefore the last rebase and the review's fixes: be-lib-window-dummy 4, beui-components-unstyled 39, be-root 34.\nEarlier versions of the branch: beui-core 49, beui-platform-winit 25, beui-platform-drm 90, beui-layer-space 113, beui-dock-host 10, be-sdk-beui-root 9, be-sdk-beui 53, be-tool-launcher 24, be-sim-host 17, be-app-workspace 153, be-host-tests on_a_phone 67, display 9, replays 6.\nNot run: the rest of be-host-tests, the web tests.\n\nBacklog notes (none blocking):\n- A second window's card left by a process that ended starts the program and goes; that is step 2 of the plan.\n- The broad check's clippy has some 340 complaints of main's, so it can't pass for anybody now.",
       "pictures": {
         "at": 1798839038,
@@ -301,7 +301,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/beui-core/src/context/handles.rs, projects/be3/crates/beui-platform-android/android/java/com/be3/beui/BeuiView.java, projects/be3/crates/beui-platform-android/src/lib.rs. Rebase it onto main. It was put on main after tasks 104 (`b/104-a-tall-picture-in-a`), so it may conflict with one of those, which land first."
     },
     {
       "id": 48,
@@ -679,14 +679,14 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798842934,
+      "stage": "returned",
+      "since": 1798845214,
       "review": {
         "commit": "bebfb55a13743568ccf6a62cd4e7ecc4cd395917",
         "passed": true,
         "notes": "Reviewed bebfb55a13: it only rewraps comments and client.md, and the first picture now shows the groups \"Moved files\" and \"Back from the trash\". All that had to be fixed is. Read only: nothing was built or run.\n\nSuggestion, not blocking: while files move from another account the page shows only a bar with every button disabled, as LoadingState does not paint its label. A visible line saying that files are being moved from \"Robin\" would say why."
       },
-      "commit": "bebfb55a13743568ccf6a62cd4e7ecc4cd395917",
+      "commit": null,
       "report": "Step 5 whole, with both gaps of step 4; the plan is deleted. Its branch has main merged into it.\n\nWhat attaching again does now\n- A file moved or deleted on one side since the detach is so on both. Where both moved it, it goes where it is here. One deleted there and changed here comes back from the trash. Files moved or deleted there alone are told apart, as nothing is sent for them.\n- Files another account has: where that account is on this device too, one button per account moves them. It offers them, this one takes them, moves each to the top of its own files at once (its space counts as this one's from then), keeps in the trash what lay there, and takes the other's access away. A stop anywhere is gone on from (kept as \"taking\" in the accounts' store). The page says first that they leave that account on all its devices, and that the two become contacts, which the server's rules for handing over need.\n- A change that was carried over and sealed again under a new epoch was told as still missing, and would have been sent twice. Fixed; on main too.\n\nThe two gaps\n- A file whose content the server lost has a reason of its own, and where that is all that is left the page offers \"Go on without it\". A file whose newest version is whole is kept and only the lost older version is not. What lay in a lost folder or workspace goes to Unfiled, or stays in the trash.\n- Edits no seal takes: the one that hung for good was an edit already sealed here, whose commit can't be merged with what a newer build saved meanwhile. It waited in the outbox with no word. Detaching now names every block whose edits the app itself says are kept back. An edit this build does not know did not hang; it has a test now.\n\nTo know\n- Step 4's builder was wrong that a local account's log on the device says where a file was at first: it was not kept. It is now. Local accounts made before have none, so their files stay where they are on each side.\n- A file that was in the trash at the detach and restored from My files here stays in the trash there.\n- A local account kept after an attach, whose file was then moved back there, has it moved again.\n- Edits of the other account that were set aside on this device are not considered when it hands files over. Edits that were not sent stop it, with a sentence that says so.\n- Taking a moved file off the other account's My files list is best effort: failing, it shows there as one that can't be opened.\n- What lies inside a handed-over file goes on naming the former account in its log; keys.md says what that means with a server that is not honest.\n- A diverged file whose app is missing, or whose merge its app fails without a reason, would still be waited for. I did not build that case.\n\nTests: the whole of be-block-client, -type-host, be-host-stack, be-host-core, be-root, be-root-accounts-ui and be-host-tests passes with main merged and the review's fixes in: 667 targets, none fails. Every crate's test harness, the web module and the Android check build. New paintings are accepted.\n\nFrom the review, each with a test: a workspace handed over went on counting as the other account's space; a file in the trash on both sides came out of it; going on without lost files left out one that was not told of. A second \"Move them\" while one is under way does nothing now, which has no test.\n\nFor the backlog: LoadingState (beui) shows its label to screen readers alone. While files move from another account every button is disabled under a bare bar; the page knows the sentence (\"Moving files from ...\"), but nothing paints it. The same goes for every page that waits this way, so I left it to one change of the component.",
       "pictures": {
         "at": 1798842186,
@@ -733,7 +733,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It has merge commits. Rebase it onto main. It was put on main after tasks 104 (`b/104-a-tall-picture-in-a`), so it may conflict with one of those, which land first."
     },
     {
       "id": 88,
@@ -747,17 +747,17 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798842013,
+      "stage": "returned",
+      "since": 1798845214,
       "review": {
         "commit": "f0499ce8640cea7efad9acb9f92c0ae376c03073",
         "passed": true,
         "notes": "Reviewed f0499ce864 by reading only. Against main, its added and removed lines are the same as those of ab97eff7a0, which passed. data_grid.rs keeps main's style argument and passes one run. The html_text_in_a_drawing painting takes main's new style sheet, and its drawing is the one reviewed. Main added no callers of the old lay_out_text, and the branch merges cleanly. No suggestions."
       },
-      "commit": "f0499ce8640cea7efad9acb9f92c0ae376c03073",
+      "commit": null,
       "report": "`lay_out_text`, free and on `Painter`, takes runs (`TextRun`: a string and its font) on both cores, and every caller moved over. The first run is a `Text`'s own string, which may be empty, and the others are its `Span`s. Each line says its bytes, without the newline it ends at, its height and its baseline. `TextBlock::line_height` and `baseline` and beui-core's `Painter::layout_text` are gone.\n\nTests: a styled `Text` against what was measured, over random runs and widths, also from each line's start (6000 rounds once by hand, 60 in the suite); the HTML core's lines in a unit test; `text_lines.drive` on both cores.\n\nRun: beui-host, beui-demo, beui-tests (native and Chromium), beui-core, beui-core-html and the whole of be-host-tests on the rebased branch; the other callers' suites before the rebase. After the whole runs only beui-tests changed.\n\nFor you to know:\n- The painting `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main: the test fails there without this branch too (488 shapes, was 490; main's new notices). I did not accept it here.\n- A tab in a wrapped text: beui breaks the line by where tabs stand from the paragraph's start, but draws them from the line's start, so a line with a tab can break early or late, and a part that begins at a later line may break differently. It was so before. The plan now says that the reader shows spaces for a tab. A fix belongs in `RichLayout`.\n- A character that no font has is drawn as the missing box of the font beside it, so its width can change with what stands before it on its line.\n\nRebased onto main as b/88-beui-measures-a-text-of-3: the conflict was the data grid's measuring of a heading, which main gives a style now, and the HTML painting of a text in a drawing, made again in main's look. Run there: the styled, core, HTML core, demo and beui-tests suites and that painting's test; the other callers are compiled. Against task 46 only buck/rust/lock.sha256 conflicts, which buckify settles.",
       "pictures": null,
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/beui-tests/src/tests.rs. Rebase it onto main. It was put on main after tasks 104 (`b/104-a-tall-picture-in-a`), so it may conflict with one of those, which land first."
     },
     {
       "id": 89,
