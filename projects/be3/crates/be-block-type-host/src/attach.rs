@@ -403,7 +403,10 @@ pub async fn survey<S: ObjectStore>(
         let known = parent.block().and_then(|parent| counted_in.get(&parent));
         let known = known.copied().filter(|_| lay_in.is_none());
         let onto = parent.block().filter(|_| known.is_none());
-        let onto = onto.and_then(|inside| all_there.get(&inside));
+        // A folder not there yet for what is loose is made in the workspace.
+        let made_in = lay_in.filter(|_| !in_own).map(|_| places[0]);
+        let onto =
+            onto.and_then(|inside| (all_there.get(&inside)).or_else(|| all_there.get(&made_in?)));
         if let Some(onto) = onto.filter(|onto| !onto.access.can_edit()) {
             let another = Arrives::Another { of: onto.author };
             let at = survey.row(row(summary, another, None, 1, 0));
