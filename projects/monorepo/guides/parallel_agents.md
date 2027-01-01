@@ -48,10 +48,11 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 
 - **Tasks** are edited as one sheet, any number at once: `./scripts/factory tasks > FILE`, edit it, then
   `./scripts/factory tasks apply FILE`. Moving a task reorders it, deleting it drops it, and fields hold it
-  (`hold:`), order it (`after:`) or give it to a builder (`builder:`), who takes it before those
-  anyone may; the sheet's head explains them. Only what the edit changed is applied, so what happened meanwhile
-  stays. `./scripts/factory tasks add FILE` adds a sheet of new tasks alone. A new one with `ready: WHY` lands its `branch:` as it is, and no builder is woken for
-  it. A task under way whose text changed prints the message to send its builder.
+  (`hold:`), order it (`after:`) or give it to a builder (`builder:`), who takes it before those anyone may;
+  the sheet's head explains them. Only what the edit changed is applied, so what happened meanwhile stays.
+  `./scripts/factory tasks add FILE` adds a sheet of new tasks alone. A new one with `ready: WHY` lands its
+  `branch:` as it is, and no builder is woken for it. A task under way whose text changed prints the message
+  to send its builder.
 - Every task stands alone: the work, the files, what is known or ruled out and the decisions already made. A
   builder has nothing else. Settle open design questions first, or make the question the task.
 - Record the user's standing decisions in `projects/*/decisions/`, not in tasks or your own notes.
