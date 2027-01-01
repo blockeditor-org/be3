@@ -15,7 +15,8 @@ const SEGMENT_SPACING: Space = Space::Xs2;
 
 /// One of a few short options, a value or which of a place's views to show: a radio group drawn as
 /// joined segments. Where each option `opens` a page of its own they are tabs instead, and an arrow
-/// key only moves to one, which a press, Enter or Space opens. Without room for every segment they share the width and ellipsize their labels.
+/// key only moves to one, which a press, Enter or Space opens. Without room for every segment they
+/// share the width and ellipsize their labels.
 #[component]
 pub fn SegmentedControl<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,

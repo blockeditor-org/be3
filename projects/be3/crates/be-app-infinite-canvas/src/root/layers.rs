@@ -257,7 +257,9 @@ pub(super) fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String 
     let written = text.lines().next().filter(|line| !line.trim().is_empty());
     match (entity.shape, written, entity.block) {
         (_, Some(line), _) => line.to_owned(),
-        (CanvasShape::Text, None, _) => entity.placeholder.clone(),
+        (CanvasShape::Text, None, _) if !entity.placeholder.trim().is_empty() => {
+            entity.placeholder.clone()
+        }
         (CanvasShape::Block, None, Some(block)) => state
             .label_of(block)
             .map(|label| label.name)
