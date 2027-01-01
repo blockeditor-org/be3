@@ -5347,10 +5347,8 @@ impl Device {
                 match maintain_result {
                     // We're happy
                     Ok(wgt::PollStatus::QueueEmpty) => {}
-                    // beui: what was submitted before the wait is done, and another thread has
-                    // submitted since. That can't draw on this surface, whose acquired texture is
-                    // refused below, so it is no reason to fail, nor to wait again, which could
-                    // go on for as long as the other thread submits.
+                    // beui: no error, as in wgpu 31: what the surface was drawn with is done, and
+                    // what another thread has submitted since has nothing to do with it.
                     Ok(wgt::PollStatus::WaitSucceeded) => {}
                     Ok(wgt::PollStatus::Poll) => {
                         unreachable!("Cannot get a Poll result from a Wait action.")
@@ -5380,12 +5378,12 @@ impl Device {
                 // https://github.com/gfx-rs/wgpu/issues/4105
 
                 let surface_raw = surface.raw(self.backend()).unwrap();
-                // beui: no other thread submits or presents meanwhile, as in `Queue::present`:
-                // Vulkan's backend waits for the whole device to be idle, which needs every queue
-                // to itself.
-                let command_indices = self.command_indices.write();
-                let configured = unsafe { surface_raw.configure(self.raw(), &hal_config) };
-                drop(command_indices);
+                // beui: `command_indices` serializes this with other queue operations, as in
+                // wgpu 31.
+                let configured = {
+                    let _command_indices = self.command_indices.write();
+                    unsafe { surface_raw.configure(self.raw(), &hal_config) }
+                };
                 match configured {
                     Ok(()) => (),
                     Err(error) => {

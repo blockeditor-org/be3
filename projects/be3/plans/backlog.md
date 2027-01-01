@@ -455,3 +455,12 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   branches have, and the versions of clashes sorted out, lie in it beside its root
   (projects/be3/guides/blocks/version_control.md), and the server's size of its tree counts them, but no
   tile names them (`Graph::is_put_by`). Read, not seen. Done when: a tile says how much they are.
+
+## 115. wgpu 31
+
+- **wgpu stays at 30** because vello_gpu (0.5.0 and its main branch, January 2027) requires it, and both
+  must share one. Once a vello_gpu takes wgpu 31, upgrade both. That drops the wgpu-core overlay
+  (third-party/rust/fixups.bzl), a backport of 31's gfx-rs/wgpu #10675; its test,
+  `a_surface_is_configured_while_another_thread_submits`, stays. Done when: each change of
+  third-party/rust/overlays/wgpu and overlays/vello_gpu is dropped if upstream has it by then, and
+  ported if not.
