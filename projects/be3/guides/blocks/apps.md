@@ -295,10 +295,9 @@ the host's policy stays in its store: `admit` translates a call's ids through th
 and refuses what a preview or a host component may not do, and each method refuses what else its
 host does and does the call.
 
-Full-text search is a query of its own, not a `BlockQuery`: a `blocks.search` watch
-(text and an optional `within` block) answers hits of block, document key,
-snippet and match ranges, again whenever an index it read changes
-(`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").
+Full-text search is a query of its own, not a `BlockQuery`: a `blocks.search` watch of
+a `Search` (its docs say what it may ask for) answers `SearchResults`, again whenever an
+index it read changes (`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").
 
 A `BlockInfo` carries type, author, parent (`BlockParent`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is
