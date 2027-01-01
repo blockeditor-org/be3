@@ -48,6 +48,9 @@ pub(crate) fn ChildPopover(
         Shown::Sheet => stand_sheet(),
         Shown::Anchored => None,
     });
+    // The two change places in one painting of this document's, or the higher of them would show
+    // behind the other.
+    let waits = create_signal(standing.get().is_some());
     let stood = Callback::new(move |()| {
         if let Some(standing) = standing.take() {
             standing.vanish.call(());
@@ -57,7 +60,10 @@ pub(crate) fn ChildPopover(
     let stands = standing
         .get()
         .map_or(0, |standing| standing.height.round() as u32);
-    let ready = create_memo(move || shown == Shown::Sheet || sized.get());
+    let ready = create_memo(move || match shown {
+        Shown::Sheet => !waits.get(),
+        Shown::Anchored => sized.get(),
+    });
     let asked_in = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
         PickAnchor::Control(control) => Some(control.window),
@@ -109,14 +115,15 @@ pub(crate) fn ChildPopover(
                 false => 0.0,
             }}
             radius={move || match (shown, face.get()) {
-                (Shown::Anchored, Face::Card) => Radius::Lg.px(),
+                (Shown::Anchored, Face::Card) => Radius::Panel.px(),
                 _ => 0.0,
             }}
             @test_id={testing}
             stands
             on_state={move |state: ChildState| {
-                if state.said.intrinsic.is_some() {
+                if state.said.intrinsic.is_some() || state.error.is_some() {
                     stood.call(());
+                    waits.set(false);
                 }
                 answers_itself.set(state.said.intrinsic.is_some() && state.error.is_none());
                 on_state.call(state)
@@ -271,7 +278,7 @@ fn AnchoredPopover(
         true => ColorRole::Surface,
         false => ColorRole::None,
     };
-    let border = move || drawn.get().then_some(Border::DEFAULT);
+    let border = move || drawn.get().then_some(Border::EDGE);
     // Every dismissal asks for it to close, and it goes away with what asked for it.
     // `Dismiss::WithParent` cannot come: the layer it hangs in
     // (`ChildPopover`'s inert holder) is never dismissed and closes only by going away.
@@ -290,7 +297,7 @@ fn AnchoredPopover(
                     lingers.call(());
                     let pointer = popup.pointer;
                     view! {
-                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
+                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Panel>
                             <unstyled::PopoverContent>
                                 <Frame width height>{child}</Frame>
                             </unstyled::PopoverContent>

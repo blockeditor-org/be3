@@ -11,10 +11,15 @@ fn what_new_makes_goes_where_it_was_asked_for() {
     let mut fixture = picking(&fixture, making_in(BlockParent::Block(places.q4)), asked);
     fixture.settle();
     assert!(fixture.says("New in Q4"), "it says where it makes");
+    let keyboard = fixture.test.document().input().focused();
     fixture
         .test
         .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
+    assert!(
+        keyboard.is_some() && fixture.test.document().input().focused() == keyboard,
+        "the press leaves the keyboard with the name, for a screen keyboard to stay up"
+    );
     fixture.settle();
     assert_eq!(
         fixture

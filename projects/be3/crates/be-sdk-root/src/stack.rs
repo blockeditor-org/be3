@@ -746,6 +746,8 @@ pub struct Drawn {
     pub light: bool,
     /// How large its block wants to be shown, if its editor says.
     pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture.
+    pub empty: bool,
 }
 
 impl Stack {
@@ -870,6 +872,7 @@ impl Stack {
                         light: kept.light,
                         given: kept.given,
                         intrinsic: kept.intrinsic,
+                        empty: kept.empty,
                     }),
                 None => None,
             };
@@ -936,6 +939,7 @@ impl Stack {
                     width: size.width,
                     height: size.height,
                     intrinsic: thumbnail.intrinsic,
+                    empty: thumbnail.empty,
                 };
                 let block = thumbnail.block;
                 let written = stack
@@ -1082,6 +1086,8 @@ pub struct KeptThumbnail {
     pub given: Vec<be_wasm_stack_api::Given>,
     /// How large its block wants to be shown, if it says.
     pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture.
+    pub empty: bool,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).

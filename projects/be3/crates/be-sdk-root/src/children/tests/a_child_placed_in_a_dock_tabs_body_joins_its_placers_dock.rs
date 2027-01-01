@@ -7,7 +7,7 @@ fn a_child_placed_in_a_dock_tabs_body_joins_its_placers_dock() {
     tabbed.docks = Some(3);
     let mut again = tabbed.clone();
     (again.child, again.docks) = (ChildId(9), Some(4));
-    let mut card = placed(rect((10.0, 10.0), (60.0, 60.0)), ChildMode::Passive);
+    let mut card = placed(rect((10.0, 10.0), (60.0, 60.0)), ChildMode::Live);
     card.child = ChildId(8);
     let placements = [ChildPlacements {
         instance: EditorInstanceId(1),
@@ -35,7 +35,7 @@ fn a_child_placed_in_a_dock_tabs_body_joins_its_placers_dock() {
         }
     };
     settle(&mut docks);
-    docks.placed(EditorInstanceId(1), children, None);
+    docks.placed(EditorInstanceId(1), children);
     for _ in 0..2 {
         settle(&mut docks);
         assert!(docks.docked(EditorInstanceId(2)));

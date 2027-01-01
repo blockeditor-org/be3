@@ -1,15 +1,15 @@
 use beui_fonts::{HACK, INTER, LUCIDE, NOTO_EMOJI};
-use beui_types::text::{FontFamily, FontId};
+use beui_types::text::{FontFamily, FontId, Weight};
 use skrifa::charmap::Charmap;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::metrics::{GlyphMetrics, Metrics};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
-/// A bundled face, read once per thread: its cmap, its advances in font units, and its
-/// ascent and descent in ems.
+/// A bundled face, read once per thread: its cmap, its advances in font units at each `Weight`, and
+/// its ascent and descent in ems.
 struct Face {
     charmap: Charmap<'static>,
-    advances: GlyphMetrics<'static>,
+    advances: [GlyphMetrics<'static>; Weight::ALL.len()],
     units_per_em: f32,
     ascent: f32,
     descent: f32,
@@ -18,10 +18,16 @@ struct Face {
 impl Face {
     fn new(font: FontRef<'static>) -> Self {
         let metrics = Metrics::new(&font, Size::unscaled(), LocationRef::default());
+        let advances = Weight::ALL.map(|weight| {
+            let location = font.axes().location([("wght", f32::from(weight.number()))]);
+            // Once per thread for each bundled face, as `FACES` is.
+            let location = Box::leak(Box::new(location));
+            GlyphMetrics::new(&font, Size::unscaled(), &*location)
+        });
         let units_per_em = metrics.units_per_em.max(1) as f32;
         Self {
             charmap: font.charmap(),
-            advances: GlyphMetrics::new(&font, Size::unscaled(), LocationRef::default()),
+            advances,
             units_per_em,
             ascent: metrics.ascent / units_per_em,
             descent: -metrics.descent / units_per_em,
@@ -60,7 +66,9 @@ pub(super) fn width(text: &str, font: FontId) -> Option<f32> {
                 .map(|ch| {
                     let (face, glyph) =
                         glyph(faces, font.family, ch).unwrap_or((primary, GlyphId::NOTDEF));
-                    let advance = face.advances.advance_width(glyph).unwrap_or(0.0);
+                    let advance = face.advances[font.weight as usize]
+                        .advance_width(glyph)
+                        .unwrap_or(0.0);
                     advance * font.size / face.units_per_em
                 })
                 .sum(),

@@ -35,13 +35,17 @@ pub(super) fn MonthGrid(
     });
     view! {
         <List spacing=CELL_SPACING>
-            <List direction=Direction::Horizontal spacing=CELL_SPACING>
-                <ForEach value={names}>|name: &'static str|
-                    <ListItem grow=1.0>
-                        <Text align=TextAlign::Center>{name}</Text>
-                    </ListItem>
-                </ForEach>
-            </List>
+            <ListItem sticky=true>
+                <Frame fill=ColorRole::Background>
+                    <List direction=Direction::Horizontal spacing=CELL_SPACING>
+                        <ForEach value={names}>|name: &'static str|
+                            <ListItem grow=1.0>
+                                <Text align=TextAlign::Center>{name}</Text>
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                </Frame>
+            </ListItem>
             <ForEach value={weeks}>|start: i64|
                 <ListItem grow=1.0 whole=true>
                     <MonthWeek
@@ -128,7 +132,7 @@ fn MonthCell(
                 true => Border::new(ColorRole::Accent).width(Stroke::Focus),
                 false => Border::DEFAULT,
             }}
-            radius=Radius::Sm
+            radius=Radius::Inner
             padding={Padding::symmetric(Space::Xs2, Space::Xs)}
         >
             <List spacing=Space::Xs2>

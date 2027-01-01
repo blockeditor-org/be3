@@ -1,6 +1,6 @@
 use super::*;
 use beui_core::font::Fonts;
-use beui_types::{FontFamily, FontId, TextLayout};
+use beui_types::{FontFamily, FontId, TextLayout, Weight};
 
 #[test]
 fn every_glyph_draws_inside_the_box_it_is_culled_by() {
@@ -17,13 +17,16 @@ fn every_glyph_draws_inside_the_box_it_is_culled_by() {
         .map(beui_core::icons::Glyph::as_str)
         .concat();
     for size in [9.0, 13.0, 16.0, 24.0, 40.0] {
-        for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
+        for (weight, italic) in Weight::ALL
+            .into_iter()
+            .flat_map(|weight| [(weight, false), (weight, true)])
+        {
             for (family, text) in [
                 (FontFamily::Proportional, text),
                 (FontFamily::Monospace, text),
                 (FontFamily::Icons, icons.as_str()),
             ] {
-                let font = FontId::new(size, family).bold(bold).italic(italic);
+                let font = FontId::new(size, family).weight(weight).italic(italic);
                 let galley = fonts.layout(text, font, TextLayout::DEFAULT, 1.0);
                 for glyph in galley.glyphs() {
                     let (Some(image), Some(offset)) = (glyph.image(), glyph.offset()) else {

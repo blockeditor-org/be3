@@ -183,6 +183,7 @@ struct ThumbnailHeader
   5 height
   6 light
   7 intrinsic
+  8 empty
 
 enum WhoMay
   1 Everyone

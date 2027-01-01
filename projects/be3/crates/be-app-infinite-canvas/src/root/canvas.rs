@@ -377,7 +377,7 @@ fn CanvasHint(
         (empty && !busy).then(|| Hint {
             color: beui::reactive::resolve_color(theme.text_muted.get()),
             backing: beui::reactive::resolve_color(theme.background.get()),
-            text_size: TextSize::Base.at(text_scale.get()),
+            text_size: TextSize::Body.at(text_scale.get()),
         })
     });
     let visible = create_memo(move || {
@@ -578,7 +578,7 @@ fn FrameNameItem(state: CanvasState, id: Uuid, height: Memo<f32>) -> CanvasItem 
         Some(FrameName {
             name: entity.get()?.text.to_str_lossy().into_owned(),
             color: beui::reactive::resolve_color(theme.text_muted.get()),
-            text_size: TextSize::Sm.at(text_scale.get()),
+            text_size: TextSize::Small.at(text_scale.get()),
         })
     });
     view! {

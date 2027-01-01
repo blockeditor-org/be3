@@ -246,7 +246,7 @@ fn ChildDialog(
                         placed={placed}
                         mode=ChildMode::Live
                         dialog=true
-                        radius={card::INNER_RADIUS.px()}
+                        radius={card::RADIUS.px()}
                         @test_id={id}
                         on_state={answered}
                     />
@@ -616,7 +616,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                 </Show>
                 <Show value={inside}>|inside: ReadSignal<String>|
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
+                        <Text size=TextSize::Detail align=TextAlign::Center>
                             <Icon glyph=ICON_TRIANGLE_ALERT />
                         </Text>
                         <Text style=TextStyle::CAPTION @test_id={"share.inside"}>{inside}</Text>
@@ -633,7 +633,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Text align=TextAlign::Center>
                                     <Icon glyph=ICON_CROWN />
                                 </Text>
-                                <Text size=TextSize::Lg>{question}</Text>
+                                <Text size=TextSize::Name>{question}</Text>
                             </List>
                             <Text style=TextStyle::CAPTION @test_id={"share.transfer.help"}>
                                 "Once they accept, they will manage this block and decide who has access. You will keep edit access, but you can't give anyone access or take ownership back. Only your contacts can be offered ownership."
@@ -671,7 +671,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Text align=TextAlign::Center>
                                     <Icon glyph=ICON_CROWN />
                                 </Text>
-                                <Text size=TextSize::Lg @test_id={"share.offered"}>{offer}</Text>
+                                <Text size=TextSize::Name @test_id={"share.offered"}>{offer}</Text>
                             </List>
                             <Text style=TextStyle::CAPTION>
                                 "If you accept, you will manage this block and decide who has access. They will keep edit access."
@@ -695,7 +695,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                 </Show>
                 <Show value={offered_by_me}>|offer: ReadSignal<String>|
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
+                        <Text size=TextSize::Detail align=TextAlign::Center>
                             <Icon glyph=ICON_CROWN />
                         </Text>
                         <ListItem grow=1.0>
@@ -725,7 +725,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                 <Text style=TextStyle::HEADING>"People with access"</Text>
                 <Show value={hosting}>|hosting: ReadSignal<String>|
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
+                        <Text size=TextSize::Detail align=TextAlign::Center>
                             <Icon glyph=ICON_CAST />
                         </Text>
                         <Text style=TextStyle::CAPTION @test_id={"share.hosting"}>{hosting}</Text>
@@ -736,7 +736,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                 </Show>
                 <Show value={company}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
+                        <Text size=TextSize::Detail align=TextAlign::Center>
                             <Icon glyph=ICON_LOCK />
                         </Text>
                         <ListItem grow=1.0>
@@ -842,7 +842,7 @@ fn LinksSection(
             <Show value={revoking}>
                 <Card>
                     <List spacing=Space::Md>
-                        <Text size=TextSize::Lg>"Revoke this link?"</Text>
+                        <Text size=TextSize::Name>"Revoke this link?"</Text>
                         <Text style=TextStyle::CAPTION @test_id={"share.links.revoke.help"}>
                             "Everyone who opened it loses the access it gave them, even a lower access someone gave them here before. The link stops working. This can't be undone."
                         </Text>
@@ -1051,7 +1051,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                                 <Text align=TextAlign::Center>
                                     <Icon glyph=ICON_USER />
                                 </Text>
-                                <Text size=TextSize::Lg>{name}</Text>
+                                <Text size=TextSize::Name>{name}</Text>
                             </List>
                             <Text style=TextStyle::CAPTION>{email}</Text>
                             <Show value={fixed}>|fixed: ReadSignal<String>|
@@ -1060,7 +1060,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                                     align=Align::Center
                                     spacing=Space::Xs
                                 >
-                                    <Text size=TextSize::Sm align=TextAlign::Center>
+                                    <Text size=TextSize::Detail align=TextAlign::Center>
                                         <Icon glyph=ICON_LOCK />
                                     </Text>
                                     <Text style=TextStyle::CAPTION>{fixed}</Text>

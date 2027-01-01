@@ -288,7 +288,7 @@ the snapshot. A test that failed leaves an
 earlier report at its path, so neither reads the reports of a package with a failed test, nor
 any when something else failed (a compile, which may have kept a test from running at all):
 be-tool-verify's failures.rs reads which from the event log. It only reports. Otherwise it is an
-empty directory and nothing runs. `./scripts/ci --reports BASE OUT` sets `monorepo.again` (`-c`) to
+empty directory and nothing runs. `./scripts/ci --reports BASE OUT` sets `monorepo.again`, in a config file, to
 the accepted snapshots the branch changed since its merge base with BASE, so a run after a
 snapshot was accepted, by the author's verify or by CI's autofix, still checks it. The second run's
 action is keyed on the test's code as the first is, so it runs once per build of such a test and

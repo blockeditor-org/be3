@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use be_block_content::{BlockContent, LiveEdit};
+use be_sdk_api::Search;
 use be_type_checklist::{Checklist, ChecklistContent};
 use be_type_example_counter::{Counter, CounterContent};
 use uuid::Uuid;
@@ -261,6 +262,7 @@ mod a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_und
 mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
 mod a_search_answers_the_names_there_are_and_again_as_one_changes;
+mod a_search_finds_a_hit_worse_than_all_that_it_leaves_out;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
 mod a_search_index_is_tried_again_when_the_reason_it_failed_has_passed;
 mod a_search_index_made_before_the_server_has_its_root_is_made_again_without_an_error;
@@ -402,6 +404,7 @@ mod going_to_the_background_waits_for_what_the_lane_holds_up;
 mod history_shows_before_the_names_of_its_versions_come;
 mod kept_edits_that_do_not_open_are_told_once_and_the_block_opens_without_them;
 mod many_blocks_are_indexed_in_few_writes;
+mod moving_a_block_counts_who_may_view_it_then_and_not_before;
 mod names_of_a_workspace_not_kept_offline_are_listed_again_after_a_restart;
 mod names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found;
 mod news_is_taken_by_number;
@@ -2759,11 +2762,10 @@ fn is_listed(entry: Uuid) {
 /// Waits until the table of names finds these for `text`, each block's name after those of its
 /// folders.
 fn finds(text: &str, paths: &[&str]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
         most: 50,
+        ..Search::default()
     };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
         let mut found: Vec<String> = crate::names::found(shared, &ask)
@@ -2778,11 +2780,10 @@ fn finds(text: &str, paths: &[&str]) {
 
 /// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
 fn finds_text(text: &str, blocks: &[Uuid]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
         most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     let mut expected = blocks.to_vec();

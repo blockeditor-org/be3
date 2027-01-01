@@ -785,6 +785,14 @@ impl Serving {
                 });
                 host.emit(&self.app_id, instance, event);
             }
+            Call::ChangesMade { reply, changes } => {
+                let answering = self.answering(instance, reply);
+                let event = ServedEvent::Changes(Changes::Made {
+                    changes,
+                    reply: Box::new(move |made| answering.send(made)),
+                });
+                host.emit(&self.app_id, instance, event);
+            }
             Call::PasteBlocks {
                 reply,
                 blocks,
@@ -866,6 +874,17 @@ impl Serving {
                         })
                     }));
                 });
+            }
+            Call::CountGaining {
+                reply,
+                blocks,
+                place,
+            } => {
+                if be_host_stack::gains_nobody(&blocks, place) {
+                    return self.answer_now(reply, Ok(0));
+                }
+                let counted = be_host_stack::calls::count_gaining(blocks, place);
+                self.answering(instance, reply).send_once(counted);
             }
             Call::ListAccess { reply, block } => {
                 let answering = self.answering(instance, reply);

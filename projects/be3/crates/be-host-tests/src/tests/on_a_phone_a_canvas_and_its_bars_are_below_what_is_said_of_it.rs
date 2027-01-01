@@ -7,15 +7,7 @@ fn on_a_phone_a_canvas_and_its_bars_are_below_what_is_said_of_it() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.dock");
-    let menu = row_menu(&mut host, "Canvas");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied
-        .split_whitespace()
-        .last()
-        .expect("its link is copied")
-        .to_owned();
+    let url = link_of(&mut host, "Canvas");
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text(&format!(" {url}"));

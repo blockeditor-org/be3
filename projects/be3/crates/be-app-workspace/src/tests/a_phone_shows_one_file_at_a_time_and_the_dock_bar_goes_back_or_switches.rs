@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{Key, KeyChord, Modifiers};
-use be_sdk_beui::{ActionOf, InteractionMode, MenuAction, MenuEntry, TopBar, ViewState};
+use be_sdk_beui::{ActionOf, BlockInfo, MenuAction, MenuEntry, TopBar, ViewState};
 
 use super::*;
 
@@ -123,7 +123,6 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
         .expect("the block is on show")
         .child;
     fixture.test.report_children(|placement, status| {
-        status.interaction = InteractionMode::Live;
         if placement.child == child {
             status.frame = ViewState {
                 actions: vec![be_sdk_beui::be_sdk::Action {
@@ -165,6 +164,8 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
         "the dock bar's menu is the block's own, and picking from it reaches the block"
     );
 
+    let info = BlockInfo::new(second, SHOWN_TYPE, BlockParent::Unfiled);
+    fixture.test.store().add_block(info);
     let go_to = KeyChord::new(Key::K, Modifiers::CTRL);
     assert!(fixture.test.intercepted_keys().contains(&go_to));
     details(&mut fixture, second);

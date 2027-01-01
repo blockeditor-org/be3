@@ -18,7 +18,7 @@ fn ctrl_z_in_a_text_field_is_left_to_the_field() {
             </Root>
         }
     })
-    .with_top_bar(false);
+    .with_top_bar();
     test.set_histories([(
         block,
         BlockHistory {

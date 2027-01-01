@@ -12,8 +12,6 @@ fn a_dock_run_again_with_its_bodies_where_they_were_settles_nothing() {
             editor: EditorInstanceId(1),
             name: "Session".to_owned(),
             preview: false,
-            pan_and_zoom: false,
-            pan: be_wasm_stack_api::PanMode::TwoFinger,
             shows: Uuid::nil(),
             hosts_windows: false,
         };

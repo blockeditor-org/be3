@@ -27,7 +27,7 @@ use beui_view::types::icons::{
 use beui_view::types::{Align, Direction};
 
 const INDENT: Space = Space::Lg;
-const CHEVRON_RADIUS: Radius = Radius::Sm;
+const CHEVRON_RADIUS: Radius = Radius::Inner;
 const SPACING: Space = Space::Sm;
 /// Between two compact rows.
 const GAP: Space = Space::Xs2;
@@ -106,14 +106,14 @@ fn metrics(size: TreeSize) -> Metrics {
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
-            glyph: TextSize::Xs,
+            glyph: TextSize::Small,
         },
         TreeSize::Comfortable => Metrics {
             row: COMFORTABLE_ROW,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
-            glyph: TextSize::Lg,
+            glyph: TextSize::Name,
         },
     }
 }
@@ -123,7 +123,8 @@ fn metrics(size: TreeSize) -> Metrics {
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
 /// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
-/// one `size`, by the main pointer where the caller names none.
+/// one `size`, by the main pointer where the caller names none. With no `on_expand` all of it stays
+/// open, and its rows have no room for a chevron.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -154,6 +155,7 @@ where
     });
     let height = use_text_room(create_memo(move || sized.get().row));
     provide_context(Within { size, row: height });
+    let expands = !on_expand.is_empty();
     let row_size = create_memo(move || height.get().px() + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.
     let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));
@@ -163,7 +165,7 @@ where
                 let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                 view! {
                     <Frame padding={margin}>
-                        <TreeRow handle named sized height leading content />
+                        <TreeRow handle named sized height expands leading content />
                     </Frame>
                 }
             }</unstyled::CollectionEntry>
@@ -226,6 +228,7 @@ fn TreeRow<K>(
     named: Memo<String>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
+    expands: bool,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -254,8 +257,8 @@ where
             <LeadingAnd leading={lead()}>
                 <RenameField
                     @test_id={part_id(named, "rename")}
-                    height={move || Size::Custom(height.get().px() - 2.0 * OUTLINE_WIDTH.px())}
-                    padding={Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px())}
+                    height={height}
+                    padding=PADDING_HORIZONTAL
                 />
             </LeadingAnd>
         }
@@ -287,16 +290,21 @@ where
             }
         }
     };
+    let indent = match expands {
+        true => view! {
+            <Chevron depth marked={buries_current} sized height named={part_id(named, "chevron")} />
+        },
+        false => {
+            let width = create_memo(move || Size::Custom(depth.get() as f32 * sized.get().indent));
+            view! {
+                <Frame width />
+            }
+        }
+    };
     view! {
         <Frame height={height}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <Chevron
-                    depth
-                    marked={buries_current}
-                    sized
-                    height
-                    named={part_id(named, "chevron")}
-                />
+                {indent}
                 <ListItem grow=1.0>
                     <Frame
                         @test_id={part_id(named, "row")}
@@ -304,7 +312,7 @@ where
                         fill={fill}
                         border={border}
                         focus={focused}
-                        radius=Radius::Md
+                        radius=Radius::Row
                         padding={Padding::horizontal(PADDING_HORIZONTAL)}
                     >
                         {body}

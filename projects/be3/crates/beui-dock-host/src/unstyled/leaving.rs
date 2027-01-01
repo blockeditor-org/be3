@@ -16,8 +16,6 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
         })
     });
     let left = create_signal(None::<Entry>);
-    let own = dock.shows_through(dock.floats(leaf));
-    let grouped = dock.shows_through(false);
     let stays = create_memo(move || {
         let left = left.get()?;
         // One closed or taken elsewhere has nothing to stay for. The first link followed in a tab
@@ -31,14 +29,10 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
         });
         let held = held?;
         let seen = active.map_or_else(Vec::new, |active| dock.entry_shows(active));
-        // Behind one on no plate the one that opens would show. A group's panes are no window's own.
-        let through = match held {
-            Entry::Tab(_) => own,
-            Entry::Group(_) => grouped,
-        };
+        // Behind one on no plate the one that opens would show.
         let shows = dock.entry_shows(held);
         let mut shows = shows.into_iter();
-        let ends = shows.any(|tab| seen.contains(&tab) || dock.is_bare(through, Some(tab)));
+        let ends = shows.any(|tab| seen.contains(&tab) || dock.is_bare(Some(tab)));
         (!ends).then_some(held)
     });
     let opens = create_memo(move || {

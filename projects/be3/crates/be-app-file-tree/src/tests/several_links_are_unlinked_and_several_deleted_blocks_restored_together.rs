@@ -25,6 +25,7 @@ fn several_links_are_unlinked_and_several_deleted_blocks_restored_together() {
     fixture.asked();
     fixture.open_menu(links[0].id);
     assert!(!fixture.offers("Restore"), "nothing here is deleted");
+    fixture.click_item("More");
     fixture.click_item("Unlink");
     let unlinked = |block: &BlockInfo| {
         (

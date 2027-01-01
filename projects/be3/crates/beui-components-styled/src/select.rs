@@ -1,16 +1,18 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::frame::{Frame, Radius};
+use crate::text_input::field_fill;
 use beui_view::types::Overflow;
 
 use crate::choice::{MARK_BOX, RadioMark};
 use crate::form::in_form;
 use crate::list::List;
 use crate::material::PanelFace;
+use crate::material::unavailable;
 use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::{SearchField, highlight};
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
-use crate::theme::{field_border, use_tap_height, use_theme};
+use crate::theme::use_tap_height;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -104,26 +106,11 @@ fn TriggerFace(
         title if title.is_empty() => label_text.get(),
         title => format!("{title}: {}", label_text.get()),
     });
-    let theme = use_theme();
-    let border = create_memo(move || {
-        Some(Border::new(field_border(
-            &theme,
-            disabled.get(),
-            focused.get(),
-            hovered.get(),
-        )))
-    });
-    let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::Surface,
-        false => ColorRole::Control,
-    });
-    let text_color = create_memo(move || match disabled.get() || empty.get() {
+    let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
+    let (arrow_color, strength) = unavailable(disabled, || TextColor::Default);
+    let text_color = create_memo(move || match empty.get() {
         true => TextColor::Muted,
-        false => TextColor::Default,
-    });
-    let arrow_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
+        false => arrow_color.get(),
     });
     let place = Placed::here();
     let height = use_text_room(Size::Control);
@@ -149,29 +136,35 @@ fn TriggerFace(
         Align2::new(Align::Stretch, Align::Center),
         Align2::STRETCH,
     );
-    let style = upright_or(place, TextStyle::new().size(TextSize::Xs), TextStyle::new());
+    let style = upright_or(
+        place,
+        TextStyle::new().size(TextSize::Small),
+        TextStyle::new(),
+    );
     let text_align = upright_or(place, Some(TextAlign::Center), Some(TextAlign::Start));
     // As wide as the field over its arrow too, which cuts it short.
     let across = upright_or(place, Some(Align::Stretch), None);
     let grow = upright_or(place, 0.0, 1.0);
     let field = view! {
-        <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
-            <Frame height align={inner} fill={fill} border={border} radius=Radius::Md padding>
-                <List direction align=Align::Center spacing>
-                    <ListItem grow align={across}>
-                        <Text
-                            style
-                            color={text_color}
-                            align={text_align}
-                            overflow=Overflow::Ellipsis
-                        >
-                            {label_text}
+        <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Control>
+            <Frame height align={inner} fill={fill} radius=Radius::Control padding>
+                <Frame opacity={strength}>
+                    <List direction align=Align::Center spacing>
+                        <ListItem grow align={across}>
+                            <Text
+                                style
+                                color={text_color}
+                                align={text_align}
+                                overflow=Overflow::Ellipsis
+                            >
+                                {label_text}
+                            </Text>
+                        </ListItem>
+                        <Text color={arrow_color} align=TextAlign::Center>
+                            <Icon glyph=ICON_CHEVRON_DOWN />
                         </Text>
-                    </ListItem>
-                    <Text color={arrow_color} align=TextAlign::Center>
-                        <Icon glyph=ICON_CHEVRON_DOWN />
-                    </Text>
-                </List>
+                    </List>
+                </Frame>
             </Frame>
         </Frame>
     };
@@ -191,7 +184,7 @@ fn SelectOption(key: u64) -> NodeId {
             view! {
                 <Frame
                     fill={move || highlight(highlighted.get())}
-                    radius=Radius::Md
+                    radius=Radius::Row
                     height={use_tap_height()}
                     align={Align2::new(Align::Stretch, Align::Center)}
                     padding={Padding::symmetric(PADDING_HORIZONTAL, OPTION_PADDING_VERTICAL)}
@@ -262,7 +255,7 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
         <PanelFace
             @test_id="select.list"
             width={move || Length::Size(Size::Custom(width.get()))}
-            radius=Radius::Md
+            radius=Radius::Card
             padding=POPUP_PADDING
         >
             <SelectList popup />

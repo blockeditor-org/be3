@@ -247,7 +247,7 @@ impl ModuleRunner {
                     size: region.rect.size() * ratio,
                     scale_factor: region.scale_factor,
                     ratio,
-                    spec: region.spec,
+                    frame: region.frame,
                     docked: region.docked,
                     fit: region.fit,
                     insets: Sides::new(
@@ -828,6 +828,7 @@ impl ModuleRunner {
                 glyph: action.glyph.clone().unwrap_or_default(),
                 shortcut: action.shortcut,
                 enabled: action.enabled,
+                why: action.why.clone(),
                 checked: action.checked,
                 live: action.live,
             });
@@ -873,7 +874,6 @@ impl ModuleRunner {
             None => held.clear(),
         }
         let anchored = escaped::report(held, region.view.id, ratio);
-        let backdrop = backdrop.filter(|_| !report.shows_through);
         // From the corner of what is drawn of it.
         let effects: Vec<EffectSlab> = (report.effects.into_iter())
             .map(|slab| slab.scaled(ratio.recip()).translated(-region.visible))
@@ -899,7 +899,6 @@ impl ModuleRunner {
             floating_painted: report.floating_painted.into_iter().map(to_region).collect(),
             marks: report.marks.into_iter().map(to_region).collect(),
             marks_painted: report.marks_painted.into_iter().map(to_region).collect(),
-            drawing: report.drawing.into_iter().map(to_region).collect(),
             claims: report
                 .claims
                 .into_iter()
@@ -924,6 +923,7 @@ impl ModuleRunner {
             backdrop,
             loading: report.loading,
             failed: report.failed,
+            empty: report.empty,
             effects,
             ..Frame::default()
         }

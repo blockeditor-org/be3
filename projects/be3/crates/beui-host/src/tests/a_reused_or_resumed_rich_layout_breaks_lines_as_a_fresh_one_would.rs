@@ -51,7 +51,10 @@ fn a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would() {
         (seed >> 33) as usize % below
     };
     let style = SpanStyle::new(FontId::proportional(14.0), Color32::WHITE);
-    let bold = SpanStyle::new(FontId::proportional(14.0).bold(true), Color32::WHITE);
+    let bold = SpanStyle::new(
+        FontId::proportional(14.0).weight(Weight::Bold),
+        Color32::WHITE,
+    );
     let mut texts: Vec<String> = (0..40)
         .map(|_| WORDS[next(WORDS.len())].to_owned())
         .collect();

@@ -3,7 +3,9 @@
 A row that does something when it is pressed is a styled `ActionRow`: a button
 shaped as a row. A row that is chosen among others is an item of a
 `Collection`. There is no third component between them, as `ListRow` was, and
-no `SettingsLink`.
+no `SettingsLink`. Rows that act laid out beside each other, as tiles, are
+`ActionGridRow`s in an `ActionGrid`: the same row, whose grid does what none of
+them can alone.
 
 ## Why
 
@@ -27,6 +29,11 @@ no `SettingsLink`.
   screen reader does not find it. The wrapper is a component of its own rather
   than a prop of `ActionRow`, so that a name given to the row (`@test_id`)
   names the button.
+- Tiles are one Tab stop that the arrows walk as they lie, which takes a
+  component around them all: a Tab stop each would put a dozen presses of Tab
+  before what comes after. A press on one leaves the keyboard where it is, in
+  the name typed above them, or a phone's would start to close under the finger.
+  An `ActionRow` by itself takes the focus it is pressed with, as any button.
 
 ## Rejected
 

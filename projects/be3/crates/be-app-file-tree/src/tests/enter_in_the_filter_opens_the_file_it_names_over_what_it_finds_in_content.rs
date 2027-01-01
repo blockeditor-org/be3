@@ -55,9 +55,7 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
     fixture.host.set_search(
         Search {
             text: "note".to_owned(),
-            within: None,
-            types: Vec::new(),
-            most: 50,
+            ..Search::default()
         },
         SearchResults {
             searched: true,

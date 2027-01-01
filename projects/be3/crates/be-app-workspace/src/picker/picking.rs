@@ -106,6 +106,7 @@ impl Picker {
         match &held.filter.purpose {
             PickPurpose::Put => Some(held.parent),
             PickPurpose::New(place) => Some(*place),
+            PickPurpose::Move(_) => None,
             // It is told the document shown, not where that lies.
             PickPurpose::GoTo { place, .. } => {
                 let folder = self.folder_from(place.block())?;
@@ -124,6 +125,7 @@ impl Picker {
                 matches!(place, BlockParent::Block(_)) || self.my_files().is_some()
             }),
             PickPurpose::Put | PickPurpose::New(_) => held.page.panel != Panel::Link,
+            PickPurpose::Move(_) => false,
         }
     }
 
@@ -145,10 +147,14 @@ impl Picker {
         Some(None)
     }
 
-    /// The block `parent` names and those it lies in, as far as they are known.
-    pub(crate) fn above(&self, parent: BlockParent) -> Vec<Uuid> {
+    /// The block that something found goes into and those that lies in, as far as they are known:
+    /// none of them may go there. None where what is found is gone to.
+    pub(crate) fn above(&self, held: &Pick) -> Vec<Uuid> {
         let mut above = Vec::new();
-        let mut at = parent.block();
+        let mut at = match held.filter.purpose {
+            PickPurpose::GoTo { .. } | PickPurpose::Move(_) => None,
+            PickPurpose::Put | PickPurpose::New(_) => self.place(held).and_then(BlockParent::block),
+        };
         while let Some(id) = at.filter(|id| !above.contains(id)) {
             above.push(id);
             let info = self.info(id);
@@ -176,12 +182,21 @@ impl Picker {
             || self.editor.info(id).get().is_some()
     }
 
+    /// Whether what holds each hit is known, which show together.
+    pub(crate) fn knows_hits(&self, found: &SearchResults) -> bool {
+        found.hits.iter().all(|hit| self.known(hit.block_id))
+    }
+
     fn watched(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {
         self.editor.blocks(query).get()
     }
 
     /// Whether what `held` opens with is known: where it makes, and what it lists.
     pub(crate) fn listed(&self, held: &Pick) -> bool {
+        if let PickPurpose::Move(moved) = &held.filter.purpose {
+            let places = self.editor.search(self.search_places(moved));
+            return places.get().is_some();
+        }
         let place = self.place(held);
         let named = place.is_some_and(|place| place.block().is_none_or(|it| self.known(it)));
         let search = self.search(held);
@@ -270,10 +285,22 @@ impl Picker {
             if let PickPurpose::GoTo { .. } = held.filter.purpose {
                 held.place = untrack(|| self.place(&held)).or(Some(BlockParent::Unfiled));
             }
-            if let Some(error) = self.out_of_reach(&held) {
-                held.error = Some(error);
-                return self.resolve(PickOutcome::Open(Box::new(held)));
+        }
+        let into = match (&action, &held.filter.purpose) {
+            (PickAction::Choose(place), PickPurpose::Move(_)) => Some(place.id),
+            (PickAction::Choose(_), PickPurpose::New(_))
+            | (PickAction::Import | PickAction::CopyTemplate(_) | PickAction::Make(_), _) => {
+                match (held.place, held.created_parent()) {
+                    (Some(BlockParent::Block(into)), _) | (_, BlockParent::Block(into)) => {
+                        Some(into)
+                    }
+                    _ => None,
+                }
             }
+            _ => None,
+        };
+        if into.is_some_and(|into| self.refuses(&held, into)) {
+            return;
         }
         // A kind made of a file asks for the file at once, as an import does, and takes no other.
         let row = match &action {
@@ -358,18 +385,38 @@ impl Picker {
         }
     }
 
-    /// Why nothing can be made where the pick puts it: offline, a block goes into a container by
-    /// changing the container's content, which this device must hold.
-    fn out_of_reach(&self, held: &Pick) -> Option<PickError> {
-        let container = match (held.place, held.created_parent()) {
-            (Some(BlockParent::Block(container)), _) | (_, BlockParent::Block(container)) => {
-                container
-            }
-            _ => return None,
+    /// Whether nothing can be added to `container`, which the page then says.
+    pub(crate) fn refuses(&self, held: &Pick, container: Uuid) -> bool {
+        let Some(error) = untrack(|| self.refusal(held, container)) else {
+            return false;
         };
-        let info = self.info(container)?;
+        let mut held = held.clone();
+        held.error = Some(error);
+        self.resolve(PickOutcome::Open(Box::new(held)));
+        true
+    }
+
+    /// Why nothing can be added to `container`: it was deleted or may no longer be changed, or
+    /// offline this device does not hold it, whose content a block goes into it by.
+    fn refusal(&self, held: &Pick, container: Uuid) -> Option<PickError> {
+        let Some(info) = self.info(container) else {
+            let told = held.place.is_some() || matches!(held.filter.purpose, PickPurpose::Move(_));
+            let gone = self.watched(BlockQuery::Block(container));
+            let gone = told && gone.is_ok_and(|it| it.is_empty());
+            return gone.then(|| {
+                let says = "It was deleted, or you can no longer open it.";
+                PickError::refused("Can't add here", says)
+            });
+        };
+        let name = info.name().unwrap_or_else(|| "This folder".to_owned());
+        if info.deleted || !info.access.can_edit() {
+            let says = match info.deleted {
+                true => format!("{name} was deleted."),
+                false => format!("You can no longer add to {name}."),
+            };
+            return Some(PickError::refused("Can't add here", says));
+        }
         info.out_of_reach.then(|| {
-            let name = info.name().unwrap_or_else(|| "This folder".to_owned());
             PickError::refused(
                 "Can't add here while offline",
                 format!(

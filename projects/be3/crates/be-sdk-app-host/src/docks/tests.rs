@@ -76,6 +76,7 @@ fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
                 glyph: String::new(),
                 closable: true,
                 adds: false,
+                may_rename: false,
                 back_closes: true,
                 path: Vec::new(),
                 unread: 0,
@@ -146,7 +147,6 @@ fn nested() -> Docks {
             tab: 100,
             block: OUTER_BLOCK,
         }],
-        None,
     );
     let laid_out = |instance, tabs| {
         let mut owned = OwnedTree::default();
@@ -162,7 +162,6 @@ fn nested() -> Docks {
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
     docks.heard("inner", vec![declare(INNER, Some(inner()))]);
     docks
@@ -262,8 +261,6 @@ mod a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab;
 mod a_docked_child_that_declares_nothing_stays_a_plain_child;
 mod a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it;
 mod a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own;
-mod a_frame_childs_bars_lie_over_the_page_and_its_placers_bands_stay;
-mod a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back;
 mod a_layout_tree_reaches_each_root_that_shows_it_and_comes_back_changed;
 mod a_nested_dock_reaches_the_root_spliced_into_its_placers;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed;

@@ -325,9 +325,9 @@ pub const fn has_glass(kind: ThemeKind) -> bool {
 }
 
 /// The brightest a dark theme's glass that is written on gets over any page, and the darkest a
-/// light one's does.
+/// light one's does, with a control's fill seen through on it and another on that.
 const DARK_AT_MOST: f32 = 0.157;
-const LIGHT_AT_LEAST: f32 = 0.39;
+const LIGHT_AT_LEAST: f32 = 0.357;
 /// The least contrast text may have to be read, and an icon to be seen (WCAG's AA).
 pub const READABLE: f32 = 4.5;
 pub const SEEN: f32 = 3.0;
@@ -378,7 +378,7 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// where the panel is not glass.
 #[component]
 pub(crate) fn PanelFace(
-    #[prop(default = Radius::Lg)] radius: Prop<Radius>,
+    #[prop(default = Radius::Panel)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
     #[prop(default = Beak::new())] pointer: Beak,
@@ -393,7 +393,7 @@ pub(crate) fn PanelFace(
         <Pane
             @node_ref={&pointer.frame(BEAK)}
             material=Material::Panel
-            border={Border::DEFAULT}
+            border=Border::EDGE
             corners=CornerSet::ALL
             radius
             padding
@@ -445,7 +445,7 @@ pub(crate) fn PanelCover(
         true => Material::Panel.fill(false),
         false => ColorRole::None,
     });
-    let (fill, _, outline) = filled(role, border, theme);
+    let (fill, _, outline) = filled(role, false, border, theme);
     let glass = matches!(Ground::here(), Ground::Panel);
     let effect = Prop::dynamic(move || {
         (glass && has_glass(theme.kind.get())).then_some(Effect {
@@ -501,7 +501,7 @@ pub fn Pane(
         material => material.fill(hover.get()),
     });
     let around = fill.clone();
-    let (fill, palette, border) = filled(fill, border, theme);
+    let (fill, palette, border) = filled(fill, false, border, theme);
     let effect = Prop::dynamic(move || {
         if solid.get() {
             return None;

@@ -62,8 +62,20 @@ document. The picker makes a folder itself, empty, where an import would land (`
 making one opens nothing and the files name it in place. The files are also how a person fills one:
 its rows, and blocks carried in from a tab, a card or another page of the files, drop into a
 folder's row, among the rows of one and on the page itself (carried in, moved, or linked with the
-link modifier, or copied), and a row's menu renames it in place. A row dropped at a
+link modifier, or copied; beneath what is carried it says where it goes and how many people gain
+access), and a row's menu renames it in place, or on a narrow dock in a panel. A tab's title is
+renamed in place too, by a double click or F2 (`BlockTab`, be-sdk-shell). A row dropped at a
 pane's edge or in a row of tabs opens there, a container as its page.
+
+What the files do to a block is in one menu (`root/menu.rs`), the same from a row, a tile and a
+right click: Rename, Move and Share, then what is for it now, More with the rest, and Delete. Its
+page's More (`container_menu` in `root/bar.rs`) and a phone's File details (be-app-workspace's
+`phone.rs`) have its head and Delete, but not yet what it has under More
+(projects/be3/plans/files_pages.md). What each offers of a block, and why not now, is said once, by
+`MenuBlock`, `movable` and `deletable` (be-sdk-beui's `block_menu.rs`): a workspace has no Move and
+My files no Delete. What was
+moved, deleted or renamed is told with Undo beside it, which goes through the view's history
+(`root/history.rs`); the name a new block is given at once is not told.
 
 New, and what else is done in the page as a whole, is in the dock's bar and its More
 (be-app-file-tree's `root/bar.rs`). The View menu there, and nowhere else, lists the page's children as a

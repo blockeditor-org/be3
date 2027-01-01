@@ -1,5 +1,5 @@
 use crate::actions::{
-    Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
+    Action, MenuNode, action_checked, action_detail, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
 use crate::back_slide::{BackSlideApi, PageMove};
@@ -199,6 +199,7 @@ pub fn MenuItem(
     let label = action_label(action.as_ref(), label);
     let glyph = action_glyph(action.as_ref(), glyph);
     let disabled = action_disabled(action.as_ref(), disabled);
+    let detail = action_detail(action.as_ref(), detail);
     let checked = action_checked(action.as_ref(), checked);
     let radio = radio || action.as_ref().is_some_and(Action::is_radio);
     let shortcut = match (&shortcut, action.as_ref().and_then(Action::shortcut_label)) {
@@ -1546,10 +1547,17 @@ fn first_focus(state: MenuContentRoot, focus_first: bool) -> Focus {
         return Focus::Row(index);
     }
     let stops = Stops::of(state);
-    stops
-        .stops
-        .iter()
-        .find(|stop| **stop != Focus::Back)
+    // A note does nothing when pressed: the keys reach it from the first row that does.
+    let notes = |stop: &Focus| match stop {
+        Focus::Row(index) => items
+            .get(*index)
+            .is_some_and(|item| item.kind == Kind::Note),
+        _ => false,
+    };
+    let after_back = || stops.stops.iter().filter(|stop| **stop != Focus::Back);
+    after_back()
+        .find(|stop| !notes(stop))
+        .or_else(|| after_back().next())
         .or(stops.stops.first())
         .copied()
         .unwrap_or(Focus::Root)

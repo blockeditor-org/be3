@@ -141,7 +141,10 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   not finished yet, opened by `Peer::refresh_contacts`), the organization's
   administrators learned, or an escrow wrap taken (`settle_escrowed`). Each
   opening goes through `KeyBook::on_opened`, which does what `keys_changed` does
-  and tells `Event::KeysChanged` on the connection. The worker then reads its locked nodes again with one `learn`, and
+  and tells `Event::KeysChanged` on the connection. So does the end of what holds
+  back every seal under a log that is behind a lowering this device made
+  (`KeyBook::awaiting`): the write answered or lost, a read that answers for it, or
+  a log that holds it noted. The worker then reads its locked nodes again with one `learn`, and
   `Replicas::unlock` opens again each replica found locked that loses nothing by
   it (one with unsealed edits reads again on its next read); a read that keys
   arrived during (`Peer::arrivals`) reads again rather than lock. A submission

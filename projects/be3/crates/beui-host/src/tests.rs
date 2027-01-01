@@ -7,7 +7,7 @@ use crate::native::*;
 use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::primitives::Offset;
 use crate::reactive::Painter;
-use crate::{CanvasView, FontId};
+use crate::{CanvasView, FontId, Weight};
 use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
@@ -39,6 +39,7 @@ mod a_block_a_text_ends_in_is_selected_by_a_press_below_it;
 mod a_block_in_a_text_is_removed_by_a_second_backspace_and_taken_whole_by_a_selection;
 mod a_block_in_a_text_says_its_name_and_more_in_its_menu_and_a_right_click_selects_it;
 mod a_blocking_window_of_its_own_is_left_out_of_the_cover_its_window_reports;
+mod a_blocks_long_name_is_cut_in_its_toolbar_and_the_keys_start_its_menu_after_it;
 mod a_break_in_rich_text_ends_the_line_but_holds_no_bytes;
 mod a_button_hidden_while_hovered_is_not_hovered_when_it_comes_back;
 mod a_button_is_not_held_under_the_sheet_it_opened;
@@ -77,6 +78,7 @@ mod a_carried_item_in_a_zoomed_canvas_floats_at_the_size_it_shows;
 mod a_carried_item_its_scroll_cuts_is_drawn_whole_and_put_down_only_at_home;
 mod a_carried_item_names_the_block_in_it;
 mod a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once;
+mod a_carry_can_say_beneath_what_is_carried_what_a_release_would_do;
 mod a_carry_held_just_above_what_covers_a_scrolls_edge_scrolls_it;
 mod a_carry_lifted_by_the_keyboard_steps_between_its_places_and_says_where_it_is;
 mod a_carry_lifted_for_a_pressing_finger_follows_that_finger_not_the_mouse;
@@ -149,6 +151,8 @@ mod a_context_menu_too_long_for_the_window_stays_inside_it_and_scrolls;
 mod a_context_menu_without_a_layer_space_stays_in_its_window;
 mod a_control_in_a_collections_entry_keeps_its_press_from_the_entry;
 mod a_control_is_told_what_can_be_focused_in_a_layer_not_shown;
+mod a_control_on_another_is_seen_and_what_is_written_on_it_can_be_read;
+mod a_control_pointed_at_and_one_pressed_are_told_from_one_at_rest_on_e_paper;
 mod a_copyable_text_input_copies_from_its_button_without_selecting;
 mod a_covering_picture_paints_only_the_part_inside_its_frame;
 mod a_crowded_dock_tab_bar_scrolls_rather_than_spilling;
@@ -197,13 +201,14 @@ mod a_dock_dialog_over_a_hidden_tab_is_built_when_the_tab_is_shown;
 mod a_dock_document_opened_in_place_keeps_its_tab_and_rebuilds_only_for_another_document;
 mod a_dock_inside_a_dock_tab_joins_it_as_a_locked_group;
 mod a_dock_kept_hidden_lets_its_tab_go_and_joins_again_when_shown;
-mod a_dock_of_a_stage_a_chrome_pane_and_titles_builds_what_its_long_form_does;
+mod a_dock_of_a_stage_a_side_pane_and_titles_builds_what_its_long_form_does;
 mod a_dock_splitter_stays_above_the_embeds_beside_it;
 mod a_dock_stacked_by_narrowing_it_leaves_the_hidden_panel_unplaced;
 mod a_dock_tab_dropped_where_no_window_is_opens_a_window_at_the_pointer;
 mod a_dock_tab_floated_into_a_window_its_host_focuses_takes_the_keyboard_with_it;
 mod a_dock_tab_hidden_behind_another_is_paused_and_kept;
 mod a_dock_tab_in_a_window_opens_its_menu_over_the_window;
+mod a_dock_tab_is_named_in_its_place;
 mod a_dock_tab_made_fullscreen_from_inside_covers_only_its_display;
 mod a_dock_tab_moved_into_a_window_reads_the_scale_of_its_windows_display;
 mod a_dock_tab_over_a_locked_area_is_offered_no_place_there_and_goes_home;
@@ -278,6 +283,7 @@ mod a_field_built_since_a_copy_leaves_what_was_copied_on_offer;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
 mod a_field_flicked_by_a_finger_coasts_until_it_is_pressed;
 mod a_field_left_while_a_pane_shows_what_it_left_takes_the_keyboard_from_what_was_given_it;
+mod a_field_that_cannot_be_used_is_drawn_fainter;
 mod a_field_with_a_handle_leaves_the_docks_bar_over_it_its_presses;
 mod a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it;
 mod a_filtered_list_that_reveals_its_highlight_settles_with_it_in_view;
@@ -1010,6 +1016,7 @@ mod a_tree_builds_only_the_rows_in_view_however_many_it_has;
 mod a_tree_row_decides_which_part_of_it_is_clickable;
 mod a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_it_too;
 mod a_tree_selects_the_row_last_chosen_or_made_current;
+mod a_tree_that_hears_of_no_expanding_stays_open;
 mod a_turned_and_scaled_stroke_reaches_a_painting_turned_and_scaled_once;
 mod a_two_finger_drag_on_the_simulated_trackpad_scrolls_smoothly;
 mod a_typed_paste_types_the_clipboard_key_by_key;
@@ -1734,8 +1741,11 @@ mod what_is_paused_asks_for_no_frames_and_goes_on_after;
 mod what_is_typed_before_a_group_never_shown_is_seen_reaches_its_page_once_it_is;
 mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
 mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
+mod what_is_written_on_a_control_that_lies_on_another_on_a_panel_can_be_read;
+mod what_is_written_on_a_panels_controls_can_be_read_over_any_page;
 mod what_lies_on_a_chosen_or_pressed_fill_turns_on_e_paper_alone;
 mod what_lies_on_a_frame_is_drawn_in_the_innermost_palette_and_a_layer_in_none;
+mod what_lies_on_a_panel_is_seen_through_with_glass_and_without;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
@@ -1871,7 +1881,7 @@ pub(crate) fn Area(
             on_widget_open
             on_submit
             geometry={styled::text_area_geometry(
-                styled::TextSize::Base,
+                styled::TextSize::Body,
                 styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
             )}
             document={styled::use_document_geometry()}
@@ -1907,12 +1917,15 @@ pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {
 fn highlights(harness: &mut Harness) -> Vec<f32> {
     let output = harness.frame(Vec::new());
     let theme = styled::Theme::DARK;
+    let hovers = &[theme.hover, theme.on_panel_hover][..];
     let shapes = output.main().shapes();
     let filled = shapes.iter().filter_map(|shape| match shape {
         crate::native::Shape::Rect { rect, color, .. }
-            if [theme.hover, theme.picked, theme.picked_hover].contains(color) =>
+            if [hovers, &[theme.picked, theme.picked_hover]]
+                .concat()
+                .contains(color) =>
         {
-            assert_eq!(*color, theme.hover);
+            assert!(hovers.contains(color));
             Some(rect.center().y)
         }
         _ => None,
@@ -3770,16 +3783,22 @@ use crate::dock::TabId;
 use crate::dock::dock_opening;
 use crate::dock::{DockDialog, DockPane, DockTab};
 use crate::native::Document;
+use crate::painter::Shape;
 use crate::primitives::{Backdrop, Interactive};
 use crate::styled::Fullscreen;
+use crate::styled::theme::Theme;
+use crate::styled::{ButtonRole, Dialog, ThemeProvider};
 use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
+use be_lib_glass_look::GlassStain;
 use be_lib_glass_look::{GlassLook, GlassSide, NAME, ONLY};
 use be_lib_window_system::app::SafeArea;
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
+use beui_core::painting::{Punches, painting};
+use styled::material::{Material, READABLE, held};
 
 fn nested() -> Document {
     build_node(move || {
@@ -5736,4 +5755,20 @@ impl Harness {
         }
         panic!("`{test_id}` slides out");
     }
+}
+
+const SIZE: Vec2 = vec2(520.0, 620.0);
+/// `fill` over an opaque `ground`.
+fn over(fill: Color32, ground: Color32) -> Color32 {
+    let [red, green, blue, alpha] = fill.to_array();
+    let alpha = f32::from(alpha) / 255.0;
+    let mixed = |fill: u8, ground: u8| {
+        (f32::from(fill) * alpha + f32::from(ground) * (1.0 - alpha)).round() as u8
+    };
+    let [under_red, under_green, under_blue, _] = ground.to_array();
+    Color32::from_rgb(
+        mixed(red, under_red),
+        mixed(green, under_green),
+        mixed(blue, under_blue),
+    )
 }

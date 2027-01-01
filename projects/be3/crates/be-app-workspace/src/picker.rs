@@ -3,6 +3,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{Editor, OpenPicker};
 mod model;
 mod picking;
+pub(crate) mod places;
 mod rows;
 mod view;
 

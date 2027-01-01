@@ -19,6 +19,7 @@ mod an_svg_of_only_text_draws_its_letters;
 mod an_xpm_pixmap_loads_as_an_image;
 mod locales_are_tried_from_the_most_specific;
 mod png_and_svg_icons_load_as_images;
+mod the_bundled_inter_is_found_by_its_name;
 mod the_data_home_shadows_the_system_entries;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);

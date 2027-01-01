@@ -43,6 +43,7 @@ fn typing_goes_on_while_the_server_is_asked_about_its_block() {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let _kept = thumbnails::keep(typed, header, Vec::new(), b"a picture".to_vec());
     types_on();

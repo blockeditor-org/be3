@@ -173,6 +173,7 @@ mod a_tab_carried_as_its_app_or_the_workspace_stops_is_back_in_its_bar;
 mod a_tab_carried_onto_a_further_display_floats_there;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it;
 mod a_tab_dragged_over_the_panes_lays_out_only_tool_bars_until_it_is_dropped;
+mod a_tab_is_named_in_its_place;
 mod a_tab_keeps_its_view_through_a_resize;
 mod a_tab_of_two_documents_is_back_after_a_restart;
 mod a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it;
@@ -356,6 +357,7 @@ mod on_a_phone_rename_is_first_in_more_and_opens_a_sheet;
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
 mod on_a_phone_short_swipes_that_slow_down_go_through_the_documents;
 mod on_a_phone_swiping_a_canvas_tool_bar_presses_none_of_its_buttons;
+mod on_a_phone_the_export_dialog_stacks_its_actions_in_its_sheet;
 mod on_a_phone_the_files_and_settings_run_on_beneath_the_bar;
 mod on_a_phone_the_files_are_under_whatever_the_app_opens_on;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
@@ -364,6 +366,7 @@ mod on_a_phone_the_format_bar_floats_above_the_keyboard;
 mod on_a_phone_the_performance_panel_copies_a_report_of_the_last_frames;
 mod on_a_phone_the_strip_is_above_the_floating_bar;
 mod on_a_phone_the_strip_is_in_the_theme_the_person_chose;
+mod on_a_phone_the_tile_of_a_block_with_nothing_in_it_shows_its_icon;
 mod on_a_phone_two_fingers_that_tap_a_canvas_undo_and_three_redo;
 mod on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it;
 mod on_a_phone_two_quick_backs_go_from_the_menu_past_the_folder_beneath_it;
@@ -930,11 +933,7 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
     }
-    let menu = row_menu(host, "First");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied.split_whitespace().last().expect("a link is copied");
+    let url = link_of(host, "First");
     host.click("TreeItem \"Notes\"");
     host.click("#text.surface");
     host.type_text(&format!(" {url}"));
@@ -953,6 +952,17 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {
     row_part(host, title, "more")
+}
+
+/// The link its menu's Copy puts on the clipboard for the row titled `title`.
+fn link_of(host: &mut HostTest, title: &str) -> String {
+    let menu = row_menu(host, title);
+    host.click(&menu);
+    host.click("#file-tree.more");
+    host.click("#file-tree.copy");
+    let copied = host.run(&["clipboard"]);
+    let link = copied.split_whitespace().last();
+    link.expect("a link is copied").to_owned()
 }
 
 /// Holds the row `from` of the files carried out of them, at `to`.

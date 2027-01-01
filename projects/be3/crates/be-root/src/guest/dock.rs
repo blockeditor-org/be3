@@ -67,6 +67,8 @@ pub(super) struct RootDock {
     /// While something of it keeps the keyboard, the layer that had it before
     /// (`keyboard_over_bodies`).
     trapped: Option<Option<LayerId>>,
+    /// Whether a field of its own had its focus when that was last asked.
+    typed: bool,
     /// What each window shows of its surface.
     pieces: Vec<Piece>,
     /// How far down the host's window what covers its pages there reaches (`over_pages`), as its
@@ -134,7 +136,6 @@ fn root_body(body: &Body, rect: Rect, corner: Vec2, bounds: Bounds) -> RootBody 
             content: ChildContent::DockTab(body.path.clone()),
             rect,
             clip: rect,
-            own_frame: false,
             top_bar: TopBar::Hidden,
             corner_radii: [0.0; 4],
             layer: ChildLayer::Below,
@@ -142,7 +143,6 @@ fn root_body(body: &Body, rect: Rect, corner: Vec2, bounds: Bounds) -> RootBody 
             intrinsic: None,
             fit: None,
             opacity: 1.0,
-            follows_view: false,
             dialog: None,
             docks: None,
             anchor: None,
@@ -516,11 +516,21 @@ impl RootDock {
             let traps = document.layers().takes_keyboard();
             (traps, document.focused_ime_area().is_some())
         });
+        let began = !std::mem::replace(&mut self.typed, types) && types;
         if traps {
             children.focus_docked(None);
             let opened = self.trapped.is_none();
             self.trapped.get_or_insert(focused);
             return opened.then_some(DOCK_LAYER);
+        }
+        // A field of its own that opened (a tab's name edited in it) takes it from the page that the
+        // press which opened it gave it.
+        if began {
+            children.focus_docked(None);
+            if focused != Some(DOCK_LAYER) {
+                self.trapped = None;
+                return Some(DOCK_LAYER);
+            }
         }
         let before = self.trapped.take()?;
         // One of the dock's own that had it, as a button gone to by Tab, has it again.
@@ -797,6 +807,7 @@ impl Root {
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: None,
+            typed: false,
             pieces: Vec::new(),
             over_pages: 0.0,
             asks: None,

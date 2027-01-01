@@ -17,7 +17,8 @@ fn letters_land_where_their_advances_put_them() {
     ] {
         for size in [11.0, 12.0, 13.0, 14.0, 16.0, 21.0] {
             let pixel_size = size as u32;
-            let shaped = backend.shape_line(text, FontFamily::Proportional, pixel_size);
+            let shaped =
+                backend.shape_line(text, FontFamily::Proportional, pixel_size, Weight::Regular);
             let galley = fonts.layout(
                 text,
                 FontId::proportional(size),

@@ -9,7 +9,7 @@ Guides:
 - projects/be3/guides/adding_an_app.md: writing an app (an editor): the package, the editor component, content and gestures, testing, the manifest, what an app may depend on, building
 - projects/be3/guides/apps/editor.md: inside an editor's frame: the frame menu, chrome and side panels, phones, pan and zoom, making blocks and artifacts, presence, accessibility
 - projects/be3/guides/apps/host_services.md: what an editor asks of the host: the Editor's calls and their answers, the graph, picking and renaming blocks, watches and host calls, extending the app protocol
-- projects/be3/guides/apps/children.md: placing children: Subregion and ChildBlock, modes, a child that takes the frame, focus, docks that join across apps, program windows
+- projects/be3/guides/apps/children.md: placing children: Subregion and ChildBlock, modes, focus, docks that join across apps, program windows
 - projects/be3/guides/apps/framework.md: be-sdk and be-sdk-beui: views, beui's app platform, windows, anchored views, input, fonts, where the pixels live
 - projects/be3/guides/apps/runtime.md: how the host runs apps: staging, backends, frames and pacing, layout and present commits, when an app stops
 - projects/be3/guides/beui.md: what beui is, the essentials of writing components, the crate map and the two cores, and which projects/be3/guides/beui/ file covers what

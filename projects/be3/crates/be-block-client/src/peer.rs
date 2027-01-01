@@ -3138,11 +3138,11 @@ impl<S: ObjectStore> Peer<S> {
         let (creation, made) = self
             .creation(block, content_type, parent, metadata, owner_only)
             .await?;
-        // A parent whose creation waits in the outbox is not on the server yet: this one waits
-        // behind it. One whose scope was taken unchecked goes only through the outbox, which
+        // A parent whose creation waits in the outbox, or was set aside, is not on the server: this
+        // one waits behind it, or is set aside with it as the outbox drains. One whose scope was taken unchecked goes only through the outbox, which
         // checks it before sending (`Creation::unchecked`).
         if let BlockParent::Block(above) = parent
-            && (self.refs.creating(above) || creation.unchecked)
+            && (self.uncreated(above) || creation.unchecked)
         {
             return self.create_locally(creation, made);
         }
@@ -3339,7 +3339,8 @@ impl<S: ObjectStore> Peer<S> {
     /// parent records place it now: walking up from `block`'s log, checked from the root this
     /// device pinned, through each block's last placement, each log checked from the root the
     /// placement under it names, and `above`'s matching the root this device pinned for it. A
-    /// block whose creation waits in the outbox lies where this device's own record placed it.
+    /// block whose creation waits in the outbox or was set aside lies where this device's own record
+    /// placed it.
     /// So a key of `block` is never wrapped under a scope key the server only claims is above it
     /// (projects/be3/guides/blocks/keys.md, "Parent records"). A local account has no server to claim anything.
     pub(crate) async fn signed_below(&self, block: Uuid, above: Uuid) -> Result<(), ClientError> {
@@ -3412,8 +3413,8 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Where the parent record of `block`'s creation, waiting in the outbox, places it: none
-    /// when no creation of it waits (`Some(None)` for one whose record does not read).
+    /// Where the parent record of `block`'s creation, waiting in the outbox or set aside,
+    /// places it: none when there is no such creation (`Some(None)` for one whose record does not read).
     fn pending_placement(&self, block: Uuid) -> Option<Option<be_block_keys::Placement>> {
         Some(placement_in(&self.refs.creation_placement(block)?))
     }

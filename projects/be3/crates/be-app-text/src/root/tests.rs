@@ -363,7 +363,7 @@ fn opened(block: Uuid, view: Uuid, text: &str, saved: EditorViewContent) -> Beui
     let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
-    let mut editor = BeuiTest::new(open(&host, block)).with_top_bar(false);
+    let mut editor = BeuiTest::new(open(&host, block)).with_top_bar();
     editor.hold(None, TextBlock::of(text));
     editor.hold(Some(view), saved);
     editor.run();

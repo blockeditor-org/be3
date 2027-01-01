@@ -1,4 +1,3 @@
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::beui::{Rect, Vec2};
 use be_sdk_beui::testing::Host;
@@ -18,7 +17,6 @@ mod nothing_beside_the_zoom_moves_as_it_changes;
 mod on_a_phone_the_cards_are_gathered_beside_the_fitted_canvas;
 mod the_editor_opens_with_its_cards_fitted_into_the_view;
 mod the_frame_zooms_an_editor_with_no_zoom_code_of_its_own_from_the_palette;
-mod the_sidebar_goes_away_when_the_host_takes_the_chrome;
 mod zooming_stops_the_view_following_its_fit_until_fit_is_pressed;
 
 fn editor() -> BeuiTest<PanZoomRoot> {

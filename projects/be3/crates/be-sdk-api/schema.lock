@@ -54,6 +54,7 @@ struct Action
   5 enabled
   6 checked
   7 live
+  8 why
 
 enum ActionData
   1 CustomAction
@@ -235,7 +236,7 @@ struct BlockFilter
   1 retired name
   2 block_types
   3 excluded
-  4 templates
+  4 retired templates
   5 retired place
   6 retired recent
   7 purpose
@@ -354,10 +355,11 @@ struct BlocksReplicaSendArgs
   1 frame
 
 struct BlocksSearchArgs
-  1 text
-  2 within
-  3 types
-  4 most
+  1 retired text
+  2 retired within
+  3 retired types
+  4 retired most
+  5 asked
 
 struct BlocksShowRequestsArgs
 
@@ -434,11 +436,11 @@ enum ChildLayer
   2 Above
 
 enum ChildMode
-  1 Passive
+  1 retired Passive
   2 Preview
-  3 Active
+  3 retired Active
   4 Live
-  5 InPlace
+  5 retired InPlace
   6 Hidden
 
 struct ChildPlacement
@@ -446,7 +448,7 @@ struct ChildPlacement
   2 content
   3 rect
   4 clip
-  5 own_frame
+  5 retired own_frame
   6 top_bar
   7 retired corner_radius
   8 layer
@@ -455,7 +457,7 @@ struct ChildPlacement
   11 fit
   12 retired rotation
   13 opacity
-  14 follows_view
+  14 retired follows_view
   15 dialog
   16 docks
   17 anchor
@@ -484,8 +486,8 @@ struct ChildStatus
   3 child
   4 available
   5 retired intrinsic
-  6 active
-  7 interaction
+  6 retired active
+  7 retired interaction
   8 retired capabilities
   9 retired resize
   10 error
@@ -510,7 +512,7 @@ struct ChildStatus
   29 card
   30 unresponsive
   31 reopens
-  32 taken_back
+  32 retired taken_back
 
 struct Color
   1 red
@@ -565,7 +567,7 @@ enum DialogAnswer
 
 struct DialogFrame
   1 narrow
-  2 bottom_inset
+  2 retired bottom_inset
   3 modal
 
 struct DialogRequest
@@ -883,6 +885,10 @@ struct DockPlacedWindow
   1 tab
   2 place
 
+struct DockRenamed
+  1 tab
+  2 name
+
 enum DockRequest
   1 Show
   2 retired Restore
@@ -941,6 +947,7 @@ struct DockTab
   18 adds
   19 path
   20 retired badge
+  21 may_rename
 
 enum DockTabEvent
   1 Close
@@ -948,6 +955,7 @@ enum DockTabEvent
   3 Add
   4 GoTo
   5 Open
+  6 Rename
 
 enum DockTabHold
   1 Loose
@@ -1080,12 +1088,13 @@ struct EditorReport
   3 state
 
 struct EditorShown
-  1 view_frame
+  1 retired view_frame
   2 presenting
-  3 size
+  3 retired size
   4 hidden
-  5 on_canvas
+  5 retired on_canvas
   6 on_phone
+  7 dialog
 
 struct EditorState
   1 intrinsic
@@ -1125,36 +1134,32 @@ struct Focus
   3 retired editor
   4 via
 
-enum FrameChrome
-  1 None
-  2 Drawn
-  3 Held
-
 struct FrameReport
   1 screen
-  2 content
+  2 retired content
   3 painted
   4 floating
   5 floating_painted
   6 marks
   7 marks_painted
   8 retired scrims
-  9 drawing
+  9 retired drawing
   10 claims
   11 description
   12 retired actions
   13 anchored
   14 retired work_area
   15 backdrop
-  16 laid_view
+  16 retired laid_view
   17 keeps_focus
   18 scrim
+  19 holds_content
 
 struct FrameSpec
-  1 chrome
-  2 content
+  1 retired chrome
+  2 retired content
   3 top_bar
-  4 dialog
+  4 retired dialog
   5 anchor
   6 retired phone
 
@@ -1248,9 +1253,16 @@ struct HostProgram
 struct HostServicesAcceptOwnershipArgs
   1 block
 
+struct HostServicesChangesMadeArgs
+  1 changes
+
 struct HostServicesCopyBlocksArgs
   1 source
   2 parent
+
+struct HostServicesCountGainingArgs
+  1 blocks
+  2 place
 
 struct HostServicesCreateBlockAgentArgs
   1 block
@@ -1570,12 +1582,18 @@ struct MenuSubmenu
   3 glyph
   4 entries
 
+struct MovedBlock
+  1 block_id
+  2 from
+  3 linked
+
 struct NamedBlock
   1 block_id
   2 block_type
   3 name
   4 folders
   5 parent
+  6 can_edit
 
 struct NetworkFetchBodyArgs
 
@@ -1902,6 +1920,7 @@ enum PickPurpose
   1 Put
   2 New
   3 GoTo
+  4 Move
 
 struct PickPurpose#GoTo
   1 place
@@ -1976,6 +1995,7 @@ struct PresentedFrame
   4 loading
   5 effects
   6 failed
+  7 empty
 
 struct PreviewImage
   1 image
@@ -2284,6 +2304,14 @@ enum ScrollUnit
   1 Item
   2 Page
 
+struct Search
+  1 text
+  2 within
+  3 types
+  4 except
+  5 outside
+  6 most
+
 struct SearchHit
   1 block_id
   2 key
@@ -2302,6 +2330,7 @@ struct SearchResults
   5 searched
   6 more
   7 kinds
+  8 unread
 
 enum SessionEnd
   1 Close
@@ -2349,10 +2378,10 @@ enum ShellMessage
   6 retired DragBlock
   7 retired DragAccepted
   8 retired IntrinsicSize
-  9 LeaveFrame
+  9 retired LeaveFrame
   10 ViewStopped
   11 retired Present
-  12 ChangeView
+  12 retired ChangeView
   13 retired PlayAudio
   14 retired Focused
   15 retired HandlesDismiss
@@ -2675,14 +2704,6 @@ enum ViewAnchor
   1 Rect
   2 Edge
 
-enum ViewChange
-  1 Pan
-  2 Zoom
-  3 retired KeepFitted
-  4 retired Fit
-  5 PanDrag
-  6 Show
-
 enum ViewEdge
   1 Top
   2 Bottom
@@ -2696,11 +2717,6 @@ struct ViewEffects
 struct ViewEnd
   1 view
   2 stopped
-
-struct ViewFrame
-  1 view
-  2 scale
-  3 placed
 
 newtype ViewId
 
@@ -2727,11 +2743,6 @@ struct ViewSize
 struct ViewState
   1 menu
   2 actions
-
-struct ViewTarget
-  1 world
-  2 at
-  3 scale
 
 struct ViewportMetrics
   1 logical
@@ -2998,6 +3009,8 @@ interface host_services
   31 read_data
   32 step_changes
   33 keep_storage
+  34 changes_made
+  35 count_gaining
 
 interface input
   1 retired input_devices_watch.new

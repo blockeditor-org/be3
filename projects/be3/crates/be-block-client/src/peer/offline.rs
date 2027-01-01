@@ -50,6 +50,11 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.has_pending(block)
     }
 
+    /// `Refs::taken_back`.
+    pub fn taken_back(&self, commit: CommitId) -> bool {
+        self.refs.taken_back(commit)
+    }
+
     /// Whether `commit` was set aside from `block` and the block's head went back to the
     /// server's (`set_edit_aside`): nothing more is to go on it.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
@@ -183,8 +188,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The newest commit in `head`'s history the server took, as far as this device knows:
-    /// `head` itself unless it waits in the outbox, else the head the waiting commits under it
-    /// were built on. None when they were built on no head.
+    /// `head` itself unless it waits in the outbox or was taken back from it
+    /// (`taken_back`), else the head those commits under it were built on. None when they
+    /// were built on no head, or one taken back does not load.
     pub fn left_head(&self, block: Uuid, head: CommitId) -> Option<CommitId> {
         let waiting: HashMap<CommitId, Option<CommitId>> = self.refs.pending_for(block, |ops| {
             ops.filter_map(|(_, op)| match op {
@@ -194,13 +200,17 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
         });
         let mut current = head;
-        for _ in 0..=waiting.len() {
-            match waiting.get(&current) {
+        // Each goes on an older commit, so the walk ends.
+        loop {
+            current = match waiting.get(&current) {
+                Some(expected) => (*expected)?,
+                // A commit goes on its first parent, and brings the others in.
+                None if self.refs.taken_back(current) => {
+                    *(self.commits.try_get(current).ok()??.parents).first()?
+                }
                 None => return Some(current),
-                Some(expected) => current = (*expected)?,
-            }
+            };
         }
-        None
     }
 
     pub(crate) fn pending_publish(&self, block: Uuid, commit: CommitId) -> Option<(u64, Pending)> {
@@ -215,18 +225,14 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
-    /// Takes `commit` of `block` back out of the outbox, its head back on `before`: one that waits
-    /// there no more, settled or set aside meanwhile, stays as it is.
+    /// `Refs::withdraw`.
     pub fn withdraw(
         &self,
         block: Uuid,
         commit: CommitId,
         before: Option<CommitId>,
     ) -> Result<(), ClientError> {
-        if self.abandon(block, commit)? && self.local_head(block) == Some(commit) {
-            self.refs.set_head_to(block, before)?;
-        }
-        Ok(())
+        Ok(self.refs.withdraw(block, commit, before)?)
     }
 
     pub fn known_summary(&self, block: Uuid) -> Option<BlockSummary> {
@@ -452,15 +458,6 @@ impl<S: ObjectStore> Peer<S> {
         Ok(summary)
     }
 
-    /// Takes `commit` of `block` out of the outbox, telling whether it waited there.
-    fn abandon(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
-        let Some((sequence, _)) = self.pending_publish(block, commit) else {
-            return Ok(false);
-        };
-        self.refs.remove(&[sequence])?;
-        Ok(true)
-    }
-
     /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
     /// descends from. Fetch `head`'s history first (`fetch_history`): a commit past what this
     /// device holds of it is not found.
@@ -493,8 +490,22 @@ impl<S: ObjectStore> Peer<S> {
             .filter(|(_, commit)| reached.contains(commit))
             .map(|(sequence, _)| *sequence)
             .collect();
+        // One rejected is taken with what waited and holds it: found from there, as most are never
+        // taken, and a walk for those would read the whole history.
+        let mut taken: HashSet<CommitId> = targets.intersection(&reached).copied().collect();
+        let mut holding: Vec<CommitId> = taken.iter().copied().collect();
+        while let Some(commit) = holding.pop() {
+            let Some(commit) = self.commits.try_get(commit)? else {
+                continue;
+            };
+            for parent in commit.parents {
+                if self.refs.rejected(parent) && taken.insert(parent) {
+                    holding.push(parent);
+                }
+            }
+        }
         self.refs
-            .settle(block, &settled, head, self.behind(), |local| {
+            .settle(block, &settled, &taken, head, self.behind(), |local| {
                 local.is_none_or(|local| local == head || reached.contains(&local))
             })?;
         Ok(())
@@ -1504,6 +1515,8 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 self.refused(sequence, block, code).await
             }
+            // Its store failed, or it asks to be asked slower: the block waits to be sent again.
+            Err(error) if error.is_for_now() => Err(error),
             // The server will not make the block as it is (over a quota, too large): what this
             // device made of it is set aside, to be restored or discarded, so nothing waits
             // behind a creation that never goes.
@@ -1565,6 +1578,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
@@ -1669,6 +1683,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;

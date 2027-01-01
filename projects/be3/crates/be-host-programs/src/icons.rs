@@ -324,7 +324,16 @@ pub(super) fn bundled_fonts() -> fontdb::Database {
 }
 
 fn with_bundled(fonts: &mut fontdb::Database) {
-    fonts.load_font_data(beui_fonts::INTER_REGULAR.to_vec());
+    // The file calls itself Inter Variable, and pictures ask for Inter.
+    let inter = fontdb::Source::Binary(Arc::new(beui_fonts::INTER_VARIABLE));
+    for id in fonts.load_font_source(inter) {
+        if let Some(mut face) = fonts.face(id).cloned() {
+            fonts.remove_face(id);
+            let name = ("Inter".to_owned(), fontdb::Language::English_UnitedStates);
+            face.families.push(name);
+            fonts.push_face_info(face);
+        }
+    }
     fonts.load_font_data(beui_fonts::HACK_REGULAR.to_vec());
     let missing = |fonts: &fontdb::Database, family: fontdb::Family| {
         let name = fonts.family_name(&family);

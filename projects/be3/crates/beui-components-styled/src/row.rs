@@ -3,7 +3,9 @@ use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size, use_text_room};
+use crate::text::{
+    Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size, use_text_room,
+};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
@@ -17,7 +19,6 @@ use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
 
-const LABEL_SPACING: Space = Space::Xs2;
 const TREE_INDENT: Space = Space::Xl2;
 const TREE_CHEVRON: Size = Size::Custom(28.0);
 
@@ -81,7 +82,7 @@ impl RowSize {
 
     /// How wide what leads a row of `size` is: an icon beside its text, or a picture.
     pub(crate) fn leading(size: Memo<Self>) -> Memo<Length> {
-        let icon = use_icon_size(TextSize::Base);
+        let icon = use_icon_size(TextSize::Body);
         create_memo(move || {
             Length::Size(match size.get() {
                 RowSize::Palette(_) => Size::Lg,
@@ -173,15 +174,15 @@ pub(crate) fn RowFace(
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
+            <Frame height fill={fill} radius=Radius::Row focus={focused} padding>{children}</Frame>
         };
     }
     view! {
-        <Frame height fill radius=Radius::Md focus={focused} padding>
+        <Frame height fill radius=Radius::Row focus={focused} padding>
             <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Muted>{lead}</Text>
                 </Show>
                 <Show
                     value={move || leading.get() || pictured.get() || glyph.with(Option::is_some)}
@@ -208,7 +209,7 @@ pub(crate) fn RowFace(
                 </ListItem>
                 <Show value={move || !shortcut.with(String::is_empty)}>
                     <Frame opacity={strength}>
-                        <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
+                        <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::End>
                             {shortcut}
                         </Text>
                     </Frame>
@@ -261,14 +262,19 @@ pub(crate) fn RowLabel(
     strength: Prop<f32>,
 ) -> NodeId {
     let detail = detail.memo();
+    // A name over a second line.
+    let weight = create_memo(move || match detail.with(String::is_empty) {
+        true => Weight::Regular,
+        false => Weight::Medium,
+    });
     let overflow = create_memo(move || match size.get() {
         RowSize::Palette(_) => Overflow::Ellipsis,
         _ => Overflow::default(),
     });
     view! {
-        <List justify=Justify::Center spacing=LABEL_SPACING>
+        <List justify=Justify::Center spacing=Space::None>
             <Frame opacity={strength}>
-                <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
+                <Text weight color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
             </Frame>
             <Show value={move || !detail.with(String::is_empty)}>
                 <Text style=TextStyle::CAPTION align=TextAlign::Start overflow={overflow}>

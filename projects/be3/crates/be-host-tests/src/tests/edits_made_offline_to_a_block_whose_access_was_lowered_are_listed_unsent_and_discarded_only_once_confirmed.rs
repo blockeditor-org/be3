@@ -33,7 +33,8 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     ada_device.wait("TreeItem \"Team\"");
     // Ada writes a text in it, which Dev may edit only as long as Dev may edit the workspace.
     ada_device.run(&["click", "TreeItem \"Team\"", "right"]);
-    ada_device.click("#file-tree.section.add");
+    ada_device.click("#file-tree.more");
+    ada_device.click("#file-tree.add");
     choose_type(&mut ada_device, "Text");
     ada_device.wait("TextInput \"Name\" value=\"Text\" focused");
     ada_device.type_text("Notes");
@@ -41,7 +42,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     ada_device.click("#text.surface");
     ada_device.type_text("Plan");
     ada_device.run(&["click", "TreeItem \"Team\"", "right"]);
-    ada_device.click("#file-tree.section.share");
+    ada_device.click("#file-tree.share");
     ada_device.click("#share.query");
     ada_device.type_text("dev");
     ada_device.click("Button \"Dev (dev@example.com)\"");
@@ -63,7 +64,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.offline();
     host.type_text(" of time");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.rename");
+    host.click("#file-tree.rename");
     host.wait("TextInput \"Name\" value=\"Team\" focused");
     host.key("ctrl+a");
     host.type_text("Crew");
@@ -196,7 +197,7 @@ fn rows(host: &mut HostTest) -> Vec<String> {
 /// Ada sets Dev's access to `workspace` to `level` in its share dialog.
 fn set_access(ada: &mut HostTest, workspace: &str, level: &str) {
     ada.run(&["click", &format!("TreeItem \"{workspace}\""), "right"]);
-    ada.click("#file-tree.section.share");
+    ada.click("#file-tree.share");
     ada.wait("Label value=\"Dev\"");
     ada.click("ComboBox \"Access\"");
     ada.click(&format!("ListBoxOption \"{level}\""));

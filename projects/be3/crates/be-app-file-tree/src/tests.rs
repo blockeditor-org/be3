@@ -1,4 +1,3 @@
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::{Input, Modifiers, NodeId, PointerButton, Pos2, Vec2};
@@ -48,6 +47,7 @@ mod a_new_block_undone_is_deleted_and_made_again;
 mod a_new_block_whose_row_shows_before_the_picker_gives_the_keyboard_back_is_named;
 mod a_new_workspace_is_made_at_the_top_and_named_in_place;
 mod a_page_shown_sorted_takes_what_is_carried_in_as_one_place;
+mod a_pages_menu_does_to_its_block_what_its_rows_does;
 mod a_phone_lists_what_is_shared_with_it;
 mod a_phone_reaches_the_account_s_system_blocks;
 mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
@@ -130,7 +130,9 @@ mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
 mod undo_takes_back_what_was_done_to_the_files_here;
 mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
+mod what_a_drag_would_do_is_said_beneath_what_is_dragged;
 mod what_is_typed_in_the_filter_keeps_it_in_view_above_many_hits;
+mod what_was_done_to_the_files_is_told_with_undo_beside_it;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -200,14 +202,14 @@ impl Fixture {
 
     fn choose(&mut self, block: Uuid, label: &str) {
         self.open_menu(block);
-        let document = self.test.document();
-        let item = document
-            .root()
-            .and_then(|root| open_item(&document, root, label, false))
-            .unwrap_or_else(|| panic!("right clicking a row opens a menu that offers {label}"));
-        drop(document);
-        self.test.click(item);
-        self.settle();
+        self.click_item(label);
+    }
+
+    /// Chooses `label` under the menu's More.
+    fn choose_more(&mut self, block: Uuid, label: &str) {
+        self.open_menu(block);
+        self.click_item("More");
+        self.click_item(label);
     }
 
     fn open_menu(&mut self, block: Uuid) {
@@ -404,7 +406,7 @@ fn paste_into_folder(
     cut_from: Option<Uuid>,
     moved: bool,
 ) {
-    fixture.choose(folder, "Paste");
+    fixture.choose_more(folder, "Paste");
     let copied = Blocks {
         blocks: vec![ClipBlock {
             id: block,
@@ -770,7 +772,6 @@ fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<Uuid>,
 
 /// Files dragged, deleted and renamed, each an act: what the first two asked for.
 fn acts(fixture: &mut Fixture) -> [Vec<Uuid>; 2] {
-    fixture.test.set_chrome(FrameChrome::Drawn);
     containers_hold_blocks(fixture);
     let folder = folder_of(fixture, 4, "Folder", Vec::new());
     let [first, second, third] = [(5, "First"), (6, "Second"), (7, "Third")]

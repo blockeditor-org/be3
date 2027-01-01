@@ -66,16 +66,12 @@ fn the_rename_card_sets_a_blocks_name_icon_and_color() {
     assert!(!metadata.contains(&ICON_COLOR), "the type's color is back");
     assert_eq!(metadata.get(&ICON).as_deref(), Some("copy-plus"));
 
-    fixture.test.key(Key::Escape, Modifiers::NONE);
-    fixture.settle();
-    assert_eq!(
-        fixture.test.take_dialog_closes(),
-        [DialogAnswer::Dismissed],
-        "Escape closes the card"
-    );
     assert_eq!(
         fixture.test.take_renames().last(),
-        Some(&(notes, Some("Journal".to_owned()))),
-        "and keeps the name typed into it"
+        Some(&(notes, Some("Journal".to_owned())))
     );
+
+    fixture.test.click("rename.confirm");
+    fixture.settle();
+    assert_eq!(fixture.test.take_dialog_closes(), [DialogAnswer::Accepted]);
 }

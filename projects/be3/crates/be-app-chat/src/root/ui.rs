@@ -238,27 +238,20 @@ fn attached(editor: Editor, block: Uuid) -> Attached {
 /// Picks a block to send with the next message: an existing one is referenced where it is, and
 /// one made in the picker is made in the chat.
 fn attach(editor: Editor, chat: Chat, me: Uuid, composer: Composer, anchor: NodeRef) {
-    editor.pick_block(
-        BlockFilter {
-            templates: true,
-            ..BlockFilter::default()
-        },
-        anchor,
-        move |picked| {
-            let block_type = picked.block_type;
-            match picked.linked {
-                true => pend(
-                    composer,
-                    Pending {
-                        id: picked.block_id,
-                        block_type,
-                        made: false,
-                    },
-                ),
-                false => draft_made(chat, me, composer, picked.block_id, block_type),
-            }
-        },
-    );
+    editor.pick_block(BlockFilter::default(), anchor, move |picked| {
+        let block_type = picked.block_type;
+        match picked.linked {
+            true => pend(
+                composer,
+                Pending {
+                    id: picked.block_id,
+                    block_type,
+                    made: false,
+                },
+            ),
+            false => draft_made(chat, me, composer, picked.block_id, block_type),
+        }
+    });
 }
 
 fn pend(composer: Composer, pending: Pending) {
@@ -351,7 +344,7 @@ fn NoAccess() -> NodeId {
         node
     }));
     view! {
-        <Text size=TextSize::Sm color=TextColor::Muted>
+        <Text size=TextSize::Detail color=TextColor::Muted>
             <Icon glyph=ICON_LOCK color=TextColor::Muted />
             " No access"
         </Text>
@@ -383,13 +376,13 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
             spacing=Space::Xs
             @test_id={link_id}
         >
-            <Text size=TextSize::Sm>
+            <Text size=TextSize::Detail>
                 <Icon glyph={glyph} color=TextColor::Muted />
                 " "
                 {name}
             </Text>
             {made.then(|| view! {
-                <Text size=TextSize::Xs color=TextColor::Muted>"New"</Text>
+                <Text size=TextSize::Small color=TextColor::Muted>"New"</Text>
             })}
         </List>
     }
@@ -1415,7 +1408,7 @@ fn MessageRow(
                 true => ColorRole::AccentSoft,
                 false => ColorRole::Control,
             }}
-            radius=Radius::Md
+            radius=Radius::Group
             padding={Padding::symmetric(Space::Lg, Space::Md)}
             @test_id={format!("chat.message.{key}")}
         >
@@ -1428,7 +1421,7 @@ fn MessageRow(
                             spacing=Space::Sm
                             wrap=true
                         >
-                            <Text weight=Weight::Bold>{author}</Text>
+                            <Text weight=Weight::Semibold>{author}</Text>
                             <Show value={name_unverified}>
                                 <Text
                                     style=TextStyle::CAPTION
@@ -1561,7 +1554,7 @@ fn MessageRow(
                 <Show value={replies}>
                     <Frame
                         fill=ColorRole::Shade
-                        radius=Radius::Sm
+                        radius=Radius::Row
                         padding={Padding::symmetric(Space::Md, Space::Xs)}
                     >
                         <Text style=TextStyle::CAPTION>{quote}</Text>

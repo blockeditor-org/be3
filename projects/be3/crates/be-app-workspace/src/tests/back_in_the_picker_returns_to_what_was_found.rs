@@ -22,6 +22,7 @@ fn back_in_the_picker_returns_to_what_was_found() {
                 name: "Budget".to_owned(),
                 parent: Some(BlockParent::Block(places.work)),
                 folders: vec!["Team space".to_owned(), "Work".to_owned()],
+                can_edit: true,
             }],
             searched: true,
             ..SearchResults::default()

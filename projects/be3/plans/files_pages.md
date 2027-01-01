@@ -72,16 +72,11 @@ block its whole menu, which is how a row without a button for its menu is reache
 
 ## Panels
 
-- **Move** lists every place one may add to as a tree, says where the blocks are now, makes a folder there, and names
-  its place on the button. Where the place is seen by people the blocks are not, the button says how many gain access;
-  offline it says it can't tell. Dragging says the same beside the pointer.
-- **Rename**: in place in the tree, on the page's title and on a tab (F2, a double-click); from a menu on a narrow dock
-  as a panel with the name, every icon, and any colour. Enter or a press elsewhere saves, Escape doesn't, an empty name
-  keeps the old one, one too long says so and stays.
-- **A block's menu**: Rename, Move and Share at its head, then Pin, Icon and color, Open in new tab, Select, More,
-  Delete. More holds everything else today's menu has. What can never apply is left out, what can't be done now is
-  disabled and says why. My files has no Move or Delete, a workspace one was added to has Leave, a link Remove link.
-- Move, delete and rename say what they did with Undo beside it, and Undo stays in a folder's bar on a phone.
+- **Rename** on the page's title too, as in the tree and on a tab. A name too long says so and stays in the field,
+  where today it is told of and the old one is back.
+- **A block's menu** has Pin and Select after Share. The More of its page and a phone's File details have what the
+  menu has under More too, from one description of it: now they have Rename, Move, Share and Delete alone.
+- What the Rename panel did is told with Undo beside it, as what is renamed in place is.
 - E-paper: nothing behind a panel is darkened, and kinds have no colour.
 
 ## Steps
@@ -91,7 +86,7 @@ block its whole menu, which is how a row without a button for its menu is reache
 2. **Home.** Depends on: step 1.
 3. **A folder's page**, its states, and what becomes unused (the filter in the pane, which Search replaces, expandable
    rows in a page, the path in the tab). Depends on: step 1.
-5. **Move, Rename, the block's menu, the selection's bar, Undo in toasts.** Depends on: step 3.
+5. **The selection's bar, and what Panels says.** Depends on: step 3 (Pin: step 2).
 
 The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
 Each step updates the decisions it changes (`file_tree_arrangements_live_in_the_view.md`: View is on the page itself)

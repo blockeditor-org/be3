@@ -790,6 +790,8 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let adds = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.adds) == Some(true));
+    let may_rename =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.may_rename) == Some(true));
     let back_closes = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes));
     let path = Func::new(move |tab: TabId| {
         let path = layout.declared_tab(tab, |tab| tab.path.clone());
@@ -898,12 +900,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             bar.is_some_and(|bar| bar.placement.is_beside())
         })
     });
-    let bar_shown = Func::new(move |bar: TabId| {
-        declared.with(|declared| {
-            let bar = declared.as_ref().and_then(|declared| declared.bar(bar));
-            bar.is_none_or(|bar| bar.shown)
-        })
-    });
     let tab_key = Func::new(move |tab: TabId| {
         let key = layout.declared_tab(tab, |tab| tab.key.clone());
         key.or_else(|| {
@@ -928,6 +924,9 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Close(tab))),
                 on_add: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Add(tab))),
+                on_rename: Callback::new(move |(tab, name)| {
+                    layout.tell(DockHostEvent::Rename(tab, name));
+                }),
                 on_open: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Open(tab))),
                 title,
                 group_title,
@@ -940,6 +939,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 may_hide,
                 closable,
                 adds,
+                may_rename,
                 back_closes,
                 path,
                 on_path: Callback::new(move |(tab, place)| {
@@ -1000,7 +1000,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                     request: Callback::new(move |request: DockRequest| layout.apply(request)),
                 }),
                 bar_beside,
-                bar_shown,
                 tab_key,
             }}
         />

@@ -72,7 +72,6 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
 
     let name = block.project(|pdf| pdf.header().source_name.clone());
 
-    let chrome = editor.chrome_shown().signal();
     let content = NodeRef::new();
     editor.frame(&content);
     let controls = Controls {
@@ -89,20 +88,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
         replaced: Callback::new(move |()| pages.go(0)),
     };
     view! {
-        <List spacing=Space::None>
-            <Show
-                value={chrome}
-                fallback={move || view! {
-                    <ListItem grow=1.0>
-                        <Viewer camera content shown />
-                    </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <PdfDock camera content shown controls details />
-                </ListItem>
-            </Show>
-        </List>
+        <PdfDock camera content shown controls details />
     }
 }
 

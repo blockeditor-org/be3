@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_lib_glass_look::NAME;
-use be_sdk::{AnchorSpace, EditorInstanceId, FrameSpec, HostTransform, Input, Module, ViewEffects};
+use be_sdk::{AnchorSpace, EditorInstanceId, HostTransform, Input, Module, ViewEffects};
 use be_sdk_beui_platform_api::Report;
 use beui::Event;
 use beui::NodeId;
@@ -80,7 +80,7 @@ fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels,
-        spec: FrameSpec::default(),
+        frame: None,
         describe: None,
         hidden: false,
         windows: false,

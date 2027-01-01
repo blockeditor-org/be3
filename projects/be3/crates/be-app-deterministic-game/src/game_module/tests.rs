@@ -1,5 +1,4 @@
 use be_sdk_beui::Editor;
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
@@ -15,7 +14,6 @@ mod a_module_that_will_not_load_says_why;
 mod a_new_game_goes_beside_its_module_however_deep_that_is;
 mod a_new_one_is_made_of_the_files_its_type_reads;
 mod on_a_phone_the_replace_panel_is_gathered_beside_the_module;
-mod the_replace_panel_goes_away_with_the_chrome;
 
 const ACCOUNT: Uuid = Uuid::from_u128(0x6761_6d65_2d74_6573_742d_6163_636f_756e);
 

@@ -10,7 +10,7 @@ use crate::list::List;
 use crate::material::{Material, Pane, unavailable};
 use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::text::{Icon, Text, TextColor, TextSize, use_icon_size, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_icon_size, use_text_room};
 use crate::theme::use_tap_room;
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -89,18 +89,17 @@ impl Place {
 
     pub(crate) fn radius(self) -> Radius {
         match self {
-            Place::Bar(_) => Radius::Tab,
             Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
-            Place::Field => Radius::Sm,
-            _ => Radius::Md,
+            Place::Field => Radius::Row,
+            _ => Radius::Control,
         }
     }
 
     pub(crate) fn text(self, icon_only: bool) -> TextSize {
         match (self, icon_only) {
-            (Place::Row | Place::Title, true) => TextSize::Xs,
-            (Place::Row | Place::Title, false) => TextSize::Sm,
-            _ => TextSize::Base,
+            (Place::Row | Place::Title, true) => TextSize::Small,
+            (Place::Row | Place::Title, false) => TextSize::Detail,
+            _ => TextSize::Body,
         }
     }
 
@@ -171,13 +170,14 @@ impl ButtonRole {
             return match self {
                 ButtonRole::Primary => ColorRole::AccentSoft,
                 ButtonRole::Destructive => ColorRole::DangerSoft,
-                ButtonRole::Secondary => ColorRole::None,
+                ButtonRole::Secondary if place.plain() => ColorRole::None,
+                ButtonRole::Secondary => ColorRole::Control,
             };
         }
         match (self, hovered, active) {
-            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
-            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
-            (ButtonRole::Primary, false, false) => ColorRole::Accent,
+            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentFillActive),
+            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentFillHover),
+            (ButtonRole::Primary, false, false) => ColorRole::AccentFill,
             (ButtonRole::Destructive, _, true) => ColorRole::State(StateShade::DangerFillActive),
             (ButtonRole::Destructive, true, false) => ColorRole::State(StateShade::DangerFillHover),
             (ButtonRole::Destructive, false, false) => ColorRole::DangerFill,
@@ -185,7 +185,7 @@ impl ButtonRole {
             (ButtonRole::Secondary, true, false) => ColorRole::State(StateShade::Hover),
             (ButtonRole::Secondary, false, false) => match place.plain() {
                 true => ColorRole::None,
-                false => ColorRole::Surface,
+                false => ColorRole::Control,
             },
         }
     }
@@ -193,10 +193,6 @@ impl ButtonRole {
     /// Whether it is drawn as a button at `place` with nothing pointing at it.
     pub(crate) fn filled(self, place: Place) -> bool {
         self != ButtonRole::Secondary || !place.plain()
-    }
-
-    pub(crate) fn border(self, place: Place) -> Option<Border> {
-        (self == ButtonRole::Secondary && !place.plain()).then_some(Border::DEFAULT)
     }
 
     pub(crate) fn label(self) -> TextColor {
@@ -208,7 +204,7 @@ impl ButtonRole {
     }
 }
 
-/// A button, plain in a bar, a row or beside a field, which are full of them, and outlined on its
+/// A button, plain in a bar, a row or beside a field, which are full of them, and filled on its
 /// own ([`Place`]). It may open a `menu` or, given children, a popover of them. One with an
 /// `on_click` too shows an arrow beside its action that opens them, called `menu_label`; an
 /// `icon_only` one has no room for it, and opens them as a context menu opens. Whether such a
@@ -440,7 +436,6 @@ pub fn ButtonFace(
         true => piece_material(role.get(), disabled.get(), hovered.get(), held.get()),
         false => Material::None,
     });
-    let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
         true => Justify::Center,
         false => Justify::Start,
@@ -469,7 +464,7 @@ pub fn ButtonFace(
         />
     };
     let face = view! {
-        <Face place material fill border hovered focused width height padding>{content}</Face>
+        <Face place material fill hovered focused width height padding>{content}</Face>
     };
     view! {
         <Tooltip label={tooltip}>
@@ -508,7 +503,7 @@ pub(crate) fn Face(
     place: Placed,
     material: Prop<Material>,
     fill: Memo<ColorRole>,
-    border: Memo<Option<Border>>,
+    #[prop(default = None)] border: Prop<Option<Border>>,
     hovered: ReadSignal<bool>,
     focused: ReadSignal<bool>,
     width: Memo<Length>,
@@ -647,7 +642,9 @@ fn ButtonLabel(
         false => TextAlign::Start,
     });
     let shown = view! {
-        <Text size={size} color={color} align overflow=Overflow::Ellipsis>{label}</Text>
+        <Text size={size} weight=Weight::Medium color={color} align overflow=Overflow::Ellipsis>
+            {label}
+        </Text>
     };
     let Some(widest) = widest else {
         return shown;
@@ -655,7 +652,7 @@ fn ButtonLabel(
     view! {
         <List spacing=Space::None>
             <Frame height={Size::Custom(0.0)} opacity=0.0 inert=true>
-                <Text size={size}>{widest}</Text>
+                <Text size={size} weight=Weight::Medium>{widest}</Text>
             </Frame>
             {shown}
         </List>

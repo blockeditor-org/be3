@@ -52,7 +52,7 @@ where
 pub fn ReorderEntry<K, P>(
     reorder: ReorderHandle<K, P>,
     item: Prop<K>,
-    #[prop(default = Radius::Md)] radius: Prop<Radius>,
+    #[prop(default = Radius::Row)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] margin: Prop<Padding>,
     #[prop(default = CursorIcon::Default)] cursor: Prop<CursorIcon>,
     on_click: Callback<()>,
@@ -76,7 +76,7 @@ where
                 false => ColorRole::None,
             });
             let fill = create_memo(move || match lifted.get() {
-                true => ColorRole::Control,
+                true => ColorRole::Surface,
                 false => ColorRole::None,
             });
             let border = create_memo(move || {

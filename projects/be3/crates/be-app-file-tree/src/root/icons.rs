@@ -162,7 +162,7 @@ fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Childr
                         image=None
                         thumbhash={thumbhash}
                         fit=ImageFit::Cover
-                        radius=Radius::Sm
+                        radius=Radius::Row
                     />
                 </Show>
             </Show>

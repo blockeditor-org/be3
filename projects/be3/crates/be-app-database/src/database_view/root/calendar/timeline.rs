@@ -5,22 +5,22 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
+use be_sdk_beui::narrow_chrome;
 
 use super::{
     DAY, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
     weekday_abbreviation,
 };
+use crate::database_view::root::header::{Heading, Part};
 use beui::{Direction, Overflow, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
 const HOUR_HEIGHT: f32 = 40.0;
 const GUTTER: Size = Size::Custom(52.0);
-const HOUR_LABEL_HEIGHT: Size = Size::Custom(16.0);
+const HOUR_LABEL_HEIGHT: Size = Size::Custom(20.0);
 const CONTENT_HEIGHT: f32 = HOUR_HEIGHT * 24.0;
-const MIN_EVENT_HEIGHT: Size = Size::Custom(16.0);
+const MIN_EVENT_HEIGHT: Size = Size::Custom(20.0);
 const MIN_COLUMN_WIDTH: f32 = 90.0;
-/// How many times its size a line of text is high, at most.
-const LINE: f32 = 1.25;
 const RULE: f32 = 1.0;
 
 #[derive(Clone, PartialEq)]
@@ -35,6 +35,7 @@ struct Placed {
 
 #[component]
 pub(super) fn Timeline(
+    heading: Memo<Heading>,
     first_day: Memo<i64>,
     days: usize,
     events: Memo<Vec<Event>>,
@@ -48,21 +49,27 @@ pub(super) fn Timeline(
     });
     view! {
         <List spacing=Space::None>
-            <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame width={use_text_room(GUTTER)} />
-                <ForEach value={columns}>|day: i64|
-                    <ListItem grow=1.0>
-                        <DayHeader
-                            day={day}
-                            events={events}
-                            on_pick_event={forward(on_pick_event)}
-                        />
-                    </ListItem>
-                </ForEach>
-            </List>
-            <Separator />
+            <ListItem sticky=true>
+                <Frame fill=ColorRole::Background>
+                    <List spacing=Space::None>
+                        <List direction=Direction::Horizontal spacing=Space::None>
+                            <Frame width={use_text_room(GUTTER)} />
+                            <ForEach value={columns}>|day: i64|
+                                <ListItem grow=1.0>
+                                    <DayHeader
+                                        day={day}
+                                        events={events}
+                                        on_pick_event={forward(on_pick_event)}
+                                    />
+                                </ListItem>
+                            </ForEach>
+                        </List>
+                        <Separator />
+                    </List>
+                </Frame>
+            </ListItem>
             <ListItem grow=1.0>
-                <Scroll>
+                <Part heading={heading}>
                     <Grid
                         first_day={first_day}
                         days={days}
@@ -70,7 +77,7 @@ pub(super) fn Timeline(
                         on_pick_slot={on_pick_slot}
                         on_pick_event={on_pick_event}
                     />
-                </Scroll>
+                </Part>
             </ListItem>
         </List>
     }
@@ -91,14 +98,21 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
                 .collect::<Vec<ObjectId>>()
         })
     });
-    let label = format!("{} {}", weekday_abbreviation(day), Date::from_days(day).day);
+    let narrow = narrow_chrome();
+    let label = create_memo(move || {
+        // A day of a week on a phone is narrower than the two beside each other.
+        let between = if narrow.get() { "\n" } else { " " };
+        let number = Date::from_days(day).day;
+        format!("{}{between}{number}", weekday_abbreviation(day))
+    });
     let color = move || match day == today() {
         true => TextColor::Accent,
         false => TextColor::Default,
     };
+    let height = use_text_room(HEADER_HEIGHT);
     view! {
         <List spacing=Space::Xs2>
-            <Frame height={use_text_room(HEADER_HEIGHT)}>
+            <Frame height={move || Length::AtLeast(height.get())}>
                 <Text align=TextAlign::Center color={color}>{label}</Text>
             </Frame>
             <ForEach value={rows}>|row: ObjectId|
@@ -149,7 +163,11 @@ fn Grid(
         beui::styled::Press::new().on_click_at(move |press: PointerPress| slot(press.local));
     let built = view! {
         <Frame height={Size::Custom(CONTENT_HEIGHT)}>
-            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                @test_id={"database-view.calendar.hours"}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Canvas>
                     <ForEach value={hours}>|hour: u8| {
                         let top = f32::from(hour) * HOUR_HEIGHT;
@@ -208,7 +226,9 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     let text_scale = use_text_scale();
     // As many lines as it is high, the last cut short.
     let overflow = create_memo(move || {
-        let line = TextSize::Sm.at(text_scale.get()) * LINE;
+        let line = TextSize::Detail
+            .line(text_scale.get(), true)
+            .expect("a caption says how far apart its lines are");
         match ((height.get() - 2.0 * Space::Xs.px()) / line) as u32 {
             0 | 1 => Overflow::Ellipsis,
             lines => Overflow::Wrap {
@@ -227,7 +247,7 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
             <Pressable
                 label={title}
                 role=ButtonRole::Primary
-                radius=Radius::Xs
+                radius=Radius::Inner
                 padding=ITEM_PADDING
                 @test_id={element_test_id}
                 on_click={open}

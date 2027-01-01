@@ -12,7 +12,9 @@ fn a_selection_across_text_with_spans_is_painted() {
             <SelectableText>
                 <Text @node_ref=&text>
                     <Span color=Color32::WHITE>"colored "</Span>
-                    <Span font={crate::FontId::proportional(14.0).bold(true)}>"words"</Span>
+                    <Span font={crate::FontId::proportional(14.0).weight(Weight::Bold)}>
+                        "words"
+                    </Span>
                 </Text>
             </SelectableText>
         }

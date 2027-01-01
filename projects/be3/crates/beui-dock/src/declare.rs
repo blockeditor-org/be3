@@ -211,7 +211,6 @@ pub(crate) enum NodeKind {
         locked: bool,
         bare: bool,
         stage: bool,
-        chrome: bool,
         hide_empty_bar: bool,
         empty: Option<BuildFn<NodeId>>,
         entries: Run<DockEntry>,
@@ -233,7 +232,6 @@ pub(crate) enum NodeKind {
         placement: DockBarPlacement,
         display: Option<String>,
         like: Option<DockId>,
-        chrome: bool,
         content: BuildFn<NodeId>,
     },
     Closed {
@@ -269,6 +267,8 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         on_add: Option<Callback<()>>,
+        may_rename: Memo<bool>,
+        on_rename: Callback<String>,
         back_closes: Memo<bool>,
         opens_in: Option<DockOpensIn<DockId>>,
         path: Memo<Vec<DockPathPlace>>,
@@ -328,8 +328,7 @@ pub fn DockSplit(
 ///
 /// `stage` marks an editor's stage: bare, holding one tab (untitled, as its dock names it after the
 /// tab it joined), focused when the dock starts, and what the gathered mode keeps
-/// (`DockState::stage_of`). `chrome` marks a pane the frame hides with the rest of its chrome
-/// (`provide_dock_chrome`), as a split leaves out a child it no longer has.
+/// (`DockState::stage_of`).
 #[component]
 pub fn DockPane(
     id: Option<String>,
@@ -340,7 +339,6 @@ pub fn DockPane(
     #[prop(default = false)] locked: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = false)] stage: bool,
-    #[prop(default = false)] chrome: bool,
     #[prop(default = false)] hide_empty_bar: bool,
     empty: Option<BuildFn<NodeId>>,
     children: Children<DockEntry>,
@@ -355,7 +353,6 @@ pub fn DockPane(
             locked,
             bare: bare || stage,
             stage,
-            chrome,
             hide_empty_bar,
             empty,
             entries: children.into_run(),
@@ -429,9 +426,6 @@ where
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
 /// it is the counterpart of there, which it starts out placed as.
-///
-/// `chrome` marks one that shows only while the frame shows its chrome (`provide_dock_chrome`). It
-/// stays declared, so it lies where the person moved it once it is back.
 #[component]
 pub fn DockBar<K>(
     id: K,
@@ -440,7 +434,6 @@ pub fn DockBar<K>(
     placement: DockBarPlacement,
     display: Option<String>,
     like: Option<K>,
-    #[prop(default = false)] chrome: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -453,7 +446,6 @@ where
             placement,
             display,
             like: like.as_ref().map(DockId::of),
-            chrome,
             content,
         },
     }
@@ -519,7 +511,8 @@ where
 /// until then, however long it takes. A tab whose caller may refuse says `back_closes=false`, also only
 /// once it was asked, and then stands beside. `on_add` has a stacked dock offer to add
 /// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
-/// one.
+/// one. `on_rename` is told the name typed in the tab, where `may_rename`: a double click on it, or F2
+/// while it has the focus, edits its title there.
 ///
 /// `id` is any `DockKey`; left out, it is derived from the tab's title and its place among its
 /// pane's tabs of that title. Give one to a tab the code shows, reads or saves by key.
@@ -551,6 +544,8 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     on_add: Option<Callback<()>>,
+    #[prop(default = false)] may_rename: Prop<bool>,
+    on_rename: Callback<String>,
     #[prop(default = true)] back_closes: Prop<bool>,
     opens_in: Option<DockOpensIn<DockId>>,
     #[prop(default = Vec::new())] path: Prop<Vec<DockPathPlace>>,
@@ -573,6 +568,8 @@ pub fn DockTab(
             unread: unread.memo(),
             on_close,
             on_add,
+            may_rename: may_rename.memo(),
+            on_rename,
             back_closes: back_closes.memo(),
             opens_in,
             path: path.memo(),

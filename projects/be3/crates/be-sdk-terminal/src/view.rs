@@ -285,7 +285,7 @@ fn TerminalPiece(piece: Piece) -> TextChild {
             } = look;
             let weight = match bold {
                 true => Weight::Bold,
-                false => Weight::Normal,
+                false => Weight::Regular,
             };
             let span = match background {
                 Some(fill) => view! {

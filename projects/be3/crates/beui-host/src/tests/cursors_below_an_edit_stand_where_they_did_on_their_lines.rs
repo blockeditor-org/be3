@@ -49,7 +49,7 @@ fn cursors_below_an_edit_stand_where_they_did_on_their_lines() {
                 line_numbers=false
                 remote_cursors={remote}
                 geometry={styled::text_area_geometry(
-                    styled::TextSize::Base,
+                    styled::TextSize::Body,
                     styled::Padding::symmetric(styled::Space::Lg, styled::Space::Md),
                 )}
                 document={styled::use_document_geometry()}

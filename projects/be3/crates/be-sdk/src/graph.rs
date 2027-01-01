@@ -429,19 +429,5 @@ fn order(blocks: &Ready<Vec<BlockInfo>>) -> Result<Vec<Uuid>, &Pending> {
 /// The blocks a query lists (`Editor::blocks`).
 pub type BlockList = Live<Ready<Vec<BlockInfo>>>;
 
-/// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"): words, `"quoted
-/// phrases"`, the last word a prefix, over everything the account views or within a block's tree.
-/// Without text it lists the blocks there are: of `types` the newest first, of any those opened last
-/// before the others. `Editor::search` answers it again whenever a name or an index it read changes.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct Search {
-    pub text: String,
-    pub within: Option<Uuid>,
-    /// The types whose blocks are found by name; of any, for none.
-    pub types: Vec<Uuid>,
-    /// The most blocks found by name.
-    pub most: u32,
-}
-
 #[cfg(test)]
 mod tests;

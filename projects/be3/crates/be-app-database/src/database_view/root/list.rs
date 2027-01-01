@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::root::row::RowPanel;
 use crate::database_view::sort::BlockLabels;
 use beui::drag::Carry;
@@ -59,7 +60,7 @@ pub enum Part {
 }
 
 #[component]
-pub fn ListView(data: Data) -> NodeId {
+pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
     let groups = visible_groups(data);
     let lines = create_memo(move || {
         let toggled = data.toggled.get();
@@ -179,6 +180,7 @@ pub fn ListView(data: Data) -> NodeId {
                         }}
                     >||
                         <Scroll @test_id={"database-view.list"}>
+                            <HeadingScrolled data={data} heading={heading} />
                             <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
                                 <List spacing=Space::None>
                                     <Show value={empty}>
@@ -254,7 +256,7 @@ fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
             width={Size::Custom(SIDE_PANEL_WIDTH)}
             fill=ColorRole::Control
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Sm)}
         >
             <Text overflow=Overflow::Ellipsis>{name}</Text>
@@ -441,7 +443,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                     </List>
                 }}
             >
-                <List spacing=Space::Xs>
+                <List spacing=Space::None>
                     <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                         <Marks data={data} entry={entry} marks={marks} />
                         <ListItem grow=1.0>
@@ -454,7 +456,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{code}</Text>
                         <Parts parts={parts} keys={part_keys} />
                     </List>
                 </List>
@@ -583,7 +585,7 @@ fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
     view! {
         <Frame
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Xs2)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
@@ -591,12 +593,12 @@ fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
                     <Frame
                         width={Size::Custom(8.0)}
                         height={Size::Custom(8.0)}
-                        radius=Radius::Xs
+                        radius=Radius::Full
                         fill={dot}
                     />
                 </Show>
                 <Show value={linked}>
-                    <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
+                    <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
                         <Icon glyph=ICON_LINK />
                     </Text>
                 </Show>

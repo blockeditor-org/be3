@@ -17,7 +17,6 @@ fn a_dialog_that_shows_nothing_closes() {
         };
         let facts = ChildFacts::<crate::instance_host::InstanceHost> {
             shown: None,
-            will_show: None,
             creation: None,
             by_shell: false,
             desktop: false,

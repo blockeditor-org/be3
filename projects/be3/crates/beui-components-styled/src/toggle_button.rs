@@ -6,7 +6,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonRole, Face, piece_material};
 use crate::material::{Material, unavailable};
-use crate::text::{Icon, Text, TextColor};
+use crate::text::{Icon, Text, TextColor, Weight};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
@@ -86,11 +86,9 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         }
         false => Material::None,
     });
-    let border = create_memo(move || match (checked.get(), place.get().plain()) {
-        _ if place.get().in_pieces() => None,
-        (true, _) => Some(Border::new(ColorRole::Accent)),
-        (false, true) => None,
-        (false, false) => Some(Border::DEFAULT),
+    let border = create_memo(move || {
+        let marked = checked.get() && !place.get().in_pieces();
+        marked.then(|| Border::new(ColorRole::Accent))
     });
     let content = view! {
         <Frame opacity={strength}>
@@ -101,7 +99,14 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
                     </Text>
                 </Show>
                 <Show value={move || !icon_only.get()}>
-                    <Text size={text} overflow=Overflow::Ellipsis color={text_color}>{label}</Text>
+                    <Text
+                        size={text}
+                        weight=Weight::Medium
+                        overflow=Overflow::Ellipsis
+                        color={text_color}
+                    >
+                        {label}
+                    </Text>
                 </Show>
             </List>
         </Frame>
@@ -122,6 +127,6 @@ fn fill_for(place: Place, pressed: bool, hovered: bool) -> ColorRole {
     } else if place.plain() {
         ColorRole::None
     } else {
-        ColorRole::Surface
+        ColorRole::Control
     }
 }

@@ -37,6 +37,7 @@ mod a_card_carried_down_its_column_opens_a_gap_where_it_would_land;
 mod a_card_carried_into_another_column_lands_where_its_gap_opened;
 mod a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it;
 mod a_card_over_a_sorted_column_lands_where_the_sort_has_it_once_a_card_arrives;
+mod a_cell_gone_to_is_clear_of_the_columns_heads;
 mod a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit;
 mod a_damaged_cell_says_so_and_is_cleared_or_written_over;
 mod a_filter_hides_the_rows_it_rejects;
@@ -76,6 +77,8 @@ mod ctrl_shift_and_an_arrow_move_a_card_and_a_list_row;
 mod dragging_a_kanban_card_moves_it_to_the_column_it_lands_in;
 mod dragging_a_list_row_moves_it_within_and_between_groups;
 mod filter_and_display_hangs_from_its_button_and_is_a_sheet_on_a_phone;
+mod in_a_low_narrow_place_a_month_and_a_plot_scroll_with_the_heading;
+mod in_a_narrow_place_the_heading_scrolls_away_with_the_rows_and_the_columns_heads_stay;
 mod moving_a_card_within_and_across_kanban_columns;
 mod moving_a_row_reorders_the_list_view;
 mod new_starts_a_row_and_typing_names_it;
@@ -93,7 +96,7 @@ mod the_filter_menu_keeps_only_the_rows_of_the_values_ticked;
 mod the_scatter_plot_places_and_selects_a_point_for_each_row;
 mod the_table_is_the_first_of_the_tabs_of_its_views;
 mod typing_a_prefix_puts_it_in_front_of_every_row_id;
-mod value_picker_filter_is_exact_and_never_includes_templates;
+mod value_picker_filter_is_exact;
 mod what_is_chosen_in_a_table_or_a_calendar_is_black_on_e_paper;
 
 struct Fixture {
@@ -304,6 +307,38 @@ fn named_table(names: &[&str]) -> Fixture {
         Database::VIEW_ID,
         DatabaseViewKind::Spreadsheet,
     ));
+    fixture.settle();
+    fixture
+}
+
+/// Thirty rows on one day, as each kind of view shows them.
+fn many(kind: DatabaseViewKind) -> Fixture {
+    let mut fixture = editor(&[
+        ("Name", DatabaseFieldType::String),
+        ("Status", DatabaseFieldType::Enum),
+        ("On", DatabaseFieldType::Date),
+        ("Size", DatabaseFieldType::Number),
+    ]);
+    let [name, status, on, size] = fixture.fields[..] else {
+        unreachable!("the fixture has four fields");
+    };
+    let todo = fixture.option(status, "To do");
+    let day = be_sdk_beui::beui::datetime::Date::new(2026, 3, 4).days();
+    for row in 0..30 {
+        fixture.set(row, name, DatabaseValue::String(format!("Row {row}")));
+        fixture.set(row, status, DatabaseValue::Enum(todo));
+        fixture.set(row, size, DatabaseValue::Number(row as f64));
+    }
+    fixture.set(0, on, DatabaseValue::Date(day));
+    for edit in [
+        DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
+        DatabaseView::set_calendar_start(Database::VIEW_ID, Some(on.into())),
+        DatabaseView::set_scatter_x(Database::VIEW_ID, Some(size.into())),
+        DatabaseView::set_scatter_y(Database::VIEW_ID, Some(size.into())),
+        DatabaseView::set_kind(Database::VIEW_ID, kind),
+    ] {
+        fixture.edit(&edit);
+    }
     fixture.settle();
     fixture
 }

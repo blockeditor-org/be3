@@ -1989,6 +1989,8 @@ pub(super) fn DockRowAfter(
                             notice: create_memo(|| None),
                             close: Callback::new(|()| {}),
                             close_label: "Close document",
+                            naming: no,
+                            on_named: Callback::default(),
                         })}
                     </ListItem>
                 };

@@ -311,7 +311,6 @@ fn RevisionPreview(editor: Editor, preview: Prop<Option<ChildTarget>>) -> NodeId
             editor
             block={preview}
             mode=ChildMode::Live
-            own_frame=true
             top_bar=TopBar::Hidden
             @test_id={"workspace.revision.preview"}
         >|handle: ChildBlockHandle|
@@ -345,7 +344,6 @@ fn BlockChild(
             editor={editor}
             block={target}
             mode=ChildMode::Live
-            own_frame=true
             top_bar={top_bar}
             on_details={on_details}
             docked_tab={docked_tab}

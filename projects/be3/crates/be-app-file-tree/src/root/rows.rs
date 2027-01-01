@@ -22,7 +22,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
-use be_sdk_beui::sections::{is_system, own_system, workspaces};
+use be_sdk_beui::sections::{is_system, is_workspace, own_system, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockInfo, BlockParent, BlockQuery, BlockSize,
     ChildOperations, Editor, EditorExt, LiveExt, Press, Recent, SavedDocument, SettingsExt,
@@ -86,6 +86,8 @@ pub(crate) struct Row {
     pub(crate) can_add: bool,
     pub(crate) can_edit: bool,
     pub(crate) can_delete: bool,
+    /// Its block is a workspace, and not linked to here (`MenuBlock::workspace`).
+    pub(crate) workspace: bool,
     pub(crate) can_reorder: bool,
     pub(crate) orders_children: bool,
     pub(crate) can_leave: bool,
@@ -261,6 +263,7 @@ impl Row {
             can_add: false,
             can_edit: false,
             can_delete: false,
+            workspace: false,
             can_reorder: false,
             orders_children: false,
             can_leave: false,
@@ -278,6 +281,11 @@ impl Row {
             sorted: None,
             failed: false,
         }
+    }
+
+    /// Whether it only points at the block: what is done with that is done where it is.
+    pub(crate) fn is_pointer(&self) -> bool {
+        is_pointer(&self.key)
     }
 
     pub(crate) fn is_workspace(&self) -> bool {
@@ -1339,6 +1347,14 @@ fn lower_first(text: &str) -> String {
         first.to_lowercase().chain(chars).collect()
     })
 }
+/// Whether the row of `key` is a pin, an offer or a tab shown lately.
+fn is_pointer(key: &RowKey) -> bool {
+    matches!(
+        key,
+        RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
+    )
+}
+
 /// The row of block `info` at `place`, listed in `holder` if in a block.
 fn describe(
     types: &dyn BlockTypes,
@@ -1358,11 +1374,7 @@ fn describe(
         Some(_) => holder.is_some_and(|holder| holder.lets_go()),
         None => source != BlockParent::Detached,
     };
-    // A pin and an offer only point at the block: what is done with it is done where it is.
-    let pointer = matches!(
-        place.key,
-        RowKey::Pinned(_) | RowKey::Offer(_) | RowKey::RecentTab(_)
-    );
+    let pointer = is_pointer(&place.key);
     let workspace = place.workspace;
     let expandable = workspace || (!pointer && !is_reference && !info.references.is_empty());
     let label = info.label(types).deleted(info.deleted && !place.trashed);
@@ -1410,6 +1422,7 @@ fn describe(
         can_add: own.adds(),
         can_edit: own.can_edit,
         can_delete: !pointer && lets_go && (is_reference || own.can_edit),
+        workspace: !is_reference && is_workspace(info),
         can_reorder: !place.trashed && holder.is_some_and(|holder| holder.reorders()),
         orders_children: !place.trashed && own.reorders(),
         can_leave: false,

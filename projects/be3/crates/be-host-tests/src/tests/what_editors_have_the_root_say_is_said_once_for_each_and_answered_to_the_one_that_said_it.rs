@@ -22,7 +22,8 @@ fn what_editors_have_the_root_say_is_said_once_for_each_and_answered_to_the_one_
         host.type_text(name);
         host.run(&["settle"]);
         host.run(&["click", &format!("TreeItem \"{name}\""), "right"]);
-        host.click("MenuItem \"Open with\"");
+        host.click("#file-tree.more");
+        host.click("#file-tree.open-with");
         host.click("MenuItem \"Debug view\"");
         host.wait("#block-debug.notice");
         ask(&mut host);

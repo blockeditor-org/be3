@@ -3,8 +3,7 @@
 //! editor is that block's editor, which the root's host opens and serves
 //! (`Embedded::open_editor`), asked for a screen the size of its place and composited there:
 //! under its placer's layer, which leaves the hole it cut for it, or over it for a child placed
-//! `ChildLayer::Above`. A child that takes input where it is placed
-//! (active, live or in place) takes the presses there; a passive one leaves them to its placer.
+//! `ChildLayer::Above`. A live child takes the presses where it is placed.
 //! The children those editors place are shown the same way, any number of levels deep.
 //!
 //! Each staged app runs once for every child (`Pool`), holding every editor of it the root
@@ -21,15 +20,6 @@
 //! the root moves it at the settle that first carries the ask (`keyboard`), as be-host does,
 //! never waiting on the child's app: keys are never held (projects/be3/decisions/keys_are_never_held.md).
 //! Each placer above a child the keyboard goes into hears so (`focused_into`, `child-focused`).
-//! A press anywhere but in an active child takes it back (`revoke`); an Escape it leaves to its
-//! placer does not.
-//!
-//! An active or live child placed without a frame of its own in a view that has one takes that
-//! frame over, as under be-host (projects/be3/guides/apps/children.md, A child that takes the frame): it is
-//! asked for a screen the size of its placer's, with its placer's frame and its placed rect as the
-//! frame's `content`, and shown over it, while its placer is asked for its view with no chrome. A
-//! press on the rest of the frame, or on its content outside its placed rect, reaches the placer
-//! and takes the frame back, as Escape in the placer does.
 //!
 //! Docks join across apps (projects/be3/guides/apps/children.md, Docks across apps) through one
 //! be-sdk-app-host `Docks` for every editor shown: a child placed in a dock tab's body is asked
@@ -45,14 +35,10 @@
 //! (`Child::picture`, `shown-child.picture`), a copy of what that view's surface shows that the
 //! host offers the placer's app, named anew each time the view is presented. One whose editor
 //! draws no preview runs no app: its placer draws its block's label.
-//! Promoted (a canvas focusing its card), it keeps its editor, asked for its main view.
 //!
-//! Each child's layer is placed through its placer's (`placed_transform`): faded by its
-//! opacity, and drawn at the zoom of its place over its intrinsic size
-//! when it has one (`placed_zoom`). A child placed to fit its content is asked for at most that
-//! room, and a view's occluders give their presses to the placer.
-//!
-//! The press that promotes a child is replayed in it (`handoff`).
+//! Each child's layer is placed through its placer's (`placed_transform`), faded by its opacity. A
+//! child placed to fit its content is asked for at most that room, and a view's occluders give
+//! their presses to the placer.
 //!
 //! A picker, a rename form or an Export dialog is a dialog (`Shown::Dialog`), opened like a
 //! block's editor in the editor that runs it, its placer's own: what it tells the shell that
@@ -62,14 +48,12 @@ use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
     future::Future,
-    num::NonZeroU64,
     pin::Pin,
     rc::{Rc, Weak},
     task::{Context, Poll, Waker},
     time::Duration,
 };
 
-use crate::camera::{CameraSpec, PlacedPanner, TakingScreen};
 use crate::changes::{Marked, Standing, changed};
 use crate::held::{self, Places};
 #[cfg(test)]
@@ -80,10 +64,9 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_ui_types::effect::EffectSlab;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
-    DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameChrome, FrameSpec,
-    HostTransform, Insets, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec,
-    TopBar, Vec2 as ViewVec2, ViewAnchor, ViewEffects, ViewFrame, ViewId, ViewPlacement, ViewRef,
-    ViewportMetrics,
+    DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameSpec, HostTransform, Insets,
+    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
+    ViewAnchor, ViewEffects, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
 };
@@ -95,14 +78,13 @@ use be_wasm_stack_api::{
 };
 use uuid::Uuid;
 
-use crate::{Embedded, Embedding, Hosted, Pressed, tell_editor};
+use crate::{Embedded, Embedding, Hosted, tell_editor};
 
 /// The screens a child's app is asked for of each of its editors are numbered from the editor's
 /// instance (`screen_of`), at most this many: an app runs every editor of it the root shows.
 const SCREENS_PER_EDITOR: u64 = 256;
 
-/// An editor's main view, the size of its place, or of its placer's frame while it takes that
-/// over (`main_screen`).
+/// An editor's main view, the size of its place (`main_screen`).
 const MAIN_SCREEN: u64 = 1;
 
 /// An editor's preview view, the size of its place (`preview_screen_of`).
@@ -209,8 +191,7 @@ pub struct Children {
     instance: u64,
     /// The layers showing that app's screens, with the editor and view each shows.
     placers: Vec<(LayerId, EditorInstanceId, ViewId)>,
-    /// The screens that app was asked for, which a child taking one's frame takes the size and
-    /// frame of.
+    /// The screens that app was asked for.
     requests: Vec<ScreenRequest>,
     shown: Vec<Child>,
     /// The bodies of joined docks' tabs and bars its editors place (`ChildContent::DockTab`),
@@ -233,11 +214,6 @@ pub struct Children {
     panel_reports: HashMap<(EditorInstanceId, ViewId, ChildId), PanelReport>,
     /// What the stack's instance was told last of each view's children (`stack.show-children`).
     told: HashMap<(EditorInstanceId, ViewId), Vec<ShownChild>>,
-    /// The children placed active that were taken back (`revoke`): they are passive.
-    revoked: TakenBack,
-    /// The children that took their placer's frame and were taken back from it (`revoke`): they
-    /// show in their place.
-    frame_revoked: TakenBack,
     /// The highest `keyboard-ask` serial of each editor's placements the root acted on.
     asked: HashMap<EditorInstanceId, u64>,
     /// Each editor's latest ask, by the child it names, until the child takes the keyboard or
@@ -451,11 +427,6 @@ struct Child {
     /// Whether its placer places it now: one placed no longer stays while its dock is joined to
     /// the dock that hosts it, which shows it, and nothing shows its main view.
     placed: bool,
-    /// Whether it takes its placer's frame over.
-    framing: bool,
-    /// Whether it took input as the last settle placed it: a placer that makes it take input
-    /// promotes it, which hands it the press under way.
-    took: bool,
 }
 
 /// The editor a place shows, its own: a block placed in several places gets one in each.
@@ -509,38 +480,27 @@ struct Editor {
 #[derive(Clone, Debug, PartialEq)]
 struct Place {
     placement: ChildPlacement,
-    /// The zoom it is drawn at there (`placed_zoom`).
-    zoom: f32,
-    /// The size of its placer's view, while it takes that frame over.
-    frame: Option<be_lib_geometry::Vec2>,
 }
 
 impl Place {
     /// Whether it lies over its placer, which draws nothing for it there: only then can it be
     /// elsewhere than its placer's picture has it.
     fn over(&self) -> bool {
-        self.frame.is_some() || self.placement.layer == ChildLayer::Above
+        self.placement.layer == ChildLayer::Above
     }
 
-    /// From its view's points to its placer's, and what of its placer's it may show: the whole of
-    /// its placer's view while it takes the frame, else its place, laid out at its zoom, within
+    /// From its view's points to its placer's, and what of its placer's it may show: its place within
     /// its clip.
     fn shows(&self) -> (Affine, Rect) {
-        if let Some(frame) = self.frame {
-            return (Affine::IDENTITY, Rect::from_min_size(Pos2::ZERO, frame));
-        }
-        let scale = be_lib_geometry::vec2(self.zoom, self.zoom);
-        let to_placer = placed_transform(&self.placement, scale);
-        let size = self.placement.rect.size() / self.zoom.max(f32::EPSILON);
-        let swept = to_placer.bounds(Rect::from_min_size(Pos2::ZERO, size));
-        (to_placer, self.placement.clip.intersect(swept))
+        let to_placer = placed_transform(&self.placement);
+        (
+            to_placer,
+            self.placement.clip.intersect(self.placement.rect),
+        )
     }
 
     fn opacity(&self) -> f32 {
-        match self.frame {
-            Some(_) => 1.0,
-            None => self.placement.opacity.clamp(0.0, 1.0),
-        }
+        self.placement.opacity.clamp(0.0, 1.0)
     }
 }
 
@@ -550,37 +510,13 @@ struct PlaceAsk {
     placement: ChildPlacement,
     /// Its placer's screen's, while that shows.
     raster: Option<f32>,
-    /// Its placer's screen, while it takes that frame over.
-    framing: Option<ScreenRequest>,
     /// Where its placer's view may anchor views of its own, which its own is placed in.
     space: Option<AnchorSpace>,
-    /// While it takes its placer's frame following its placer's view
-    /// (`child-placement.follows-view`): the camera that view is of (the placer's app's
-    /// instance and the placer), and the view its placer laid its place out against.
-    follows: Option<((u64, EditorInstanceId), (Rect, f32))>,
 }
 
 impl PlaceAsk {
     fn previewed(&self) -> bool {
         self.placement.mode == ChildMode::Preview
-    }
-
-    /// Its placement where it shows now: one following its placer's view is moved from the
-    /// view its placer laid it out against to where that camera looks now (`camera::looking`),
-    /// as be-host maps it (`view_rect`), its view and the frame's content alike, so it moves in
-    /// the frame the camera does rather than once its placer laid it out again.
-    fn shown_placement(&self) -> ChildPlacement {
-        let Some((camera, laid)) = self.follows else {
-            return self.placement.clone();
-        };
-        let Some(looking) = crate::camera::looking(camera) else {
-            return self.placement.clone();
-        };
-        ChildPlacement {
-            rect: crate::camera::through(self.placement.rect, laid, looking),
-            clip: crate::camera::through(self.placement.clip, laid, looking),
-            ..self.placement.clone()
-        }
     }
 }
 
@@ -642,24 +578,6 @@ impl Editor {
             false => Showing::Failed(why.to_string()),
         };
         *self.closed.borrow_mut() = Some(why);
-    }
-
-    /// Which gestures over its content move its camera, once opened.
-    fn pan_mode(&self) -> be_wasm_stack_api::PanMode {
-        match &*self.showing.borrow() {
-            Showing::Shown { hosted, .. } => hosted.pan,
-            Showing::Opening | Showing::Label | Showing::Failed(_) => {
-                be_wasm_stack_api::PanMode::TwoFinger
-            }
-        }
-    }
-
-    /// Whether it pans and zooms its own world, once opened.
-    fn pans(&self) -> bool {
-        match &*self.showing.borrow() {
-            Showing::Shown { hosted, .. } => hosted.pan_and_zoom,
-            Showing::Opening | Showing::Label | Showing::Failed(_) => false,
-        }
     }
 
     /// Whether it draws a preview: not known to draw none.
@@ -735,7 +653,7 @@ impl Editor {
                 .reduce(|one, other| one.union(other));
             whole.rect = space.to_host.inverse_rect(together?);
         }
-        Some(child_screen(&whole, editor, largest.raster, 1.0).metrics)
+        Some(child_screen(&whole, editor, largest.raster).metrics)
     }
 
     /// Asks its app for the screens its place asked for in the settle just made, once it is
@@ -752,10 +670,6 @@ impl Editor {
         let within = (self.placer.borrow().as_ref())
             .map(|(placer, placing)| placer.shows(*placing))
             .unwrap_or_default();
-        let size = main_place
-            .filter(|ask| ask.framing.is_none())
-            .and_then(|ask| placed_zoom(&ask.placement, self.pans()))
-            .map(|(size, _)| size);
         // One the docks keep open while no place shows it, as in a hidden tab: not one whose pane
         // opens, and has no room for it yet.
         let tabs = self.tab_asks.borrow();
@@ -767,13 +681,12 @@ impl Editor {
             }
             && !app.presents(editor);
         drop(tabs);
-        let placement = asks.as_ref().map(|ask| &ask.placement);
-        let shown = shown_within(within, placement);
+        let shown = shown_within(within);
         app.set_placed(
             editor,
             EditorShown {
-                size,
                 hidden: hidden || shown.hidden,
+                dialog: main_place.and_then(|ask| ask.placement.dialog),
                 ..shown
             },
         );
@@ -793,20 +706,13 @@ impl Editor {
         let docked = docks.docked(editor);
         let main = match main_place {
             Some(ask) => {
-                let zoom = placed_zoom(&ask.placement, self.pans()).map_or(1.0, |(_, zoom)| zoom);
-                let mut main = match &ask.framing {
-                    Some(placer) => framing_screen(placer, &ask.shown_placement(), editor),
-                    None => {
-                        // The view placing it may show nowhere, its own dock standing in for it:
-                        // its app draws at the pixels of the views that dock shows then.
-                        let tabs = || self.tab_asks.borrow().first().map(|tab| tab.raster);
-                        let last = || Some(self.main.borrow().as_ref()?.metrics.raster);
-                        let raster = ask.raster.or_else(tabs).or_else(last).unwrap_or(1.0);
-                        let mut main = child_screen(&ask.placement, editor, raster, zoom);
-                        main.anchor_space = placed_space(ask.space, &ask.placement, zoom);
-                        main
-                    }
-                };
+                // The view placing it may show nowhere, its own dock standing in for it: its app
+                // draws at the pixels of the views that dock shows then.
+                let tabs = || self.tab_asks.borrow().first().map(|tab| tab.raster);
+                let last = || Some(self.main.borrow().as_ref()?.metrics.raster);
+                let raster = ask.raster.or_else(tabs).or_else(last).unwrap_or(1.0);
+                let mut main = child_screen(&ask.placement, editor, raster);
+                main.anchor_space = placed_space(ask.space, &ask.placement);
                 main.docked = docked;
                 // An artifact's settings show its editor's settings view, as be-host shows them,
                 // anchoring its popups (a select's list) where its place may, past the dialog.
@@ -863,103 +769,19 @@ impl Editor {
                     false => tab.places.clear(),
                 }
             }
-            let content = app.content(screen).is_some();
+            let content = app.holds_content(screen);
             screens.push(ScreenRequest {
                 effects: bar_effects(bar),
                 ..tab_screen(screen, editor, ask, content)
             });
         }
         self.tabs.borrow_mut().retain(|tab| tab.asked);
-        self.nested.borrow().withdraw_chrome(&app, &mut screens);
-        // A pan-and-zoom editor with a frame of its own keeps a camera of the root's, over the
-        // view that holds its content: a joined dock's tab, else its main view.
-        // One taking its placer's frame is placed there, docked or not: its content stays
-        // where its placer's camera puts it, as under be-host.
-        let owns_camera = self.pans()
-            && match main_place {
-                Some(ask) => ask.placement.own_frame || docked,
-                None => docked,
-            };
-        if owns_camera {
-            let tabs = self.tabs.borrow();
-            let holding = screens
-                .iter()
-                .filter(|screen| {
-                    tabs.iter().any(|tab| tab.screen == screen.screen)
-                        && app.content(screen.screen).is_some()
-                })
-                .chain(main.iter())
-                .next();
-            if let Some(request) = holding {
-                let size = request.metrics.logical;
-                let whole = be_lib_geometry::Rect::from_min_size(
-                    be_lib_geometry::Pos2::ZERO,
-                    be_lib_geometry::vec2(size.x, size.y),
-                );
-                let area = app
-                    .content(request.screen)
-                    .map_or(whole, |insets| insets.inside(whole));
-                let reach = beneath_covers(area, whole, request.insets);
-                let block = match &self.shown {
-                    Shown::Block(shown) => Some(shown.block),
-                    Shown::Dialog(_) => None,
-                };
-                // The children it places, any number of levels deep: a gesture over one moves
-                // this camera, the outermost, as under be-host.
-                let covers = self.nested.borrow().covered_layers();
-                let placed = self.nested.borrow().placed_editors();
-                let taking = self.nested.borrow().taking_screens(true);
-                let floating = app.floating(request.screen);
-                let drawn_on = app.drawn_on(request.screen);
-                let pan = self.pan_mode();
-                CAMERAS.with_borrow_mut(|cameras| {
-                    cameras.push(CameraSpec {
-                        instance: app.instance(),
-                        editor,
-                        block,
-                        covers,
-                        placed,
-                        taking,
-                        layer: app.layer_id(request.screen),
-                        area,
-                        reach,
-                        floating,
-                        drawn_on,
-                        pan,
-                        raster: request.metrics.raster,
-                        intrinsic: app
-                            .intrinsic(editor)
-                            .map(|size| be_lib_geometry::vec2(size.x, size.y)),
-                    });
-                });
-            }
-        }
-        // Placed by its parent, as a card or taking its frame: an editor with a frame of its
-        // own, or whose dock joined its placer's while not taking its frame, keeps its own
-        // camera, as under be-host. Its view goes with the screens asked for below.
-        if let Some(ask) = main_place.filter(|ask| !ask.placement.own_frame && !docked)
-            && self.pans()
-            && main
-                .as_ref()
-                .is_some_and(|main| app.holds_content(main.screen))
-        {
-            let view = placed_view(
-                &ask.shown_placement(),
-                ask.framing.is_some(),
-                app.intrinsic(editor),
-            );
-            app.set_view(editor, view, false);
-        }
         app.show_editor(editor, screens);
         match main_place.zip(main.as_ref()) {
             Some((ask, main)) => {
                 let points = |size: ViewVec2| be_lib_geometry::vec2(size.x, size.y);
-                let frame = (ask.framing.as_ref()).map(|placer| points(placer.metrics.logical));
-                let zoom = placed_zoom(&ask.placement, self.pans()).filter(|_| frame.is_none());
                 let place = Place {
                     placement: ask.placement.clone(),
-                    zoom: zoom.map_or(1.0, |(_, zoom)| zoom),
-                    frame,
                 };
                 let metrics = &main.metrics;
                 let (size, raster) = (points(metrics.logical), metrics.raster);
@@ -982,12 +804,6 @@ impl Editor {
                 })
             });
         }
-    }
-
-    /// What shows of its place while it takes its placer's frame, as it was last asked for it:
-    /// its frame's content.
-    fn shown_content(&self) -> Option<Rect> {
-        self.main.borrow().as_ref()?.frame.as_ref()?.content
     }
 }
 
@@ -1489,8 +1305,6 @@ impl Child {
             layer: None,
             up: false,
             placed: true,
-            framing: false,
-            took: false,
         })
     }
 
@@ -1531,9 +1345,8 @@ impl Child {
             || self.editor.tab_layers().contains(&layer)
     }
 
-    /// Whether it shows its screen: its editor opened and its app painted it, so the frame it
-    /// takes over is drawn.
-    fn shows_frame(&self) -> bool {
+    /// Whether it shows its editor's screen: that opened and its app painted it.
+    fn shows_screen(&self) -> bool {
         self.placed
             && self.hosted().is_some_and(|(app, editor)| {
                 app.started() && app.layer(main_screen(editor), pos2(0.0, 0.0)).is_some()
@@ -1577,17 +1390,9 @@ impl Child {
         Some(shown.unwrap_or(latest).clone())
     }
 
-    /// The size it is laid out at and the zoom it is drawn at (`placed_zoom`), when it shows its
-    /// editor's main view itself.
-    fn zoom(&self) -> Option<(be_lib_geometry::Vec2, f32)> {
-        if !self.placed || self.framing || self.previewed() {
-            return None;
-        }
-        placed_zoom(&self.placement, self.editor.pans())
-    }
-
     /// How it shows as a preview, which the host words its status from: not placed as one, its
-    /// editor's preview view, or its block's label when its editor draws none.
+    /// editor's preview view, or its block's label, when its editor draws none
+    /// or its block has nothing to picture.
     fn shown_preview(&self) -> ShownPreview {
         if !self.previewed() {
             return match thumbnails::last(self) {
@@ -1596,6 +1401,7 @@ impl Child {
             };
         }
         match self.editor.draws_preview() {
+            true if thumbnails::empty(self) => ShownPreview::Empty,
             true => ShownPreview::View,
             false => ShownPreview::Label,
         }
@@ -1675,22 +1481,21 @@ impl Child {
     }
 
     /// The room it took, placed to fit its content (`child-placement.fit`), in its placer's
-    /// view's points, once it laid out: the room its layout said it used at its zoom, else its
+    /// view's points, once it laid out: the room its layout said it used, else its
     /// painted screen's size.
     fn fitted(&self) -> Option<ViewSize> {
         self.placement.fit?;
         let (app, editor) = self.hosted()?;
         let screen = self.screen(editor);
-        let zoom = self.zoom().map_or(1.0, |(_, zoom)| zoom);
         // The room its layout said it used, as be-host hears it; else what it painted.
         if let Some(used) = app.used(screen) {
             return Some(ViewSize {
-                width: used.x * zoom,
-                height: used.y * zoom,
+                width: used.x,
+                height: used.y,
             });
         }
         let layer = app.layer(screen, pos2(0.0, 0.0))?;
-        let points = layer.transform.across().length() * zoom;
+        let points = layer.transform.across().length();
         Some(ViewSize {
             width: layer.size.0 as f32 * points,
             height: layer.size.1 as f32 * points,
@@ -1705,62 +1510,32 @@ impl Child {
                 .tabs
                 .borrow()
                 .iter()
-                .find(|tab| app.content(tab.screen).is_some())
+                .find(|tab| app.holds_content(tab.screen))
                 .map(|tab| app.layer_id(tab.screen))
         });
         tab.or(self.layer.filter(|_| self.placed))
     }
 
-    /// The state of the view drawing the frame it takes over (`chrome_owner`), encoded as its
-    /// status carries it, while it would take its placer's frame (placed active or live, not
-    /// taken back from it, its editor open); empty otherwise, as for one in a frame of its own
-    /// whose dock joined its placer's, whose menu its tabs show. One in a dock's tab that is still
-    /// loading may yet join it: its placer hears of its menu once that is known.
-    fn frame_state(&self, frame_revoked: &TakenBack, docks: &Docks) -> Vec<u8> {
-        let owns_frame = matches!(self.placement.mode, ChildMode::Active(_) | ChildMode::Live)
-            && !frame_revoked.contains_key(&(self.placer, self.view, self.child))
+    /// The state of the view holding its editor's content, encoded as its status carries it, while
+    /// it is live and its editor open; empty otherwise, as for a block whose dock joined its
+    /// placer's, whose menu its tabs show. One in a dock's tab that is still loading may yet join
+    /// it: its placer hears of its menu once that is known.
+    fn frame_state(&self, docks: &Docks) -> Vec<u8> {
+        let owns_frame = self.placement.mode == ChildMode::Live
             && self.hosted().is_some_and(|(app, editor)| {
                 let loads = || docks.docked(editor) && app.loading(main_screen(editor));
-                !self.placement.own_frame || !(docks.joined(editor) || loads())
+                !framed(&self.placement) || !(docks.joined(editor) || loads())
             });
         if !owns_frame {
             return Vec::new();
         }
-        let owner = chrome_owner(&self.editor);
-        let Some((app, instance)) = owner.hosted() else {
+        let Some((app, instance)) = self.hosted() else {
             return Vec::new();
         };
-        let view = menu_view(&owner);
+        let view = menu_view(&self.editor);
         app.view_menu(ViewRef { instance, view })
     }
-
-    /// Whether its placer hears it is active, as be-host's status says: it takes the input
-    /// (`takes_input`), and placed active, it still has the frame it took over, so the placer of
-    /// one that gave the frame back (Escape, or the framework's exit) hears it let go.
-    fn active(&self, revoked: &TakenBack, frame_revoked: &TakenBack) -> bool {
-        self.takes_input(revoked)
-            && !(matches!(self.placement.mode, ChildMode::Active(_))
-                && frame_revoked.contains_key(&(self.placer, self.view, self.child)))
-    }
-
-    /// The serial it is placed active with, once that was taken back, as its placer hears it.
-    fn taken_back(&self, revoked: &TakenBack, frame_revoked: &TakenBack) -> Option<NonZeroU64> {
-        match self.placement.mode {
-            ChildMode::Active(entered) if !self.active(revoked, frame_revoked) => Some(entered),
-            _ => None,
-        }
-    }
-
-    /// Whether it takes the input where it is placed: placed to, and not taken back (`revoked`).
-    fn takes_input(&self, revoked: &TakenBack) -> bool {
-        takes_input(self.placement.mode)
-            && !revoked.contains_key(&(self.placer, self.view, self.child))
-    }
 }
-
-/// Children that were taken back, by their placer, its view and themselves, and how each was placed
-/// then: it stays so until placed otherwise, as where it is entered anew.
-type TakenBack = HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>;
 
 /// What names the editor a place keeps (`Child::key`): its place, what it shows, and how.
 type ChildKey = (EditorInstanceId, ViewId, ChildId, Vec<u8>, bool);
@@ -1803,7 +1578,6 @@ fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[Uuid]) -> Reconcile
         match before.remove(&child.key()) {
             Some(shown) => {
                 child.editor = shown.editor;
-                child.took = shown.took;
                 // Its editor's app runs still, shown in the same layer: until the next
                 // `tell_all` finds them again, it keeps the keyboard it may take and the layer
                 // presses and asks find it in.
@@ -1932,42 +1706,20 @@ fn sized_by_use(shown: &Shown) -> bool {
     }
 }
 
-/// The editor drawing the chrome of the frame `editor` is shown in, as be-host's `chrome_owner`
-/// says: the child taking `editor`'s frame over, the child taking that one's in turn, and so
-/// on, else `editor` itself.
-fn chrome_owner(editor: &Rc<Editor>) -> Rc<Editor> {
-    let mut owner = Rc::clone(editor);
-    // Each level is another editor's: no deeper than the children shown.
-    for _ in 0..64 {
-        let next = owner
-            .nested
-            .borrow()
-            .shown
-            .iter()
-            .find(|child| child.framing && child.hosted().is_some())
-            .map(|child| Rc::clone(&child.editor));
-        match next {
-            Some(next) if !Rc::ptr_eq(&next, &owner) => owner = next,
-            _ => break,
-        }
-    }
-    owner
-}
-
 /// The view of `editor` whose menu its frame shows and a pick from it names: its main view while that holds its content, else the view of its dock's
 /// tab its content moved to, else its main view.
 fn menu_view(editor: &Editor) -> ViewId {
     let Some((app, opened)) = editor.hosted() else {
         return ViewId::MAIN;
     };
-    if app.content(main_screen(opened)).is_some() {
+    if app.holds_content(main_screen(opened)) {
         return ViewId::MAIN;
     }
     editor
         .tabs
         .borrow()
         .iter()
-        .find(|tab| app.content(tab.screen).is_some())
+        .find(|tab| app.holds_content(tab.screen))
         .map_or(ViewId::MAIN, |tab| ViewId(tab.tab))
 }
 
@@ -2034,23 +1786,6 @@ impl Children {
         }
         for editor in &settled {
             editor.show(settling.docks);
-        }
-        let cameras = CAMERAS.with_borrow_mut(std::mem::take);
-        settling.embedding.keep_cameras(cameras);
-        // The press that promoted a child goes on in it, once it was asked for its new size.
-        for (within, layer, editor, framing) in PROMOTED.with_borrow_mut(std::mem::take) {
-            if let Some(request) = editor.main.borrow().as_ref() {
-                let raster = request.metrics.raster;
-                let size = request.metrics.logical;
-                settling.embedding.hand_down(
-                    within,
-                    layer,
-                    (size.x * raster, size.y * raster),
-                    // Only one taking the frame is handed a new view of its world: one promoted
-                    // in place keeps its place, and so the view it laid out with.
-                    framing && editor.pans(),
-                );
-            }
         }
         self.hand_asks(settling.embedding);
         self.hear_told(parent, &mut docks);
@@ -2169,19 +1904,11 @@ impl Children {
         let panels = std::mem::take(&mut self.panels);
         self.windows.clear();
         let mut docked = docked_children(&placed);
-        let taking = self.framing_in(parent, &placed, &self.requests);
         for editor in &editors {
             match on_screen {
                 true => {
                     let children = docked.remove(editor).unwrap_or_default();
-                    let framed = taking.iter().find(|framed| framed.0 == *editor).map(
-                        |(_, view, child, block)| DockedChild {
-                            child: *child,
-                            tab: view.0,
-                            block: *block,
-                        },
-                    );
-                    settling.docks.placed(*editor, &children, framed);
+                    settling.docks.placed(*editor, &children);
                 }
                 false => settling.docks.offscreen(*editor),
             }
@@ -2276,8 +2003,6 @@ impl Children {
                             })),
                             window: None,
                             shown_in: None,
-                            active: takes_input(placement.mode),
-                            taken_back: None,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2320,8 +2045,6 @@ impl Children {
                                 state: windows::state(window.0),
                             }),
                             shown_in: None,
-                            active: takes_input(placement.mode),
-                            taken_back: None,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2350,8 +2073,6 @@ impl Children {
                             shows: None,
                             window: None,
                             shown_in: None,
-                            active: false,
-                            taken_back: None,
                             error: Some(NOT_SHOWN_YET.to_owned()),
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2403,11 +2124,10 @@ impl Children {
                 !now.any(|now| (now.placer, now.child) == (gone.placer, gone.child))
             };
             if stays {
-                if gone.placed || gone.framing {
+                if gone.placed {
                     changed();
                 }
                 gone.placed = false;
-                gone.framing = false;
                 kept.push(gone);
                 continue;
             }
@@ -2418,32 +2138,12 @@ impl Children {
             release(&gone, settling.embedding, Some(&mut *settling.docks));
         }
         self.shown = kept;
-        self.forget_revoked();
         let mut asks: Vec<TabAsk> = asks.into_iter().chain(self.bodies.clone()).collect();
         let mut nested = above.to_vec();
         let placer_app = self.instance;
         for child in &mut self.shown {
             #[cfg(test)]
             visits::note(|visits| visits.settled += 1);
-            let framing = child.placed
-                && taking.iter().any(|(editor, view, id, _)| {
-                    (*editor, *view, *id) == (child.placer, child.view, child.child)
-                });
-            let takes = child.placed && (framing || child.takes_input(&self.revoked));
-            if (framing, takes) != (child.framing, child.took) {
-                changed();
-            }
-            child.framing = framing;
-            if takes
-                && !child.took
-                && let Some(layer) = child.shown_layer()
-                && let Some(within) = settling.embedding.layer_bounds(layer)
-            {
-                PROMOTED.with_borrow_mut(|promoted| {
-                    promoted.push((within, layer, Rc::clone(&child.editor), child.framing));
-                });
-            }
-            child.took = takes;
             drawn_at::settled(child, settling.now);
             thumbnails::step(
                 child,
@@ -2494,16 +2194,10 @@ impl Children {
                     .requests
                     .iter()
                     .find(|screen| (screen.instance, screen.view) == (child.placer, child.view));
-                let follows = placer
-                    .filter(|_| child.framing && child.placement.follows_view)
-                    .and_then(|screen| parent.laid_view(screen.screen))
-                    .map(|laid| ((parent.instance(), child.placer), laid));
                 PlaceAsk {
                     placement: child.placement.clone(),
                     raster: placer.map(|screen| screen.metrics.raster),
-                    framing: placer.filter(|_| child.framing).cloned(),
                     space: placer.and_then(|screen| screen.anchor_space),
-                    follows,
                 }
             });
             // The bodies of its dock's views a joined dock places, and those of its own
@@ -2586,8 +2280,6 @@ impl Children {
                         instance: app.instance(),
                         editor: editor.0,
                     }),
-                    active: child.active(&self.revoked, &self.frame_revoked),
-                    taken_back: child.taken_back(&self.revoked, &self.frame_revoked),
                     error: match &*child.editor.showing.borrow() {
                         Showing::Failed(why) => Some(why.clone()),
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
@@ -2604,7 +2296,7 @@ impl Children {
                     card: hosted
                         .as_ref()
                         .is_some_and(|(app, editor)| app.card(child.screen(*editor))),
-                    frame: child.frame_state(&self.frame_revoked, docks),
+                    frame: child.frame_state(docks),
                 });
         }
         // The bodies of joined docks its own editors place: available once the editor owning
@@ -2631,8 +2323,6 @@ impl Children {
                     shows: None,
                     window: None,
                     shown_in,
-                    active: true,
-                    taken_back: None,
                     error: None,
                     reopens: false,
                     preview: ShownPreview::None,
@@ -2709,7 +2399,6 @@ impl Children {
                         }
                     }
                     ShellMessage::RunAction(run) => self.run_action_of(&apps, editor, run, docks),
-                    ShellMessage::LeaveFrame => self.leave_frame(editor),
                     // One heard since this settle began goes at its end.
                     ShellMessage::CommitChild(creation) => self.commits.push((editor, creation)),
                     ShellMessage::DismissChild(child) => self.dismiss_child(editor, child),
@@ -2996,7 +2685,7 @@ impl Children {
     }
 
     /// Runs a command of what the editor `placer` placed, which it shows the menu of: of the
-    /// editor drawing its child's frame (`chrome_owner`), or of the editor whose view a tab of its
+    /// child's editor, or of the editor whose view a tab of its
     /// dock is.
     fn run_action_of(
         &self,
@@ -3010,9 +2699,8 @@ impl Children {
                 let Some(placed) = self.editor_of(placer, child) else {
                     return;
                 };
-                let owner = chrome_owner(&placed);
-                if let Some((app, instance)) = owner.hosted() {
-                    let view = menu_view(&owner);
+                if let Some((app, instance)) = placed.hosted() {
+                    let view = menu_view(&placed);
                     app.pick_menu(ViewRef { instance, view }, id, anchor);
                 }
             }
@@ -3055,34 +2743,6 @@ impl Children {
         )
     }
 
-    /// Gives back the frame the editor `editor` takes over wherever it does, as Escape in its
-    /// placer does (`revoke`): from every child of that view that could take it, so it goes to
-    /// none of its siblings.
-    fn leave_frame(&mut self, editor: EditorInstanceId) {
-        changed();
-        let left: Vec<(EditorInstanceId, ViewId)> = self
-            .shown
-            .iter()
-            .filter(|child| {
-                child.framing && child.hosted().is_some_and(|(_, shown)| shown == editor)
-            })
-            .map(|child| (child.placer, child.view))
-            .collect();
-        for (placer, view) in left {
-            for child in &self.shown {
-                if (child.placer, child.view) == (placer, view) && could_frame(&child.placement) {
-                    self.frame_revoked.insert(
-                        (child.placer, child.view, child.child),
-                        child.placement.mode,
-                    );
-                }
-            }
-        }
-        for child in &self.shown {
-            child.editor.nested.borrow_mut().leave_frame(editor);
-        }
-    }
-
     /// The editor of the child the path `via` leads to from `editor`'s children, through each
     /// one's own: the editor owning a body of a joined dock.
     fn owner(&self, editor: EditorInstanceId, via: &[ChildId]) -> Option<Rc<Editor>> {
@@ -3096,22 +2756,6 @@ impl Children {
         }
         let (_, inner) = child.hosted()?;
         child.editor.nested.borrow().owner(inner, rest)
-    }
-
-    /// Forgets that a child, or its placer's frame, was taken back once it is no longer placed as
-    /// it was then: other than active or live, or entered anew (`ChildMode::Active`'s serial).
-    fn forget_revoked(&mut self) {
-        let shown = &self.shown;
-        let placed = |editor: &EditorInstanceId, view: &ViewId, id: &ChildId, mode: ChildMode| {
-            shown.iter().any(|child| {
-                (child.placer, child.view, child.child) == (*editor, *view, *id)
-                    && child.placed
-                    && child.placement.mode == mode
-            })
-        };
-        for revoked in [&mut self.revoked, &mut self.frame_revoked] {
-            revoked.retain(|(editor, view, id), mode| placed(editor, view, id, *mode));
-        }
     }
 
     /// Takes the asks the placements just settled carry, `asking`: for each editor, its highest
@@ -3162,124 +2806,17 @@ impl Children {
         }
     }
 
-    /// Takes back active children: a pointer's press anywhere but in the child (in its placer's
-    /// view or outside it, on the root's own surfaces too). An Escape the child leaves to its
-    /// placer takes nothing back: the keyboard stays where it is. Each leaves the input to its
-    /// placer, which hears it is no longer active with the next `settle`. A child taking its
-    /// placer's frame over gives it back on such a press, or Escape in its placer's view, and
-    /// so does every child of that view that could take it, as be-host's
-    /// `revoke_frame_child` does, so the frame goes to none of its siblings. Their own
-    /// children's likewise. A press also ends an ask still waiting for a body the docks do not
-    /// show yet, and the handing on of the keyboard by a view nothing fills yet.
-    pub fn revoke(&mut self, pressed: &[Pressed]) {
-        if pressed.is_empty() {
-            return;
-        }
-        let mut frames_back = Vec::new();
+    /// A pointer, a finger or a pen pressed something: a press decides where the keyboard goes, so
+    /// an ask still waiting for a body the docks do not show yet ends, and so does the handing on
+    /// of the keyboard by a view nothing fills yet.
+    pub fn pressed(&mut self) {
+        let mut asks = std::mem::take(&mut self.asks);
+        asks.retain(|ask| !self.unresolved(ask.editor, ask.child));
+        self.asks = asks;
+        self.handing = None;
         for child in &self.shown {
-            let active = matches!(child.placement.mode, ChildMode::Active(_))
-                && child.takes_input(&self.revoked);
-            if !active && !child.framing {
-                continue;
-            }
-            let placer = self
-                .placers
-                .iter()
-                .find(|(_, editor, view)| (*editor, *view) == (child.placer, child.view))
-                .map(|(layer, ..)| *layer);
-            let outside = pressed
-                .iter()
-                .any(|press| !press.escape && !child.holds(press.layer));
-            let escaped = pressed
-                .iter()
-                .any(|press| press.escape && Some(press.layer) == placer);
-            if outside
-                && active
-                && (self.revoked)
-                    .insert(
-                        (child.placer, child.view, child.child),
-                        child.placement.mode,
-                    )
-                    .is_none()
-            {
-                changed();
-            }
-            if (outside || escaped) && child.framing {
-                frames_back.push((child.placer, child.view));
-            }
+            child.editor.nested.borrow_mut().pressed();
         }
-        for (editor, view) in frames_back {
-            for child in &self.shown {
-                if (child.placer, child.view) == (editor, view)
-                    && could_frame(&child.placement)
-                    && (self.frame_revoked)
-                        .insert(
-                            (child.placer, child.view, child.child),
-                            child.placement.mode,
-                        )
-                        .is_none()
-                {
-                    changed();
-                }
-            }
-        }
-        // A press decides where the keyboard goes: an ask still waiting for its child (a tab's
-        // body the docks do not show yet) gives way to it.
-        if pressed.iter().any(|press| !press.escape) {
-            let mut asks = std::mem::take(&mut self.asks);
-            asks.retain(|ask| !self.unresolved(ask.editor, ask.child));
-            self.asks = asks;
-            self.handing = None;
-        }
-        for child in &self.shown {
-            child.editor.nested.borrow_mut().revoke(pressed);
-        }
-    }
-
-    /// Withdraws the chrome of each of `screens`, the screens `app` (the app these are the
-    /// children of) is asked for, that a child of these takes the frame of: the child holds it.
-    pub fn withdraw_chrome(&self, app: &Embedded, screens: &mut [ScreenRequest]) {
-        let taking = self.framing_in(app, &app.placed(), screens);
-        for screen in screens {
-            let taken = taking
-                .iter()
-                .any(|(editor, view, ..)| (*editor, *view) == (screen.instance, screen.view));
-            if let Some(frame) = screen.frame.as_mut().filter(|_| taken) {
-                frame.chrome = FrameChrome::Held;
-            }
-        }
-    }
-
-    /// Whether the child `id` that `editor` placed in its view `view` shows its screen, which
-    /// draws the frame it takes over: not one still opening, one that failed or one refused.
-    fn shows_frame(&self, editor: EditorInstanceId, view: ViewId, id: ChildId) -> bool {
-        self.shown.iter().any(|child| {
-            (child.placer, child.view, child.child) == (editor, view, id) && child.shows_frame()
-        })
-    }
-
-    /// `framing` for these children of `app`, placed as `placed` in the views `requests` asks
-    /// for: in each editor's content view, as `app` reports it, a child that shows.
-    fn framing_in(
-        &self,
-        app: &Embedded,
-        placed: &[ChildPlacements],
-        requests: &[ScreenRequest],
-    ) -> Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> {
-        let content = |editor: EditorInstanceId| {
-            content_view(editor, requests, &|screen| app.content(screen).is_some())
-        };
-        let shows = |editor, view, id| self.shows_frame(editor, view, id);
-        framing(
-            placed,
-            requests,
-            &Framing {
-                frame_revoked: &self.frame_revoked,
-                revoked: &self.revoked,
-                content: &content,
-                shows: &shows,
-            },
-        )
     }
 
     /// Moves the keyboard where an ask says, with the keyboard now in the layer `focused` and
@@ -3295,9 +2832,8 @@ impl Children {
     /// child goes, could not be shown, or is of a kind the root shows nothing of. The first move
     /// asked wins, its own children's after its own.
     ///
-    /// A view an ask moves the keyboard into hands it on to the child that fills it, as be-host
-    /// does (`filling_child` in its `app_view.rs`): its editor asks that child take it, as if
-    /// it had (`Children::hand_on`): one drawn takes it at once, so that what the keyboard's move
+    /// A view an ask moves the keyboard into hands it on to the child that fills it
+    /// (`Children::filling`): its editor asks that child take it, as if it had (`Children::hand_on`): one drawn takes it at once, so that what the keyboard's move
     /// then opens (a picker, picked in the tab's menu) finds it there (a workspace's Files tab whose
     /// view is Files alone gives Files the keyboard). A view with no such child yet hands it on
     /// once one is placed, while it still holds the keyboard.
@@ -3529,9 +3065,8 @@ impl Children {
         self.filling(layer).is_some()
     }
 
-    /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
-    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own, or
-    /// the one body of its joined dock's (a text's tab in the workspace's dock), host panel or
+    /// Of the view `layer` shows, if one of these children's editors': the child that fills it:
+    /// the one block placed live, or the one body of its joined dock's (a text's tab in the workspace's dock), host panel or
     /// program's window, showing over at least four fifths of the view.
     fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
         let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
@@ -3548,7 +3083,7 @@ impl Children {
             .filter(|child| {
                 (child.placer, child.view) == (editor, view)
                     && child.placed
-                    && child.placement.own_frame
+                    && framed(&child.placement)
             })
             .map(|child| (child.child, &child.placement));
         let bodies = self
@@ -3772,88 +3307,6 @@ impl Children {
         self.unresolved_bodies.clear();
     }
 
-    /// The pan-and-zoom editors of every child shown in its place, any number of levels deep:
-    /// what they ask of a camera goes to the camera of the editor placing them, as be-host's
-    /// `CameraOwner` sends it.
-    pub(crate) fn placed_editors(&self) -> Vec<PlacedPanner> {
-        let mut placed = Vec::new();
-        for child in &self.shown {
-            // Its layer as this settle shows it: `layer` is caught up only once it is told.
-            let (Some((app, editor)), Some(layer)) = (child.hosted(), child.shown_layer()) else {
-                continue;
-            };
-            if !child.previewed()
-                && child.editor.pans()
-                && let Some(request) = child.request()
-            {
-                placed.push(PlacedPanner {
-                    instance: app.instance(),
-                    editor,
-                    layer,
-                    raster: request.metrics.raster,
-                    pan: child.editor.pan_mode(),
-                });
-            }
-            placed.extend(child.editor.nested.borrow().placed_editors());
-        }
-        placed
-    }
-
-    /// The screens of the children that take input where they are placed, any number of levels deep,
-    /// each before those of its own children. Those children's placer is `framed`: the editor the
-    /// camera is of, or one that holds its frame.
-    pub(crate) fn taking_screens(&self, framed: bool) -> Vec<TakingScreen> {
-        let mut screens = Vec::new();
-        for child in self.shown.iter().filter(|child| child.took) {
-            let Some((app, editor)) = child.hosted() else {
-                continue;
-            };
-            let framed = framed && child.framing;
-            let tabs = child.editor.tabs.borrow();
-            let views = || tabs.iter().map(|tab| (tab.screen, child.raster));
-            // As its own camera takes the view that holds its content: a joined dock's tab, else
-            // its main view.
-            let content = views().find(|(screen, _)| app.content(*screen).is_some());
-            let main = child.screen(editor);
-            let raster = child.request().map(|request| request.metrics.raster);
-            let content = content.map_or(main, |(screen, _)| screen);
-            let all = views().chain([(main, raster.unwrap_or(child.raster))]);
-            screens.extend(all.map(|(screen, raster)| TakingScreen {
-                layer: app.layer_id(screen),
-                raster,
-                tapped: framed && screen == content,
-                drawn_on: app.drawn_on(screen),
-            }));
-            screens.extend(child.editor.nested.borrow().taking_screens(framed));
-        }
-        screens
-    }
-
-    /// The layers every child shown shows on, any number of levels deep, as the settle under
-    /// way shows them (`Child::shown_layer`, since `Child::layer` is caught up only once told):
-    /// the gestures over them move the camera of the editor placing them.
-    pub(crate) fn covered_layers(&self) -> Vec<LayerId> {
-        let mut layers = Vec::new();
-        for child in &self.shown {
-            let Some((app, editor)) = child.hosted() else {
-                continue;
-            };
-            if let (Some(_), Some(layer)) = (
-                app.layer(child.screen(editor), pos2(0.0, 0.0)),
-                child.shown_layer(),
-            ) {
-                layers.push(layer);
-            }
-            for tab in child.editor.tabs.borrow().iter() {
-                if app.layer(tab.screen, pos2(0.0, 0.0)).is_some() {
-                    layers.push(app.layer_id(tab.screen));
-                }
-            }
-            layers.extend(child.editor.nested.borrow().covered_layers());
-        }
-        layers
-    }
-
     /// The apps of every child shown, any number of levels deep, each with every screen it
     /// painted and the id of the layer showing it: what the root's paintings carry.
     pub fn screens(&self) -> Vec<(Embedded, ScreenId, LayerId)> {
@@ -4034,7 +3487,9 @@ impl Children {
                 });
             }
         }
-        for child in self.shown.iter() {
+        // What one placed out of sight opens is out of sight with it.
+        let seen = |child: &&Child| child.placement.opacity > 0.0;
+        for child in self.shown.iter().filter(seen) {
             if let Some((app, editor)) = child.hosted() {
                 child
                     .editor
@@ -4046,8 +3501,8 @@ impl Children {
     }
 
     /// The layers showing `screen` of the app these are the children of, with its children:
-    /// those placed below it, then `layer`, the placer's own, hit where it was but where a child
-    /// that takes input shows, then those placed above it and the child taking its frame over,
+    /// those placed below it, then `layer`, the placer's own, hit where it was but where a live
+    /// child shows, then those placed above it,
     /// all on the `slabs` it lies on (`Embedded::lying`), each of them in the order it placed them, whatever they show.
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
@@ -4140,7 +3595,7 @@ impl Children {
             // before its app first draws it (be-host's `Backdrop`). Where its app says none, its
             // placer's shows there.
             let backdrop = app.backdrop(child.screen(editor));
-            if backdrop.is_none() && !child.framing && child.placement.layer == ChildLayer::Below {
+            if backdrop.is_none() && child.placement.layer == ChildLayer::Below {
                 stack.bare = true;
             }
             let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
@@ -4149,7 +3604,6 @@ impl Children {
                 continue;
             };
             let placement = &place.placement;
-            let framing = place.frame.is_some();
             // A dialog comes over what is there, which shows until its app draws it.
             if waiting && matches!(child.shown, Shown::Dialog(_)) {
                 continue;
@@ -4202,9 +3656,7 @@ impl Children {
                 true => area,
                 false => shown_child.clip.intersect(area),
             };
-            if !framing {
-                shown_child.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
-            }
+            shown_child.corner_radii = placement.corner_radii.map(|radius| radius * per_point);
             shown_child.round_within(&stack.layer);
             shown_child.opacity = stack.layer.opacity * place.opacity();
             // One its app has not drawn yet shows its fill alone, taking no input: presses there
@@ -4213,41 +3665,14 @@ impl Children {
                 shown_child.input.placer = Some(stack.layer.id);
             }
             if waiting {
-                match (framing, placement.layer) {
-                    (false, ChildLayer::Below) => stack.below.push((stacked.at, vec![shown_child])),
-                    (true, _) | (false, ChildLayer::Above) => {
-                        stack.over.push((stacked.at, vec![shown_child]))
-                    }
+                match placement.layer {
+                    ChildLayer::Below => stack.below.push((stacked.at, vec![shown_child])),
+                    ChildLayer::Above => stack.over.push((stacked.at, vec![shown_child])),
                 }
                 continue;
             }
-            let active = child.takes_input(&self.revoked);
-            shown_child.input.hit = match (framing, active) {
-                // It gave the frame back, so its placer takes the presses but at its place.
-                (true, _) if !child.framing => Area::Nowhere,
-                (true, _) => framing_hit(
-                    shown_child.size,
-                    stack.pixels,
-                    app.content(main_screen(editor)),
-                    child
-                        .editor
-                        .shown_content()
-                        .unwrap_or_else(|| placement.rect.intersect(placement.clip)),
-                ),
-                (false, true) => Area::Whole,
-                (false, false) => Area::Nowhere,
-            };
-            // Where its placer leaves the presses to it: its place, and that too as it gives the
-            // frame back, whose picture still shows, for a press there is none of its placer's.
-            let own = match (framing, child.framing) {
-                (true, true) => None,
-                (true, false) => Some(&child.placement),
-                (false, _) => Some(placement),
-            };
-            if let Some(placement) = own
-                && active
-                && placement.layer == ChildLayer::Below
-            {
+            shown_child.input.hit = Area::Whole;
+            if placement.layer == ChildLayer::Below {
                 // A child placed to fit takes the presses only where it took room.
                 let room = child.fitted().map_or(placement.rect.size(), |room| {
                     be_lib_geometry::vec2(room.width, room.height)
@@ -4263,12 +3688,10 @@ impl Children {
                 &mut shown,
                 escaping,
             );
-            if !framing {
-                stack.cover(&mut shown, stacked);
-            }
-            let into = match (framing, placement.layer) {
-                (false, ChildLayer::Below) => &mut stack.below,
-                (true, _) | (false, ChildLayer::Above) => &mut stack.over,
+            stack.cover(&mut shown, stacked);
+            let into = match placement.layer {
+                ChildLayer::Below => &mut stack.below,
+                ChildLayer::Above => &mut stack.over,
             };
             into.push((stacked.at, shown));
         }
@@ -4281,7 +3704,7 @@ impl Children {
             let Some(mut shown_panel) = handed.clone() else {
                 continue;
             };
-            let to_placer = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0));
+            let to_placer = placed_transform(placement);
             shown_panel.transform = shown_panel.transform.then(&to_placer).then(&to_window);
             let Some(from_window) = shown_panel.transform.inverse() else {
                 continue;
@@ -4296,7 +3719,7 @@ impl Children {
             shown_panel.opacity = stack.layer.opacity * placement.opacity.clamp(0.0, 1.0);
             shown_panel.input.placer = Some(stack.layer.id);
             let stacked = stacked(place.child);
-            let active = takes_input(placement.mode);
+            let active = placement.mode == ChildMode::Live;
             shown_panel.input.hit = match active {
                 true => Area::Whole,
                 false => Area::Nowhere,
@@ -4328,7 +3751,7 @@ impl Children {
                 pos2(0.0, 0.0),
                 be_lib_geometry::vec2(size.0 as f32, size.1 as f32),
             );
-            let to_placer = placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0));
+            let to_placer = placed_transform(placement);
             let transform = to_placer.then(&to_window);
             let Some(from_window) = transform.inverse() else {
                 continue;
@@ -4337,7 +3760,7 @@ impl Children {
                 .bounds(placement.clip.intersect(to_placer.bounds(whole)))
                 .intersect(shown);
             let stacked = stacked(placement.child);
-            let active = takes_input(placement.mode);
+            let active = placement.mode == ChildMode::Live;
             if active && placement.layer == ChildLayer::Below {
                 stack
                     .holes
@@ -4618,47 +4041,13 @@ impl Stack {
     }
 }
 
-/// Where a child taking its placer's frame over, its layer `size` pixels big at `pixels` a
-/// point, is hit: its whole frame but where its content shows outside its placed rect `placed`
-/// (in its points), which is where the placer's world shows and which a press takes the frame
-/// back from. The whole frame until its view says where its content is.
-fn framing_hit(
-    size: (u32, u32),
-    pixels: f32,
-    content: Option<be_sdk_api::Insets>,
-    placed: Rect,
-) -> Area {
-    let Some(content) = content else {
-        return Area::Whole;
-    };
-    let to_pixels = |rect: Rect| {
-        Rect::from_min_max(
-            pos2(rect.min.x * pixels, rect.min.y * pixels),
-            pos2(rect.max.x * pixels, rect.max.y * pixels),
-        )
-    };
-    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
-    let points = Rect::from_min_max(
-        pos2(0.0, 0.0),
-        pos2(size.0 as f32 / pixels, size.1 as f32 / pixels),
-    );
-    let content = to_pixels(content.inside(points));
-    let mut hit = whole.subtract(&[content]);
-    let placed = to_pixels(placed).intersect(content);
-    if placed.is_positive() {
-        hit.push(placed);
-    }
-    Area::Region(hit)
-}
-
 /// The part of its placer's layer, in its pixels (`pixels` a point), that a child placed as
 /// `placement` takes the presses of: its place, `room` big from its top left as it
 /// is drawn (`placed_transform`), within its clip and the placer's `clip`. Presses on the rest,
 /// where the child is clipped away, stay its placer's, and so do those on the occluders placed
 /// after it, which hide it: the caller adds those.
 fn hole(placement: &ChildPlacement, room: be_lib_geometry::Vec2, pixels: f32, clip: Rect) -> Hole {
-    let to_pixels =
-        placed_transform(placement, be_lib_geometry::vec2(1.0, 1.0)).then(&Affine::scaling(pixels));
+    let to_pixels = placed_transform(placement).then(&Affine::scaling(pixels));
     Hole {
         corners: to_pixels.corners(Rect::from_min_size(pos2(0.0, 0.0), room)),
         clip: scaled(placement.clip, pixels).intersect(clip),
@@ -4699,12 +4088,11 @@ fn without(hit: Area, size: (u32, u32), occluded: &[Rect]) -> Area {
     Area::Region(left.collect())
 }
 
-/// From the points of a child's view to its placer's: at its place as `placement` says, scaled
-/// by `scale` (its zoom).
-fn placed_transform(placement: &ChildPlacement, scale: be_lib_geometry::Vec2) -> Affine {
+/// From the points of a child's view to its placer's: at its place, as `placement` says.
+fn placed_transform(placement: &ChildPlacement) -> Affine {
     Affine::from_axes(
-        be_lib_geometry::vec2(scale.x, 0.0),
-        be_lib_geometry::vec2(0.0, scale.y),
+        be_lib_geometry::vec2(1.0, 0.0),
+        be_lib_geometry::vec2(0.0, 1.0),
         placement.rect.min,
     )
 }
@@ -4712,14 +4100,7 @@ fn placed_transform(placement: &ChildPlacement, scale: be_lib_geometry::Vec2) ->
 /// Whether a child placed in `mode` runs its block's editor: to show it where it is placed, or
 /// its preview view for a preview, but not one kept placed hidden.
 fn runs_editor(mode: ChildMode) -> bool {
-    matches!(
-        mode,
-        ChildMode::Passive
-            | ChildMode::Active(_)
-            | ChildMode::Live
-            | ChildMode::InPlace
-            | ChildMode::Preview
-    )
+    matches!(mode, ChildMode::Live | ChildMode::Preview)
 }
 
 /// `placement` as its placer's view `view` shows it: a child placed in a preview is a preview
@@ -4732,84 +4113,37 @@ fn in_view(placement: &ChildPlacement, view: ViewId) -> ChildPlacement {
     placement
 }
 
-/// `area` of the screen `whole`, on out to its edges where only what its placer draws over them
-/// (`covers`) cuts it short of them.
-fn beneath_covers(
-    area: be_lib_geometry::Rect,
-    whole: be_lib_geometry::Rect,
-    covers: Insets,
-) -> be_lib_geometry::Rect {
-    let clear = covers.inside(whole);
-    let out = |area: f32, clear: f32, whole: f32| match (area - clear).abs() < 0.5 {
-        true => whole,
-        false => area,
-    };
-    be_lib_geometry::Rect::from_min_max(
-        be_lib_geometry::pos2(
-            out(area.min.x, clear.min.x, whole.min.x),
-            out(area.min.y, clear.min.y, whole.min.y),
-        ),
-        be_lib_geometry::pos2(
-            out(area.max.x, clear.max.x, whole.max.x),
-            out(area.max.y, clear.max.y, whole.max.y),
-        ),
-    )
-}
-
-/// Whether a child placed in `mode` takes the input where it is placed rather than leaving it to
-/// its placer.
-fn takes_input(mode: ChildMode) -> bool {
-    matches!(
-        mode,
-        ChildMode::Active(_) | ChildMode::Live | ChildMode::InPlace
-    )
+/// Whether a child placed as `placement` is shown in a frame of its own, its menus, sidebars and
+/// bars within its place: a live block.
+fn framed(placement: &ChildPlacement) -> bool {
+    placement.mode == ChildMode::Live && matches!(placement.content, ChildContent::Block { .. })
 }
 
 /// The screen a child placed as `placement` asks of its editor `editor`: its main view the size
-/// of its place, at its placer's `raster`, in a frame of its own when it was placed with one,
+/// of its place, at its placer's `raster`, in a frame of its own if it has one (`framed`),
 /// asked with windows, which the root floats (`Children::window_layers`).
-/// Drawn at `zoom` (`Child::zoom`), it is laid out at its place's size over that zoom, painted at
-/// its placer's pixels all the same, as be-host lays out a child placed with an intrinsic size.
-/// What its placer draws over it (`insets`) is so far from its edges over that zoom too.
 /// Placed to fit its content (`fit`), it is asked for at most that room, and takes what it needs.
 pub fn child_screen(
     placement: &ChildPlacement,
     editor: EditorInstanceId,
     raster: f32,
-    zoom: f32,
 ) -> ScreenRequest {
     let fit = placement
         .fit
         .map(|fit| be_lib_geometry::vec2(fit.x, fit.y))
         .filter(|fit| fit.x > 0.0 && fit.y > 0.0);
-    let size = fit.unwrap_or(placement.rect.size()) / zoom;
-    let raster = raster * zoom;
+    let size = fit.unwrap_or(placement.rect.size());
     let origin = placement.rect.min.to_vec2();
     ScreenRequest {
         screen: main_screen(editor),
         instance: editor,
         view: ViewId::MAIN,
         placement: ViewPlacement::Parent(ParentView::Main),
-        frame: placement.own_frame.then(|| FrameSpec {
-            chrome: FrameChrome::Drawn,
+        frame: framed(placement).then(|| FrameSpec {
             top_bar: placement.top_bar,
-            dialog: placement.dialog.clone(),
-            anchor: placement
-                .anchor
-                .map(|anchor| scaled(anchor.translate(-origin), 1.0 / zoom)),
-            ..FrameSpec::default()
+            anchor: placement.anchor.map(|anchor| anchor.translate(-origin)),
         }),
-        metrics: ViewportMetrics {
-            logical: ViewVec2 {
-                x: size.x,
-                y: size.y,
-            },
-            visible: ViewPos2::ZERO,
-            pixel_width: crate::pixels_over(size.x, raster),
-            pixel_height: crate::pixels_over(size.y, raster),
-            scale_factor: raster,
-            raster,
-        },
+        metrics: metrics_over(size, raster),
         // The windows it opens the root floats, as be-host's desktop floats every dock window.
         windows: true,
         host_place: None,
@@ -4818,48 +4152,51 @@ pub fn child_screen(
         fit: fit.is_some(),
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
-        insets: Insets {
-            left: placement.insets.left / zoom,
-            top: placement.insets.top / zoom,
-            right: placement.insets.right / zoom,
-            bottom: placement.insets.bottom / zoom,
-        },
+        insets: placement.insets,
         effects: Default::default(),
     }
 }
 
-/// How an editor placed at `placement` is shown, its placer being shown as `within` says.
-fn shown_within(within: EditorShown, placement: Option<&ChildPlacement>) -> EditorShown {
-    EditorShown {
-        presenting: within.presenting,
-        on_canvas: within.on_canvas || placement.is_some_and(|placed| placed.follows_view),
-        on_phone: crate::phone(),
-        hidden: within.hidden,
-        ..EditorShown::default()
+/// The metrics of a view laid out `size` points large and painted at `raster`.
+fn metrics_over(size: be_lib_geometry::Vec2, raster: f32) -> ViewportMetrics {
+    ViewportMetrics {
+        logical: ViewVec2 {
+            x: size.x,
+            y: size.y,
+        },
+        visible: ViewPos2::ZERO,
+        pixel_width: crate::pixels_over(size.x, raster),
+        pixel_height: crate::pixels_over(size.y, raster),
+        scale_factor: raster,
+        raster,
     }
 }
 
-/// The size a child placed as `placement` is laid out at and the zoom it is drawn at
-/// (`Child::zoom`), placed with an intrinsic size and an editor that does not pan and zoom
-/// (`pans`): its place's size over the zoom that fits its intrinsic size in it.
-fn placed_zoom(placement: &ChildPlacement, pans: bool) -> Option<(be_lib_geometry::Vec2, f32)> {
-    let size = placement.intrinsic.filter(|size| {
-        !pans && size.x > 0.0 && size.y > 0.0 && size.x.is_finite() && size.y.is_finite()
-    })?;
-    let rect = placement.rect;
-    let zoom = (rect.width() / size.x).min(rect.height() / size.y);
-    (zoom.is_finite() && zoom > 0.0).then_some((rect.size() / zoom, zoom))
+/// How an editor is shown, its placer being shown as `within` says.
+fn shown_within(within: EditorShown) -> EditorShown {
+    EditorShown {
+        presenting: within.presenting,
+        on_phone: crate::phone(),
+        hidden: within.hidden,
+        dialog: None,
+    }
 }
 
-/// Where a child placed as `placement` in a view that may anchor views in `space`, laid out at
-/// `zoom`, may anchor views of its own: its placer's, moved to its place and scaled by its zoom,
-/// within its placer's bounds, as be-host's views hand theirs on. None where its placer may
-/// anchor none (a preview).
-fn placed_space(
-    space: Option<AnchorSpace>,
-    placement: &ChildPlacement,
-    zoom: f32,
-) -> Option<AnchorSpace> {
+/// The zoom a preview placed as `placement` with an intrinsic size is drawn at: the one that fits
+/// that size in its place.
+fn intrinsic_zoom(placement: &ChildPlacement) -> Option<f32> {
+    let size = placement
+        .intrinsic
+        .filter(|size| size.x > 0.0 && size.y > 0.0 && size.x.is_finite() && size.y.is_finite())?;
+    let rect = placement.rect;
+    let zoom = (rect.width() / size.x).min(rect.height() / size.y);
+    (zoom.is_finite() && zoom > 0.0).then_some(zoom)
+}
+
+/// Where a child placed as `placement` in a view that may anchor views in `space` may anchor views
+/// of its own: its placer's, moved to its place, within its placer's bounds. None where its placer
+/// may anchor none (a preview).
+fn placed_space(space: Option<AnchorSpace>, placement: &ChildPlacement) -> Option<AnchorSpace> {
     let space = space?;
     let to_host = space.to_host;
     Some(AnchorSpace {
@@ -4868,10 +4205,7 @@ fn placed_space(
                 x: to_host.origin.x + placement.rect.min.x * to_host.scale.x,
                 y: to_host.origin.y + placement.rect.min.y * to_host.scale.y,
             },
-            scale: ViewVec2 {
-                x: to_host.scale.x * zoom,
-                y: to_host.scale.y * zoom,
-            },
+            ..to_host
         },
         ..space
     })
@@ -4883,45 +4217,6 @@ fn scaled(rect: Rect, by: f32) -> Rect {
         pos2(rect.min.x * by, rect.min.y * by),
         pos2(rect.max.x * by, rect.max.y * by),
     )
-}
-
-/// The part of its world a child placed as `placement` that pans and zooms shows, as be-host's
-/// camera hands it (`Camera`'s `shown`): where its content shows in its main view, at that
-/// rect's scale over the size its content wants (`intrinsic`), or 1 with none. Its content is
-/// its place while it takes its placer's frame (`framing`), else its whole view
-/// (`placed_content`).
-fn placed_view(
-    placement: &ChildPlacement,
-    framing: bool,
-    intrinsic: Option<be_lib_geometry::Vec2>,
-) -> ViewFrame {
-    let view = placed_content(placement, framing);
-    let scale = intrinsic
-        .filter(|intrinsic| intrinsic.x > 0.0 && intrinsic.y > 0.0)
-        .map_or(1.0, |intrinsic| {
-            (view.width() / intrinsic.x).min(view.height() / intrinsic.y)
-        });
-    ViewFrame {
-        view,
-        scale,
-        placed: true,
-    }
-}
-
-/// Where a child placed as `placement` shows its content in its main view's points: its whole
-/// placed rect while it takes its placer's frame (`framing`), whose screen is its placer's, else
-/// the whole of its view, the size of its place. Its clip is not taken off: a pan-and-zoom
-/// editor's world stays where its place is however little of it shows, so a reveal it asks of
-/// its placer's camera is met as the camera moves its place (the frame's `content`, where it
-/// draws, is clipped).
-fn placed_content(placement: &ChildPlacement, framing: bool) -> Rect {
-    match framing {
-        true => placement.rect,
-        false => Rect::from_min_max(
-            pos2(0.0, 0.0),
-            pos2(placement.rect.width(), placement.rect.height()),
-        ),
-    }
 }
 
 /// The screen a child placed as a preview, as `placement`, asks of its editor `editor`: its
@@ -4943,8 +4238,8 @@ pub fn preview_screen(
     };
     let size = placement.rect.size();
     let longest = size.x.max(size.y);
-    let zoom = match placed_zoom(placement, false) {
-        Some((_, zoom)) => zoom,
+    let zoom = match intrinsic_zoom(placement) {
+        Some(zoom) => zoom,
         None if longest > 0.0 => (longest / PREVIEW_POINTS).min(1.0),
         None => 1.0,
     };
@@ -4958,43 +4253,8 @@ pub fn preview_screen(
         view: ViewId::PREVIEW,
         placement: ViewPlacement::Parent(ParentView::Preview),
         frame: None,
-        ..child_screen(placement, editor, raster, zoom)
-    }
-}
-
-/// The screen a child placed as `placement` asks of its editor `editor` while it takes over the
-/// frame of `placer`, the screen its placer is asked for: the whole of it, with its placer's
-/// frame drawn and the child's placed rect, what shows of it, as the frame's content, where it
-/// draws its content as it was placed.
-pub fn framing_screen(
-    placer: &ScreenRequest,
-    placement: &ChildPlacement,
-    editor: EditorInstanceId,
-) -> ScreenRequest {
-    ScreenRequest {
-        screen: main_screen(editor),
-        instance: editor,
-        view: ViewId::MAIN,
-        placement: ViewPlacement::Parent(ParentView::Main),
-        frame: placer.frame.clone().map(|frame| FrameSpec {
-            chrome: FrameChrome::Drawn,
-            content: Some(placement.rect.intersect(placement.clip)),
-            ..frame
-        }),
-        metrics: ViewportMetrics {
-            visible: ViewPos2::ZERO,
-            ..placer.metrics
-        },
-        windows: false,
-        host_place: None,
-        docked: false,
-        // It is its placer's size where its placer is: it anchors views where its placer would.
-        anchor_space: placer.anchor_space,
-        fit: false,
-        origin: None,
-        shown: be_sdk_api::EditorShown::default(),
-        insets: Default::default(),
-        effects: Default::default(),
+        metrics: metrics_over(size / zoom, raster * zoom),
+        ..child_screen(placement, editor, raster)
     }
 }
 
@@ -5009,115 +4269,27 @@ fn bar_effects(bar: bool) -> ViewEffects {
 
 /// The screen `screen` an editor `editor` is asked for the view of its dock's tab or bar that
 /// `ask` places, the size of the body's place at its placer's raster, with a frame where it holds
-/// the editor's `content`: where its camera, its chrome and a child taking its frame over are.
+/// the editor's `content`: where its chrome is.
 fn tab_screen(
     screen: ScreenId,
     editor: EditorInstanceId,
     ask: &TabAsk,
     content: bool,
 ) -> ScreenRequest {
-    let mut request = child_screen(&ask.placement, editor, ask.raster, 1.0);
-    request.anchor_space = placed_space(ask.space, &ask.placement, 1.0);
+    let mut request = child_screen(&ask.placement, editor, ask.raster);
+    request.anchor_space = placed_space(ask.space, &ask.placement);
     let origin = ask.placement.rect.min.to_vec2();
     request.screen = screen;
     request.view = ViewId(ask.tab);
     request.placement = ViewPlacement::Dock;
     request.frame = content.then(|| FrameSpec {
-        chrome: FrameChrome::Drawn,
         anchor: ask.placement.anchor.map(|anchor| anchor.translate(-origin)),
         ..FrameSpec::default()
     });
     request
 }
 
-/// What decides which child takes a view's frame over (`framing`).
-struct Framing<'a> {
-    /// The children taken back from their placers' frames, and as active children.
-    frame_revoked: &'a TakenBack,
-    revoked: &'a TakenBack,
-    /// The view of each editor that holds its content (`content_view`).
-    content: &'a dyn Fn(EditorInstanceId) -> ViewId,
-    /// Whether a child shows its screen, which draws the frame it takes.
-    shows: &'a dyn Fn(EditorInstanceId, ViewId, ChildId) -> bool,
-}
-
-/// Whether a child placed as `placement` would take its placer's frame over: active or live,
-/// with no frame of its own, showing some of its block.
-fn could_frame(placement: &ChildPlacement) -> bool {
-    matches!(placement.mode, ChildMode::Active(_) | ChildMode::Live)
-        && !placement.own_frame
-        && placement.rect.is_positive()
-        && matches!(placement.content, ChildContent::Block { .. })
-}
-
-/// For each editor of those that placed `placed` in the views `requests` asks for, the child
-/// that takes the frame of its content view over, if any, as be-host's `Instances::framing`
-/// says: the first that could (`could_frame`), in a content view with a frame, not taken back,
-/// and showing, so its placer never loses its chrome to a child that draws none. By the editor,
-/// the view, the child and its block.
-fn framing(
-    placed: &[ChildPlacements],
-    requests: &[ScreenRequest],
-    rules: &Framing<'_>,
-) -> Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> {
-    let mut framing: Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> = Vec::new();
-    for placements in placed {
-        let (editor, view) = (placements.instance, placements.view);
-        if framing.iter().any(|framed| framed.0 == editor) || (rules.content)(editor) != view {
-            continue;
-        }
-        let framed = requests.iter().any(|screen| {
-            (screen.instance, screen.view) == (editor, view) && screen.frame.is_some()
-        });
-        if !framed {
-            continue;
-        }
-        let taking = placements.children.iter().find_map(|child| {
-            let ChildContent::Block { block_id, .. } = child.content else {
-                return None;
-            };
-            let key = (editor, view, child.child);
-            (could_frame(child)
-                && !rules.frame_revoked.contains_key(&key)
-                && !rules.revoked.contains_key(&key)
-                && (rules.shows)(editor, view, child.child))
-            .then_some((editor, view, child.child, block_id))
-        });
-        framing.extend(taking);
-    }
-    framing
-}
-
-/// The view of `editor`, among those `requests` asks for, that holds its content, as be-host's
-/// `Instances::content_view` says: its main view if that reports content (`holds`), else the
-/// first view of its dock that does, else its main view.
-fn content_view(
-    editor: EditorInstanceId,
-    requests: &[ScreenRequest],
-    holds: &dyn Fn(ScreenId) -> bool,
-) -> ViewId {
-    let of_editor = || {
-        requests
-            .iter()
-            .filter(move |screen| screen.instance == editor)
-    };
-    if of_editor().any(|screen| screen.view == ViewId::MAIN && holds(screen.screen)) {
-        return ViewId::MAIN;
-    }
-    of_editor()
-        .find(|screen| screen.placement == ViewPlacement::Dock && holds(screen.screen))
-        .map_or(ViewId::MAIN, |screen| screen.view)
-}
-
 thread_local! {
-    /// The cameras the editors shown in the settle under way keep (`Editor::show`), which the
-    /// settle hands the embedding once every editor is shown.
-    static CAMERAS: RefCell<Vec<CameraSpec>> = const { RefCell::new(Vec::new()) };
-    /// The children the settle under way promoted (`Child::took`): where each showed, its
-    /// layer, its editor, which hears the press that promoted it (`Embedding::hand_down`), and
-    /// whether it took its placer's frame.
-    static PROMOTED: RefCell<Vec<(Rect, LayerId, Rc<Editor>, bool)>> =
-        const { RefCell::new(Vec::new()) };
     /// The window's metrics, as its root last said (`set_window`): an editor that presents is
     /// asked for its main view at them.
     static WINDOW: std::cell::Cell<Option<(ViewportMetrics, Pos2)>> = const { std::cell::Cell::new(None) };
@@ -5219,7 +4391,6 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         view: ViewId::MAIN,
         placement: ViewPlacement::Parent(ParentView::Main),
         frame: Some(FrameSpec {
-            chrome: FrameChrome::Drawn,
             top_bar: TopBar::Hidden,
             ..FrameSpec::default()
         }),
@@ -5409,8 +4580,6 @@ async fn open_with(
                     editor: opened,
                     name: editor.name,
                     preview: editor.preview,
-                    pan_and_zoom: editor.pan_and_zoom,
-                    pan: editor.pan,
                     shows: editor.editor,
                     // A child's windows float as the session's do (`child_screen`); the host
                     // names its own windows only for the session.

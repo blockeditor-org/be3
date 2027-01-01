@@ -1,7 +1,7 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::{BEAK, Pane};
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
-use beui_components_unstyled::{Action, Beside, MenuNode};
+use beui_components_unstyled::{Action, Beside, MenuNode, NameEnd};
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
@@ -21,6 +21,7 @@ use crate::unstyled::{
     DockPathHandle, DockPlateHandle, DockPlateShape, DockPreviewHandle, DockSplitterHandle,
     DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
+use beui_components_styled::NameField;
 use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -72,16 +73,20 @@ const GAP: Space = Space::Custom(Stroke::Hairline.px());
 /// How far past the dock's own edge a plate goes on, so that its rounded edge is out of sight.
 const PLATE_REACH: f32 = 16.0;
 /// The rounding of a page in a corner of its window, within the edge its plate leaves around it.
-const PAGE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() - PLATE_EDGE.px());
+const PAGE_RADIUS: Radius = Radius::Card;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
-const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
+const SHOWN_TAB_RADIUS: Radius = Radius::Row;
 /// How far from the sides and the top of its tab the line of the focused pane is.
 const LINE_ENDS: Space = Space::Sm;
 const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
+/// The width a name is edited in.
+const NAME_ROOM: Size = Size::Custom(160.0);
+/// How high it is.
+const NAME_HEIGHT: Size = Size::Md;
 /// How many of the places above a page its tab names, each with at least so much room.
 const PLACES_NAMED: usize = 2;
 const PLACE_ROOM: Size = Size::Custom(64.0);
@@ -145,10 +150,9 @@ pub fn DockHost(
     let row = title_row();
     let theme = use_theme();
     let back_shade = create_memo(move || ColorRole::ScrimSoft.resolve(&theme));
-    let through = beui_dock::dock_shows_through();
     let fill = create_memo(move || match mode.get() {
-        DockMode::Stacked if !through.get() => ColorRole::Background,
-        DockMode::Tiled | DockMode::Compact | DockMode::Stacked => ColorRole::None,
+        DockMode::Stacked => ColorRole::Background,
+        DockMode::Tiled | DockMode::Compact => ColorRole::None,
     });
     beui_components_unstyled::provide_settle(Movement::Settle.spring());
     view! {
@@ -255,7 +259,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
             @test_id="dock.away"
         >
             <List align=Align::Center spacing=AWAY_SPACING>
-                <Text size=TextSize::Xl3 color=TextColor::Muted align=TextAlign::Center>
+                <Text size=TextSize::Page color=TextColor::Muted align=TextAlign::Center>
                     <Icon glyph=ICON_MAXIMIZE />
                 </Text>
                 <Text align=TextAlign::Center>{message}</Text>
@@ -295,6 +299,8 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
         vertical,
         icons_only,
         test_key,
+        naming,
+        on_named,
         ..
     } = handle;
     let noticed = create_memo(move || notice.with(Option::is_some));
@@ -328,6 +334,8 @@ fn DockTabFace(handle: DockTabHandle) -> NodeId {
                         close_test_id
                         close={close}
                         close_label
+                        naming
+                        on_named
                     />
                 }}
             >
@@ -510,7 +518,7 @@ fn DockIconTab(
 fn TabIcons(
     icons: Memo<Vec<Glyph>>,
     color: Prop<TextColor>,
-    #[prop(default = TextSize::Base)] size: TextSize,
+    #[prop(default = TextSize::Body)] size: TextSize,
 ) -> NodeId {
     let placed = create_memo(move || icons.get().into_iter().enumerate().collect::<Vec<_>>());
     view! {
@@ -526,7 +534,7 @@ fn TabIcons(
 
 #[component]
 fn DockTabChrome(
-    title: Prop<String>,
+    title: Memo<String>,
     icons: Memo<Vec<Glyph>>,
     picture: Memo<Option<Image>>,
     unread: Memo<u32>,
@@ -546,6 +554,8 @@ fn DockTabChrome(
     close_test_id: Memo<String>,
     close: Callback<()>,
     close_label: &'static str,
+    naming: Memo<bool>,
+    on_named: Callback<NameEnd>,
 ) -> NodeId {
     provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
@@ -571,6 +581,7 @@ fn DockTabChrome(
         });
         (path, room, shown)
     });
+    let (name_room, name_height) = (use_text_room(NAME_ROOM), use_text_room(NAME_HEIGHT));
     let title_grow = if vertical { 1.0 } else { 0.0 };
     // The places give way before it does.
     let title_shrink = move || match above {
@@ -606,7 +617,24 @@ fn DockTabChrome(
                                 </Dynamic>
                             })}
                             <ListItem grow=title_grow shrink={title_shrink}>
-                                <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
+                                <Show
+                                    value={naming}
+                                    fallback={move || view! {
+                                        <Text color={label} overflow=Overflow::Ellipsis>
+                                            {title}
+                                        </Text>
+                                    }}
+                                >
+                                    <Frame width={name_room} height={name_height}>
+                                        <NameField
+                                            @test_id="dock.tab.name"
+                                            name={title.get_untracked()}
+                                            height={name_height}
+                                            padding=Space::Xs2
+                                            on_end={on_named}
+                                        />
+                                    </Frame>
+                                </Show>
                             </ListItem>
                         </List>
                     </ListItem>
@@ -661,7 +689,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         false => Material::Seam,
     });
     // The edge of its glass parts a window from what is beneath it, and this does where it has none.
-    let border = window.then(|| Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline));
+    let border = window.then(|| Border::EDGE.offset(Stroke::Hairline));
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
@@ -754,7 +782,7 @@ fn dialog_outline(focused: Memo<bool>, attention: Memo<bool>) -> Memo<Option<Bor
         let color = match (attention.get(), focused.get()) {
             (true, _) => ColorRole::Danger,
             (false, true) => ColorRole::Accent,
-            (false, false) => ColorRole::WindowEdge,
+            (false, false) => ColorRole::Edge,
         };
         Some(Border::new(color).width(WINDOW_OUTLINE))
     })
@@ -776,7 +804,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         <ModalSheet open on_dismiss={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
-                    <Text size=TextSize::Lg>{title}</Text>
+                    <Text size=TextSize::Name>{title}</Text>
                 </Frame>
                 {body.call()}
             </List>
@@ -1230,7 +1258,7 @@ fn DockPlaces(path: DockPathHandle, named: usize) -> NodeId {
                                     <Pressable
                                         @test_id={named}
                                         label={title}
-                                        radius=Radius::Xs
+                                        radius=Radius::Mark
                                         on_click={move || go_to.call(at)}
                                     >|handle: unstyled::ButtonHandle|
                                         <DockPlaceName handle />
@@ -1582,7 +1610,7 @@ fn PieceButton(
                             radius=WINDOW_RADIUS
                             corners
                         >
-                            <Text size=TextSize::Xs align=TextAlign::Center>
+                            <Text size=TextSize::Small align=TextAlign::Center>
                                 <Icon glyph />
                             </Text>
                         </Pane>
@@ -1622,7 +1650,7 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
             radius=WINDOW_RADIUS
             corners
         >
-            <Text size=TextSize::Sm align=TextAlign::Center>
+            <Text size=TextSize::Small align=TextAlign::Center>
                 <Icon glyph color=TextColor::Muted />
             </Text>
         </Pane>
@@ -1705,15 +1733,8 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     let held = view! {
         <Frame>{body}</Frame>
     };
-    let size = measure(held);
-    // Bars that are all empty (`DockBar`'s `chrome`) are parted from nothing.
-    let lined = create_memo(move || (size.get()).is_none_or(|held| across.main(held.size()) > 0.0));
     let line = view! {
-        <List direction=across spacing=Space::None>
-            <Show value={lined}>
-                <Separator direction=along length=Length::FILL />
-            </Show>
-        </List>
+        <Separator direction=along length=Length::FILL />
     };
     let parts = match edge {
         DockEdge::Top | DockEdge::Left => [held, line],
@@ -1756,7 +1777,7 @@ fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=TAB_SPACING>
                     <Show value={move || !icons.with(Vec::is_empty)}>
-                        <TabIcons icons color=TextColor::Default size=TextSize::Sm />
+                        <TabIcons icons color=TextColor::Default size=TextSize::Small />
                     </Show>
                     <Text overflow=Overflow::Ellipsis>{title}</Text>
                 </List>
@@ -1772,7 +1793,7 @@ fn DockUnopened(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
         <Frame align=Align::Center padding=AWAY_PADDING @test_id="dock.unopened">
             <List align=Align::Center spacing=AWAY_SPACING>
                 <Show value={move || !icons.with(Vec::is_empty)}>
-                    <TabIcons icons color=TextColor::Muted size=TextSize::Xl3 />
+                    <TabIcons icons color=TextColor::Muted size=TextSize::Page />
                 </Show>
                 <Text align=TextAlign::Center>{title}</Text>
             </List>

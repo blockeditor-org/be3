@@ -44,8 +44,10 @@ The orchestrator:
 A builder:
   next                      the task to work on
   review ID pass|fail NOTES its reviewer's verdict on the branch as pushed
+  branch NAME               the task it works on is now on the pushed branch NAME
   submit REPORT             hand in the task it works on
 
+WHY, NOTES and REPORT are the text itself, not a file's name, and do not begin with --.
 FILE may be - for standard input.
 ";
 
@@ -92,7 +94,7 @@ impl Factory<'_> {
             [] | ["help" | "--help"] => Ok(HELP.to_owned()),
             ["status"] => self.status(),
             ["show", id] => self.show(number(id)?),
-            ["join", name, session] => self.join(name, session),
+            ["join", name, session] => self.join(name, &text(&[session])?),
             ["tasks"] => {
                 let (state, tip) = self.git.state()?;
                 Ok(sheet::write(&state, tip.as_deref().unwrap_or("none")))
@@ -101,9 +103,7 @@ impl Factory<'_> {
             ["tasks", "apply", file] => self.tasks(&read(file)?, true),
             ["run"] => self.run(),
             ["approve"] => self.approve(),
-            ["return", id, why @ ..] if !why.is_empty() => {
-                self.send_back(number(id)?, &why.join(" "))
-            }
+            ["return", id, why @ ..] if !why.is_empty() => self.send_back(number(id)?, &text(why)?),
             ["ready", id] => self.ready(number(id)?),
             ["leave", name] => {
                 let update = self.update(&format!("leave {name}"), |state| {
@@ -112,11 +112,12 @@ impl Factory<'_> {
                 Ok(format!("{name} is gone.\n{}", update.said))
             }
             ["next"] => self.next(),
-            ["review", id, "pass", notes @ ..] => self.review(number(id)?, true, &notes.join(" ")),
+            ["review", id, "pass", notes @ ..] => self.review(number(id)?, true, &text(notes)?),
             ["review", id, "fail", notes @ ..] if !notes.is_empty() => {
-                self.review(number(id)?, false, &notes.join(" "))
+                self.review(number(id)?, false, &text(notes)?)
             }
-            ["submit", report @ ..] if !report.is_empty() => self.submit(&report.join(" ")),
+            ["branch", name] => self.branch(name),
+            ["submit", report @ ..] if !report.is_empty() => self.submit(&text(report)?),
             _ => Err(format!("{:?} is no command\n\n{HELP}", arguments.join(" "))),
         }
     }
@@ -505,6 +506,28 @@ impl Factory<'_> {
         ))
     }
 
+    /// The review goes with the task: whether it still holds is a matter of the commit.
+    fn branch(&self, branch: &str) -> Result<String> {
+        let name = self.name()?;
+        let tip = self.git.needed_tip(branch)?;
+        let update = self.update(&format!("branch {branch} for {name}"), |state| {
+            let id = state.working(&name)?.id;
+            if let Some(other) = state
+                .tasks
+                .iter()
+                .find(|task| task.id != id && task.branch == branch)
+            {
+                return Err(format!("{branch} is task {}'s", other.id));
+            }
+            state.task_mut(id)?.branch = branch.to_owned();
+            Ok(id)
+        })?;
+        Ok(format!(
+            "Task {} is on {branch} now, at {tip}.\n{}",
+            update.answer, update.said
+        ))
+    }
+
     fn submit(&self, report: &str) -> Result<String> {
         let name = self.name()?;
         let (state, _) = self.git.state()?;
@@ -585,6 +608,18 @@ fn describe(task: &Task) -> String {
         let _ = writeln!(said, "\nIts builder's report:\n{}", task.report);
     }
     said
+}
+
+/// The words a command keeps as they are. Ones that begin as an option does were not meant as text:
+/// `submit --help` would hand the task in.
+fn text(words: &[&str]) -> Result<String> {
+    let text = words.join(" ");
+    match text.trim_start().starts_with("--") {
+        true => Err(format!(
+            "{text:?} begins with --, so it is no text\n\n{HELP}"
+        )),
+        false => Ok(text),
+    }
 }
 
 fn number(id: &str) -> Result<u64> {

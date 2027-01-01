@@ -3,15 +3,13 @@ use crate::testing::Host;
 use be_sdk::App;
 use be_sdk::editor_session::EditorSession;
 use be_sdk_api::{
-    EditorContext, EditorInstanceId, FrameChrome, FrameSpec, OpenBlock, OpeningKind, ParentView,
-    Rect, ScreenId, ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement,
-    ViewportMetrics,
+    EditorContext, EditorInstanceId, FrameSpec, OpenBlock, OpeningKind, ParentView, Rect, ScreenId,
+    ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement, ViewportMetrics,
 };
 use uuid::Uuid;
 
 mod a_bar_declared_again_after_it_went_while_the_host_showed_it_is_the_docks_own;
 mod a_bar_lent_to_the_host_is_declared_with_its_size_at_once;
-mod a_child_block_asks_the_host_for_the_frame_it_will_own;
 mod a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed;
 mod a_closed_editor_is_there_for_as_long_as_its_view_is;
 mod a_docked_editor_builds_a_tab_body_only_where_the_host_shows_it_and_keeps_it;
@@ -24,8 +22,6 @@ mod a_docked_editors_nested_dock_and_dialog_join_its_declaration;
 mod a_docked_editors_own_dock_bar_crosses_with_no_owner;
 mod a_docked_editors_palette_opens_over_the_tab_whose_menu_asked;
 mod a_docked_editors_popover_is_an_anchored_view_of_its_tab;
-mod a_focused_beui_child_gets_the_whole_frame_not_just_its_embedded_rect;
-mod a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view;
 mod a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows;
 mod a_page_left_loading_leaves_the_view_of_another_done;
 mod a_preview_waits_for_the_content_of_every_block_it_reads;
@@ -44,6 +40,7 @@ mod a_tab_shown_again_on_a_display_of_its_own_scale_is_laid_out_at_it;
 mod a_window_opened_in_a_docked_tab_body_opens_over_that_tab;
 mod an_alert_in_a_view_that_opens_windows_covers_the_whole_view;
 mod an_editor_not_docked_draws_its_dock_itself_and_declares_nothing;
+mod an_editors_content_is_the_node_it_named_not_the_whole_view;
 mod an_open_beui_overlay_is_reported_over_the_child_it_covers;
 mod each_frame_of_a_session_moves_its_clock_on_by_one_step;
 mod fingers_that_tap_a_docked_editors_tab_undo_in_the_editor;
@@ -69,7 +66,7 @@ fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
     session
 }
 
-fn frame(session: &mut EditorSession, content: Option<Rect>, top_bar: TopBar) {
+fn frame(session: &mut EditorSession, top_bar: TopBar) {
     session.place(
         &[ScreenPlacement {
             screen: ScreenId(0),
@@ -95,10 +92,7 @@ fn frame(session: &mut EditorSession, content: Option<Rect>, top_bar: TopBar) {
                 raster: 1.0,
             },
             frame: Some(FrameSpec {
-                chrome: FrameChrome::Drawn,
-                content,
                 top_bar,
-                dialog: None,
                 anchor: None,
             }),
             windows: false,
@@ -233,6 +227,7 @@ fn dock_tab(tab: u64, title: &str) -> be_sdk_api::DockTab {
         glyph: String::new(),
         closable: false,
         adds: false,
+        may_rename: false,
         back_closes: true,
         path: Vec::new(),
         unread: 0,
@@ -386,7 +381,6 @@ fn CountedBody(editor: crate::Editor) -> beui::NodeId {
                     Some(target.edited_with(edited_with.get()))
                 }}
                 mode=be_sdk_api::ChildMode::Live
-                own_frame=true
                 on_state={move |_: crate::ChildState| {}}
                 docked_tab={RenderFn::new(|docked: crate::ChildDockTab| {
                     DOCK_TABS.with(|tabs| tabs.borrow_mut().push((docked.owner, docked.menu)));
@@ -435,6 +429,7 @@ struct Waits {
     panes: [beui::reactive::Signal<bool>; 2],
     picture: beui::reactive::Signal<bool>,
     picture_fails: beui::reactive::Signal<bool>,
+    picture_empty: beui::reactive::Signal<bool>,
 }
 
 struct LoadingRoot;
@@ -452,6 +447,7 @@ impl crate::BeuiRoot for LoadingRoot {
             panes: [create_signal(true), create_signal(true)],
             picture: create_signal(true),
             picture_fails: create_signal(false),
+            picture_empty: create_signal(false),
         };
         WAITS.set(Some(waits));
         let [first, second] = waits.panes;
@@ -493,6 +489,7 @@ impl crate::BeuiRoot for LoadingRoot {
             true => Err(Pending::Loading),
             false => Ok(()),
         });
+        crate::no_picture_while(move || waits.picture_empty.get());
         view! {
             <beui::styled::Frame />
         }

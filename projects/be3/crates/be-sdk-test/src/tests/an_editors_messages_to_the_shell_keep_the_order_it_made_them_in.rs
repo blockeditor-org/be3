@@ -16,7 +16,7 @@ impl BeuiRoot for OrderRoot {
         dialog.close(DialogAnswer::Dismissed);
         editor.request_paste();
         dialog.close(DialogAnswer::Accepted);
-        Toolkit::of(editor).leave_frame();
+        Toolkit::of(editor).show_details();
         dialog.close(DialogAnswer::Dismissed);
         editor.request_paste();
         view! {
@@ -36,12 +36,12 @@ fn an_editors_messages_to_the_shell_keep_the_order_it_made_them_in() {
         ShellMessage::CloseDialog(DialogAnswer::Dismissed) => Some("dismissed"),
         ShellMessage::CloseDialog(DialogAnswer::Accepted) => Some("accepted"),
         ShellMessage::Paste => Some("paste"),
-        ShellMessage::LeaveFrame => Some("leave"),
+        ShellMessage::Details => Some("details"),
         _ => None,
     });
     assert_eq!(
         told,
-        ["dismissed", "accepted", "leave", "dismissed", "paste",],
+        ["dismissed", "accepted", "details", "dismissed", "paste",],
         "kinds are not grouped: the order is the order the editor made them in; a paste \
          asked twice is asked once, at the last ask"
     );

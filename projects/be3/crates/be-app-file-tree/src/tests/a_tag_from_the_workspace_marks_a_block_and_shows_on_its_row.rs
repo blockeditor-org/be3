@@ -61,6 +61,7 @@ fn a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row() {
     fixture.settle();
 
     fixture.open_menu(notes);
+    fixture.click_item("More");
     fixture.click_item("Tags");
     assert!(
         fixture.offers("Urgent"),

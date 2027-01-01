@@ -239,7 +239,7 @@ fn GroupOfFiles(group: ReadSignal<Group>) -> NodeId {
         <Disclosure
             title={of(|group| group.title.to_owned())}
             detail={of(|group| group.amount.clone())}
-            size=TextSize::Base
+            size=TextSize::Body
             open
         >
             <List spacing=Space::Sm>
@@ -265,11 +265,15 @@ fn FileLine(file: ReadSignal<(usize, File)>) -> NodeId {
     let name = create_memo(move || file.with(|(_, file)| file.name.clone()));
     let detail = create_memo(move || file.with(|(_, file)| file.detail.clone()));
     let shared = create_memo(move || file.with(|(_, file)| file.shared.clone()));
+    let weight = create_memo(move || match shared.with(Option::is_some) {
+        true => Weight::Medium,
+        false => Weight::Regular,
+    });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <ListItem grow=1.0>
                 <List spacing=Space::None>
-                    <Text>{name}</Text>
+                    <Text weight={weight}>{name}</Text>
                     <Show value={shared}>|shared: ReadSignal<String>|
                         <Text style=TextStyle::CAPTION>{shared}</Text>
                     </Show>

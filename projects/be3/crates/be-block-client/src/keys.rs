@@ -44,7 +44,8 @@ pub struct KeyBook {
     /// invitation (`crate::contacts::Pinned`).
     organization_root: Mutex<Option<EntryHash>>,
     /// What a key opening here tells (`on_opened`): the one place every path that opens a key
-    /// (a fetch, a contact verified, escrow) signals that keys arrived.
+    /// (a fetch, a contact verified, escrow), or ends what holds one back (`awaiting`), signals
+    /// that keys arrived.
     on_opened: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
@@ -526,8 +527,9 @@ impl KeyBook {
         }
     }
 
-    /// Has `told` run whenever a key from elsewhere opens here (`absorb`, `take_escrowed`), once
-    /// the book lets go of its locks: what was waiting on a key reads or submits again.
+    /// Has `told` run whenever a key from elsewhere opens here (`absorb`, `take_escrowed`), or
+    /// what seals under a log may go on (`sent`, `answered`, `note_log`), once the book lets go of
+    /// its locks: what was waiting on a key reads or submits again.
     pub(crate) fn on_opened(&self, told: impl Fn() + Send + Sync + 'static) {
         *self.on_opened.lock().unwrap() = Some(Box::new(told));
     }
@@ -1275,6 +1277,7 @@ impl KeyBook {
         {
             return None;
         }
+        let behind = roots.behind(block);
         // On a proof path, the newest lowering this device was ever shown stands, though a later
         // path may leave out the reduced tail that held it: a made-up lowering only outdates
         // keys, which fails closed, and a real one dropped later still outdates what came before
@@ -1348,10 +1351,13 @@ impl KeyBook {
                 false => entries.to_vec(),
             },
         };
-        match roots.kept.insert(block, kept.clone()) == Some(kept.clone()) {
-            true => None,
-            false => Some(kept),
+        let known = roots.kept.insert(block, kept.clone()) == Some(kept.clone());
+        let caught_up = behind && !roots.behind(block);
+        drop(roots);
+        if caught_up {
+            self.told_opened();
         }
+        (!known).then_some(kept)
     }
 
     /// What to make of `checked`, a log the server served for `block` (or the organization):
@@ -1485,10 +1491,15 @@ impl KeyBook {
         match roots.unsure.get(&log) {
             Some(unsure) if unsure.generation == generation && unsure.sending == 0 => {
                 roots.unsure.remove(&log);
-                true
             }
-            _ => false,
+            _ => return false,
         }
+        let caught_up = !roots.behind(log);
+        drop(roots);
+        if caught_up {
+            self.told_opened();
+        }
+        true
     }
 
     /// Whether `log` (a block's, or the organization's by its id) falls short of a lowering this
@@ -1878,18 +1889,24 @@ impl KeyBook {
     /// `appended` noted it as awaited, or refused it, so nothing landed) when `settled`, or with
     /// no answer. A settled write clears the mark unless the log was marked again since or
     /// another lowering to it is in flight; one with no answer leaves it for a read to answer.
-    /// Answers whether the mark went, to clear in the refs.
+    /// Answers whether the mark went, to clear in the refs. What was refused a key meanwhile asks
+    /// again once no lowering to the log is in flight (`told_opened`): its read then answers.
     pub fn sent(&self, sending: Sending, settled: bool) -> bool {
         let mut roots = self.roots.lock().unwrap();
         let Some(unsure) = roots.unsure.get_mut(&sending.log) else {
             return false;
         };
         unsure.sending = unsure.sending.saturating_sub(1);
-        if settled && unsure.generation == sending.generation && unsure.sending == 0 {
-            roots.unsure.remove(&sending.log);
-            return true;
+        if unsure.sending > 0 {
+            return false;
         }
-        false
+        let went = settled && unsure.generation == sending.generation;
+        if went {
+            roots.unsure.remove(&sending.log);
+        }
+        drop(roots);
+        self.told_opened();
+        went
     }
 
     /// Notes that this device connected anew: what it checked before may be behind (`earlier`).

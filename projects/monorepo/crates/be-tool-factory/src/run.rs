@@ -5,7 +5,7 @@
 use std::{
     collections::BTreeSet,
     fmt::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -31,9 +31,15 @@ fn generated(path: &str) -> bool {
     }
 }
 
-/// Whether the file is an accepted snapshot, which CI makes again and accepts.
-fn snapshot(path: &str) -> bool {
-    path.contains("/snapshots/")
+/// Whether the file is an accepted snapshot in `commit`, which CI makes again and accepts.
+fn snapshot(git: &Git, commit: &str, path: &str) -> bool {
+    be_lib_snapshot_accept::package_of(Path::new(path)).is_some_and(|package| {
+        git.succeeds(&[
+            "cat-file",
+            "-e",
+            &format!("{commit}:{}/BUCK", package.display()),
+        ])
+    })
 }
 
 /// Whether `run` goes on.
@@ -104,12 +110,16 @@ impl Factory<'_> {
             Check::Pending => Ok(Step::Stop),
             Check::Failed(failure) => self.failed(state, batch, &failure, said),
             Check::Passed => {
-                let accepted: Vec<String> = self
+                let mut accepted: Vec<String> = self
                     .git
                     .changed(&batch.built, &head)?
                     .into_iter()
-                    .filter(|path| snapshot(path))
+                    .filter(|path| snapshot(&self.git, &head, path))
                     .collect();
+                if !accepted.is_empty() {
+                    let left = self.left_out(state, batch)?;
+                    accepted.retain(|path| !left.contains(path));
+                }
                 if !accepted.is_empty() && batch.approved.as_deref() != Some(&head) {
                     let _ = writeln!(
                         said,
@@ -184,12 +194,8 @@ impl Factory<'_> {
         let packages = failed_packages(&log);
         let mut blamed = BTreeSet::new();
         for id in &batch.tasks {
-            let Some(commit) = &state.task(*id)?.commit else {
-                continue;
-            };
-            let from = self.git.run(&["merge-base", &batch.base, commit])?;
-            let changed = self.git.changed(&from, commit)?;
-            if changed.iter().any(|path| {
+            let commit = self.commit(state.task(*id)?)?;
+            if self.changed_by(batch, commit)?.iter().any(|path| {
                 packages
                     .iter()
                     .any(|package| path.starts_with(&format!("{package}/")))
@@ -337,6 +343,37 @@ impl Factory<'_> {
         Ok(Step::Stop)
     }
 
+    /// The commit a task was handed in at, which the checkout has from here on: another may have
+    /// made the batch.
+    fn commit<'a>(&self, task: &'a Task) -> Result<&'a str> {
+        task.commit
+            .as_deref()
+            .filter(|commit| self.git.has(commit))
+            .ok_or_else(|| format!("the commit task {} was handed in at is gone", task.id))
+    }
+
+    /// The files a task's commits change on top of main.
+    fn changed_by(&self, batch: &Batch, commit: &str) -> Result<Vec<String>> {
+        let from = self.git.run(&["merge-base", &batch.base, commit])?;
+        self.git.changed(&from, commit)
+    }
+
+    /// The files a task of the batch changed otherwise than the batch has them: where one was a
+    /// snapshot that conflicted (`pick_one`), what CI makes of it is that task's change.
+    fn left_out(&self, state: &State, batch: &Batch) -> Result<BTreeSet<String>> {
+        let mut left = BTreeSet::new();
+        for id in &batch.tasks {
+            let commit = self.commit(state.task(*id)?)?;
+            let other = self.git.changed(&batch.built, commit)?;
+            left.extend(
+                self.changed_by(batch, commit)?
+                    .into_iter()
+                    .filter(|path| other.contains(path)),
+            );
+        }
+        Ok(left)
+    }
+
     /// Cherry-picks the tasks onto `main` in a worktree of the factory's own.
     fn build(&self, main: &str, tasks: &[Task]) -> Result<Built> {
         let path: PathBuf = self.git.root.join("target/factory/batch");
@@ -364,17 +401,14 @@ impl Factory<'_> {
         };
         let mut regenerate = false;
         for task in tasks {
-            let commit = task.commit.as_deref().unwrap_or_default();
-            if !tree.succeeds(&["cat-file", "-e", &format!("{commit}^{{commit}}")]) {
-                self.git.needed_tip(&task.branch)?;
-            }
+            let commit = self.commit(task)?;
             match pick_one(tree, main, commit) {
                 Ok(again) => {
                     let tip = tree.run(&["rev-parse", "HEAD"])?;
                     if tip == built.tip && !again {
                         built.back.push((
                             task.id,
-                            "Its commits change nothing that is not on main or in the batch already.".to_owned(),
+                            "Its commits change nothing but what is on main or in the batch already, and snapshots that conflict, which CI makes by itself. If nothing else is left of it, tell the orchestrator to drop it.".to_owned(),
                         ));
                         continue;
                     }
@@ -453,9 +487,14 @@ fn pick_one(tree: &Git, main: &str, commit: &str) -> Result<bool> {
                     tree.run(&["add", "--", path])?;
                     regenerate = true;
                 }
-                "UU " | "AA " if snapshot(path) => {
-                    tree.run(&["checkout", "--theirs", "--", path])?;
+                // CI makes it again, so what is there already does until then. One that either
+                // side deleted stays deleted.
+                "UU " | "AA " | "AU " if snapshot(tree, "HEAD", path) => {
+                    tree.run(&["checkout", "--ours", "--", path])?;
                     tree.run(&["add", "--", path])?;
+                }
+                "DU " | "UD " | "UA " | "DD " if snapshot(tree, "HEAD", path) => {
+                    tree.run(&["rm", "--quiet", "--force", "--", path])?;
                 }
                 "UU " | "AA " | "DU " | "UD " | "AU " | "UA " | "DD " => hard.push(path),
                 _ => {}

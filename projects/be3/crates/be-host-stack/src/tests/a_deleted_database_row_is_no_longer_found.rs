@@ -3,17 +3,15 @@ use be_block_content::ChildChange;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
 use be_type_database::database::Made;
 use be_type_database::database_schema::{DatabaseFieldType, HoldsFields};
 
 /// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
 fn finds(text: &str, blocks: &[Uuid]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
         most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {

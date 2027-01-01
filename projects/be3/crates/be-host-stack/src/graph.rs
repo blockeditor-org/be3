@@ -2454,6 +2454,20 @@ impl Graph {
         false
     }
 
+    /// Whether no access is set from `place` up to what holds `block` too, so nobody who may not
+    /// view that may once it is moved there.
+    pub fn gains_nobody(&self, block: Uuid, place: Uuid) -> bool {
+        let above = self.ancestors(block).into_iter().map(|node| node.id);
+        let shared = above.into_iter().find(|it| self.is_within(place, *it));
+        let up = std::iter::successors(self.get(place), |node| {
+            self.get(node.parent.and_then(BlockParent::block)?)
+        });
+        shared.is_some_and(|shared| {
+            up.take_while(|node| node.id != shared)
+                .all(|node| !node.sets_access)
+        })
+    }
+
     fn with_parent(&self, parent: BlockParent) -> Vec<Node> {
         self.nodes
             .below(parent)

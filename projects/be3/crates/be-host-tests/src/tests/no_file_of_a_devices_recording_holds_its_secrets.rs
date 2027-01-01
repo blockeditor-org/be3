@@ -38,7 +38,7 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.key("Enter");
     host.run(&["click", "TreeItem \"New workspace\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.click("#file-tree.share");
     host.click("#share.links.make");
     host.wait("#share.links.url");
     let shared = share_link(&mut host);

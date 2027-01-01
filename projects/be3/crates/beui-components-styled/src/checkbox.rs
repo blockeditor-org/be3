@@ -30,7 +30,7 @@ pub fn Checkbox(
     checked: Binding<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = TextSize::Base)] size: Prop<TextSize>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
     #[prop(default = String::new())] name: Prop<String>,
 ) -> NodeId {
     view! {
@@ -76,7 +76,7 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                         height=side
                         fill={fill_color}
                         border={border}
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                         align=Align::Center
                     >
                         <Show
@@ -111,7 +111,7 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
     if disabled {
         return match checked {
             true => ColorRole::AccentSoft,
-            false => ColorRole::Surface,
+            false => ColorRole::None,
         };
     }
     match (checked, hovered) {

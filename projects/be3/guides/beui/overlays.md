@@ -503,7 +503,10 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
-`CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
+`CollectionEntryMenuButton`. The rename's face is given what a `NameField` takes, the field something
+is named in where its name stands (a dock's tab as well): it opens with all of it selected and tells
+once how it was left (`NameEnd`: Enter, the keyboard gone elsewhere, or Escape), and the caller takes
+it away. An arrangement too long to build whole is laid out in a `VirtualList`
 given its handle's `entries` and, as its `node_ref`, `virtual_list`: a row that left the view
 is handed on to another entry, so an entry's face reads its handle's `key`, a `Memo`, as a signal
 (only a heading and an entry, or one with a menu and one without, are built apart), and the focus sent to a row not built, or
@@ -580,9 +583,9 @@ open for. One that may sort its entries gives `RowDrops::placed(places, commit)`
 item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is, which may also answer another
 place for one: into a folder, for among children it keeps no order of) or to the one
 place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
-change under a carry give it its place anew. `CollectionApi::visited` is whether what is
-carried has a place there (a board outlines that column), and `lands_in` whether it goes into one
-entry, or into what they are all in. A finger lifts an entry by holding it,
+change under a carry give it its place anew. `CollectionApi::over` is the place there of what is
+carried: a board outlines a column that has one, a page itself once it goes into that, and the note
+beneath what is carried (`Carry::noted`) says what a release would do. A finger lifts an entry by holding it,
 or where that opens its `menu` or selects it, by dragging it across the way the entries scroll;
 along it, the finger scrolls. Where a hold selects, moving on from it lifts all that is selected.
 
@@ -599,8 +602,7 @@ back button over a page it goes back from.
 outside asks layers to close (`Document::pressed_outside` does both). An
 `Interactive` with `drawing` is a pen canvas a finger can't reach while
 `CanvasTouch::Off` ([decision](../../decisions/touch_off_toggle_instead_of_palm_rejection.md)).
-An app reports `Document::press_claims` and `drawing_rects` to its host so the
-host keeps those presses too.
+An app reports `Document::press_claims` to its host so the host keeps those presses too.
 
 ## Layers that escape their window
 

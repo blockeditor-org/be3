@@ -86,9 +86,7 @@ mod lost_edits_are_told_of_by_an_editor_the_person_opened_and_named_by_the_commi
 mod narrowing_one_kind_of_block_watch_keeps_the_others;
 mod offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send;
 mod tapping_with_two_fingers_undoes_and_three_redoes;
-mod text_on_a_canvas_keeps_its_size_whatever_text_size_the_person_has;
 mod the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked;
-mod the_menu_offers_close_only_to_a_framed_child;
 mod the_menu_opens_the_command_palette;
 mod two_editors_of_one_view_each_keep_an_entry_the_other_hears;
 mod undo_at_a_session_restart_says_so_and_offers_version_history;
@@ -162,7 +160,7 @@ fn status(test: &BeuiTest<ChildRoot>) -> String {
 
 fn undoable_editor() -> (BeuiTest<ChildRoot>, Uuid) {
     let block = Uuid::new_v4();
-    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar(false);
+    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar();
     test.set_histories([(
         block,
         be_sdk_beui::BlockHistory {

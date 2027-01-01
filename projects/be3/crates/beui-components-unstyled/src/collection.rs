@@ -28,7 +28,7 @@ use drops::DropRows;
 pub use drops::{RowDrag, RowDrop, RowDrops, RowPlaces};
 pub use entry::{
     CollectionEntry, CollectionEntryArea, CollectionEntryHandle, CollectionEntryMenuButton,
-    CollectionEntryRename,
+    CollectionEntryRename, CollectionRenameHandle,
 };
 pub use grid::CollectionGrid;
 pub use list::CollectionList;
@@ -179,8 +179,8 @@ struct Arrangement<K: 'static> {
     buried: Selector<Option<K>>,
     /// The entry what is carried would be put into.
     landing: Selector<Option<K>>,
-    /// Whether what is carried has a place here.
-    visited: Memo<bool>,
+    /// The place here of what is carried; none for an arrangement that takes nothing.
+    over: Option<Memo<Option<RowDrop<K>>>>,
     parting: Option<Parting<K>>,
     key_press: Func<(K, KeyPress), bool>,
     beneath: Option<Beneath<K>>,
@@ -269,7 +269,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                 Some(RowDrop::Into(key)) => Some(key),
                 _ => None,
             }),
-            visited: create_memo(move || over.is_some_and(|over| over.with(Option::is_some))),
+            over,
             parting,
             key_press,
             beneath,
@@ -776,17 +776,9 @@ impl<K: Clone + Eq + Hash + 'static> CollectionApi<K> {
         self.0.arranged.get_untracked()?.entry(key)
     }
 
-    /// Whether what is carried would be put into `key`, which may be what all the entries are in,
-    /// read tracked.
-    pub fn lands_in(&self, key: &K) -> bool {
-        let arranged = self.0.arranged.get();
-        arranged.is_some_and(|arranged| arranged.landing.is_selected(&Some(key.clone())))
-    }
-
-    /// Whether what is carried has a place in the arrangement, read tracked.
-    pub fn visited(&self) -> bool {
-        let arranged = self.0.arranged.get();
-        arranged.is_some_and(|arranged| arranged.visited.get())
+    /// The place in the arrangement what is carried would be put in, read tracked.
+    pub fn over(&self) -> Option<RowDrop<K>> {
+        self.0.arranged.get()?.over?.get()
     }
 
     pub fn focused(&self) -> Option<K> {

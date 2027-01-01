@@ -76,6 +76,7 @@ fn link_in(host: &mut HostTest, container: &str, url: &str) {
 fn unlink_second(host: &mut HostTest, title: &str) -> String {
     let more = row_part(host, title, 1, ".more");
     host.click(&more);
+    host.click("#file-tree.more");
     host.click("MenuItem \"Unlink\"");
     host.synced();
     host.run(&["settle"]);
@@ -86,7 +87,8 @@ fn unlink_second(host: &mut HostTest, title: &str) -> String {
 fn url_of(host: &mut HostTest, title: &str, nth: usize) -> String {
     let more = row_part(host, title, nth, ".more");
     host.click(&more);
-    host.click("MenuItem \"Copy\"");
+    host.click("#file-tree.more");
+    host.click("#file-tree.copy");
     let copied = host.run(&["clipboard"]);
     copied
         .split_whitespace()
@@ -158,6 +160,7 @@ fn unlinking_a_reference_in_a_text_puts_a_copy_in_its_place() {
         .unwrap_or_default();
     let more = row_part(&mut host, "Source", reference, ".more");
     host.click(&more);
+    host.click("#file-tree.more");
     host.click("MenuItem \"Unlink\"");
     host.synced();
     host.run(&["settle"]);

@@ -76,12 +76,7 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   what the gathered mode keeps. A dock with a stage is an editor's layout: every pane is locked,
   and the body of each tab outside a bare pane is the standard panel (a `Scroll`
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
-- `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`, which
-  be-sdk-beui gives `Editor::chrome`); a split left with one child is that child. A `DockBar` so
-  marked stays declared, which keeps where the person moved it, and doesn't show while the chrome
-  doesn't. It is empty while that is `Hidden`, and keeps its body while a child holds the frame
-  (`Held`), so it is there in the frame the child gives that back. Who draws the dock leaves the bar
-  out: the host of a joined one, else its own `DockHost`.
+- A split left with one child is that child.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 
@@ -97,7 +92,9 @@ a pane or window whose every tab has one gets a close button on its bar too, eve
 and the tab goes only when the caller stops declaring it. A tab's `unread` shows beside its title as
 a `CountBadge`, labelled "N unread", when it is not zero (what is unread in a block tab's block), and
 `notice` stands in for the title while there is one. `group` names the tabs whose windows are
-stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. All of it travels
+stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. `may_rename` has a
+double click on the tab, or F2 while the focus is in its row, edit its title in its place, where that
+shows; `on_rename` hears the name typed, and the tab's page has the keyboard again. All of it travels
 across apps with the title (`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new
@@ -379,7 +376,7 @@ it fades where it is cut, and ends in a menu of them all. The shown tab is one `
 it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
 seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window
 (`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
-and, where it is not glass, an outline (`ColorRole::WindowEdge`); `DockPlateHandle::shape` says which edges of it a pane's body
+and, where it is not glass, an outline (`Border::EDGE`); `DockPlateHandle::shape` says which edges of it a pane's body
 lies along. The focused pane's shown tab has an accent line along its top and an icon in the accent, and nothing else says which pane
 or window has the focus. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
 line but under its shown tab, a seam is a hairline, and a cut strip has an ellipsis instead of a fade.

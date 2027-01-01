@@ -4,6 +4,7 @@ mod outline;
 mod raster;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod system;
+mod weights;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,8 +22,9 @@ use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider};
 use beui_core::font::{FontBackend, Shaping};
 use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphRaster, GlyphRasterizer};
 use beui_types::vec2;
-use beui_types::{FontFamily, FontId};
+use beui_types::{FontFamily, FontId, Weight};
 use raster::{RasterFace, Rasterizer};
+use weights::Weights;
 
 pub use library::{FontBytes, FontData, FontLibrary, FontSources, ICONS_FONT};
 
@@ -34,7 +36,8 @@ pub struct SkrifaFonts {
     proportional: Vec<usize>,
     monospace: Vec<usize>,
     icons: Vec<usize>,
-    glyphs: HashMap<GlyphId, Rc<GlyphRaster>>,
+    /// None for one that draws nothing, as a space does.
+    glyphs: HashMap<GlyphId, Option<Rc<GlyphRaster>>>,
     rasterizer: Rc<Rasterizer>,
     covering: HashMap<(FontFamily, char), Option<usize>>,
 }
@@ -111,13 +114,16 @@ impl SkrifaFonts {
             return Some(index);
         }
         let font = FontRef::from_index(&source.bytes, source.index).ok()?;
-        self.rasterizer
-            .faces
-            .borrow_mut()
-            .push(RasterFace::new(source.clone(), &font));
+        let weights = Rc::new(Weights::new(&font));
+        self.rasterizer.faces.borrow_mut().push(RasterFace::new(
+            source.clone(),
+            &font,
+            weights.clone(),
+        ));
         self.faces.push(FaceData {
             data: source.clone(),
             scalable: raster::scalable(&font),
+            weights,
             charmap: MappingIndex::new(&font),
             shaper: ShaperData::new(&font),
             plans: RefCell::default(),
@@ -156,7 +162,7 @@ impl SkrifaFonts {
         let (ascent, descent) = self.metrics(family, pixel_size);
         let line_height = shape.line();
         let baseline = ((line_height - (ascent - descent)) / 2.0).round() + ascent;
-        let shaped = self.shape_line(text, family, pixel_size);
+        let shaped = self.shape_line(text, family, pixel_size, shape.weight);
         let mut placed = Vec::with_capacity(shaped.len());
         let mut cursors = Vec::with_capacity(shaped.len() + 1);
         let mut pen = 0.0;
@@ -176,7 +182,7 @@ impl SkrifaFonts {
         let font = FontId {
             size: pixel_size as f32 / scale,
             family,
-            bold: shape.bold,
+            weight: shape.weight,
             italic: shape.italic,
         };
         Galley::new(
@@ -204,21 +210,30 @@ impl SkrifaFonts {
         baseline: f32,
     ) -> Option<Glyph> {
         let (whole, subpixel) = split_subpixel(pen + glyph.x_offset);
+        let weights = &self.faces[glyph.face].weights;
+        let weight = match self.icons.contains(&glyph.face) {
+            // An icon's lines are as thick beside heavy text as beside any.
+            true => Weight::Regular,
+            false => weights.drawn(shape.weight),
+        };
+        let thickened = weights.thickened(weight);
         let id = GlyphId {
             face: glyph.face,
             glyph: glyph.glyph,
             pixel_size,
             subpixel,
-            bold: shape.bold,
+            weight,
             italic: shape.italic,
             raster: GlyphId::LAID_OUT,
         };
         let raster = match self.glyphs.get(&id) {
             Some(raster) => raster.clone(),
             None => {
-                let bounds = ink_bounds(self.extents(glyph, pixel_size)?, pixel_size, shape);
-                let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
-                let raster = Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)));
+                let raster = self.extents(glyph, pixel_size, weight).map(|extents| {
+                    let bounds = ink_bounds(extents, pixel_size, thickened, shape.italic);
+                    let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
+                    Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)))
+                });
                 self.glyphs.insert(id, raster.clone());
                 raster
             }
@@ -226,7 +241,7 @@ impl SkrifaFonts {
         Some(Glyph {
             id,
             origin: vec2(whole, (baseline - glyph.y_offset).round()),
-            raster,
+            raster: raster?,
         })
     }
 
@@ -243,8 +258,8 @@ impl SkrifaFonts {
                     raster: (glyph.id.raster() * raster).to_bits(),
                     ..glyph.id
                 };
-                let shown = match self.glyphs.get(&id) {
-                    Some(shown) => shown.clone(),
+                let shown = match self.glyphs.get(&id).cloned().flatten() {
+                    Some(shown) => shown,
                     None => {
                         let [left, top, right, bottom] = glyph.bounds();
                         let (x, y) = (glyph.origin.x, glyph.origin.y);
@@ -256,7 +271,7 @@ impl SkrifaFonts {
                         ];
                         let rasterizer: Rc<dyn GlyphRasterizer> = self.rasterizer.clone();
                         let shown = Rc::new(GlyphRaster::lazy(bounds, Rc::downgrade(&rasterizer)));
-                        self.glyphs.insert(id, shown.clone());
+                        self.glyphs.insert(id, Some(shown.clone()));
                         shown
                     }
                 };
@@ -273,7 +288,7 @@ impl SkrifaFonts {
     /// The ink box of a glyph, y down, or None for one that draws nothing. Read only for a
     /// glyph not yet in the cache, since a face whose outlines must be drawn to be measured
     /// (CFF, gvar) makes it costly.
-    fn extents(&self, glyph: ShapedGlyph, pixel_size: u32) -> Option<[f32; 4]> {
+    fn extents(&self, glyph: ShapedGlyph, pixel_size: u32, weight: Weight) -> Option<[f32; 4]> {
         let face = &self.faces[glyph.face];
         let unknown = || {
             let size = pixel_size as f32;
@@ -286,9 +301,13 @@ impl SkrifaFonts {
         if !face.scalable {
             return color::bitmap_extents(&font, id, pixel_size).or_else(unknown);
         }
-        let metrics = font.glyph_metrics(Size::new(pixel_size as f32), LocationRef::default());
+        let location = LocationRef::new(face.weights.instance(weight).coords());
+        let metrics = font.glyph_metrics(Size::new(pixel_size as f32), location);
         let Some(bounds) = metrics.bounds(id) else {
-            return unknown();
+            // Measured by drawing it, an outline of no contours, as a space's is, has no bounds.
+            let blank =
+                font.outline_glyphs().get(id).is_some() && color::layers(&font, id).is_none();
+            return if blank { None } else { unknown() };
         };
         if bounds.x_max <= bounds.x_min || bounds.y_max <= bounds.y_min {
             return None;
@@ -312,7 +331,13 @@ impl SkrifaFonts {
             .unwrap_or(fallback)
     }
 
-    fn shape_line(&mut self, text: &str, family: FontFamily, pixel_size: u32) -> Vec<ShapedGlyph> {
+    fn shape_line(
+        &mut self,
+        text: &str,
+        family: FontFamily,
+        pixel_size: u32,
+        weight: Weight,
+    ) -> Vec<ShapedGlyph> {
         let mut glyphs = Vec::new();
         if self.faces.is_empty() {
             return glyphs;
@@ -329,13 +354,18 @@ impl SkrifaFonts {
                 buffer.set_script(script);
             }
             buffer.guess_segment_properties();
-            let shaper = face.shaper.shaper(&font).build();
+            let shaper = face
+                .shaper
+                .shaper(&font)
+                .instance(Some(face.weights.instance(weight)))
+                .build();
             let script = Some(buffer.script()).filter(|script| *script != script::UNKNOWN);
-            let key = (buffer.direction(), script, buffer.language());
+            let weight = face.weights.drawn(weight);
+            let key = (buffer.direction(), script, buffer.language(), weight);
             let mut plans = face.plans.borrow_mut();
             let plan = plans
                 .entry(key)
-                .or_insert_with_key(|(direction, script, language)| {
+                .or_insert_with_key(|(direction, script, language, _)| {
                     ShapePlan::new(&shaper, *direction, *script, language.as_ref(), &[])
                 });
             let options = ShapeOptions::new()
@@ -467,19 +497,21 @@ fn split_subpixel(x: f32) -> (f32, u32) {
 struct FaceData {
     data: FontData,
     scalable: bool,
+    weights: Rc<Weights>,
     charmap: MappingIndex,
     shaper: ShaperData,
     plans: RefCell<HashMap<PlanKey, ShapePlan>>,
 }
 
-/// What a shape plan is made for, as HarfBuzz keys the plans it caches on a face.
-type PlanKey = (Direction, Option<Script>, Option<Language>);
+/// What a shape plan is made for, as HarfBuzz keys the plans it caches on a face at a place on its
+/// axes, whose features may differ.
+type PlanKey = (Direction, Option<Script>, Option<Language>, Weight);
 
-fn ink_bounds(extents: [f32; 4], pixel_size: u32, shape: Shaping) -> [f32; 4] {
+fn ink_bounds(extents: [f32; 4], pixel_size: u32, thickened: bool, italic: bool) -> [f32; 4] {
     let [left, top, right, bottom] = extents;
     let size = pixel_size as f32;
-    let bold = if shape.bold { size / 16.0 } else { 0.0 };
-    let lean = if shape.italic {
+    let bold = if thickened { size / 16.0 } else { 0.0 };
+    let lean = if italic {
         0.25 * top.abs().max(bottom.abs())
     } else {
         0.0

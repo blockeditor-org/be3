@@ -326,12 +326,7 @@ impl StackEditors {
                 let shown = child.shown_in.as_ref().and_then(|shown| {
                     let opened = opened.get(&(shown.instance, shown.editor))?;
                     let app = served.get(&shown.instance)?;
-                    Some((
-                        opened.manifest()?,
-                        opened.block,
-                        app,
-                        EditorInstanceId(shown.editor),
-                    ))
+                    Some((opened.block, app, EditorInstanceId(shown.editor)))
                 });
                 // Until its editor is open, the editor that will show it.
                 let will_show = match (&shown, &child.shows) {
@@ -354,7 +349,6 @@ impl StackEditors {
                     child,
                     crate::child_status::ChildFacts {
                         shown,
-                        will_show: will_show.as_ref().and_then(|(app, id, _)| app.editor(*id)),
                         creation,
                         by_shell,
                         desktop,

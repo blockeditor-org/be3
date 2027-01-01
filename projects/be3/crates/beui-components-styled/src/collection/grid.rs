@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use super::{OUTLINE_WIDTH, RenameField, highlight, mute, part_id};
+use super::{RenameField, highlight, mute, part_id};
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
@@ -14,7 +14,6 @@ use beui_view::types::{Align, Align2, Direction, Justify};
 
 const TILE_SPACING: Space = Space::Sm;
 const TILE_PADDING: Space = Space::Xs;
-const RENAME_HEIGHT: Size = Size::Custom(Size::Row.px() - 2.0 * OUTLINE_WIDTH.px());
 
 /// The [`Collection`](super::Collection) it is placed in as tiles in rows that wrap, a file
 /// manager's icons: the face of unstyled's `CollectionGrid`, which says how they are walked. A tile
@@ -85,7 +84,7 @@ where
             <Frame
                 @test_id={part_id(named, "row")}
                 padding={Padding::all(TILE_PADDING)}
-                radius=Radius::Md
+                radius=Radius::Group
                 fill={fill}
                 border={border}
                 focus={focused}
@@ -99,7 +98,7 @@ where
                             <Frame width=Length::FILL>
                                 <RenameField
                                     @test_id={part_id(named, "rename")}
-                                    height={use_text_room(RENAME_HEIGHT)}
+                                    height={use_text_room(Size::Row)}
                                     padding=Space::Xs
                                 />
                             </Frame>

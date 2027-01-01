@@ -12,6 +12,7 @@ use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name, next_sort};
 use beui::{Align, Direction};
 
@@ -20,52 +21,51 @@ const SWATCH_WIDTH: f32 = 18.0;
 const SWATCH_HEIGHT: Size = Size::Custom(14.0);
 
 #[component]
-pub fn Spreadsheet(data: Data) -> NodeId {
+pub fn Spreadsheet(data: Data, heading: Memo<Heading>) -> NodeId {
     let fields = data.fields;
     let empty = create_memo(move || fields.with(Vec::is_empty));
     let keyboard = Callback::new(keyboard(data));
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
-            <List spacing=Space::None>
+            <Scroll @test_id={"database-view.spreadsheet"}>
+                <HeadingScrolled data={data} heading={heading} />
                 <Show
                     value={empty}
                     fallback={move || view! {
                         <ListItem grow=1.0>
-                            <Grid data={data} header={data} on_key={keyboard} />
+                            <Grid data={data} on_key={keyboard} />
                         </ListItem>
                     }}
                 >
-                    <EmptyState title="This database has no columns yet." />
+                    <ListItem grow=1.0>
+                        <EmptyState title="This database has no columns yet." />
+                    </ListItem>
                 </Show>
-            </List>
+            </Scroll>
         </Frame>
     }
 }
 
 #[component]
-fn Grid(data: Data, header: Data, on_key: Callback<KeyPress, bool>) -> NodeId {
+fn Grid(data: Data, on_key: Callback<KeyPress, bool>) -> NodeId {
     let row = use_tap_room(ROW_HEIGHT);
     view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
-                <Scroll>
-                    <Scroll direction=Direction::Horizontal>
-                        <Interactive focusable=true on_key={on_key}>
-                            <List spacing=Space::None>
-                                <HeaderRow data={header} />
-                                <VirtualList
-                                    value={data.lines}
-                                    item_size={move || row.get().px()}
-                                    overscan={move || row.get().px() * 2.0}
-                                >|line: ReadSignal<Line>, position: ReadSignal<usize>|
-                                    <Row data={data} line={line} position={position} />
-                                </VirtualList>
-                            </List>
-                        </Interactive>
-                    </Scroll>
-                </Scroll>
-            </ListItem>
-        </List>
+        <Scroll direction=Direction::Horizontal>
+            <Interactive focusable=true on_key={on_key}>
+                <List spacing=Space::None>
+                    <ListItem sticky=true>
+                        <HeaderRow data={data} />
+                    </ListItem>
+                    <VirtualList
+                        value={data.lines}
+                        item_size={move || row.get().px()}
+                        overscan={move || row.get().px() * 2.0}
+                    >|line: ReadSignal<Line>, position: ReadSignal<usize>|
+                        <Row data={data} line={line} position={position} />
+                    </VirtualList>
+                </List>
+            </Interactive>
+        </Scroll>
     }
 }
 
@@ -321,7 +321,7 @@ fn Cell(
                                     height=SWATCH_HEIGHT
                                     fill={ColorRole::custom(swatch)}
                                     border={Border::new(ColorRole::Border)}
-                                    radius=Radius::Xs
+                                    radius=Radius::Mark
                                 />
                             </ListItem>
                         </Show>

@@ -1,8 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_lib_geometry::{Rect, Vec2};
-use be_sdk_api::FrameChrome;
+use be_lib_geometry::Rect;
+use be_sdk_api::DialogFrame;
 
 use super::Editor;
 use crate::host::Host;
@@ -11,16 +11,12 @@ use crate::live::{Live, Subject, Told};
 /// Which value of how an editor is shown.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum ShownValue {
-    Chrome,
-    PlacedContent,
     FrameAnchor,
     Editable,
     Presenting,
-    OnCanvas,
     OnPhone,
+    Dialog,
     Placed,
-    World,
-    InPlace,
     PixelsPerPoint,
     Visible,
 }
@@ -29,16 +25,12 @@ pub(crate) enum ShownValue {
 /// rest, as the editors of one instance (its view, its preview) share their host.
 pub(super) struct ShownEditor {
     told: Rc<Told>,
-    pub(super) chrome: Shown<FrameChrome>,
-    pub(super) placed_content: Shown<Option<Rect>>,
     pub(super) frame_anchor: Shown<Option<Rect>>,
     pub(super) editable: Shown<bool>,
     pub(super) presenting: Shown<bool>,
-    pub(super) on_canvas: Shown<bool>,
     pub(super) on_phone: Shown<bool>,
+    pub(super) dialog: Shown<Option<DialogFrame>>,
     pub(super) placed: Shown<Rect>,
-    pub(super) world: Shown<Option<Vec2>>,
-    pub(super) in_place: Shown<bool>,
     pub(super) pixels_per_point: Shown<f32>,
     pub(super) visible: Shown<bool>,
 }
@@ -75,16 +67,12 @@ impl ShownEditor {
     pub(super) fn of(host: &Host) -> Self {
         let told = &Rc::<Told>::default();
         Self {
-            chrome: Shown::new(told, ShownValue::Chrome, host.chrome()),
-            placed_content: Shown::new(told, ShownValue::PlacedContent, None),
             frame_anchor: Shown::new(told, ShownValue::FrameAnchor, None),
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
             presenting: Shown::new(told, ShownValue::Presenting, false),
-            on_canvas: Shown::new(told, ShownValue::OnCanvas, false),
             on_phone: Shown::new(told, ShownValue::OnPhone, false),
+            dialog: Shown::new(told, ShownValue::Dialog, None),
             placed: Shown::new(told, ShownValue::Placed, Rect::ZERO),
-            world: Shown::new(told, ShownValue::World, None),
-            in_place: Shown::new(told, ShownValue::InPlace, false),
             pixels_per_point: Shown::new(told, ShownValue::PixelsPerPoint, 1.0),
             visible: Shown::new(told, ShownValue::Visible, false),
             told: Rc::clone(told),
@@ -114,38 +102,19 @@ impl Editor {
         self.state().shown.presenting.live()
     }
 
-    /// Whether the host shows this instance's chrome this frame. It is false for a block
-    /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
-    /// sidebars and bars when it reads false.
-    pub fn chrome_shown(&self) -> Live<bool> {
-        self.chrome().map(|chrome| chrome == FrameChrome::Drawn)
-    }
-
-    /// What the host does with this instance's chrome, which its dock follows by itself.
-    pub fn chrome(&self) -> Live<FrameChrome> {
-        self.state().shown.chrome.live()
-    }
-
-    /// Whether it lies on a canvas, which everyone sees the same amount of.
-    pub fn on_canvas(&self) -> Live<bool> {
-        self.state().shown.on_canvas.live()
-    }
-
     /// Whether the shell lays out as on a phone.
     pub fn on_phone(&self) -> Live<bool> {
         self.state().shown.on_phone.live()
     }
 
+    /// How its dialog is laid out, while it is shown as one.
+    pub fn dialog(&self) -> Live<Option<DialogFrame>> {
+        self.state().shown.dialog.live()
+    }
+
     /// Where the editor's content is laid out.
     pub fn placed(&self) -> Live<Rect> {
         self.state().shown.placed.live()
-    }
-
-    /// For a child that took its parent's frame: the rect it was placed at. Content outside
-    /// it is where the parent's world shows, and a press there gives the frame back, so a
-    /// child drawing a world of its own clips it here.
-    pub fn placed_content(&self) -> Live<Option<Rect>> {
-        self.state().shown.placed_content.live()
     }
 
     pub fn frame_anchor(&self) -> Live<Option<Rect>> {
@@ -154,17 +123,5 @@ impl Editor {
 
     pub fn pixels_per_point(&self) -> Live<f32> {
         self.state().shown.pixels_per_point.live()
-    }
-
-    /// The size of the world the host's camera shows, none without one.
-    pub fn world(&self) -> Live<Option<Vec2>> {
-        self.state().shown.world.live()
-    }
-
-    /// Whether it shows where another editor placed it, with no camera of its own: `world()` is
-    /// then the size it told (`set_intrinsic_size`), so it centres its canvas on what that is the
-    /// size of.
-    pub fn in_place(&self) -> Live<bool> {
-        self.state().shown.in_place.live()
     }
 }

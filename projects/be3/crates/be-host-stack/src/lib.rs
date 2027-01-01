@@ -64,7 +64,6 @@ pub use platform::{Request, spawn_request};
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
-pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{History, PairingRequest, Shared};
 
@@ -439,7 +438,7 @@ struct Stack {
     /// Whether an editor watches the account's storage (`watch_storage`).
     storage_watched: bool,
     /// The full-text searches each owner shows (`want_searches`).
-    searches: std::collections::HashMap<Owner, Vec<SearchAsk>>,
+    searches: std::collections::HashMap<Owner, Vec<be_sdk_api::Search>>,
     /// The block whose host channel each Join editor joins (`want_channel`).
     channels: std::collections::HashMap<Owner, Uuid>,
     /// The worker's own state, for a test to wait on and reach into, and for `stop` to close its
@@ -2322,13 +2321,16 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
 #[cfg(not(target_arch = "wasm32"))]
 fn stack_state(held: &Shared) -> String {
     format!(
-        "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
+        "\n  not in step with the server for: {:?}\n  \
+         connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
          commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, in the outbox: {} {:?}, draining it: {}\n  \
+         set aside (block: why, if not for lost access, and this account's access to it): {:?}\n  \
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
          search: {}\n  \
          open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
+        held.unsynced(),
         held.connected,
         held.reached,
         held.error,
@@ -2347,6 +2349,14 @@ fn stack_state(held: &Shared) -> String {
         held.waiting,
         held.progress.outbox,
         held.draining,
+        held.peer
+            .iter()
+            .flat_map(|peer| peer.unsent())
+            .map(|unsent| format!(
+                "{}: {:?}, {:?}",
+                unsent.block, unsent.refused, unsent.access
+            ))
+            .collect::<Vec<_>>(),
         held.graph.fetching(),
         held.graph.failed_listings(),
         held.progressed,
@@ -2578,6 +2588,12 @@ pub fn is_local() -> bool {
     with_stack(|stack| stack.local).unwrap_or(false)
 }
 
+/// Whether it is known here that moving `blocks` into `place` gives nobody access to them.
+pub fn gains_nobody(blocks: &[Uuid], place: Uuid) -> bool {
+    let nobody = |graph: &Graph| blocks.iter().all(|block| graph.gains_nobody(*block, place));
+    is_local() || with_graph(nobody).unwrap_or(false)
+}
+
 pub fn identity() -> Option<(Uuid, Uuid)> {
     stack()
         .lock()
@@ -2649,7 +2665,7 @@ pub fn want(owner: Owner, queries: Vec<Query>) {
 /// Names the searches an owner shows (projects/be3/guides/blocks/host.md, "Search"); `searched`
 /// answers each with the names it finds, then once it ran, and again after a name or an index it
 /// read changed (`Changes::search`).
-pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
+pub fn want_searches(owner: Owner, searches: Vec<be_sdk_api::Search>) {
     // Nothing asked, and nothing was: not a change, and callers say so every frame.
     let changed = with_stack(|stack| {
         if stack.searches.get(&owner) == Some(&searches)
@@ -2671,7 +2687,7 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
 
 /// What was found for `search` so far: the blocks by name first
 /// (projects/be3/guides/blocks/host.md, "The table of names").
-pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
+pub fn searched(search: &be_sdk_api::Search) -> Option<be_sdk_api::SearchResults> {
     with_seen(|seen| {
         let hits = seen.searched.get(search);
         let names = seen.named.found.get(search);

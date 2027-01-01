@@ -24,14 +24,16 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         named("next"),
         named("merge"),
     );
+    let (before, merge_of_before) = (named("before"), named("merge of before"));
     let push = |block, commit, on, journaled| {
         refs.push_publish(Pending {
             block,
             commit,
             expected: Some(on),
-            parents: match commit == merge {
-                true => vec![on, seal],
-                false => vec![on],
+            parents: match commit {
+                _ if commit == merge => vec![on, seal],
+                _ if commit == merge_of_before => vec![on, before],
+                _ => vec![on],
             },
             chunks: Vec::new(),
             time: 0,
@@ -71,4 +73,26 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         assert!(refs.withdraw_numbered(beside, merge, why).unwrap());
         assert_eq!(waiting(beside), left);
     }
+
+    // One rejected is taken back, though a merge that holds it waits, until it is sealed again.
+    let left = Uuid::new_v4();
+    push(left, before, remote, true);
+    push(left, merge_of_before, next, true);
+    refs.withdraw(left, before, Some(remote)).unwrap();
+    assert!(refs.taken_back(before) && refs.left_aside(left, before));
+    assert_eq!(
+        refs.head(left),
+        Some(merge_of_before),
+        "the merge that holds it waits"
+    );
+    // The merge rejected too, the head goes back on neither.
+    refs.withdraw(left, merge_of_before, Some(before)).unwrap();
+    assert!(refs.taken_back(merge_of_before));
+    assert_eq!(
+        refs.head(left),
+        None,
+        "this device knows no head of the server's"
+    );
+    push(left, before, remote, true);
+    assert!(!refs.taken_back(before));
 }

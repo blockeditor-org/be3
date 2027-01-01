@@ -1,15 +1,14 @@
-use be_sdk_beui::BlockParent;
 use be_sdk_beui::be_block_content::VIEW_EDITOR;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_LINK, ICON_UNLINK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use uuid::Uuid;
+use be_sdk_beui::{BlockInfo, BlockParent, label_glyph};
 
-use super::menu::ReferenceMenuItem;
 use super::menu::unlink_permission;
 use super::panel::Refs;
 use super::said::Subject;
+use super::tab::TabItem;
 use super::workspace::Workspace;
 
 #[component]
@@ -62,7 +61,6 @@ pub(crate) fn LinkedBar(workspace: Workspace, said: Subject) -> DynamicSegment<L
                 .is_some_and(|info| unlink_permission(&workspace, info.container).is_ok())
         })
     });
-    let nowhere = create_memo(|| None);
     view! {
         <Show value={shown}>
             <Banner glyph=ICON_LINK title={said.titled("Linked block")} caption>
@@ -72,7 +70,6 @@ pub(crate) fn LinkedBar(workspace: Workspace, said: Subject) -> DynamicSegment<L
                         name="Show references"
                         empty="No backrefs"
                         refs={backrefs}
-                        containing={nowhere}
                         named="workspace.linked.references"
                     />
                 </Show>
@@ -128,7 +125,6 @@ pub(crate) fn ReferenceMenu(
     name: String,
     empty: String,
     refs: Memo<Refs>,
-    containing: Memo<Option<Uuid>>,
     named: String,
 ) -> NodeId {
     let label = create_memo(move || {
@@ -178,15 +174,36 @@ pub(crate) fn ReferenceMenu(
                         refs.with(|refs| refs.list.get(index).cloned())
                     });
                     view! {
-                        <ReferenceMenuItem
-                            workspace={workspace}
-                            reference={reference}
-                            containing={containing}
-                            anchor={button}
-                        />
+                        <Place workspace reference />
                     }
                 }</ForEach>
             }}
+        />
+    }
+}
+
+/// A place the block appears in, which the press opens.
+#[component]
+fn Place(workspace: Workspace, reference: Memo<Option<BlockInfo>>) -> MenuItem {
+    let label = create_memo(move || {
+        let types = workspace.types();
+        reference.with(|reference| {
+            reference
+                .as_ref()
+                .map(|reference| reference.label(types.as_ref()))
+        })
+    });
+    let open = move || {
+        if let Some(place) = reference.get_untracked() {
+            let via = place.parent.and_then(BlockParent::block);
+            workspace.open(TabItem::new(place.id, place.block_type), via);
+        }
+    };
+    view! {
+        <MenuItem
+            label={move || label.get().map(|label| label.name).unwrap_or_default()}
+            glyph={move || label.with(|label| label.as_ref().and_then(label_glyph))}
+            on_click={open}
         />
     }
 }

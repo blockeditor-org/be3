@@ -1458,6 +1458,10 @@ struct State {
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
+    /// The commits taken out of the outbox as the server's head was another (`withdraw`). Unlike
+    /// those refused for good (`withdrawn`), what goes on one or brings it in may still be taken,
+    /// and the server has it then (`settle`).
+    rejected: HashSet<CommitId>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -1858,6 +1862,11 @@ impl State {
             _ => None,
         });
         self.waiting_below(block, brings.unwrap_or_default())
+    }
+
+    /// `Refs::taken_back`.
+    fn taken_back(&self, commit: CommitId) -> bool {
+        self.withdrawn.contains_key(&commit) || self.rejected.contains(&commit)
     }
 
     /// Whether the server's journal holds every edit in the waiting `commits`
@@ -2524,18 +2533,6 @@ impl Refs {
         batch.write()
     }
 
-    pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
-        match head {
-            Some(head) => self.set_head(block, head),
-            None => {
-                if self.state.lock().unwrap().heads.remove(&block).is_none() {
-                    return Ok(());
-                }
-                self.write(vec![gone_row(Table::Head, &block)])
-            }
-        }
-    }
-
     /// Moves the remote head to `head`, unless it is `behind` the one known
     /// (`behind(head, known)`): the server's head only moves on, so an older one was heard of
     /// late.
@@ -2594,7 +2591,13 @@ impl Refs {
         }
     }
 
-    /// The server holds `head` of `block`: drops `settled` from the outbox and moves the remote
+    /// Whether `commit` was rejected (`withdraw`), and nothing that holds it was taken since.
+    pub fn rejected(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().rejected.contains(&commit)
+    }
+
+    /// The server holds `head` of `block`: drops `settled` from the outbox, none of the commits
+    /// `taken` with them counting as `rejected` any more, and moves the remote
     /// head to it unless it is `behind` (`set_remote`), and the local head too when it
     /// `follows` the local head, all in one step. A reader never sees the outbox emptied while
     /// the heads still name what was there before.
@@ -2602,6 +2605,7 @@ impl Refs {
         &self,
         block: Uuid,
         settled: &[u64],
+        taken: &HashSet<CommitId>,
         head: CommitId,
         behind: impl Fn(CommitId, CommitId) -> bool,
         follows: impl FnOnce(Option<CommitId>) -> bool,
@@ -2614,6 +2618,7 @@ impl Refs {
                     rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
+            state.rejected.retain(|commit| !taken.contains(commit));
             if news.contains(&block) {
                 state.remotes.insert(block, head);
                 rows.push(row!(Table::Remote, &block, &head));
@@ -4419,6 +4424,7 @@ impl Refs {
             }
             let op = Op::Publish(pending);
             let sequence = state.take();
+            state.rejected.remove(&head);
             let rows = vec![outbox_row(sequence, &op), row!(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -4801,13 +4807,17 @@ impl Refs {
         state.outbox.of(block).any(|(_, op)| op.creates())
     }
 
-    /// The parent record of the block's creation waiting in the outbox, signed here.
+    /// The parent record of the block's creation that waits or was set aside, signed here: what is
+    /// made in it is judged by it, as no server has its log.
     pub fn creation_placement(&self, block: Uuid) -> Option<Vec<u8>> {
         let state = self.state.lock().unwrap();
-        state.outbox.of(block).find_map(|(_, op)| match op {
-            Op::Create(creation) => Some(creation.placement.clone()),
-            _ => None,
-        })
+        let aside = state.unsent.get(&block).into_iter();
+        let ops = aside.flat_map(|unsent| &unsent.ops);
+        ops.chain(state.outbox.of(block).map(|(_, op)| op))
+            .find_map(|op| match op {
+                Op::Create(creation) if creation.block == block => Some(creation.placement.clone()),
+                _ => None,
+            })
     }
 
     /// The blocks made in `block` whose creations are set aside, in the order of their ids.
@@ -5692,12 +5702,53 @@ impl Refs {
         Ok(true)
     }
 
-    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back
-    /// (`withdraw_numbered`), and is not the block's head on this device any more.
+    /// Takes `commit` of `block`, which the server rejected for the head it has, out of the
+    /// outbox, and the block's head back on `before`, or on what is left where that was taken back
+    /// meanwhile. One that waits there no more, settled or set aside, stays as it is.
+    pub fn withdraw(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        before: Option<CommitId>,
+    ) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let waits = state.outbox.of(block).find_map(|(sequence, op)| match op {
+                Op::Publish(pending) if pending.commit == commit => Some(*sequence),
+                _ => None,
+            });
+            let Some(sequence) = waits else {
+                return Ok(());
+            };
+            state.outbox.remove(&sequence);
+            rows.push(gone_row(Table::Outbox, &sequence));
+            state.rejected.insert(commit);
+            if state.heads.get(&block) == Some(&commit) {
+                match before.filter(|before| !state.taken_back(*before)) {
+                    Some(before) => {
+                        state.heads.insert(block, before);
+                        rows.push(row!(Table::Head, &block, &before));
+                    }
+                    None => Self::head_falls_back(&mut state, block, &mut rows),
+                }
+            }
+        }
+        self.write(rows)
+    }
+
+    /// Whether `commit` was taken back from the outbox (`withdraw`, `withdraw_numbered`): the
+    /// server does not have it, nor a commit that holds it.
+    pub fn taken_back(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().taken_back(commit)
+    }
+
+    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back (`taken_back`), and
+    /// is not the block's head on this device any more.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();
         state.heads.get(&block) != Some(&commit)
-            && (state.withdrawn.contains_key(&commit)
+            && (state.taken_back(commit)
                 || state
                     .unsent
                     .get(&block)

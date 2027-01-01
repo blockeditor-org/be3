@@ -191,6 +191,7 @@ fn first_device(
     host.run(&["wait", "not", "TextInput \"Name\""])?;
     let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
     host.click(&folder)?;
+    host.click("#file-tree.more")?;
     host.click("#file-tree.open-page")?;
     host.wait(FILES_BACK)?;
     host.click("Button \"Close tab\"")?;
@@ -338,6 +339,7 @@ fn second_device(
     if !host.shown(FILES_BACK)? {
         let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
         host.click(&folder)?;
+        host.click("#file-tree.more")?;
         host.click("#file-tree.open-page")?;
         host.wait(FILES_BACK)?;
     }
@@ -785,6 +787,7 @@ impl Host {
         self.click(FILES_BACK)?;
         let folder = self.row_button("TreeItem \"Folder\"", ".more")?;
         self.click(&folder)?;
+        self.click("#file-tree.more")?;
         self.click("#file-tree.export")?;
         self.wait("#file-tree.export.block")?;
         let started = Instant::now();
@@ -797,6 +800,7 @@ impl Host {
             .map_err(|error| format!("could not read the export {}: {error}", path.display()))?;
         be_tool_bench::count(&format!("{metric}-bytes"), bytes.len() as u64);
         self.click(&folder)?;
+        self.click("#file-tree.more")?;
         self.click("#file-tree.open-page")?;
         self.wait(FILES_BACK)?;
         Ok(bytes)

@@ -124,8 +124,8 @@ fn PalettePanel(#[prop(children)] content: Build<NodeId>) -> NodeId {
             <Frame
                 width={Extent::at_most(WIDTH)}
                 fill=ColorRole::Surface
-                border={Border::DEFAULT}
-                radius=Radius::Lg
+                border=Border::EDGE
+                radius=Radius::Panel
                 padding=PADDING
             >
                 {content.call()}

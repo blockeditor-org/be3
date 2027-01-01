@@ -50,11 +50,11 @@ fn CodeBlock(source: String) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Control
             padding=CODE_PADDING
         >
             <SelectableText @test_id="demo.code" child_grow=1.0>
-                <Text size=TextSize::Sm family=Family::Mono>
+                <Text size=TextSize::Small family=Family::Mono>
                     <ForEach value={tokens}>|(start, end, color): (usize, usize, Color)| {
                         let piece = source[start..end].to_owned(); view! {
                             <Span color={TextColor::Custom(color)}>{piece}</Span>

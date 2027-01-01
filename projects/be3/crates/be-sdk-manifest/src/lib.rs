@@ -1,8 +1,8 @@
 use std::fmt;
 
 use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, EXTENSIONS, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, ParentView, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, EXTENSIONS, Edits, MAX_STRING_BYTES, ParentView,
+    TemplateCategory,
 };
 use serde::{Deserialize, Serialize};
 
@@ -108,8 +108,6 @@ pub struct EditorManifest {
     pub display_name: String,
     pub icon: String,
     pub templates: Vec<TemplateManifest>,
-    pub interaction: InteractionMode,
-    pub capabilities: EditorCapabilities,
     pub views: Vec<ParentView>,
     pub accepts: Vec<ShellRequest>,
     pub opens: Vec<Uuid>,

@@ -46,18 +46,28 @@ pub fn Tooltip(
 #[component]
 fn TooltipBubble(handle: TooltipHandle) -> NodeId {
     let TooltipHandle { label, .. } = handle;
+    view! {
+        <Bubble @test_id={"tooltip"}>
+            <Text style=TextStyle::CAPTION color=TextColor::Default>{label}</Text>
+        </Bubble>
+    }
+}
+
+/// A few words in a layer over the page, that takes no input: a tooltip, or what is said beneath
+/// something carried (`Carry::noted`).
+#[component]
+pub fn Bubble(children: Child) -> NodeId {
     Ground::Filled(ColorRole::Surface).provide();
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <ListItem max=MAX_WIDTH>
                 <Frame
-                    @test_id={"tooltip"}
                     fill=ColorRole::Surface
-                    border={Border::DEFAULT}
-                    radius=Radius::Md
+                    border=Border::EDGE
+                    radius=Radius::Row
                     padding=PADDING
                 >
-                    <Text style=TextStyle::CAPTION color=TextColor::Default>{label}</Text>
+                    {children}
                 </Frame>
             </ListItem>
         </List>

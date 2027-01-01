@@ -33,9 +33,8 @@ pub struct ChildBlockHandle {
 pub fn ChildBlock(
     editor: Editor,
     block: Prop<Option<ChildTarget>>,
-    #[prop(default = ChildMode::Passive)] mode: Prop<ChildMode>,
+    mode: Prop<ChildMode>,
     #[prop(default = ChildLayer::Below)] layer: Prop<ChildLayer>,
-    #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
     #[prop(default = 0.0)] radius: Prop<f32>,
@@ -63,7 +62,6 @@ pub fn ChildBlock(
         docked_tab,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
         opacity: Prop::Static(1.0),
@@ -89,9 +87,8 @@ pub fn ChildBlock(
 pub fn Subregion(
     editor: Editor,
     placed: Prop<Option<SubregionContent>>,
-    #[prop(default = ChildMode::Passive)] mode: Prop<ChildMode>,
+    mode: Prop<ChildMode>,
     #[prop(default = ChildLayer::Below)] layer: Prop<ChildLayer>,
-    #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
     /// Of a child the host shows, never of a picture of it drawn here: a `Frame` fades that.
@@ -119,7 +116,6 @@ pub fn Subregion(
         true => Prop::dynamic(move || {
             Some(DialogFrame {
                 narrow: layout.is_some_and(|layout| layout.narrow.get()),
-                bottom_inset: layout.map_or(0.0, |layout| layout.bottom_inset.get()),
                 modal: modal.get(),
             })
         }),
@@ -130,7 +126,6 @@ pub fn Subregion(
         docked_tab: None,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
         opacity,
@@ -157,7 +152,6 @@ struct Placing {
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
     mode: Prop<ChildMode>,
     layer: Prop<ChildLayer>,
-    own_frame: Prop<bool>,
     top_bar: Prop<TopBar>,
     punch: Prop<bool>,
     opacity: Prop<f32>,
@@ -186,7 +180,6 @@ fn SubregionView(
         docked_tab,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
         opacity,
@@ -215,7 +208,7 @@ fn SubregionView(
         .as_ref()
         .map(|docked| docked.tab().value())
         .or_else(|| join.as_ref().map(|join| join.host().value()));
-    let claims = claims && own_frame.get_untracked();
+    let claims = claims && mode.get_untracked() == ChildMode::Live;
     // In a tab of a dock hosted elsewhere the host joins the child's dock to that one, unless this
     // editor's is the outermost: then it hears what the child declares, and hosts it here.
     let docks = claims && docked.is_none_or(|docked| docked.claim_body());
@@ -254,7 +247,6 @@ fn SubregionView(
         placed.into_prop(),
         mode.into_prop(),
         layer.into_prop(),
-        own_frame,
         top_bar,
         opacity,
         intrinsic,
@@ -300,23 +292,6 @@ fn SubregionView(
         }
     });
     let menu = create_memo(move || nodes.get());
-    let framing = create_memo(move || {
-        state.with(|state| state.active && !state.frame.menu.is_empty())
-            && matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
-            && !own_frame.get()
-    });
-    let key = framing_key();
-    create_effect(move || {
-        let taken = framing.get().then_some(menu);
-        untrack(|| crate::editor::state(editor).hold_frame_child_menu(key, taken));
-    });
-    // None once the editor closed, which may be what takes the child away.
-    let framed = Rc::downgrade(&crate::editor::state(editor));
-    on_cleanup(move || {
-        if let Some(framed) = framed.upgrade() {
-            framed.hold_frame_child_menu(key, None);
-        }
-    });
     // `content` says so of its child itself.
     let unsaid = content.is_none();
     let closed = create_memo(move || {
@@ -379,7 +354,7 @@ fn growths(count: Prop<u64>) -> ReadSignal<u64> {
 }
 
 /// The dock's asks that the child `tab` shows take the keyboard (`keyboard_asks`), while the child
-/// takes input (an active or live block, a dock tab's body, a program window, a host panel) and
+/// takes input (a live block, a dock tab's body, a program window, a host panel) and
 /// no popover of the editor's is open: its placement carries them (`keyboard-asks`).
 fn tab_keyboard_asks(
     editor: Editor,
@@ -388,7 +363,7 @@ fn tab_keyboard_asks(
     mode: Memo<ChildMode>,
 ) -> Memo<u64> {
     let interactive = create_memo(move || {
-        matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
+        mode.get() == ChildMode::Live
             && placed.with(|placed| {
                 matches!(
                     placed,
@@ -455,7 +430,7 @@ fn PreviewPicture(
 pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
     match state.preview {
         ChildPreview::Waiting => true,
-        _ => mode != ChildMode::Hidden && state.placed && state.interaction.is_none(),
+        _ => mode != ChildMode::Hidden && state.placed && !state.heard,
     }
 }
 
@@ -479,13 +454,13 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border)}
-            radius=Radius::Md
+            radius=Radius::Card
             padding=Space::Lg
             align=Align2::CENTER
         >
             <List spacing=Space::Md align=Align::Center>
                 <Show value={move || glyph.with(Option::is_some)}>
-                    <Text size=TextSize::Xl color=TextColor::Muted align=beui::TextAlign::Center>
+                    <Text size=TextSize::Title color=TextColor::Muted align=beui::TextAlign::Center>
                         <Icon glyph={glyph} />
                     </Text>
                 </Show>
@@ -501,17 +476,6 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
 pub(crate) fn run_actions(editor: Editor) -> RunAction {
     let toolkit = be_sdk::toolkit::Toolkit::of(editor);
     Rc::new(move |of, id, anchor| toolkit.run_action_of(of, id, anchor))
-}
-
-fn framing_key() -> u64 {
-    thread_local! {
-        static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    }
-    NEXT.with(|next| {
-        let key = next.get() + 1;
-        next.set(key);
-        key
-    })
 }
 
 #[cfg(test)]

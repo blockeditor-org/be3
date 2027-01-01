@@ -60,7 +60,7 @@ pub(super) fn StatisticsPanel(
                         <StatisticLine row />
                     }
                 }</ForEach>
-                <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
+                <Text size=TextSize::Small color=TextColor::Muted>{file}</Text>
             </List>
         </Page>
     }
@@ -161,10 +161,10 @@ pub(super) fn MemoryDrawing(history: Signal<MemoryMinutes>) -> NodeId {
                 <Drawing draw />
             </Frame>
             <List direction=Direction::Horizontal spacing=Space::Md>
-                <Text size=TextSize::Xs color=TextColor::Accent>"Resident"</Text>
-                <Text size=TextSize::Xs color=TextColor::Success>"Anonymous"</Text>
-                <Text size=TextSize::Xs color=TextColor::Warning>"Shared"</Text>
-                <Text size=TextSize::Xs color=TextColor::Danger>"Wasm"</Text>
+                <Text size=TextSize::Small color=TextColor::Accent>"Resident"</Text>
+                <Text size=TextSize::Small color=TextColor::Success>"Anonymous"</Text>
+                <Text size=TextSize::Small color=TextColor::Warning>"Shared"</Text>
+                <Text size=TextSize::Small color=TextColor::Danger>"Wasm"</Text>
             </List>
         </List>
     }
@@ -241,14 +241,14 @@ pub(super) fn StatisticLine(row: Memo<Option<StatisticRow>>) -> NodeId {
     let weight =
         create_memo(
             move || match row.with(|row| row.as_ref().is_some_and(|row| row.heading)) {
-                true => Weight::Bold,
-                false => Weight::Normal,
+                true => Weight::Semibold,
+                false => Weight::Regular,
             },
         );
     view! {
         <List direction=Direction::Horizontal spacing=Space::Sm>
             <ListItem grow=1.0>
-                <Text overflow=Overflow::Ellipsis size=TextSize::Xs weight={weight}>{name}</Text>
+                <Text overflow=Overflow::Ellipsis size=TextSize::Small weight={weight}>{name}</Text>
             </ListItem>
             <StatisticCell value={current} weight={weight} />
             <StatisticCell value={average} weight={weight} />
@@ -262,7 +262,7 @@ pub(super) fn StatisticLine(row: Memo<Option<StatisticRow>>) -> NodeId {
 pub(super) fn StatisticCell(value: Memo<String>, weight: Memo<Weight>) -> NodeId {
     view! {
         <Frame width=Size::Xl3>
-            <Text size=TextSize::Xs family=Family::Mono weight={weight} align=TextAlign::End>
+            <Text size=TextSize::Small family=Family::Mono weight={weight} align=TextAlign::End>
                 {value}
             </Text>
         </Frame>

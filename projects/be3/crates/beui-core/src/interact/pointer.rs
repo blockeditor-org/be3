@@ -446,7 +446,7 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
     let count = frame.ctx.input(|input| input.pointer_events.len());
     doc.pointers.routed = vec![Routed::default(); count];
     doc.pointers.hits.clear();
-    doc.pointers.finger_tap = frame.ctx.input(|input| input.finger_tap);
+    doc.pointers.finger_tap = None;
     let (left, window, pos) = frame.ctx.input(|input| {
         (
             input.pointer.outside,

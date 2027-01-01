@@ -13,7 +13,6 @@
           "common": 3
         }
       },
-      "interaction": "Live",
       "views": [
         "Main",
         "Preview",

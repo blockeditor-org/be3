@@ -85,22 +85,12 @@ impl Toolkit {
         shown.placed.set(inner.content_rect.get());
         if pushed {
             let in_frame = |rect: Rect| rect.scaled(ratio);
-            shown.chrome.set(host.chrome());
-            shown
-                .placed_content
-                .set(host.placed_content().map(in_frame));
             shown.frame_anchor.set(host.frame_anchor().map(in_frame));
             shown.editable.set(host.editable());
             shown.presenting.set(host.presenting());
-            shown.on_canvas.set(host.on_canvas());
             shown.on_phone.set(host.on_phone());
+            shown.dialog.set(host.dialog());
             shown.visible.set(host.visible());
-            let scale = self.0.view_scale();
-            let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
-            shown.world.set(self.0.view_rect().map(world));
-            shown
-                .in_place
-                .set(host.view_frame().is_some_and(|frame| frame.placed));
         }
         let pixels_per_point = inner.scale.get().pixels_per_point;
         shown.pixels_per_point.set(pixels_per_point);

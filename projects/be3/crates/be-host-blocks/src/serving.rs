@@ -156,7 +156,7 @@ pub struct InstanceBlocks {
     /// Whether the answers to its block queries may have changed since they were offered.
     blocks_due: bool,
     /// What each search watch asks (`Subject::Search`).
-    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
+    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_sdk_api::Search>,
     /// Whether the answers to its searches may have changed since they were offered.
     searches_due: bool,
     version_sent: Option<u64>,
@@ -576,7 +576,7 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn search_asks(&self) -> Vec<be_host_stack::SearchAsk> {
+    pub fn search_asks(&self) -> Vec<be_sdk_api::Search> {
         let mut asks: Vec<_> = self.searches.values().cloned().collect();
         asks.sort();
         asks.dedup();

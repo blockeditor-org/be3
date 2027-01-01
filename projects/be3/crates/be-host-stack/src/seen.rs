@@ -35,7 +35,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    Content, Graph, Node, Owner, Query, SearchAsk,
+    Content, Graph, Node, Owner, Query,
     conflicts::Comparison,
     replies::Answer,
     revisions::Preview,
@@ -234,7 +234,7 @@ pub struct Seen {
     pub unsent: Part<Vec<be_block_client::UnsentBlock>>,
     pub comparison: Option<Comparison>,
     /// The answers to the searches the page wants, as of `searched_at` (`Searching::shown`).
-    pub searched: Part<HashMap<SearchAsk, be_sdk_api::SearchResults>>,
+    pub searched: Part<HashMap<be_sdk_api::Search, be_sdk_api::SearchResults>>,
     /// The blocks those searches find by name (`crate::names`).
     pub named: Part<crate::names::Named>,
     /// Whether every edit this device queued for its search indexes is indexed.

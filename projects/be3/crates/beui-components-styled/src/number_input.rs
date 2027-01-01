@@ -1,4 +1,4 @@
-use crate::frame::{Border, Frame, Radius};
+use crate::frame::{Frame, Radius};
 use crate::place::Place;
 use beui_view::types::Overflow;
 
@@ -83,8 +83,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
             <Frame
                 height={use_text_room(Size::Control)}
                 fill={fill}
-                border={Border::DEFAULT}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::horizontal(PADDING_HORIZONTAL)}
             >
                 <Frame opacity={strength}>

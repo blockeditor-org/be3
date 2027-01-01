@@ -94,14 +94,13 @@ duplicates around them:
   (`ShellDialog`, `DialogRequest`): each dialog is asked for one way, as a child, except share, a
   show request, as the shell draws that dialog. A block's file is exported by reading it and saving
   it (`save_file`).
-- Closing has about seven forms (`BlockCommand::CloseEditor`, `ShellDialog::Close`,
-  `ShellMessage::CloseDialog`, `CloseChild`, `LeaveFrame`, `ViewStopped`, dropping the
+- Closing has about six forms (`BlockCommand::CloseEditor`, `ShellDialog::Close`,
+  `ShellMessage::CloseDialog`, `CloseChild`, `ViewStopped`, dropping the
   `Editor`): closing is the placer dropping the child, or the editor asking its placer to drop
   it with one message; a dialog answers through the child's status (`child-status.answer`). The
   placer may also ask the child to close (one message, for `DismissChild` and `CloseChild`), which
   is answered: closed, or kept open and why, as closing the desktop waits on it. `ViewStopped`
-  becomes part of the view's state. `LeaveFrame` stays: it gives back the placer's frame and closes
-  nothing.
+  becomes part of the view's state.
 
 Done when each dialog and each way of closing has exactly one form in the protocol.
 
@@ -115,8 +114,8 @@ Done when each dialog and each way of closing has exactly one form in the protoc
   screens: the surface each screen is drawn into becomes part of the layout commit.
 - `ScreenRequest` carries flags that restate `ViewPlacement` (`docked`, `windows`,
   `host_place`, `anchor_space`, `origin`): each placement variant carries its own data.
-- `FrameReport` has seven lists of rectangles (`painted`, `floating`, `floating_painted`,
-  `marks`, `marks_painted`, `drawing`, `claims`): they become one list of typed
+- `FrameReport` has six lists of rectangles (`painted`, `floating`, `floating_painted`,
+  `marks`, `marks_painted`, `claims`): they become one list of typed
   regions, each a rectangle and what it is. Overlays drawn inside a view stay in it, since an
   anchored view for each would cost a surface.
 

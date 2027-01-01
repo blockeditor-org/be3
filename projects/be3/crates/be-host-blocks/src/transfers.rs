@@ -114,6 +114,8 @@ pub struct Transfers {
     made: Vec<Made>,
     /// The group each change made of one belongs to, until it hears of it.
     arrivals: Vec<u64>,
+    /// Who waits to hear of changes under way (`Changes::Made`).
+    heard: Vec<Hearing>,
     groups_asked: u64,
     /// The account and organization what is under way was queued for (`hold_for`).
     identity: Option<(Uuid, Uuid)>,
@@ -174,6 +176,16 @@ pub struct Redefinition {
     pub now: Option<Vec<u8>>,
 }
 
+/// Who asked whether any of `changes` was made.
+struct Hearing {
+    asker: Option<Asker>,
+    changes: Vec<Uuid>,
+    reply: MadeReply,
+}
+
+/// Hears whether any of some changes was made.
+pub type MadeReply = Box<dyn FnOnce(bool) + Send>;
+
 /// Hears how stepping a group of changes went.
 pub type SteppedReply = Box<dyn FnOnce(Stepped) + Send>;
 
@@ -186,6 +198,11 @@ pub enum Changes {
         changes: Vec<Uuid>,
         undone: bool,
         reply: SteppedReply,
+    },
+    /// To hear, once none of them is under way, whether any was made.
+    Made {
+        changes: Vec<Uuid>,
+        reply: MadeReply,
     },
 }
 
@@ -345,6 +362,14 @@ impl Transfers {
                 undone,
                 reply,
             } => (changes, undone, reply),
+            Changes::Made { changes, reply } => {
+                self.heard.push(Hearing {
+                    asker,
+                    changes,
+                    reply,
+                });
+                return self.tell_made();
+            }
         };
         self.groups_asked += 1;
         self.groups.push(PendingGroup {
@@ -390,6 +415,22 @@ impl Transfers {
         self.process_reorders_at(host, now);
         self.process_copies_at(host, now);
         self.process_groups_at(host, now);
+        self.tell_made();
+    }
+
+    /// Answers each who waits to hear of changes that none is under way of any more.
+    fn tell_made(&mut self) {
+        let transfers = &self.transfers;
+        let settled = self.heard.extract_if(.., |hearing| {
+            !(transfers.iter()).any(|transfer| hearing.changes.contains(&transfer.change.id))
+        });
+        for hearing in settled {
+            let any = self
+                .made
+                .iter()
+                .any(|made| made.asker == hearing.asker && hearing.changes.contains(&made.id));
+            (hearing.reply)(any);
+        }
     }
 
     /// Why a driver should wait on them, by kind.
@@ -436,6 +477,9 @@ impl Transfers {
         for group in self.groups.drain(..) {
             (group.reply)(Stepped::Never);
         }
+        for hearing in self.heard.drain(..) {
+            (hearing.reply)(false);
+        }
         self.made.clear();
         self.arrivals.clear();
     }
@@ -446,6 +490,7 @@ impl Transfers {
         self.groups
             .retain(|group| group.stages.is_some() || group.asker != Some(asker));
         self.made.retain(|made| made.asker != Some(asker));
+        self.heard.retain(|hearing| hearing.asker != Some(asker));
         for change in self.transfers.iter_mut().map(|it| &mut it.change) {
             change.asker = change.asker.filter(|of| *of != asker);
         }

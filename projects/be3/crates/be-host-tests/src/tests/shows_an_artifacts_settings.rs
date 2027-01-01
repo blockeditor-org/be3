@@ -23,6 +23,7 @@ fn shows_an_artifacts_settings() {
     host.click("Button \"Close tab\"");
     host.gone("#infinite-canvas.canvas");
     host.run(&["click", "TreeItem \"Canvas\"", "right"]);
+    host.click("#file-tree.more");
     host.click("#file-tree.export");
     host.wait("#file-tree.export.png");
     host.click("#file-tree.export.png");

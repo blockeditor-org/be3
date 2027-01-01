@@ -27,6 +27,8 @@ pub(crate) enum Panel {
     Search,
     /// Finds a block to link where New adds.
     Link,
+    /// Finds a place to move blocks to.
+    Places,
 }
 
 /// A page of the picker, which back returns to as it was left.
@@ -105,7 +107,7 @@ pub(crate) struct PickError {
 impl PickError {
     pub(crate) fn failed(message: impl Into<String>) -> Self {
         Self {
-            title: "Block picker error".to_owned(),
+            title: "Couldn't add it".to_owned(),
             message: message.into(),
             failed: true,
         }
@@ -160,6 +162,7 @@ impl Pick {
             PickPurpose::New(place) => (Panel::New, Some(*place)),
             // It is where `place` lies, which is looked up as it is asked for.
             PickPurpose::GoTo { .. } => (Panel::Search, None),
+            PickPurpose::Move(_) => (Panel::Places, None),
         };
         Self {
             filter: request.filter,

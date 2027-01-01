@@ -14,7 +14,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
     ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, LiveExt,
-    LoadingPane,
+    LoadingPane, no_picture_while,
 };
 use uuid::Uuid;
 
@@ -41,11 +41,10 @@ const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
 pub fn PresentationView(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let presenting = editor.presenting().signal();
-    let chrome = editor.chrome_shown().signal();
     let docked_stage = NodeRef::new();
     let bare_stage = NodeRef::new();
 
-    let docked = create_memo(move || !presenting.get() && chrome.get());
+    let docked = create_memo(move || !presenting.get());
     create_effect(move || match docked.get() {
         true => editor.frame(&docked_stage),
         false => editor.frame(&bare_stage),
@@ -83,13 +82,11 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                                     slides={slides}
                                     selected={slides.selected()}
                                     mode=ChildMode::Live
-                                    fit={presenting}
+                                    fit=true
                                     report_size=true
                                 />
                             </ListItem>
-                            <Show value={presenting}>
-                                <Playback editor={editor} slides={slides} />
-                            </Show>
+                            <Playback editor={editor} slides={slides} />
                         </List>
                     }}
                 >
@@ -158,6 +155,7 @@ fn DeckDock(
 pub fn PresentationPreview(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let first = create_memo(move || slides.keys().with(|keys| keys.first().copied()));
+    no_picture_while(move || first.get().is_none());
     view! {
         <Stage
             editor={editor}
@@ -216,7 +214,6 @@ fn Stage(
                 editor={editor}
                 block={target}
                 mode={mode}
-                own_frame={mode == ChildMode::Live}
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|
@@ -479,7 +476,6 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                     editor={editor}
                     block={target}
                     mode=ChildMode::Live
-                    own_frame=true
                     keyboard={keyboard}
                     on_focus={Callback::new(move |()| typing_into.set(None))}
                     @test_id={"presentation.notes"}
@@ -624,7 +620,7 @@ fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
             width=THUMBNAIL_WIDTH
             fill=ColorRole::Control
             border={Border::FOCUS}
-            radius=Radius::Md
+            radius=Radius::Group
             padding=Space::Md
             @test_id="presentation.slide-ghost"
         >
@@ -669,7 +665,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Mem
                 aspect_ratio=DEFAULT_RATIO
                 fill=ColorRole::Control
                 border={Border::DEFAULT}
-                radius=Radius::Sm
+                radius=Radius::Row
                 @test_id={move || format!("presentation.slide.{}.picture", id.get())}
             >
                 <ChildBlock

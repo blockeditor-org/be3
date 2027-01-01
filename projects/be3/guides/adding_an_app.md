@@ -19,7 +19,7 @@ This guide is the how-to for writing one. The rest is under `projects/be3/guides
   host: the `Editor`'s calls, the graph, picking and renaming a block,
   watches and host calls, and adding to the protocol.
 - [apps/children.md](apps/children.md): placing other editors inside yours:
-  `Subregion` and `ChildBlock`, modes, focus, a child that takes the frame,
+  `Subregion` and `ChildBlock`, modes, focus,
   docks that join across apps, program windows.
 - [apps/framework.md](apps/framework.md): be-sdk and be-sdk-beui: views,
   windows, anchored views, input, fonts and the GPU, for work on the framework
@@ -149,7 +149,7 @@ you would anyway; ending it again sends nothing.
 
 Unasked, the host's news arrives as signals on the `Editor`, written at the top
 of the frame it was delivered for: `drag()`, `files()`, `audio()` and so on. How the editor is
-shown (`editable()`, `visible()`, `chrome_shown()`, `canvas()`/`scale()`) and what the host knows of
+shown (`editable()`, `visible()`, `presenting()`, `placed()`) and what the host knows of
 blocks and people is a `Live`: `history(block)`, `focused()`, `peers::<P>()`, `blocks().info(id)`, read with
 `.get()`, tracked as any signal is, with `.current()` where nothing should follow it, or as a memo
 with `.signal()`. An effect that reads one

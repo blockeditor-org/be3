@@ -306,7 +306,6 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
                     editor={editor}
                     block={target}
                     mode=ChildMode::Live
-                    own_frame=true
                     top_bar=TopBar::Hidden
                     @test_id={"workspace.files"}
                 >|handle: ChildBlockHandle| {

@@ -223,6 +223,7 @@ struct DrawnThumbnail
   6 height
   7 given
   8 intrinsic
+  9 empty
 
 struct EditorApp
   1 app
@@ -230,8 +231,8 @@ struct EditorApp
   3 editor
   4 name
   5 preview
-  6 pan_and_zoom
-  7 pan
+  6 retired pan_and_zoom
+  7 retired pan
   8 hosts_windows
   9 extensions
 
@@ -451,11 +452,6 @@ struct PairingRequest
   2 device
   3 refused
 
-enum PanMode
-  1 TwoFinger
-  2 None
-  3 OneFinger
-
 struct PictureGiven
   1 id
   2 given
@@ -660,7 +656,7 @@ struct ShownChild
   2 shows
   3 window
   4 shown_in
-  5 active
+  5 retired active
   6 error
   7 preview
   8 picture
@@ -670,7 +666,7 @@ struct ShownChild
   12 frame
   13 card
   14 reopens
-  15 taken_back
+  15 retired taken_back
   16 retired nested
   17 given
 
@@ -683,6 +679,7 @@ enum ShownPreview
   1 None
   2 View
   3 Label
+  4 Empty
 
 struct ShownWindow
   1 id
@@ -895,6 +892,7 @@ struct StoredThumbnail
   6 retired nested
   7 given
   8 intrinsic
+  9 empty
 
 enum SyncState
   1 Saved

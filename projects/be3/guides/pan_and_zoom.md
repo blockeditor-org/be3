@@ -4,8 +4,7 @@ An editor that pans and zooms draws a world at a position and scale, through a c
 own: beui's `Camera`, moved by `PanZoom`. The example
 (`projects/be3/crates/be-app-example-pan-zoom`), the infinite canvas, Image, PDF, Map and the
 games do. The host has no part in it
-(projects/be3/decisions/a_camera_belongs_to_the_app.md); what be-sdk-root still has of a camera
-for its editors no app asks for, and goes by projects/be3/plans/simpler_subeditors.md.
+(projects/be3/decisions/a_camera_belongs_to_the_app.md).
 
 ## The camera
 

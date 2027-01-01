@@ -6,9 +6,8 @@ use beui::{Rect, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use crate::LiveExt;
 use be_sdk::toolkit::Toolkit;
-use be_sdk::{FrameChrome, ViewId, ViewRef};
+use be_sdk::{ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, DockTreeNode, ViewState};
 use be_sdk_beui_dock::{
@@ -18,9 +17,9 @@ use be_sdk_beui_dock::{
 };
 use beui::NodeId;
 use beui::dock::{
-    DockBarControl, DockBodies, DockChrome, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl,
-    DockTabMenu, DockingSnapshot, TabId, dock_menu,
+    DockBarControl, DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHostSlot,
+    DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl, DockTabMenu,
+    DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -110,24 +109,12 @@ impl DockedTabs {
         frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
     ) {
-        let frame = create_memo(
-            move || match crate::editor::state(editor).frame_child_menu() {
-                Some(child) => child.get(),
-                None => frame.get(),
-            },
-        );
         let link = self.link(editor, frame, docked);
         provide_context(saved::keeper(
             editor,
             self.kept.handle(),
             Rc::downgrade(&link),
         ));
-        let chrome = editor.chrome().signal();
-        beui::dock::provide_dock_chrome(create_memo(move || match chrome.get() {
-            FrameChrome::Drawn => DockChrome::Shown,
-            FrameChrome::Held => DockChrome::Held,
-            FrameChrome::None => DockChrome::Hidden,
-        }));
         self.built.set(Some(docked));
         match docked {
             true => {
@@ -178,7 +165,7 @@ impl DockedTabs {
     fn link(
         self: &Rc<Self>,
         editor: Editor,
-        frame: Memo<Vec<MenuNode>>,
+        frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
     ) -> Rc<ProtocolLink> {
         let link = Rc::new_cyclic(|this| ProtocolLink {
@@ -494,7 +481,7 @@ struct ProtocolLink {
     placings: Cell<u64>,
     panels: RefCell<HashMap<TabId, Panel>>,
     menus: OwnedSignal<DockMenus>,
-    frame: Memo<Vec<MenuNode>>,
+    frame: ReadSignal<Vec<MenuNode>>,
     declared: RefCell<Option<DockDeclaration>>,
     watched: Cell<Option<Memo<Option<DockHosted>>>>,
     empties: RefCell<HashMap<String, u64>>,
@@ -1049,6 +1036,9 @@ impl DockHostLink for ProtocolLink {
                         api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
                         api::DockTabEvent::Add(_) => DockHostEvent::Add(tab),
                         api::DockTabEvent::Open(_) => DockHostEvent::Open(tab),
+                        api::DockTabEvent::Rename(renamed) => {
+                            DockHostEvent::Rename(tab, renamed.name)
+                        }
                         api::DockTabEvent::GoTo(to) => DockHostEvent::GoTo(tab, to.place as usize),
                     };
                     untrack(|| events.call(event));

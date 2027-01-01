@@ -974,9 +974,11 @@ sends it. `Peer::write` does both.
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an
   organization's lost-access policy never deletes it, and cached listings leave
-  it out. What is made in it is set aside with its refusal. A publish refused as a change the server will never take
-  (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
-  sent again every round. The server has that block, so it stays in the files, shown as the
+  it out. What is made in it, before or after, is set aside with its refusal. A create, move or
+  definition the server's store fails on, or that it asks to be sent slower
+  (`ClientError::is_for_now`), waits for the next drain, as a publish does. A publish
+  refused as a change the server will never take (`InvalidRequest`, `ObjectTooLarge`,
+  `CommitAhead`) is set aside the same way rather than sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
   what is made in it is sent. Only what goes on the refused commit is set aside with it
   (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
@@ -993,7 +995,11 @@ sends it. `Peer::write` does both.
   A commit whose edits the server's journal holds (`InJournals::journaled`: a seal of the
   server's order, an open replica's merge of one, a merge of such seals alone) is taken back
   instead, in the drain (`Drained::TakenBack`) or as it is published
-  (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
+  (`Peer::take_back_refused`), since a copy set aside would keep them twice. One
+  rejected for another head (`Refs::withdraw`) is taken back too. An open replica may be on
+  either, by a merge of it that waited and then went the same way: the server has none of it
+  (`Refs::taken_back`, `Peer::left_head`), and the replica leaves it. One rejected is the
+  server's after all once a merge that holds it is taken (`Peer::settle`). The replica makes
   no other seal or merge of the same until the order goes past it
   (`PublishOutcome::Refused`), as its next edit may make the content pass, a new lease (a
   reconnect) or other metadata for the block (`Replicas::described_anew`). One the drain took

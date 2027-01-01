@@ -17,7 +17,6 @@
           }
         }
       },
-      "interaction": "Preview",
       "views": [
         "Main",
         "Preview"

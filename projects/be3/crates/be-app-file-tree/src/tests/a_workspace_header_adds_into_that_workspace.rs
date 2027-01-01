@@ -25,7 +25,7 @@ fn a_workspace_header_adds_into_that_workspace() {
         .set_blocks(BlockQuery::References(team), Vec::new());
     fixture.settle();
 
-    fixture.choose(files, "Add");
+    fixture.choose_more(files, "Add");
     let picker = fixture
         .test
         .placed_picker()
@@ -33,10 +33,6 @@ fn a_workspace_header_adds_into_that_workspace() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert!(
-        filter.excluded.contains(&files),
-        "a workspace is not offered as a block to add to itself"
-    );
     assert_eq!(
         filter.purpose,
         be_sdk_beui::PickPurpose::New(BlockParent::Block(files)),

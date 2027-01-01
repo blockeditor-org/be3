@@ -13,7 +13,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, Editor};
+use be_sdk_beui::{Creation, Editor, no_picture_while};
 use be_type_video::{VideoFrameRate, VideoOperation};
 use uuid::Uuid;
 
@@ -116,7 +116,6 @@ fn VideoEditor(editor: Editor) -> NodeId {
                 id=FRAME_RATE_BAR
                 parent=PLAYER
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                chrome=true
             >
                 <FrameRateBar state={state} />
             </DockBar>
@@ -141,6 +140,7 @@ fn VideoEditor(editor: Editor) -> NodeId {
 #[component]
 fn VideoPreview(editor: Editor) -> NodeId {
     let state = VideoState::new(editor);
+    no_picture_while(move || state.edit.with(|video| video.clips().is_empty()));
     view! {
         <Player state={state} />
     }

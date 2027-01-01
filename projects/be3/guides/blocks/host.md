@@ -1122,10 +1122,14 @@ index and search it locally.
   changed). A search runs in a task over the index of every root the account
   views in the mirror (or of `within`'s root), reading only the parts it needs
   with `Peer::read_part`, and again whenever one of those indexes' heads moves.
+  What it leaves out (another type, `except`, `outside`) takes no place among the hits: it
+  reads more of an index's while too few of them are left (`run`): the best 50 first (`HITS`), then
+  the best 400 (`HITS_MOST`) and no more.
+  Where an index had others still and too few were left, the answer says so (`SearchResults::unread`).
   The loop then cuts the shown hits' snippets (`Query::snippet`) from their
   documents' text (`search-text` with the hit's key), kept per document and
   head, and drops hits the mirror shows
-  detached, unviewable or outside `within`; it lists each hit block
+  detached, unviewable or not asked for (`finds`); it lists each hit block
   (`Owner::Search`) and shows a hit only once the mirror holds it. An answer is
   complete only while it answers what the indexes hold now and every hit it
   found is listed: one an index change runs again (`forget_answers`, or a run
@@ -1154,7 +1158,8 @@ index and search it locally.
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
 view, shown here or not. Each search wanted that is within no block is answered from it
-(`Seen::named`), of its `types` alone if it names some: at most its `most`
+(`Seen::named`), of its `types` alone if it names some, none of `except` nor lying in `outside`
+(`Names::asks`): at most its `most`
 (`NamedBlock`), and whether there are `more`, each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
@@ -1214,7 +1219,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
   most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
   root of the commit it shows, so a rename or define leaves it current), the
-  `app` that drew it, and whether that was in a `light` theme: a picture has no background, so it
+  `app` that drew it, whether it is `empty` (the block had nothing to picture: a preview shows its
+  label instead, `ShownPreview::Empty`), and whether it was drawn in a `light` theme: a picture has no background, so it
   is shown in a theme like its own alone. It is current while its `source` and `app` are
   still the block's; a stale one is still shown while a new one is drawn. Every preview draws its text at the usual size, whatever the
   person's, as others see it too.

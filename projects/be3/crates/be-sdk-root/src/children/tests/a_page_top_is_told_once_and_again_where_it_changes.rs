@@ -21,8 +21,6 @@ fn a_page_top_is_told_once_and_again_where_it_changes() {
             editor,
             name: "Session".to_owned(),
             preview: false,
-            pan_and_zoom: false,
-            pan: be_wasm_stack_api::PanMode::TwoFinger,
             shows: Uuid::nil(),
             hosts_windows: false,
         };

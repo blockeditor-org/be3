@@ -75,12 +75,16 @@ pub(crate) fn ClockButton(
                     </Show>
                     <Show value={move || count.get() > 0}>
                         <Frame
-                            fill=ColorRole::Accent
+                            fill=ColorRole::AccentFill
                             radius=Radius::Full
                             padding=COUNT_PADDING
                             @test_id={"desktop.clock.unread"}
                         >
-                            <Text size=TextSize::Xs weight=Weight::Bold color=TextColor::OnAccent>
+                            <Text
+                                size=TextSize::Small
+                                weight=Weight::Semibold
+                                color=TextColor::OnAccent
+                            >
                                 {counted}
                             </Text>
                         </Frame>

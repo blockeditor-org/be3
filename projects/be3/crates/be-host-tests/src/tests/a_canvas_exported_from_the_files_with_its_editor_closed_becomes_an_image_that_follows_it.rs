@@ -25,6 +25,7 @@ fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that
 
     let export = |host: &mut HostTest| {
         host.run(&["click", "TreeItem \"Canvas\"", "right"]);
+        host.click("#file-tree.more");
         host.click("#file-tree.export");
         host.wait("#file-tree.export.svg");
         host.click("#file-tree.export.png");

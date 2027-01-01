@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use crate::choice::{ChoiceLine, SegmentFace};
-use crate::frame::{Border, Frame, Radius};
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::use_text_room;
 use crate::tokens::{Size, Space};
@@ -40,8 +40,8 @@ where
             <ListItem shrink=1.0>
                 <Frame
                     height={use_text_room(Size::Control)}
-                    border=Border::DEFAULT
-                    radius=Radius::Md
+                    fill=ColorRole::Control
+                    radius=Radius::Control
                     padding=TRACK_PADDING
                 >
                     <ChoiceLine
