@@ -35,6 +35,8 @@ fn what_a_window_showed_reads_back_frame_by_frame() {
             window(None, Vec::new()),
             window(Some(0), vec![fill.clone()]),
         ],
+        // And closes.
+        vec![window(None, Vec::new())],
     ];
     for (windows, number) in shown.iter().zip(0_u64..) {
         app.step().unwrap();
@@ -55,7 +57,7 @@ fn what_a_window_showed_reads_back_frame_by_frame() {
         .iter()
         .map(|frame| (frame.steps, made(frame)))
         .collect();
-    let [first, moved, two, gone] = shown;
+    let [first, moved, two, gone, _] = shown;
     let written: Vec<(u64, WindowFrame)> = [
         (2, &first[0]),
         (3, &moved[0]),
@@ -76,9 +78,25 @@ fn what_a_window_showed_reads_back_frame_by_frame() {
     assert_eq!(after(frames[1].at, frames[1].due), Some(-3.0));
     assert_eq!(after(frames[1].at, frames[1].shown), Some(24.0));
     assert!(frames[2].shown.is_none());
+    let closed: Vec<_> = frames.iter().map(|frame| frame.closed).collect();
+    let [None, None, None, closed, None] = closed[..] else {
+        panic!("the one window closed, and its last frame ended: {closed:?}");
+    };
+    assert_eq!(after(frames[0].at, closed), Some(64.0));
+
+    // One written whole has none of the layers before it, also where it has none itself.
+    let mut whole = recording.clone();
+    for layers in [vec![fill.clone()], Vec::new()] {
+        let at = Duration::from_secs(50 - layers.len() as u64);
+        let frame = window(None, layers);
+        let written = crate::frames::written((at, None), &frame, None).expect("it is written");
+        Entry::Framed(written.into()).write(&mut whole);
+        let read = crate::frames(&whole).unwrap();
+        assert_eq!(made(read.last().unwrap()), frame);
+    }
 
     // As it was between its steps, the root replays as it ran.
-    assert_eq!(steps(&mut replay(recording, &module)).len(), 5);
+    assert_eq!(steps(&mut replay(recording, &module)).len(), 6);
     let moved = crate::frames::written(
         (Duration::from_secs(60), None),
         &window(None, vec![fill.clone(), placed(2, 32.0, Some(3))]),

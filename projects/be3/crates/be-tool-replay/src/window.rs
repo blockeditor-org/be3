@@ -65,6 +65,7 @@ pub fn window(
     let (mut painted, mut missing) = (BTreeMap::new(), Vec::new());
     for instance in shows {
         let Some(app) = apps.iter().find(|app| app.path == [instance]) else {
+            missing.push("an app: it is not in the report".to_owned());
             continue;
         };
         let paints = archive.recording(app).and_then(|recorded| {

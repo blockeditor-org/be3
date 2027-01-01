@@ -173,13 +173,7 @@ pub fn shown(
     let recording = archive.recording(root)?.recording;
     let began = Header::read(&recording)?.at;
     let all: Vec<(usize, Frame)> = (1..).zip(frames(&recording)?).collect();
-    let wanted = all.iter().enumerate().filter(|(at, (_, frame))| {
-        let (from, to) = between;
-        let mut later = all[at + 1..].iter().map(|(_, later)| later);
-        let next = later.find(|later| later.window == frame.window);
-        frame.at <= to && next.is_none_or(|next| next.at > from)
-    });
-    let wanted: Vec<&(usize, Frame)> = wanted.map(|(_, frame)| frame).collect();
+    let wanted = within(&all, between);
 
     let mut needed: BTreeMap<OpId, BTreeMap<u64, usize>> = BTreeMap::new();
     for (number, frame) in &wanted {
@@ -223,6 +217,20 @@ pub fn shown(
         }
     }
     Ok(playing.missing())
+}
+
+/// Those of `all`, numbered, that a window showed at some time of `between`.
+pub(crate) fn within(
+    all: &[(usize, Frame)],
+    (from, to): (Duration, Duration),
+) -> Vec<&(usize, Frame)> {
+    let wanted = all.iter().enumerate().filter(|(at, (_, frame))| {
+        let mut later = all[at + 1..].iter().map(|(_, later)| later);
+        let next = later.find(|later| later.window == frame.window);
+        let until = frame.closed.or(next.map(|next| next.at));
+        frame.at <= to && until.is_none_or(|until| until > from)
+    });
+    wanted.map(|(_, frame)| frame).collect()
 }
 
 /// What `frame` showed of `root` and its apps, `playing` as that had `began`.
