@@ -25,8 +25,7 @@ Freezing a root freezes all it holds, so they are more than their names say:
 
 4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
    database in it (be-tool-frozen), and in that each kind of field and value, and a column of each setting.
-   Formulas and styles come after, as additions: a formula is frozen once step 2 of
-   projects/be3/plans/sheets_in_the_canvas.md has settled what its text means.
+   Formulas and styles with them: what a formula's text means is settled (projects/be3/guides/formulas.md).
    Depends on: steps 3, 8 and 10 of projects/be3/plans/database_views.md, which change what a view stores.
 
    Done: a row says when it was made and by whom (`DatabaseRow::made`); no column shows it yet.

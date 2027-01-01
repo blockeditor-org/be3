@@ -1,11 +1,13 @@
 # Formulas
 
-A formula belongs to a column of a table, for every row, or to one cell. Two crates hold what there is, and no app
-uses them yet (projects/be3/plans/sheets_in_the_canvas.md):
+A formula belongs to a column of a table, for every row (`SchemaField::FORMULA`), or to one cell (`DatabaseValue::Formula`), which wins
+over its column's. Three crates hold what there is:
 
 - `be_type_database::formula` is how one is stored: a `Formula` is a list of pieces, text as it was typed and references by id.
 - `be-sdk-formula` has no UI and knows no block. A `Book` holds the tables (`set_table`, `set_row`), reads what is typed
-  (`read`), shows it with today's names (`show`) and gives what a cell comes to (`value`).
+  (`read`), shows it with today's names (`show`) and gives what a cell comes to (`value`). While one is typed, `suggested` has the names
+  it may go on with and `tried` what it would come to.
+- `be-sdk-database-view` puts a table and those its formulas name in a `Book` (`Sheets`), and has the grid type them (Where they are shown, below).
 
 ## What a text means
 
@@ -38,3 +40,19 @@ what was an error before, and a function that is to do something else gets anoth
   One that nobody asked for since is not among them.
 - Cells are worked out in an order, never by recursion: a column may be one chain of thousands of rows.
 - An error says what is wrong in `Error::message`, and a cell shows its `code`.
+
+## Where they are shown
+
+- `TableView::rows` are `WorkedRow`s: each row with results in the place of its formulas, under a signal of its own, so that sorting, filtering,
+  grouping and every kind of view read a result as they read a value. `TableView::working` says what a cell is worked out from and why it
+  comes to nothing. Such a cell takes typing, clearing and pasting, and nothing that is set by a press or a drag (`TableView::is_held`).
+- **The tables a formula names** are followed by `Sheets` as it meets them. Before a typed one is read, `Sheets::seek` has those whose names are in it
+  at hand, which may wait for a search: what is typed meanwhile is kept and set after (`table/formulas.rs`). It writes signals, so it
+  goes in an effect or a handler, never in a memo.
+- **Typed in a cell of a column with a formula**, a formula is the column's. Any other value is that cell's own, and marked.
+- **Rows past the end** that a formula names are made in the same step (`Typed::needs`), up to `MAX_ROWS_MADE`. Blank rows at the end stay
+  when a cell is cleared if a formula of the table names one, or if another table refers to this one at all.
+- **Whoever deletes a row or a column** adds `close_ranges` to the edit, first, so that the table's own ranges keep what is left.
+- **A copy** of a formula in its table reads as far away as it is (`Book::copied`), and in another table is what it came to.
+- **A1** counts rows and columns as the table has them, hidden ones too, whatever the view's order: the grid's numbers say the same.
+- **Totals** are the view's (`DatabaseView::TOTALS`): the name of a function over the rows shown, one of `table::TOTALS`.

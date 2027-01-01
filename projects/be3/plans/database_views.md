@@ -155,7 +155,7 @@ crate, as a canvas's sheets need it too. What is then left of a view of its own 
 - A cell is always picked, the first one to begin with, so the cell bar always has something to say. The bar is the line under the frame. On a phone it is at the bottom, over the keyboard.
 - Lines go on to the page's edges. The first blank line is a new row, and after the last heading stands `+`, which adds a field.
 - Headings have the column's letter small before its name, and a menu: order by it, hide it, change the field.
-- Choices are the chips they are elsewhere. Totals are a line that stays at the bottom, as sheets_in_the_canvas.md keeps them, step 2.
+- Choices are the chips they are elsewhere.
 
 ## A row's page
 
@@ -187,7 +187,7 @@ All of it in `DatabaseView`, which isn't frozen yet. Step 4 of projects/be3/plan
 | 8 | `calendar_scale`: day, week, month, year or years | |
 | 10 | `chart_of`, `chart_per`; the kind `Chart` | `scatter_x`, `scatter_y`; the kind `Scatter` |
 
-`totals` comes with formulas (projects/be3/plans/sheets_in_the_canvas.md, step 2), as an addition. Which view is picked, which day is seen and which bar is pressed are the tab's own.
+Which view is picked, which day is seen and which bar is pressed are the tab's own.
 
 ## Steps
 
