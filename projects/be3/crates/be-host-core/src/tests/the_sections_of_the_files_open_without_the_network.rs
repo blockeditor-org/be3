@@ -26,6 +26,11 @@ fn the_sections_of_the_files_open_without_the_network() {
                 panic!("{section:?} is found by its id: {told:?}");
             };
             assert_eq!(info.access, AccessLevel::View);
+            assert_eq!(
+                be_host_stack::may_fill(block),
+                section == FilesSection::Unfiled,
+                "only Unfiled holds what is put there"
+            );
             let named = be_host_stack::node(block).and_then(|node| node.metadata.get(&NAME));
             assert_eq!(named.as_deref(), Some(section.name()));
         }

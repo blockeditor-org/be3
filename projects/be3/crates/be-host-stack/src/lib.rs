@@ -2781,6 +2781,12 @@ pub fn access(block: Uuid) -> be_block_graph::Access {
     }
 }
 
+/// Whether this account may put blocks in `block` and take them out: where it may change it
+/// (`access`), and in its own Unfiled, which holds them though nothing changes it.
+pub fn may_fill(block: Uuid) -> bool {
+    unfiled() == Some(block) || access(block).can_edit()
+}
+
 /// The access each block is simulated at (`debug.simulate-access`), which `access` answers at
 /// most, so its editors open and are told whether they may edit as though the account had it:
 /// set by whoever serves the editor that asked, be-host or the stack's instance. It caps every

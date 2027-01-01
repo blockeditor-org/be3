@@ -691,7 +691,7 @@ impl Serving {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if parent.block().is_some_and(|parent| !editable(parent)) {
+                if (parent.block()).is_some_and(|parent| !be_host_stack::may_fill(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
@@ -766,7 +766,7 @@ impl Serving {
                 self.services.answers.push(reply.answer(&()));
                 // None, where it may not be changed: a paste moves neither these nor what was cut
                 // before them.
-                let blocks = match editable(holder) {
+                let blocks = match be_host_stack::may_fill(holder) {
                     true => blocks,
                     false => Vec::new(),
                 };
@@ -809,7 +809,7 @@ impl Serving {
                 // with a notice.
                 let editable = resolved.is_some()
                     && !parent.block().is_some_and(|parent| {
-                        !editable(parent) || be_host_stack::out_of_reach(parent)
+                        !be_host_stack::may_fill(parent) || be_host_stack::out_of_reach(parent)
                     });
                 let mut pasted = Vec::new();
                 for block in blocks {
@@ -856,7 +856,7 @@ impl Serving {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if parent.block().is_some_and(|parent| !editable(parent)) {
+                if (parent.block()).is_some_and(|parent| !be_host_stack::may_fill(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 if let Some(refused) = refused(source) {
@@ -1205,7 +1205,7 @@ impl Serving {
 
 /// Whether `holder` still refers to `block`, and may be changed.
 fn keeps_reference(holder: Uuid, block: Uuid) -> bool {
-    super::editable(holder)
+    editable(holder)
         && be_host_stack::node(holder).is_some_and(|holder| {
             holder.parent != Some(be_block_graph::BlockParent::Detached)
                 && holder.refers_to(block) == Some(true)

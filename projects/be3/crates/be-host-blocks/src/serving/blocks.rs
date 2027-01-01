@@ -340,7 +340,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
 
     fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockParent) -> bool {
         be_host_stack::app_graph::parent_of(parent)
-            .is_some_and(|parent| parent.block().is_none_or(editable))
+            .is_some_and(|parent| parent.block().is_none_or(be_host_stack::may_fill))
     }
 
     fn lists(&self, block: Uuid) -> bool {
