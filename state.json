@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -238,25 +238,6 @@
       "returned": null
     },
     {
-      "id": 21,
-      "title": "The build server shows the software factory at work",
-      "body": "https://nl.be3.pfg.pw/factory, behind the dashboard token: who works on what, the batch in CI, a timeline, the queue and what landed. A small service reads the history of factory/state and the public API of GitHub.",
-      "branch": "b/factory-page",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798763852,
-      "review": {
-        "commit": "05754a0ce994fe502c8c48cd26493f1d95029f18",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "05754a0ce994fe502c8c48cd26493f1d95029f18",
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 22,
       "title": "A deployment switches the build server to its configuration too",
       "body": "The Deploy workflow does it in a job of its own, after everything that builds on that server, and checks the server by the host key in projects/monorepo/servers/known_hosts.",
@@ -276,19 +257,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 10,
-    "pull": 1060,
-    "branch": "factory/batch/10",
-    "base": "2826b09b23c3908804d35ddead34a9589200f9b1",
-    "built": "a80f87246d2e35878f9df661fad2c4b5400d01ea",
-    "tasks": [
-      21
-    ],
-    "approved": null,
-    "since": 1798763859,
-    "looked": 1798763859
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -325,6 +294,13 @@
       "batch": 9,
       "commit": "2826b09b23c3908804d35ddead34a9589200f9b1",
       "at": 1798763659
+    },
+    {
+      "id": 21,
+      "title": "The build server shows the software factory at work",
+      "batch": 10,
+      "commit": "a80f87246d2e35878f9df661fad2c4b5400d01ea",
+      "at": 1798764124
     }
   ]
 }
