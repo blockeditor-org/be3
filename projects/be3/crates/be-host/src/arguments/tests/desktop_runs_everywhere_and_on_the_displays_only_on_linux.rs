@@ -4,13 +4,18 @@ use super::*;
 fn desktop_runs_everywhere_and_on_the_displays_only_on_linux() {
     for linux in [true, false] {
         assert_eq!(
-            parse(&words("--dev-workspace --desktop --bogus=1"), None, linux),
+            parse(
+                &words("--dev-workspace --desktop be3:link --bogus=1"),
+                None,
+                linux
+            ),
             Ok(Arguments {
                 desktop: true,
+                opened: vec![OpenedWith::Link("be3:link".to_owned())],
                 unknown: words("--dev-workspace --bogus=1"),
                 ..Arguments::default()
             }),
-            "--desktop runs the desktop shell in a window, and the rest is the root's (linux: {linux})"
+            "--desktop runs the desktop shell in a window, a link opens it, and the rest is the root's (linux: {linux})"
         );
     }
 

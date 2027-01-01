@@ -100,6 +100,10 @@ impl<A: Program> Program for SavedPreferences<A> {
         self.program.file_drag(window, drag)
     }
 
+    fn opened(&mut self, opened: &be_lib_window_system::opened::Opened) -> bool {
+        self.program.opened(opened)
+    }
+
     fn lifecycle(&mut self, change: Lifecycle) {
         self.program.lifecycle(change);
     }

@@ -4,7 +4,10 @@ use beui_host_window::RunOptions;
 
 beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        beui_host_window::run(RunOptions::default().saving_preferences("beui-demo"), || {
+        let options = RunOptions::default()
+            .saving_preferences("beui-demo")
+            .opened_by_arguments();
+        beui_host_window::run(options, || {
             view! {
                 <DemoRoot today={beui::clock::today()} />
             }

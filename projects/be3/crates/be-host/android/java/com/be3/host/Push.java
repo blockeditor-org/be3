@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
+import com.be3.beui.BeuiActivity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -31,15 +32,6 @@ final class Push {
     static final String MESSAGE = "org.unifiedpush.android.connector.MESSAGE";
     static final String UNREGISTERED = "org.unifiedpush.android.connector.UNREGISTERED";
     static final String REGISTRATION_FAILED = "org.unifiedpush.android.connector.REGISTRATION_FAILED";
-
-    /** What a pressed notification hands back to the root (`ShownNotification.opens`), in hex. */
-    static final String EXTRA_OPENS = "com.be3.host.opens";
-    /**
-     * The activity-alias a pressed notification starts `MainActivity` through. It is not
-     * exported, so only this app can start it: `MainActivity` hands on what a notification opens only
-     * from an intent through it, never from one another app sends to the exported activity.
-     */
-    static final String OPEN_ALIAS = "com.be3.host.OpenNotification";
 
     /** What `pushState` answers, as `be_host_base::push_device::PushDevice` reads it. */
     static final int UNSUPPORTED = 0;
@@ -186,11 +178,11 @@ final class Push {
             builder = new Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH);
         }
         Intent open = new Intent()
-                .setComponent(new ComponentName(context, OPEN_ALIAS))
+                .setComponent(new ComponentName(context, BeuiActivity.OPEN_NOTIFICATION))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (!opens.isEmpty()) {
-            open.putExtra(EXTRA_OPENS, opens);
+            open.putExtra(BeuiActivity.EXTRA_OPENS, opens);
         }
         String tag = opens.isEmpty() ? "new-message" : opens;
         PendingIntent pressed = PendingIntent.getActivity(context, tag.hashCode(), open,

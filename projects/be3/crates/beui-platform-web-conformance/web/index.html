@@ -61,6 +61,8 @@
                 for (const step of steps.split("|")) {
                     if (step === "open-link") {
                         suite.open_link();
+                    } else if (step === "open") {
+                        location.hash = "opened";
                     } else {
                         await putInput(step);
                     }
