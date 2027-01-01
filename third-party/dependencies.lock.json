@@ -327,6 +327,16 @@
     },
     "version": "22.23.4"
   },
+  "open-english-wordnet": {
+    "files": {
+      "": {
+        "sha256": "7d749f6e2c39e6970e4997839dcf6e42fd281f3c2fae0171d2192bae8cfa4b51",
+        "size": 9986555,
+        "url": "https://en-word.net/static/english-wordnet-2025-json.zip"
+      }
+    },
+    "version": "2025"
+  },
   "playwright": {
     "files": {
       "playwright": {
