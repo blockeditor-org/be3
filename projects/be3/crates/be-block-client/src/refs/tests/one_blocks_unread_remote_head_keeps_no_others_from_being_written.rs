@@ -20,6 +20,7 @@ fn one_blocks_unread_remote_head_keeps_no_others_from_being_written() {
         block: closed,
         metadata: Vec::new(),
         references: Vec::new(),
+        from: None,
     });
     let kept = vec![damaged.clone(), outbox_row(1, &waiting)];
     db.backend.write(&scope, kept).unwrap();
