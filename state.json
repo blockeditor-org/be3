@@ -65,7 +65,60 @@
       "review": null,
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798843470,
+        "shown": [
+          {
+            "says": "a tall picture on a phone is seen whole between the bars, with round corners, and begins where the text does",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/437a064dd8773c67383d46160d81d9d4394b65a4ab6bcf4429b8cb5fd3bf9003.webp",
+              "width": 412,
+              "height": 915
+            }
+          },
+          {
+            "says": "as the keyboard comes up, the picture keeps its size",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f37c661b9b173aad3153c91f0a25fa3b15b68f019f60255881fdbe874b0be10d.webp",
+              "width": 412,
+              "height": 915
+            }
+          },
+          {
+            "says": "a phone on its side: the picture stays at least about five lines high",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f7cd0eff258ae07dbaaccb0b6a04b711a0283e10f74715fb793b3a6c61548988.webp",
+              "width": 915,
+              "height": 412
+            }
+          },
+          {
+            "says": "a wide window",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/3a81cc5f9bb8a607caa4ca355cf9897723dd12528fde21c1c8872fbe81de40e3.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "an existing painting: before, the picture ran past the screen",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/795ea178c509060279641affc70b709f666ae62bc9b74b9ea447501e586d1210.webp",
+              "width": 360,
+              "height": 760
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/e82520fe318a67cb21915a444a720da9cccaab57fbfee4234498765c73e5e3d0.webp",
+              "width": 360,
+              "height": 760
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
