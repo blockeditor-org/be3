@@ -6,7 +6,8 @@ use beui::clipboard::ClipFormat as _;
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{
-    Color32, CursorIcon, FontId, Key, KeyPress, NodeId, PointerPress, Pos2, Rect, TextLayout, Vec2,
+    Color32, CursorIcon, FontId, Key, KeyPress, NodeId, PointerPress, Pos2, Rect, TextLayout,
+    TextRun, Vec2,
 };
 use beui_text_editor_core::{CursorLeftRightStop, EditorCommand, LRDirection, TextFragment};
 use std::rc::Rc;
@@ -31,7 +32,7 @@ pub(crate) struct HexGeometry {
 
 impl HexGeometry {
     fn new(font: FontId, scale: f32) -> Self {
-        let char_width = lay_out_text("0", font, TextLayout::DEFAULT, scale)
+        let char_width = lay_out_text(&[TextRun::new("0", font)], TextLayout::DEFAULT, scale)
             .map_or(font.size * 0.6, |block| block.size().x)
             .max(1.0);
         let offset_end = char_width * 8.0;
@@ -350,10 +351,12 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
         color: theme.background,
     }];
     let push_text = |origin: Pos2, string: &str, color: Color32| {
-        lay_out_text(string, font, TextLayout::DEFAULT, scale).map(|block| PageShape::Text {
-            origin,
-            block,
-            color,
+        lay_out_text(&[TextRun::new(string, font)], TextLayout::DEFAULT, scale).map(|block| {
+            PageShape::Text {
+                origin,
+                block,
+                color,
+            }
         })
     };
     for row in 0..rows {

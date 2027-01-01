@@ -327,8 +327,10 @@ fn EmojiPanel(keyboard: KeyboardHandle) -> NodeId {
 
 fn drawn(text: &str, scale: f32) -> bool {
     lay_out_text(
-        text,
-        beui_view::types::FontId::proportional(TextSize::Title.px()),
+        &[beui_view::types::TextRun::new(
+            text,
+            beui_view::types::FontId::proportional(TextSize::Title.px()),
+        )],
         beui_view::types::TextLayout::DEFAULT,
         scale,
     )

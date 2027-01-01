@@ -23,7 +23,7 @@ use beui_types::Vec2;
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
 use beui_types::{CursorIcon, ImeArea, KeyChord};
-use beui_types::{FontId, TextLayout};
+use beui_types::{FontId, TextLayout, TextRun};
 use beui_types::{Pos2, Rect, pos2};
 use beui_types::{WindowId, WindowReport, WindowRequest};
 
@@ -983,20 +983,14 @@ impl Context {
     }
 
     pub fn layout(&self, text: &str, font: FontId, layout: TextLayout) -> Galley {
-        self.layout_at(text, font, layout, self.pixels_per_point())
+        self.layout_runs(&[TextRun::new(text, font)], layout, self.pixels_per_point())
     }
 
-    pub(crate) fn layout_at(
-        &self,
-        text: &str,
-        font: FontId,
-        layout: TextLayout,
-        scale: f32,
-    ) -> Galley {
+    pub(crate) fn layout_runs(&self, runs: &[TextRun], layout: TextLayout, scale: f32) -> Galley {
         self.inner
             .fonts
             .borrow_mut()
-            .layout(text, font, layout, scale)
+            .layout_runs(runs, layout, scale)
     }
 
     pub fn rastered(&self, galley: &Galley, raster: f32) -> Galley {

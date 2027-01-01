@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::painter::Painter;
 use beui_text_layout::Galley;
 use beui_types::Color;
-use beui_types::{FontFamily, FontId, TextLayout, Weight};
+use beui_types::{FontFamily, FontId, TextLayout, TextRun, Weight};
 use beui_types::{Overflow, TextAlign, WrapAt};
 use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -241,9 +241,8 @@ impl Shaper for CachedShaper<'_> {
             Some(galley) => galley,
             None => {
                 self.shapings.set(self.shapings.get() + 1);
-                self.painter.layout_text(
-                    text,
-                    font,
+                self.painter.layout_runs(
+                    &[TextRun::new(text, font)],
                     TextLayout {
                         line_height: self.line_height,
                         ..TextLayout::DEFAULT
@@ -826,7 +825,7 @@ impl TextNode {
         }
         painter.rich_runs(&layout, origin, |run| paint_of(run.piece));
         for glyph in &self.glyphs {
-            let shaped = painter.layout_text(&glyph.glyph, glyph.font, TextLayout::DEFAULT);
+            let shaped = painter.layout(&glyph.glyph, glyph.font, f32::INFINITY);
             for (area, baseline) in layout.range_boxes(glyph.range.clone()) {
                 let at = pos2(
                     area.center().x - shaped.size().x / 2.0,

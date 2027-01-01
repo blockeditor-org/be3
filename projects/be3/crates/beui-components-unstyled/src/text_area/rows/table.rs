@@ -129,7 +129,7 @@ pub(super) fn delimiter_height(inputs: &RowInputs) -> f32 {
     inputs
         .options
         .lay_out("", delimiter_font(inputs))
-        .map_or(0.0, |line| line.line_height())
+        .map_or(0.0, |line| line.size().y)
 }
 
 fn font_of(inputs: &RowInputs, row: TableRow, style: SynHlStyle) -> FontId {
