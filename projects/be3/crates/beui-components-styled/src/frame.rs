@@ -182,10 +182,9 @@ impl ColorRole {
             return self.resolve(theme);
         }
         match self {
-            ColorRole::Control | ColorRole::Shade | ColorRole::State(StateShade::Outlined) => {
+            ColorRole::Control | ColorRole::Shade => {
                 theme.on_panel.get()
             }
-            ColorRole::State(StateShade::Unavailable) => Color::TRANSPARENT,
             ColorRole::State(StateShade::Hover) => theme.on_panel_hover.get(),
             ColorRole::State(StateShade::Pressed) => theme.on_panel_pressed.get(),
             ColorRole::Track => theme.on_panel_track.get(),
@@ -246,7 +245,8 @@ impl ColorRole {
     pub(crate) const fn marks(self) -> bool {
         matches!(
             self,
-            ColorRole::AccentSoft
+            ColorRole::Control
+                | ColorRole::AccentSoft
                 | ColorRole::DangerSoft
                 | ColorRole::WarningSoft
                 | ColorRole::Track
@@ -270,15 +270,23 @@ impl ColorRole {
         }
     }
 
-    /// What lies on a fill of it is drawn in, `on_panel` one that is seen through.
-    fn palette_on(self, on_panel: bool, theme: &ThemeStore) -> Option<Palette> {
-        if !on_panel || theme.lined.get() {
+    /// Whether it is a fill that a control on it would be too much like to be seen.
+    const fn holds_controls(self) -> bool {
+        matches!(
+            self,
+            ColorRole::Control
+                | ColorRole::Shade
+                | ColorRole::State(StateShade::Hover | StateShade::Pressed)
+        )
+    }
+
+    /// What lies on a fill of it is drawn in, in `theme`.
+    fn palette_on(self, theme: &ThemeStore) -> Option<Palette> {
+        if theme.lined.get() {
             return self.palette();
         }
         match self {
-            ColorRole::Control | ColorRole::Shade | ColorRole::State(StateShade::Outlined) => {
-                Some(ON_FILL)
-            }
+            ColorRole::Control | ColorRole::Shade => Some(ON_FILL),
             ColorRole::State(StateShade::Hover | StateShade::Pressed) => Some(ON_HOVER),
             role => role.palette(),
         }
@@ -447,8 +455,8 @@ pub(crate) fn filled(
             };
             return (
                 color,
-                match on_panel {
-                    true => Prop::dynamic(move || role.palette_on(true, &theme)),
+                match role.holds_controls() {
+                    true => Prop::dynamic(move || role.palette_on(&theme)),
                     false => Prop::Static(role.palette()),
                 },
                 border_outline(border, theme),
@@ -460,7 +468,7 @@ pub(crate) fn filled(
     let border = Prop::dynamic(move || marked(border.get(), role.get(), &theme));
     (
         Prop::dynamic(move || colored.get().resolve_fill(on_panel, &theme)),
-        Prop::dynamic(move || held.get().palette_on(on_panel, &theme)),
+        Prop::dynamic(move || held.get().palette_on(&theme)),
         border_outline(border, theme),
     )
 }
