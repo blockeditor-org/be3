@@ -15,8 +15,8 @@ use be_wasm_root_host::{PictureKeep, Root};
 /// Answers the root's calls about pictures: `host.offer-png`, offering one to the placer's app,
 /// and `host.keep-picture`, encoding what was read back of the surface for the root to keep.
 pub(super) fn serve_pictures(root: &mut Root) {
-    for (_, image) in root.take_withdrawn_pictures() {
-        super::painting::forget_picture(image);
+    for (placer, image) in root.take_withdrawn_pictures() {
+        super::painting::forget_picture(placer, image);
     }
     for asked in root.take_png_offers() {
         let offered = pixels_of(&asked.png)
@@ -25,7 +25,7 @@ pub(super) fn serve_pictures(root: &mut Root) {
             })
             .map(|(_, width, height)| PictureSize { width, height });
         if offered.is_some() {
-            super::painting::keep_picture(asked.image, asked.png);
+            super::painting::keep_picture(asked.placer, asked.image, asked.png);
         }
         root.answer_picture_offer(asked.id, offered);
     }
@@ -49,7 +49,7 @@ fn keep_picture(
     if !root.offer_pixels(keep.placer, keep.image, &rgba, width, height) {
         return Err("the picture could not be offered");
     }
-    super::painting::keep_picture(keep.image, picture.clone());
+    super::painting::keep_picture(keep.placer, keep.image, picture.clone());
     Ok(KeptPicture {
         width,
         height,
