@@ -41,11 +41,17 @@
       "waiting": false
     }
   },
+  "plans": {
+    "android_activities": "The plan: projects/be3/plans/android_activities.md. One process, one runner, one GPU device. Nothing above beui asks whether it runs on Android.",
+    "beui_platform_services": "The plan: projects/be3/plans/beui_platform_services.md. What a beui program wants and platforms do differently belongs to beui's platforms; what the app decides stays in the app. Remove each step from the plan as it lands.",
+    "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
+  },
   "tasks": [
     {
       "id": 8,
       "title": "Step 3 of files_pages.md",
       "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.\n\nDecided by the orchestrator: removing the filter in the pane belongs to task 9, which is built on this branch and has done it; this task lands without it, and the plan says so under step 2. \"Update\" on a row that needs a newer app stays an open step of the plan, as no app can ask for the update yet.",
+      "plan": null,
       "branch": "b/8-step-3-of-files-pages-5",
       "builder": "files",
       "after": [],
@@ -60,13 +66,13 @@
       },
       "commit": "4c5594d34b411eb2b3809b75120116a62997c788",
       "report": "Step 3 of files_pages.md: a folder's page lists flat under its own head (path, icon, name, order, list or grid, More, New), as rows or cards with pictures; the path is out of the dock's tabs at every layer. The filter in the pane stays for task 9, and Update on a row that needs a newer app is an open step of the plan, as agreed.\n\nA page that nothing shows no longer has its rows' pictures drawn: they held up everything that waited for the root to settle, and ran in the background on a phone. On e-paper a picture has 250 ms to come before its icon stands in.\n\nTests, all passing on this branch: be-app-file-tree (134, before the last rebase), be-app-workspace, be-sdk-root, be-sdk-app-host, be-sdk-shell, be-sdk-beui, be-sdk-beui-dock, be-sdk-api, be-app-desktop, beui-dock-host, be-root; be-host-tests on_e_paper (18) and on_a_phone (67), and the web test previews-web-host-test. beui-demo, beui-host, beui-components-styled and the whole of be-host-tests passed on the base before (three host tests failed there on stale waits, and passed once corrected). Not run: benches, the other web tests.\n\nLeft, for the backlog: small cards cut why a block can't be read and have no marks, and differ in height; the path ends in \"/\"; a phone's menu of a folder's page has Rename and Share twice (the page's and the frame's, as on main); Home goes to the first row and leaves the page's head beneath a phone's bar; verify rewrites schema.lock for the dock's path that went. CI on main failed once at \"run the page in Firefox\" (the host did not start within 120 s), and passed on the next run.",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 9,
       "title": "Home, the files' first page and the sidebar",
       "body": "Step 2 of projects/be3/plans/files_pages.md, with the shapes already agreed: one Collection; Recent, Offered, Pinned and Places; \"See all\" is the switcher's list; System goes to the account's menu. Rebase onto what lands of the two tasks before it.\n\nDecided by the orchestrator: removing the filter in the pane, which step 3 of the plan names, is part of this task.",
+      "plan": null,
       "branch": "b/files-home-1",
       "builder": "home",
       "after": [
@@ -80,13 +86,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 14,
       "title": "Edits that the server has not answered, step 3",
       "body": "Step 3 of projects/be3/plans/unanswered_edits.md, with what the plan asks to measure and to sweep before it is handed in.",
+      "plan": null,
       "branch": "b/14-unanswered-edits-2",
       "builder": "accounts",
       "after": [
@@ -103,13 +109,13 @@
       },
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 34,
       "title": "Steps 4 and 5 of attaching: download everything, detach, attach again",
       "body": "Steps 4 and 5 of projects/be3/plans/attaching_an_account.md, whole, and then the plan goes, with what is still worth doing in the backlog. In two or more commits, as they read best; hand in step 4 alone if it is done well before step 5.\nDecided: ids are never rewritten (decisions/the_same_id_is_the_same_file.md). Detaching comes with a warning that says plainly what it means, and first downloads everything, showing how far it is and what couldn't be had; nothing is taken from the device before all of it is there, and it goes on after a restart. Detaching, like every carry, makes a new data key. `take_over` belongs to step 5 alone. What the attach page says of files that stay behind holds here too: said by name, never left out silently.\nThe tests that matter: a detach stopped by a kill at each of its parts; offline in the middle; attach, detach and attach again with changes, moves and deletions on both sides; a file handed from one account to another.",
+      "plan": null,
       "branch": "b/34-steps-4-and-5-of",
       "builder": "one",
       "after": [],
@@ -124,13 +130,13 @@
       },
       "commit": null,
       "report": "Step 4 of projects/be3/plans/attaching_an_account.md is done: an account on a server can be detached and goes on as a local account. Step 5 (attach again, hand files over from another account) is NOT done and stays in the plan. I hand in step 4 alone, as the task allows.\n\nWhat it does\n- \"Detach from account\" in the host menu opens a page that says what detaching means: two copies, the copy here is lost with the device, chats are read only. It tells how much there is, warns when there is too little room, and names what stays in the account.\n- Everything is downloaded first, every version the server kept too, with progress and Cancel. A file that can't be had is named with the reason, and then nothing is detached.\n- It goes on by itself after a lost connection and after a restart. The local account is listed only once it has everything; the other account is forgotten on the device after that.\n- Every block gets a new data key. Ids, objects and commits stay.\n- A failure to keep the files (a full disk) is said, and can be tried again or given up.\n- As asked in the message about 25: what goes on from an account page (Add files, Cancel) stays in view below the scrolling list at every width, in one layout. I looked at the wide and tablet paintings.\n\nTests, on this VM, on main at cd0f7b6ea4\n- Whole suites passing: be-host-stack, be-host-core (59), be-block-type-host (223), be-root-accounts-ui (13), be-block-client (618), be-server (313), be-host-server (3), be-wasm-root-host (26), be-wasm-sandbox-host (34).\n- Whole be-host-tests and be-root: two tests failed, both on paintings of the host menu, which has the new item. I accepted those and the two pass; I did not run the whole suite again after that, only these two and the new detach test.\n- The ones that matter for this step: a detach cut off at each place, a detach over a server and an app that go away and come back, a full disk after everything was fetched, a file the server lost, edits another device left out of every commit, and one host test through the menu.\n- Builds: every test harness on the new main. Before the rebase: be-host:web, and be-wasm-host with be-wasm-root-host for Windows, Android and macOS. None of it was run on those.\n\nFor step 5\n- Today a file that is on both sides stays where it is on each, and one in the trash there stays there with what was changed here.\n- Where a file was at the detach can be read from the local account's own signed log: its first record places it there and local moves add none. So a move on one side can be told from a move on the other without keeping anything new.\n\nFor the backlog\n- A file whose content the server lost blocks detaching for good, as nothing can be deleted for good: the page could offer to go on without it, by name.\n- The versions the server thinned the history between can't be sent to another server later: they stay in the local account's history only.\n- Where a detach fails as the local account is listed, and is then given up, its identity stays in accounts.sqlite3 with no account: one write for both (Book::keep_local) would leave nothing.\n- Edits not yet sent in a company's organization are not mentioned as the account is forgotten on the device. They stay in the refs database, as by logging out, and signing in goes on with them, but the page could say so.",
-      "returned": "Batch 53 failed on it: projects/be3/crates/be-wasm-host/src/free_space.rs:19 has an unsafe without its tag (a line // unsafe(ffi) or the category that fits directly above it; root//projects/be3/crates/be-wasm-host:fix says which there are). Nothing else of the batch's first round failed, but the tests didn't run. Add it, build the :fix of every crate you changed, and hand it in again; it needs no new review.",
-      "plan": null
+      "returned": "Batch 53 failed on it: projects/be3/crates/be-wasm-host/src/free_space.rs:19 has an unsafe without its tag (a line // unsafe(ffi) or the category that fits directly above it; root//projects/be3/crates/be-wasm-host:fix says which there are). Nothing else of the batch's first round failed, but the tests didn't run. Add it, build the :fix of every crate you changed, and hand it in again; it needs no new review."
     },
     {
       "id": 37,
       "title": "Notices lie at the bottom, in the middle, on one line",
       "body": "A notice stands at the top right, over the document's own Undo, Share, menu and close buttons, and on a phone over the top bar; with Undo in it after every rename, move and delete that is now often. The design puts it at the bottom in the middle: one line at least 48 high, as wide as its text with its one button beside it (wrapping only where the text needs it), and never over a control a person uses there.\n- Bottom middle of the window, above whatever holds the bottom edge: the phone's navigation inset, the on-screen keyboard, an app's floating bar at the bottom (canvas, text), a display's bar. The place is known from the insets and bars that are laid out already, or comes to the host by one general means; no list of apps. On a wide window too: one place everywhere.\n- Over an open sheet or dialog as today: not under it, and not over its buttons.\n- Several at once stack upwards, the newest at the bottom; a press in the margin around one goes to what is beneath. It swipes away downwards on touch.\n- Ground and text as the look has them for what hangs over a page (glass where there is glass, no shadow, e-paper solid with a line). Screen readers hear it as before.\n- The time it stays must suffice to press Undo, and doesn't run while it is pointed at or has the focus.\nSettle there too, from the backlog: notices covering the canvas's tool bars and its \"will be lost\" line. Paintings: a phone with a text's bar, a phone with the keyboard up, a canvas with its bars, a wide window, e-paper, two notices. Update the guides (overlays.md, desktop.md where they say where notices are); desktop notifications of other programs stay where they are if they are a thing of their own.",
+      "plan": null,
       "branch": "b/37-notices-lie-at-the-bottom",
       "builder": "picker",
       "after": [],
@@ -141,13 +147,13 @@
       "review": null,
       "commit": null,
       "report": "Task 37: notices lie in the middle of the window's foot, one line at least 48 high, above whatever is used there.\n\nWhat it does:\n- A node says that what lies over its page keeps clear of it with `keep_clear(node, KeptClear::Control)`: every dock bar, a dialog's footer, a chat's field, the canvas's selection bar, a page's own toasts. Each view's frame tells its root (`frame-report.kept-clear`), and be-root lifts its stack over those in the way (`foot.rs`). No list of apps.\n- A press between or beside notices goes to what is beneath (overlay `pieces`, both cores). They swipe away downwards, and their 8 seconds stand still while one is pointed at or has the focus, and begin again after.\n- The desktop's notifications of other programs keep their corner and their cards. The ending toast stays at the top, with its two buttons.\n\nTests run, all passing: beui-host (all, 1756), beui-demo (211), be-sdk-root (192), be-app-infinite-canvas (287), be-app-desktop (126), be-app-workspace (151), be-app-text (109), be-app-settings (85), be-app-chat (33), be-root, be-sdk, be-sdk-api, be-sdk-beui, be-sdk-beui-dock, be-sdk-beui-platform, beui-core, beui-tests' toasts; 127 tests of be-host-tests, those with notices or menus in them and the e-paper ones, run again on the last commit's code. The full beui-host, be-app-chat, be-app-settings, be-sdk-beui and most of the host tests ran before the last small changes (the mark on corner cards, the canvas's selection bar, formatting); what those touch was run again after.\nAfter the rebase onto main of 1 January (its chat field without the separator, and the new look): be-app-chat (35), be-app-settings (85), be-app-desktop (126), beui-host's toasts (14), be-root (33), beui-demo (211) and 128 tests of be-host-tests, all passing, with their paintings accepted.\nAfter the second rebase (one import of the chat's): be-app-chat (35), be-app-settings (85), be-app-desktop (126), be-app-infinite-canvas (289), be-root (33), beui-host's toasts (14) and the 12 host tests that paint notices: all pass, and no painting changed.\nNew: notices_keep_clear_of_a_dialogs_buttons_and_a_chats_field, notices_lie_at_the_foot_clear_of_what_is_pressed_there (wide and phone, two notices, a canvas with its bars), on_a_phone_a_notice_lies_above_a_texts_bar_and_the_keyboard, toasts_lie_above_what_they_would_cover_at_the_foot, a_press_between_two_toasts_goes_to_what_is_beneath, a_toasts_time_stands_still_while_the_pointer_or_the_focus_is_on_one. Notices on e-paper are painted in beui-demo's banners_on_e_paper.\n\nFrom the review: the last notice to go vanished instead of sliding off (the root hid its layer as soon as it took no presses); it slides off from where it lay now. An export's dialog and an artifact's settings did not tell their buttons, so a notice covered them on a phone; they do now.\n\nNot done: nothing of the task. The backlog had no entry left to remove.\n\nNotes:\n- beui-tests:web-test fails on its `docking` script (a click on `#dock.tab.2` does not show Beta), on main at b4a14926f7 as well; its toasts and narrow_toast pass.\n- In the dark themes the mark of an error notice is nearly white: `use_ink` lightens `TextColor::Danger` on a panel until it contrasts enough, as it does in menus.\n- When a notice goes, those above it wait for its slide to end and then drop in one step instead of gliding.\n\n- In a host test the clock stands still, so a dismissed notice stays drawn until the test pauses (300 ms do): `gone` only says that it left the tree. a_server_of_another_build_is_said_with_the_update_to_get pauses for that now.\n- `EscapedLayer::kept_clear` (a dialog that leaves an editor's document as a layer of its own) has no test of its own.",
-      "returned": "Batch 57 failed on it: be-host-tests a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window (test-shared-infinite-canvas-2). After click 'Button \"Dismiss\"', 'wait not' \"Some edits to “Canvas” were lost.\" never answers in 3600 frames: with the clock stopped the dismissed notice stays in the accessibility tree, or the press reached another one. It should leave the tree at once. Find out which, and run every host test that waits for a notice to go (a_canvas_whose_edits_were_lost…, all with gone( after Dismiss or Undo), not only those with paintings of notices. Log: https://github.com/blockeditor-org/be3/actions/runs/53153468194/job/164597689502",
-      "plan": null
+      "returned": "Batch 57 failed on it: be-host-tests a_canvas_whose_edits_were_lost_says_so_once_in_a_wide_window (test-shared-infinite-canvas-2). After click 'Button \"Dismiss\"', 'wait not' \"Some edits to “Canvas” were lost.\" never answers in 3600 frames: with the clock stopped the dismissed notice stays in the accessibility tree, or the press reached another one. It should leave the tree at once. Find out which, and run every host test that waits for a notice to go (a_canvas_whose_edits_were_lost…, all with gone( after Dismiss or Undo), not only those with paintings of notices. Log: https://github.com/blockeditor-org/be3/actions/runs/53153468194/job/164597689502"
     },
     {
       "id": 42,
       "title": "One grid for both apps, part 2: its abilities",
       "body": "The design for sheets is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT (app.js and engine.js hold how it behaves): look at how it selects, types, fills, pastes and resizes, and follow it where this task leaves something open. It is a rough design, not pixels to match.\n\nWhat task 39 left, on top of its branch b/39-sheets-on-a-canvas-step (don't wait for it to land; rebase onto main once it has): selecting a range, typing straight into a cell, the clipboard (also to and from other programs), fill, resizing columns, a click on a header selecting the column with sorting in its menu, undo, touch, a screen reader, and the plan's three points (widths are set; text that doesn't parse is kept and marked; a hidden relation value and a choice whose option is gone shown as such).\nTask 39's rules hold: nothing new is stored without asking first; a tap selects, a drag scrolls, handles widen the range, no context menu on touch and nothing that only one offers; nothing moves or resizes as something is selected; quiet fills, e-paper solid; scrolling and typing with 5,000 rows measured before and after, three runs each. Everything works by the keyboard alone, as guides/beui_keyboard.md has it and as spreadsheets do. Undo takes a paste or a fill back in one step.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/42-one-grid-for-both-apps",
       "builder": "canvas",
       "after": [],
@@ -158,13 +164,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 56,
       "title": "The chat's new design",
       "body": "The user wants the chat (be-app-chat) to look and work like this design: https://claude.ai/artifact/Sq5gYRhDHNMDptKALksEBz (a canvas; list_files and read_file on it, project/Main.dc.html holds all of it, Now.dc.html is today's). In the user's words: \"it doesn't need to be a pixel perfect match, that's the rough design we want\". If you can't open it, this describes it:\n\n- **Runs.** Messages in a row by one author show under one line with the name (semibold, one's own in the accent colour), the time and what is to be said of the signature or a late arrival, in small muted text (a changed key in the warning colour). A run ends at another author, another such note, or five minutes of quiet. Messages are plain text at the left, with no cards or bubbles; runs stand 12 apart. A new day is a thin line with the day's name in its middle.\n- **Acting on a message.** With a mouse or the keyboard's focus the row gets a quiet fill and a small bar over its top right corner: the message's time, Reply, React, and on one's own Edit and Delete. React turns the bar into the five reactions in place. Nothing else moves when it shows. On touch there is no bar: holding a message opens a sheet with who wrote it, when and its start, the five reactions in a row, then Reply, and Edit and Delete on one's own, Delete in the danger colour. Add Copy text to both, since holding can't select text there.\n- **Under a message.** What it replies to is one cut off line above it behind a reply icon; a carried block is an icon and its name as a link; reactions are small pills, one's own with the accent's edge and soft fill. \"edited\" and \"Sending\" follow the text in small muted letters; a message that wasn't sent says \"Not sent\" with Send again and Discard; one removed by someone else is muted.\n- **The composer** is one rounded field: the attach button at its left, the text, Send at its right, filled only while there is something to send. What one replies to or edits is one quiet line over it with a cross.\n\nWhat the design doesn't draw is redrawn to match its theme, not left as it looks today (the user): quiet, flat, one small muted line where a line will do, no cards, and actions as small accent words, as \"Not sent\" has them. Go through every state the editor can show. What each of them does stays as guides/chat.md says (refused deletions, edits and reactions, attachments not sent yet, a composer of several lines, no access, earlier and missing messages, imported history, unread). Use the look's own colours, text sizes and radii rather than the design's numbers; the composer's field and its buttons follow the app's sizes (40), and the sheet is the app's sheet. No drop shadows. On e-paper solid black and white, with an outline where the design has a soft fill. The log runs under the floating bars, as every page does. Everything in the bar must be reachable by keys and named to screen readers.\n\nPrefer beui's own components; what other apps would want too (a bar that hangs over a row, if there is none) belongs in beui, with a page in beui-demo. Paintings: a conversation with runs in light, dark, e-paper and on a phone; a message pointed at; the reactions in its bar; the sheet; the message states, those the design doesn't draw too. Update guides/chat.md, and take chat's part out of plans/the_look.md.",
+      "plan": null,
       "branch": "b/56-the-chat-s-new-design",
       "builder": "picker",
       "after": [
@@ -177,13 +183,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 65,
       "title": "Reports: what each frame of the window was put together from, and replaying it frame by frame",
       "body": "A person saw a picture jump elsewhere and back for single frames as they dragged it, and their report can't show whether it did. A recording holds what each guest was given, so what each app drew can be worked out again (projects/be3/guides/running/replay.md), but not which app's present went with which of the root's in a frame the person saw, where the host placed each layer, or when the frame was shown. `window --to` puts together what all of them had done by a moment, which needn't be what was on the screen then. That is the host's own work, and single wrong frames are mostly made there.\n\n- **Record it.** With recording on, a small recording of the host's own for each window: for every frame it presents, the time, and for each layer in order which surface of which guest and which present of it, its matrix, clip, corners and opacity, and whether it is an old picture or place held on to. Also when the frame was due and, where the platform says so, when it was shown. Write only what changed since the frame before: a window at rest costs nothing, and a drag some tens of bytes a frame. Measure what it costs as the recorder's bench does. Pixels and paintings are not recorded: they come from the replay. It goes with the report's other recordings, from its mark back as far as those reach, under the same rules for secrets.\n- **Replay it.** `window --frames FROM..TO` writes the window for each frame shown between two times as numbered pictures, each app at the very present that frame had. One pass: the guests are played once, kept at the presents needed, and not started over for every frame.\n- **List it.** `window --places` prints, for each frame, where each layer was, and marks any that is off and comes back within three frames, or that moved while neither the root nor its app said so. That is what to look at first.\n- What it still can't show, said in the guide: the phone's compositor and the gpu's own faults, and glass if the replay doesn't draw it. Draw it if what the host's glass needs is at hand.\n- Tests: a host test whose app answers late, recorded and replayed, comes out as the frames the window painted, each compared; one with a layer that jumps for a frame is marked.\n\nTake as little as does this: no option beyond those, and no second way to record. Update replay.md and runtime.md (Recording a guest, Reports).",
+      "plan": null,
       "branch": "b/65-reports-what-each-frame-of",
       "builder": "glass",
       "after": [],
@@ -194,13 +200,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 45,
       "title": "beui platform services, step 1: links, the time zone, being stopped, reading files, frame threads",
       "body": "projects/be3/plans/beui_platform_services.md, step 1, all five. Move, don't copy: be-host's and the launcher's own versions go. Follow The shape: each is a request, a reported condition or an event of the contract, and the dummy platform and the conformance suite have it too. Compile-check Windows, macOS, Android and the web. Say in the report how many lines went from be-host and how many came to beui. No option nobody uses.",
+      "plan": "beui_platform_services",
       "branch": "b/45-beui-platform-services-step-1",
       "builder": "picker",
       "after": [
@@ -213,13 +219,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 46,
       "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
       "body": "projects/be3/plans/beui_platform_services.md, steps 2 and 3. The event names the window it came to, which projects/be3/plans/android_activities.md needs; read that plan first. Move, don't copy.",
+      "plan": "beui_platform_services",
       "branch": "b/46-beui-platform-services-steps-2",
       "builder": "picker",
       "after": [
@@ -232,13 +238,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 47,
       "title": "Android: beui opens windows as activities",
       "body": "projects/be3/plans/android_activities.md, step 1. Read The shape, and projects/be3/plans/deferred/desktop_multiple_windows.md: the contract must serve both. Start with what the runner and the contract already do for several windows (WindowHosting, App::windows, the dummy platform's displays) and use it rather than a second way. Everything above the Java is tested on Linux with the dummy platform; the emulator job in ci.yml opens two windows of the demo or of be-host and its picture shows it. A surface attached or detached while another draws is where the risk lies: the crash in Surface::configure fixed just before this is of that kind.",
+      "plan": "android_activities",
       "branch": "b/47-android-beui-opens-windows-as",
       "builder": "files",
       "after": [
@@ -251,13 +257,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 48,
       "title": "Android: each outermost tab is an activity",
       "body": "projects/be3/plans/android_activities.md, steps 2 and 3. Decided by the user: swiping a card away in the system's Recents closes that tab, so its documents are listed only under the app's own Recent and no longer among the open tabs. The files' tab can't be closed: swiping its card away ends only its activity, and the tab stays.",
+      "plan": "android_activities",
       "branch": "b/48-android-each-outermost-tab-is",
       "builder": "files",
       "after": [
@@ -271,13 +277,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 49,
       "title": "beui platform services, steps 4 and 5: notifications and receiving a push",
       "body": "projects/be3/plans/beui_platform_services.md, steps 4 and 5. Move, don't copy. What be-host keeps: registering with be3's server, decrypting, and what a press opens. Notifications that must show with the app closed work as before (be-host-stack's a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped and its like).",
+      "plan": "beui_platform_services",
       "branch": "b/49-beui-platform-services-steps-4",
       "builder": "accounts",
       "after": [
@@ -290,13 +296,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 54,
       "title": "The city game (pull request 1042), on the Node rules cvl adds",
       "body": "The user asked to merge pull request 1042. Its change as one commit on main, its checks sure to pass (Chromium crashed in seven on CI), the slow browser checks in the thorough group, and its build code shared with cvl's (projects/monorepo/buck/node). It takes no review (the user).",
+      "plan": null,
       "branch": "b/citygame",
       "builder": null,
       "after": [
@@ -309,13 +315,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 55,
       "title": "Plan: apps provide their `be` subcommands",
       "body": "The user asks that apps provide the subcommands of `be` that work on their blocks, in place of be-tool-cli having a number of block types built in (projects/be3/VISION.md, section 4: \"commands, offered as subcommands of the `be` tool\"). Write projects/be3/plans/app_commands.md, and hand it in alone; the steps become tasks once it is approved. Docs only.\n\nWhat it has to answer:\n- Where an app's commands live. The type module is the likely place (a pure guest that `be` already runs, projects/be3/guides/type_modules.md), unless there is a reason for another module; what the manifest says of them, so that `be help` and `be TARGET` list them without running anything; how arguments, standard input, output (text, and `--json`) and a failure's exit code go across. In the repository's own way of writing a protocol (`#[interface]`), naming no GUI framework.\n- What a command may reach: **the whole block stack, through a regular instance of it, as the app's editors do** (the user, after the first version). Not an interface made for commands, with calls of its own for reading, writing, creating and trashing, and no limit to the block named or to the app's own types: a command edits whatever it likes that the account may. `edits` in the manifest stays as a hint, for `be help` and so that a command without it gets its access read-only. tracker.rs (2,000 lines) is the measure: rows, relations, pages, short ids, prefixes and CSV all have to be the database app's, and a row's page is a text block whose own commands it should reach rather than copy.\n- **As little new protocol as can be** (the user: simple protocols leave the app more freedom, and leave less surface for the security work to come). Start from none: what an app's instance already has, and standard input, output, arguments and an exit code as any wasm program has them. For each call or type that is added beyond that, the plan says what can't be done without it; what only saves the app some lines isn't added. List the whole added surface in one place.\n- What stays in `be` and why: signing in, ls, finding a target, upload and download of any block, sync. terminal-host stays in `be`, and the plan doesn't design for it: it would need native plugins outside the sandbox, which aren't supported yet (the user). Write that down as deferred in projects/be3/plans/deferred/, with what it waits for.\n- That be-tool-cli then depends on no be-type-* crate but those of the block stack itself and, for terminal-host, be-type-terminal, and that an app added later needs no change to `be`.\n- `be` from a release with the apps of another: what `be` does with commands it was not built with.\nCount the lines that go and come. Look in projects/be3/decisions/ first. Steps small enough to land one at a time, with the text block's commands first and the database's after.",
+      "plan": null,
       "branch": "b/55-plan-apps-provide-their-be",
       "builder": "one",
       "after": [],
@@ -326,13 +332,13 @@
       "review": null,
       "commit": null,
       "report": "projects/be3/plans/app_commands.md is rewritten as the user asked: a command runs on a regular block stack instance and reaches all of it, as the app's editors do. Docs only, so no tests belong to it. For the start times I added timing prints to be-tool-cli's `be_hosts_a_block_while_no_other_device_does`, ran it in a dev and a release build, and took them out again.\n\nWhat it settles\n- A command is an ordinary wasm program (arguments, standard input and output, an exit code, through WASI) that the stack opens as an editor with no screen. Nothing is added to the app protocol. The whole added surface is in one table: `commands` in the manifest, one sandbox grant (the process's arguments and streams), and the task and role by which `be` has its root run one.\n- It lives in a module of its own that only `be` downloads, so be-host's page does not grow.\n- Without `edits`, the stack itself refuses every change.\n- Where a proxy refuses websockets, `be` carries the instance's connection over HTTP posts. That needs the server to hold an empty post until it has something to say, which is step 1.\n- Start: about 1.1 s beside the network, in a release build with the server on the same machine. First use of a release downloads 112 MB (36 MB with gzip) and the app's two modules. Step 2 measures both from a cloud environment; a root without beui, which would save 63 MB, is the way out if it is too slow.\n- `be`'s own verbs keep their own connection. `edit` becomes one of them for any block whose plain file is text.\n- A command whose edits did not reach the server fails, and they are never sent later, so running it again makes nothing twice.\n\nWhat people type changes in more places than in the first version\n- `be Issues import < issues.csv`, as a command opens no files; `pull-request` likewise.\n- A row's page is edited with `be $(be BE-7K3Q2M page id) edit`; `info` and `download` alike. `page cat`, `write` and `append` stay.\n- `be new database NAME`, as before.\n\nLines, estimated from reading: about 2,050 go and 3,000 come. be-tool-cli goes from 6,030 to about 4,350.\n\nSix steps: 1 the held post; 2 commands, and the text block's; 3 `be`'s own verbs know no type; 4 the database's fields; 5 its rows; 6 pull requests, `be new` and the dependencies. 2 needs 1, 4 needs 2, 5 needs 3 and 4, 6 needs 5. Steps 1 and 3 can start at once.\n\nFor step 6's task: the tracker workflow fails from when that step's pull request opens until the deploy, and failed runs need a rerun.\n\nFor the backlog: `./scripts/buck test ... --test-arg NAME` shows no output of a test that passes, so there is no easy way to read a timing from a release build's test.",
-      "returned": "The orchestrator read the added surface, which the user wants as small as it can be. The shape is right (a program that is an editor with no screen, its own module, no interface for commands). These can go; write the plan without them:\n1. The manifest: no list of commands. `commands` is the module's file, the types it works on, and one text of help, which `be help` and `be TARGET help` print. `name`, `usage`, `says`, `bare`, `by_id`, `makes` and `edits` all go. `be`'s own verbs come first; anything else typed after a TARGET goes to the program untouched, and the program says what it doesn't know. So `be TARGET` alone runs it with no arguments (types without commands list their children), and `be BE-7K3Q2M ARGS` runs the database's with the id as its first argument, which it tells from a verb itself. An app's verb with the name of one of `be`'s is never reached: a line in the guide, no check and no list in be-sdk-manifest.\n2. Without `edits` there is no stack that only reads, in none of the three places. An account that may only view is refused as an editor is. Permissions of instances come with the security work, for commands as for all.\n3. Without `makes`, `be new TYPE NAME` only makes the block with its blank content. What a database needs beside (view, Title, prefix) is an ordinary command of it, run next: two lines instead of one, and nothing to undo halfway.\n4. The arguments cross no protocol: `be` is the host, so the process grant carries no payload and hands over the streams and the arguments `be` gave its host as it started it. The task and the role then name the block alone.\n5. No kept directories: each command gets a fresh one, removed at the end, so the numbering, the locks and `ended` go. If step 2's measurement shows that reading the graph anew is what makes a command slow, propose the cache then, with the numbers.\nKeep the held post, and say in one line why no call is added for it. Shorten the tests and the count of lines to match; the added surface's table should be four short rows. It needs no second opinion of mine if it does what this says: once its review passes I land it.",
-      "plan": null
+      "returned": "The orchestrator read the added surface, which the user wants as small as it can be. The shape is right (a program that is an editor with no screen, its own module, no interface for commands). These can go; write the plan without them:\n1. The manifest: no list of commands. `commands` is the module's file, the types it works on, and one text of help, which `be help` and `be TARGET help` print. `name`, `usage`, `says`, `bare`, `by_id`, `makes` and `edits` all go. `be`'s own verbs come first; anything else typed after a TARGET goes to the program untouched, and the program says what it doesn't know. So `be TARGET` alone runs it with no arguments (types without commands list their children), and `be BE-7K3Q2M ARGS` runs the database's with the id as its first argument, which it tells from a verb itself. An app's verb with the name of one of `be`'s is never reached: a line in the guide, no check and no list in be-sdk-manifest.\n2. Without `edits` there is no stack that only reads, in none of the three places. An account that may only view is refused as an editor is. Permissions of instances come with the security work, for commands as for all.\n3. Without `makes`, `be new TYPE NAME` only makes the block with its blank content. What a database needs beside (view, Title, prefix) is an ordinary command of it, run next: two lines instead of one, and nothing to undo halfway.\n4. The arguments cross no protocol: `be` is the host, so the process grant carries no payload and hands over the streams and the arguments `be` gave its host as it started it. The task and the role then name the block alone.\n5. No kept directories: each command gets a fresh one, removed at the end, so the numbering, the locks and `ended` go. If step 2's measurement shows that reading the graph anew is what makes a command slow, propose the cache then, with the numbers.\nKeep the held post, and say in one line why no call is added for it. Shorten the tests and the count of lines to match; the added surface's table should be four short rows. It needs no second opinion of mine if it does what this says: once its review passes I land it."
     },
     {
       "id": 58,
       "title": "Sheets: styles of cells and columns",
       "body": "Step 1's **Styles** of projects/be3/plans/sheets_in_the_canvas.md: bold, italic, alignment, colours by name and number formats, stored as the plan says, in the grid both apps share, with the controls for them. Take it out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/58-sheets-styles-of-cells-and",
       "builder": "canvas",
       "after": [
@@ -345,13 +351,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 59,
       "title": "Sheets: the formula engine, a crate without a UI",
       "body": "The first half of step 2 of projects/be3/plans/sheets_in_the_canvas.md: the grammar with its recorded texts and the result of each, how a formula is stored, parsing and printing it with names and with A1, working out results and only what depends on a change, cycles and what is gone as errors that say so. Settle what the plan says to settle and write it there. No app uses it yet; nothing of it is frozen.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/59-sheets-the-formula-engine-a",
       "builder": null,
       "after": [],
@@ -362,13 +368,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 60,
       "title": "Sheets: formulas and totals in tables",
       "body": "The rest of step 2 of projects/be3/plans/sheets_in_the_canvas.md: formulas of a column and of a cell in the database app, typing them by name, by A1 and by pointing, filling and copying them, totals under a column, sorting and filtering by results. Take step 2 out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/60-sheets-formulas-and-totals-in",
       "builder": "canvas",
       "after": [
@@ -382,13 +388,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 61,
       "title": "Sheets on the canvas: tables the canvas draws itself",
       "body": "Step 3 of projects/be3/plans/sheets_in_the_canvas.md: the Sheets profile, drawing and growing tables, pointing at cells of any table, lines to what a cell reads, charts of a selection, copies of tables, and one undo step over several blocks. Large: hand in parts that stand alone as they are done, and say in the report what is left. The canvas and the database app's grid stay one grid.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/61-sheets-on-the-canvas-tables",
       "builder": "canvas",
       "after": [
@@ -401,13 +407,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 62,
       "title": "The workbook: a list of blocks with tabs along the bottom",
       "body": "Step 4 of projects/be3/plans/sheets_in_the_canvas.md.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/62-the-workbook-a-list-of",
       "builder": null,
       "after": [
@@ -420,13 +426,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 63,
       "title": "Sheets: the whole of it against the design",
       "body": "Use the design and the app side by side, doing the same things in both (draw a table, type, select, fill, paste, point at cells for a formula, chart, drag tables, a sheet of 1,200 rows, a workbook's tabs; mouse, keys and a phone's size), and list every difference: what the design does that the app doesn't, or that is clumsier here. Mend what is plainly better in the design. Leave out what the plan, projects/be3/decisions/ or the app's look decided otherwise, and say so. The report names what is left for the user to decide. Send pictures' paths, as the orchestrator looks at them. If nothing of projects/be3/plans/sheets_in_the_canvas.md is left, delete it.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
+      "plan": "sheets_in_the_canvas",
       "branch": "b/63-sheets-the-whole-of-it",
       "builder": "canvas",
       "after": [
@@ -440,13 +446,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 75,
       "title": "The factory's page shows pictures of each task, and the paint review goes",
       "body": "Asked for by the user, who no longer uses the paint review: whoever finishes a task picks a few pictures that show what it changed, before and after, and the user sees them on the factory's page.\n\n- **Handing in**: `submit` takes the pictures with the report, each with one line that says what to look at: a painting by its path (its before is the merge base's, its after the branch's; a new one has no before; a frame of a recording may be named), or an image file, or two, of a screenshot. It draws the paintings, uploads what it made to where the paint previews go today (the be-previews storage and its public address, be3/guides and ci.yml; named by their content's hash) and keeps only the addresses, the lines and the sizes in the state. A builder's session reaches the storage through its proxy, as this one does: try it first, and say what is missing if it doesn't. Paintings that CI makes anew can differ a little from the branch's; that is fine.\n- protocol.md: a task that changes what a person sees hands in two to five pictures that stand for it, not every painting, a phone's and a light one among them where they matter; one that changes nothing visible has none, and the report doesn't say so. They are public: nothing of a private recording or report. reviewer.md: the reviewer looks at them, and says so if they don't show the change.\n- **The page** (projects/monorepo/servers/build/factory): a task shows its pictures, before beside after (one above the other on a phone), pressed to see them large, with a quick way to switch between the two in place; and one view of the newest pictures of all tasks, landed and waiting, which is what the user will look at most. A task's pictures stay after it landed. Loaded only once they come into view.\n- **The old system goes whole**: be-tool-paint-review, -manifest and -web, the previews in be-tool-local (previews.rs, web_page/paint_review.js, what of ci.rs is for them), the steps of ci.yml that render, upload and comment them and its pull request comment about paintings, their lines in plans.bzl, members.bzl, profile.bzl and the fix rules, and the guides' words on them. What else the summary comment says (the lines of code) stays if it can stand alone. Keep `rasterize`. be-previews' old files may stay. ci.yml also runs on open pull requests whose checkout lacks this: nothing there may misbehave; their CI failing is fine.\n\nSay in the report how many lines went and how much time CI saves.",
+      "plan": null,
       "branch": "b/75-the-factory-s-page-shows",
       "builder": "glass",
       "after": [
@@ -459,13 +465,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 68,
       "title": "A list's row dragged over a floating bar keeps its place",
       "body": "As read in the code, not tested: a row of a `Reorder` (beui-components-unstyled) that is carried over a floating bar that is a window of its own loses its place in the list until the pointer leaves the bar, as a canvas's items did (`Carry::kept_in`, b/drag-over-bar). Make the test first. If it does, cure it, looking at every other source of a carry too (tabs, kanban cards, the video's clips, files' rows, a text's list items): each either stays tied to its window or says why not. A row that may be dropped in another window of the same app must still get there. Also: a canvas stops scrolling at its edge while what is dragged is over such a bar; let it go on.",
+      "plan": null,
       "branch": "b/68-a-list-s-row-dragged",
       "builder": null,
       "after": [
@@ -478,13 +484,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 69,
       "title": "An app's ⋯ menu turns its panes and tool bars on and off",
       "body": "The user wants toggles for an app's panes and tool bars in its ⋯ menu. By one general means: what an editor declares as a pane or a bar (guides/apps/editor.md, guides/beui/docking.md) has a name, and the menu lists them in one group, ticked while shown, for every app that has any, with nothing to write in an app but the name and whether it starts shown. What is turned off is kept with the view's state, as where a bar was moved to is. A bar turned off gives its room back, and everything in it stays reachable: by this menu, the palette or a key. A pane or bar that only shows at times (a selection's bar, a find bar) isn't listed. On a phone's menu too. Remove what apps have of their own for it. No bar may be turned off so that there is no way back.",
+      "plan": null,
       "branch": "b/69-an-app-s-menu-turns",
       "builder": null,
       "after": [],
@@ -495,13 +501,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 70,
       "title": "The canvas: templates for what one makes, and no profile bar at first",
       "body": "- The bar that switches the canvas's profile (Prototyping, Vector, Raster; root/mode.rs) starts hidden; the ⋯ menu turns it on, as any bar.\n- New offers the canvas as what one wants to make, each a template of the manifest that starts in its profile with what suits it: **Mockup** (Prototyping), **Vector drawing** and **Raster drawing**. A fourth, Sheet, comes with the task for spreadsheets. They stand under a heading Canvas in More kinds; the tile Canvas among the common kinds makes a mockup. A template gives an empty canvas that is ready (the profile, a raster one's size and layer, a sensible first tool), not one with example content.\n- decisions/canvas_profile_belongs_to_the_viewer.md stands: the template sets what the document remembers as last used.",
+      "plan": null,
       "branch": "b/70-the-canvas-templates-for-what",
       "builder": "canvas",
       "after": [
@@ -514,13 +520,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 71,
       "title": "New makes a calendar, a board or a list, not a \"database\"",
       "body": "The user: setting up a database is confusing. In New, in place of the one entry Database, there is one for each way to see a table, named as what it is: **Spreadsheet, Calendar, Kanban, Database** (the list) and **Chart**. Each makes one block (decisions/a_table_is_one_block.md) whose own view is of that kind, with the few fields that kind needs so that one can start at once (a calendar's title and date, a board's status with three choices, a chart's two numbers), its own icon, and no set-up to go through. Spreadsheet makes the table's spreadsheet view for now; another task has it make a sheet on a canvas. Spreadsheet, Calendar and Kanban are among the common tiles, Database and Chart under More kinds, unless it looks wrong: the tiles stay whole rows.\n\nThen **Developer**: a last row of More kinds that opens a page of its own, as More kinds does from New. In it goes what a person who doesn't write apps has no use for: the bare database if it still differs from those above, Database Schema, beui demo, Triangle, Counter, Pan and Zoom, Debug view, Game Module, and whatever else fits by the same measure; say in the report what you moved and what you left. It takes the place of the category \"debug\". What is typed still finds them, below everything else. Linking a second view to a table that is there is done from the table, not from New: see that it can be.\nPaintings of New, More kinds and Developer, wide and on a phone.",
+      "plan": null,
       "branch": "b/71-new-makes-a-calendar-a",
       "builder": "picker",
       "after": [],
@@ -531,13 +537,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 72,
       "title": "The database's views, designed anew: the design",
       "body": "The user: \"we should redo designs for the database view and all of its kinds because it is so bad, the whole thing is a mess.\" This task is the design, no code: look at every state there is today (be-app-database's paintings, and the app itself with 0, 5 and 2,000 rows, 3 and 15 fields, wide and on a phone), write down what is wrong with each, and design the whole anew: the frame they share (the title, the views, search, filter, sort, grouping, New, the fields, a row's page) and each kind: spreadsheet, calendar (day, week, month), kanban, list, chart. What to start from: what one sees first is one's own rows, not controls; what every kind does the same stands at the same place; each is good at what it is for, as the best programs for that one thing are; an empty one says what to do. It uses the app's look (guides/beui/components.md), and the design of sheets (https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT) for the spreadsheet: decide whether the spreadsheet view stays a thing of its own beside a sheet on a canvas.\nHand it over as a claude.ai artifact, a page with working mock-ups at a desktop's and a phone's size, light and dark, with made-up rows, and its link in the report; and as projects/be3/plans/database_views.md, which says what is built in which steps and doesn't need the artifact to be understood. The orchestrator shows it to the user and makes the steps into tasks.\n\nDecided by the user for the calendar: its views are day, week, month, **year** and **years**, and pinching with two fingers zooms from one to the next, out and in. Task \"calendaryear\" says what is known of both; draw them and the zoom between all five in the mock-ups.",
+      "plan": null,
       "branch": "b/72-the-database-s-views-designed",
       "builder": "canvas",
       "after": [
@@ -550,13 +556,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 73,
       "title": "New's Spreadsheet makes a sheet on a canvas",
       "body": "With the Sheets profile there, the canvas gets its fourth template, Sheet: a canvas in that profile with one empty table, its first cell ready to be typed in. New's Spreadsheet makes that, in place of a table's spreadsheet view (the user: \"this should actually make a canvas spreadsheet rather than a spreadsheet database view\"); there is one entry for it, not two. What opens a .csv or pastes a table as a new block follows, if it makes sense; say so in the report.",
+      "plan": null,
       "branch": "b/73-new-s-spreadsheet-makes-a",
       "builder": "canvas",
       "after": [
@@ -571,13 +577,13 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     },
     {
       "id": 74,
       "title": "The calendar: a year, all years, and pinching between them",
       "body": "Asked for by the user, who sent a picture of another program's year view as the direction. Follow the design of task 72 where it says more.\n\n- **Year**: the whole year as one table that fills the page without scrolling on a desktop. A row for each month with its name at the left, a column for each day 1 to 31 with the numbers as the heading. Each cell has its weekday's two letters small in its corner; weekends are lightly tinted, and so are the cells of days a month doesn't have; today is marked. Thin lines, no cards. Above it the year between two arrows, and Today. What the picture doesn't show is ours to choose: events as coloured bars, one of several days running across its cells, and a mark for more than fit; a press on a day goes to it. On a narrow page 31 columns don't fit: turn it (months across, days down) or as the design has it.\n- **Years**, a step further out: only the years, listed over the whole page, with no events in them; this year marked; a press goes into one. It goes on in both directions.\n- **Zoom**: a pinch of two fingers, a touchpad's pinch and Ctrl+wheel go day, week, month, year, years and back. Zooming in goes to the day, week, month or year under the fingers, zooming out keeps it in view. The change follows the fingers and settles on one view when let go of; nothing in between stays. Where motion is off (e-paper) it goes at once. The same by keys and by the picker of views, which lists all five.\n- The view kept with the table's view gets the two new cases; the format isn't frozen.\n- Fast: a year of 2,000 events opens and pinches without a slow frame; only what shows is laid out.\nPaintings of both views wide, on a phone, light and e-paper, and a recording of a pinch.",
+      "plan": null,
       "branch": "b/74-the-calendar-a-year-all",
       "builder": "canvas",
       "after": [
@@ -590,8 +596,7 @@
       "review": null,
       "commit": null,
       "report": "",
-      "returned": null,
-      "plan": null
+      "returned": null
     }
   ],
   "batch": {
@@ -910,6 +915,5 @@
       "commit": "5ab888716e673e7bfe4b396b65ad514ce0e484ee",
       "at": 1798815445
     }
-  ],
-  "plans": {}
+  ]
 }
