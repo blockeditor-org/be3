@@ -102,15 +102,6 @@ impl Factory<'_> {
         }
         match check {
             Check::Pending => Ok(Step::Stop),
-            Check::Failed(failure) if !failure.again => {
-                self.github.rerun(failure.run)?;
-                let _ = writeln!(
-                    said,
-                    "Batch {} failed ({}). CI is trying once more, in case it is a flake; what passed is cached. If it passes, record the flake in projects/be3/plans/backlog.md item 60.\nEnd your turn; a comment on your inbox wakes you when it is done.",
-                    batch.number, failure.url
-                );
-                Ok(Step::Stop)
-            }
             Check::Failed(failure) => self.failed(state, batch, &failure, said),
             Check::Passed => {
                 let accepted: Vec<String> = self
@@ -210,7 +201,7 @@ impl Factory<'_> {
             let alone = state.batch_failed(&blamed);
             if let Some(id) = alone {
                 let why = format!(
-                    "It fails CI's verification, rebased onto main and by itself: {}\n\n{}",
+                    "It fails CI's verification, rebased onto main and by itself: {}\nIf its change cannot have caused that, it is a flake: follow Flaky tests in projects/monorepo/guides/parallel_agents/protocol.md.\n\n{}",
                     failure.url,
                     excerpt(&log)
                 );
@@ -229,7 +220,7 @@ impl Factory<'_> {
             None => {
                 let _ = writeln!(
                     said,
-                    "Batch {} failed twice ({}). Fewer of its tasks are verified next, to find which broke it.",
+                    "Batch {} failed ({}). Fewer of its tasks are verified next, to find which broke it. If its log shows a flake, add a task for that.",
                     batch.number, failure.url
                 );
             }

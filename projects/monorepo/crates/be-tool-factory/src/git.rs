@@ -94,6 +94,31 @@ impl Git {
         self.succeeds(&["merge-base", "--is-ancestor", ancestor, of])
     }
 
+    /// Whether two commits change the same on top of main, line for line, wherever in main's files.
+    /// The first may be one nobody has any more, which is then no answer but no.
+    pub fn same_change(&self, old: &str, new: &str) -> Result<bool> {
+        if !self.succeeds(&["cat-file", "-e", &format!("{old}^{{commit}}")])
+            && !self.succeeds(&["fetch", "--quiet", "origin", old])
+        {
+            return Ok(false);
+        }
+        let main = self.needed_tip("main")?;
+        Ok(self.change(&main, old)? == self.change(&main, new)?)
+    }
+
+    /// What a commit changes on top of main, without what differs with what else a file holds:
+    /// hunks' places and blobs' hashes.
+    fn change(&self, main: &str, commit: &str) -> Result<String> {
+        let base = self.run(&["merge-base", main, commit])?;
+        let diff = self.run(&["diff-tree", "--binary", "--no-renames", &base, commit])?;
+        let mut change = String::new();
+        for line in diff.lines().filter(|line| !line.starts_with("index ")) {
+            change.push_str(if line.starts_with("@@ ") { "@@" } else { line });
+            change.push('\n');
+        }
+        Ok(change)
+    }
+
     /// The files that differ between two commits.
     pub fn changed(&self, from: &str, to: &str) -> Result<Vec<String>> {
         Ok(self

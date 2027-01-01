@@ -25,10 +25,7 @@ pub enum Check {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
-    pub run: u64,
     pub job: u64,
-    /// Whether the run was already made again.
-    pub again: bool,
     pub url: String,
 }
 
@@ -39,7 +36,6 @@ pub trait GitHub {
     fn open_pull_of(&self, branch: &str) -> Result<Option<u64>>;
     fn close_pull(&self, pull: u64) -> Result<()>;
     fn check(&self, commit: &str) -> Result<Check>;
-    fn rerun(&self, run: u64) -> Result<()>;
     fn log(&self, job: u64) -> Result<String>;
 }
 
@@ -156,21 +152,9 @@ impl GitHub for Gh {
             return Ok(Check::Pending);
         }
         Ok(Check::Failed(Failure {
-            run,
             job,
-            again: jobs
-                .iter()
-                .any(|job| job["run_attempt"].as_u64().unwrap_or(1) > 1),
             url: url.to_owned(),
         }))
-    }
-
-    fn rerun(&self, run: u64) -> Result<()> {
-        self.api(
-            &format!("actions/runs/{run}/rerun-failed-jobs"),
-            &["-X", "POST"],
-        )
-        .map(|_| ())
     }
 
     fn log(&self, job: u64) -> Result<String> {
