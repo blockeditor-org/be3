@@ -40,7 +40,7 @@ export function command(args: string[]): number {
   try {
     if (recover(c)) console.log('Finished a build that was interrupted')
     // A build of the same files that left everything in place has nothing to look for.
-    const asked = JSON.stringify([c.store.now, given, flags.has('--release')]), same = cmd === 'build' && c.store.meta('built') === asked ? untouched(c) : null
+    const asked = JSON.stringify([c.store.now, mod, given, flags.has('--release')]), same = cmd === 'build' && c.store.meta('built') === asked ? untouched(c) : null
     if (same) { for (const p of same) console.log(`${p}: unchanged`); console.log(summary([], t0)); return 0 }
     const show = (rs: Report[]) => { for (const r of rs) console.log(c.describe(r) + '\n'); return rs.length }
     if (show(c.problems(mod))) { c.store.save(); return 1 }
@@ -72,7 +72,7 @@ const summary = (ran: string[], t0: number) => { const redone = (k: string) => r
 /** Rebuilds everything in memory, with the interpreter alone, and lists each fact and file that isn't the same. Layouts are taken over, and checked. */
 export function audit(file: string, c: Compiler, outs: Output[], given: string[]): string[] {
   const x = open(file, null); x.c.often = Infinity; x.c.adopted = c; x.c.problems(x.mod); const fresh = outputs(x.c, x.mod, given), bad = [...x.c.flaws, ...differences(c, x.c)]
-  outs.forEach((o, i) => { if (o.text() !== fresh.outs[i].text()) bad.push(o.path) })
+  outs.forEach((o, i) => { if (!o.bytes().equals(fresh.outs[i].bytes())) bad.push(o.path) })
   x.c.store.close(); return bad
 }
 /** Facts from a build from nothing that the stored build doesn't agree with. */

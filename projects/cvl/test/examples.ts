@@ -21,6 +21,8 @@ expect('a game can be played while compiling', cvl('run', 'play.cvl'), 0, /^Play
 expect('a game builds', cvl('build', 'pig.cvl'), 0, /out\/rules\.md: (\d+) of \1 bytes[^]*out\/play\.js: (\d+) of \2 bytes/)
 expect('the game can be played', node(out('play.js'), '7'), 0, /Player [12] wins/)
 expect('building again does nothing', cvl('build', 'pig.cvl'), 0, /rules\.md: unchanged\nout\/play\.js: unchanged\nout\/play\.small\.js: unchanged\n0 definitions checked, 0 pieces compiled, 0 facts redone/)
+fs.writeFileSync(path.join(dir, 'other.cvl'), `(List, Text) := #import("std")\n(File, Folder) := #import("std/target")\nbuild := (_: List(Text)) Folder :: Folder((File("other.txt", "other")))\n`)
+expect('another program in the same folder is built', cvl('build', 'other.cvl'), 0, /out\/other\.txt: 5 of 5 bytes/); expect('and then the first again', cvl('build', 'pig.cvl'), 0, /rules\.md: \d+ of/)
 edit('main "play Pig"', '// a comment\nmain "play Pig"')
 expect('a comment changes no output', cvl('build', 'pig.cvl'), 0, /rules\.md: unchanged\nout\/play\.js: unchanged\nout\/play\.small\.js: unchanged\n0 definitions checked/)
 edit('>= 100', '>= 700')

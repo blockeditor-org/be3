@@ -95,14 +95,14 @@ check := (test: Test, value: Chunk, of: Shape) Chunk :: match(test
   (.integer(n)) "\(value) === \(n)n"
   (.text(text)) "\(value) === \(text.quoted())"
   (.case(name, _)) match(of
-    (.cases("Bool", _)) "\(value) === \(name)"
-    (.cases(_, .true)) "\(value) === \"\(name)\""
+    (.cases("Bool", _, _)) "\(value) === \(name)"
+    (.cases(_, _, .true)) "\(value) === \"\(name)\""
     (_) "\(value)[0] === \"\(name)\""
   )
 )
 
 holdsCase := (shape: Shape) Bool :: match(shape
-  (.cases(_, _)) .true
+  (.cases(_, _, _)) .true
   (_) .false
 )
 
@@ -139,9 +139,9 @@ value := (node: Node(Op)) Code :: match(node
   (.call(function, arguments)) wrap(arguments, (values) "\(ref(function))(\(if(uses(function, "context")) { "\(around.*), " } else { "" })\(values))")
   (.emit(.call(name), operands)) wrap(operands, (values) "\(name)(\(values))")
   (.data(type, case, parts)) match(shape(node)
-    (.cases("Bool", _)) Code("", Chunk.text(case))
-    (.cases(_, .true)) Code("", "\"\(case)\"")
-    (.cases(_, _)) wrap(parts, (values) "[\"\(case)\", \(values)]")
+    (.cases("Bool", _, _)) Code("", Chunk.text(case))
+    (.cases(_, _, .true)) Code("", "\"\(case)\"")
+    (.cases(_, _, _)) wrap(parts, (values) "[\"\(case)\", \(values)]")
     (_) wrap(parts, (values) "[\(values)]")
   )
   (.field(it, index, _, _)) {

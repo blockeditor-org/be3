@@ -98,6 +98,25 @@ What it takes is its own affair: no interface is shared. `compiled` needs:
 `error(node, "...")` reports a mistake at the code the node came from. projects/cvl/lib/std/javascript.cvl compiles any ordinary
 program this way.
 
+### Binary files
+
+`compiledBinary` makes one, such as a WebAssembly module. It takes a list of sections, and `unit` says what goes in which with
+`Chunk.section`. Each character of a text in it is one byte: `"\u{6a}"` is one, and `text.utf8()` turns other text into them. A number
+that is only known once everything has its place, such as a length or the index of a function, is a `Chunk.number`. The
+result can be a file, or go into another text through its `base64()`.
+
+### WebAssembly
+
+projects/cvl/lib/std/wasm.cvl compiles ordinary programs. An `Integer` stops the program when it gets too large for 64 bits, rather
+than giving another answer than while compiling. A function can't be kept in a variable whose value isn't known while compiling.
+
+- `compile(main, hosts, exports)`: `hosts` are functions that the program may call with `emit(wasm.Op.host(name), ...)`, and
+  `exports` functions of the program that the host may call.
+- `pause()` stops the program. The module's `main` is given 0 to start and gives the frame to go on with, or 0 at the end.
+  Between calls the program is only its memory and its globals, all exported, so a copy of them can go on by itself.
+- `together(numbers) { (i) ... }` runs a block for each number, and all may pause. One may only change what was made in `as(i) { ... }`
+  with its number, and sees what the others had at the start. So the order in which they go on changes nothing.
+
 ## Building
 
 A program exports `build`, a function that runs while compiling and returns the folder to write:

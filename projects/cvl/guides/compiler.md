@@ -11,6 +11,7 @@
 | `src/store.ts` | Keeps the facts, and what each one read, in `.cvl/store.db` beside the file being built |
 | `src/reflect.ts` | Turns a definition into the tree a target is given |
 | `src/link.ts` | Lays out the pieces of a compiled text, and works out what to write |
+| `src/binary.ts` | The same for a compiled binary file |
 | `src/build.ts` | Collects the files of the folder, writes them, finishes an interrupted build |
 | `src/cli.ts` | The commands |
 | `src/main.mjs` | Starts it: keeps the sources without their types in `~/.cache/cvl`, and starts again with a deeper stack if the code is nested too deeply |
@@ -112,6 +113,24 @@ moves nothing.
   has its own room, so what follows it only moves when that runs out.
 - The writes are stored first, so the next command can finish a build that was interrupted.
 
+A binary file (`src/binary.ts`) is a row of sections, and each piece has the slot with the same number in all of them. So its
+number in the order of functions is the one of its slot, and a slot with no piece has the `empty` filler of its section. In a
+padded section slots have room of their own, which the target says how to fill. In the others they are packed, and the section has
+the room. Every number that depends on the layout takes five bytes, so a new one moves nothing. Nothing here knows WebAssembly:
+projects/cvl/lib/std/wasm.cvl says what the sections are.
+
+## The WebAssembly target
+
+projects/cvl/lib/std/wasm.cvl starts with what a value is in memory. The functions that it calls, such as `alloc`, are written in
+cvl on its own instructions, and are compiled like the program's. Three things need more than one place:
+
+- **Waiting.** `flow` compiles a node that may pause, and `code` every other. Going on starts the function again with its frame, so
+  every step has to be passed over unless the state is 0 or in the range of the step. A step that doesn't check (`reached`, `going`)
+  runs twice, or never ends.
+- **At once.** `atOnce` gives each block a copy of the frame of the function around it.
+- **Cells** know whose they are and what was in them before, for what one may see of another (`look`, `change`). One that never
+  leaves its function is only a local (`escapes`).
+
 ## Tests
 
 - `test/edits.ts` makes random edits to an example, breaking it often, and after each compares every fact, mistake and
@@ -120,6 +139,8 @@ moves nothing.
   `./scripts/verify` runs a short one; the long ones are thorough tests (projects/cvl/BUCK).
 - `test/programs.ts` runs `test/programs.cvl` in the interpreter and in each target, which have to print the same. Add a few lines
   there for everything a target learns. The random edits compare them as well.
+- `test/programs.ts` also goes through `test/waiting.cvl`, which pauses everywhere. `test/host.ts` runs a module, and lets copies of it go
+  on from some of its pauses. Small programs there check how WebAssembly stops.
 - `test/mistakes.ts` has small programs and the mistake each should give. Add one for every mistake the checker learns.
 - `test/unfinished.ts` has small builds that read compiled text, and which calls each should run.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.

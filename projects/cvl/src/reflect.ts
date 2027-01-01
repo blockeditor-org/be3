@@ -1,9 +1,9 @@
 // Gives a target the tree of one definition. Instructions the target knows, and functions that take blocks, are expanded;
 // other calls stay. Everything that doesn't need the program to run is worked out here.
-import { apply, BOOL, enter, env0, ev, ext, fieldTy, fits, ForTarget, freeze, inMode, paramTy, quote, resultTy, settle, RunProblem, short, show, unit, vBool, vInt, vList, vStr, vVar, whnf, type Term, type Value } from './core.ts'
+import { BOOL, env0, ev, ext, fieldTy, fits, ForTarget, freeze, inMode, paramTy, quote, resultTy, settle, RunProblem, short, show, unit, vBool, vInt, vList, vStr, vVar, whnf, type Term, type Value } from './core.ts'
 import type { Facts } from './elab.ts'
 import { isKey, type Compiler } from './facts.ts'
-import { prims } from './prims.ts'
+import { prims, steps } from './prims.ts'
 
 const M = 'std/target#'
 const con = (d: string, c: string, ...as: Value[]): Value => ({ v: 'Con', d: M + d, c, as })
@@ -21,11 +21,23 @@ const parameters = (f: Facts, g: string): string[] => { const o: string[] = []; 
 export const keyOf = (key: string): [string, string | null] => { const i = key.indexOf('<'); return i < 0 ? [key, null] : [key.slice(0, i), key.slice(i + 1)] }
 export const reference = (f: Facts, key: string): Value => { const [g] = keyOf(key); return g[0] === '=' ? con('Reference', '', vStr('equal'), vStr(''), vStr(key), vList([vStr('a'), vStr('b')])) : con('Reference', '', vStr(short(g)), vStr(f.title(g) ?? ''), vStr(key), vList(parameters(f, g).map(vStr))) }
 /** What a piece of output is made of: text, a reference to a definition by its name, or the fact that the text comes from. */
-export type Item = string | { r: string } | { t: string }
+export type Item = string | { r: string } | { t: string } | Mark
+/** Only in binary files (src/binary.ts): a number that depends on the layout, the section for what follows, padding, and the end of a length. */
+export type Mark = { n: string; r?: string; at?: number; add: number } | { s: number } | { p: 1 } | { e: 1 }
 /** Text that was written down, as items. */
 export const items = (t: Term): Item[] => t.t === 'Str' ? t.v ? [t.v] : [] : t.t === 'Later' ? [{ t: t.k }] : t.xs.flatMap(items)
 export function chunk(v: Value): Item[] {
-  const all = settle(settle(v).as[0]).xs.map(settle).flatMap((p: Value): Item[] => p.c === 'text' ? items(freeze(p.as[0])) : [{ r: settle(settle(p.as[0]).as[2]).s }])
+  const all = settle(settle(v).as[0]).xs.map(settle).flatMap((p: Value): Item[] => {
+    const of = (i: number) => settle(p.as[i]), key = (r: Value) => settle(settle(r).as[2]).s
+    switch (p.c) {
+      case 'text': return items(freeze(p.as[0]))
+      case 'reference': return [{ r: key(p.as[0]) }]
+      case 'number': { const n = of(0), d = n.as.map(settle), add = Number(of(1).n); return [{ n: n.c, add, ...(n.c === 'index' || n.c === 'address' ? { r: key(d[0]) } : {}), ...(n.c === 'address' ? { at: Number(d[1].n) } : n.c === 'size' ? { at: Number(d[0].n) } : {}) }] }
+      case 'section': return [{ s: Number(of(0).n) }]
+      case 'padding': return [{ p: 1 }]
+      default: return [{ e: 1 }]
+    }
+  })
   return all.reduce((o: Item[], p: Item) => { const l = o.at(-1); if (typeof p === 'string' && typeof l === 'string') o[o.length - 1] = l + p; else o.push(p); return o }, [])
 }
 
@@ -97,7 +109,8 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
   const run = (t: Term, env: Env): Value => ev(t, { vs: env.xs.map(x => x.k === 'known' ? x.v : unit), cx: null })
   /** Works something out now, if it comes to a plain value. What fails is left to fail when the program gets there. */
   const now = (t: Term, env: Env, want: Value | null): X | null => {
-    try { const v = run(t, env); return holdsPlaces(v) ? null : known(v, want) } catch (e) { if (e instanceof RunProblem && !e.errs) return null; throw e }
+    const was = steps.left; steps.left = Math.min(was, 10_000)                   // a loop that goes on for long is for the program to run
+    try { const v = run(t, env); return holdsPlaces(v) ? null : known(v, want) } catch (e) { if (e instanceof RunProblem && !e.errs) return null; throw e } finally { steps.left = was }
   }
 
   // ---- nodes
@@ -133,7 +146,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
         if (v.v === 'Lam') return v.top ? node(at, x.ty, 'use', ref(v.g)) : toNode(opened(v, x.ty, at)!, at)
         if (v.v === 'Con' || v.v === 'Tup') { const xs: Value[] = v.as ?? v.xs, ts = partTypes(x.ty, v.c ?? '', xs.map(y => known(y, null))); return data(at, x.ty, v.d ?? '', v.c ?? '', xs.map((y, i) => known(y, ts[i]))) }
         if (v.v === 'List') return data(at, x.ty, '', 'list', v.xs.map((y: Value) => known(y, elem(x.ty))))
-        if (['PT', 'Data', 'DataF', 'Sort', 'Pi', 'TupT', 'Prim'].includes(v.v)) return node(at, UNIT, 'unit')             // a type is nothing when the program runs
+        if (['Key', 'PT', 'Data', 'DataF', 'Sort', 'Pi', 'TupT', 'Prim'].includes(v.v)) return node(at, UNIT, 'unit')             // a type, or the name of a context, is nothing when the program runs
         throw new RunProblem('this value only exists while compiling, so the target can\'t be given it', at)
       }
       case 'block': {
@@ -232,7 +245,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     }
     const r = T ?? want
     if (t.t === 'Emit' && t.d !== op && !t.m) { const d = go(t.op, { xs: as, cx }, at, null); throw new RunProblem(`this uses an instruction from ${from(d.k === 'known' ? settle(d.v).d : t.d)}, but the target only knows ${from(op)}`, at) }
-    if (t.t === 'Emit' && t.d === op || ts.some(T => isFunction(norm(T))) || as.some(a => a.k === 'block' || a.k === 'leave' || a.k === 'place')) return expand(t, { xs: [], cx }, as, at, r)
+    if (t.t === 'Emit' && t.d === op || ts.some(T => isFunction(norm(T))) || as.some(a => holdsBlock(a) || a.k === 'leave' || a.k === 'place')) return expand(t, { xs: [], cx }, as, at, r)
     return call(g, as, ts, r, at)
   }
 
@@ -269,7 +282,7 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
       return given(node(here, ty, 'match', toNode(s, at), vList(all)), ty, pre)
     }
     // Patterns inside patterns: each case is tried in turn, and the one that fits leaves with its value.
-    const l = local('', ty), steps: Value[] = []
+    const l = local('', ty), tries: Value[] = []
     const attempt = (p: any, x: X, then: () => Value): Value => {
       if (!p.s || may(p, x) === true) return then()
       if (may(p, x) === false) return node(at, UNIT, 'unit')
@@ -284,10 +297,10 @@ export function reflect(c: Compiler, key: string, { op, knows }: Target): Value 
     for (const a of arms) {
       skip = local('', UNIT); const S = s
       const tried = attempt(a.p, S, () => node(at, UNIT, 'leave', l, body(a, binds(a.p, S, []))))
-      steps.push(hasOr(a.p) ? node(at, UNIT, 'exit', skip, tried) : tried)
+      tries.push(hasOr(a.p) ? node(at, UNIT, 'exit', skip, tried) : tried)
     }
-    l.ty = ty; if (may(arms.at(-1).p, s) !== true) steps.push(node(at, { v: 'PT', p: '#Never', as: [] }, 'primitive', vStr('fail'), vList([node(at, TEXT, 'text', vStr('no case fits this value'))])))
-    return given(node(here, ty, 'exit', l, ending(steps.slice(0, -1), steps.at(-1)!, at)), ty, pre)
+    l.ty = ty; if (may(arms.at(-1).p, s) !== true) tries.push(node(at, { v: 'PT', p: '#Never', as: [] }, 'primitive', vStr('fail'), vList([node(at, TEXT, 'text', vStr('no case fits this value'))])))
+    return given(node(here, ty, 'exit', l, ending(tries.slice(0, -1), tries.at(-1)!, at)), ty, pre)
   }
   const hasOr = (p: any): boolean => p.s?.k === 'or' || !!p.s?.ps?.some(hasOr)
   /** Does a case use the value it looks at, or what is in it? */
@@ -462,13 +475,12 @@ export function shape(c: Compiler, ty: Value | null): Value {
     const T = ty && whnf(ty), s = (k: string, ...as: Value[]) => con('Shape', k, ...as)
     if (!T) return s('other', vStr('_'))
     if (T.v === 'TupT') return T.fs.length ? s('tuple', vInt(T.fs.length)) : s('unit')
-    if (T.v === 'PT') return T.p === '#Integer' ? s('integer') : T.p === '#Text' ? s('text') : T.p === '#Never' ? s('never') : T.p === '#List' ? s('list', shape(c, T.as[0])) : T.p === '#Mut' ? s('mut', shape(c, T.as[0])) : s('other', vStr(show(quote(0, T))))
+    if (T.v === 'PT') return T.p === '#Integer' ? s('integer') : T.p === '#Text' ? s('text') : T.p === '#Never' ? s('never') : T.p === '#Context' ? s('unit') : T.p === '#List' ? s('list', shape(c, T.as[0])) : T.p === '#Mut' ? s('mut', shape(c, T.as[0])) : s('other', vStr(show(quote(0, T))))
     if (T.v === 'Pi') return s('function')
     if (T.v === 'Sort') return s('unit')
     if (T.v !== 'Data') return s('other', vStr('_'))
     const d = c.want('data', T.id)
     if (d.sort === 0) return s('unit')
-    return d.kind === 'struct' ? s('struct', vStr(short(T.id))) : d.kind === 'enum' ? s('cases', vStr(short(T.id)), vBool(d.cases.every((k: any) => k.ty.t !== 'Pi'))) : s('other', vStr(short(T.id)))
+    return d.kind === 'struct' ? s('struct', vStr(short(T.id))) : d.kind === 'enum' ? s('cases', vStr(short(T.id)), vList(d.cases.map((k: any) => vStr(k.n))), vBool(d.cases.every((k: any) => k.ty.t !== 'Pi'))) : s('other', vStr(short(T.id)))
   })
 }
-void apply; void enter
