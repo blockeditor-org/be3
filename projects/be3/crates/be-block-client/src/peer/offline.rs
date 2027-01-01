@@ -591,13 +591,13 @@ impl<S: ObjectStore> Peer<S> {
         let mut batch = self.refs.batch();
         let summary = self.record_creation(&mut batch, &creation);
         batch.push(vec![Op::Create(creation.clone())]);
+        self.keep_made_log(&mut batch, &creation);
+        made.hold();
         if let Err(error) = batch.write() {
-            made.hold();
             // The batch's own error says why, whether or not the disk takes this.
             let _ = self.forget_made(&creation);
             return Err(error.into());
         }
-        made.kept()?;
         self.settle_locally()?;
         Ok(summary)
     }

@@ -152,9 +152,16 @@ impl<'a, S: ObjectStore> Places<'a, S> {
         Ok(match apart {
             Place::Stays(Lies::Elsewhere) => Place::Same,
             Place::Stays(Lies::TrashedHere) if here == BlockParent::Block(self.own[0]) => {
-                match self.listed_first().await?.contains(&block) {
-                    true => Place::Unlisted,
-                    false => apart,
+                if !self.listed_first().await?.contains(&block) {
+                    return Ok(apart);
+                }
+                let files = lies.block().and_then(|files| self.there.get(&files));
+                match files {
+                    Some(files) if self.to.content_references(files).await?.contains(&block) => {
+                        Place::Unlisted
+                    }
+                    // That waits to be sent.
+                    _ => Place::Same,
                 }
             }
             Place::Stays(Lies::TrashedHere) if brought => Place::LetGo,

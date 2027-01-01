@@ -57,7 +57,11 @@ fn what_was_moved_on_one_side_lies_there_on_both_after_an_attach() {
             .map(|apart| (apart.name.clone().unwrap_or_default(), apart.lies))
             .collect();
         let told = rows(&survey);
-        accounts.attach().await;
+        let attached = accounts.attach_as(&survey.rows).await;
+        attached.expect("it is attached");
+        // Nothing goes twice, whether it was sent yet or not.
+        assert_eq!(rows(&accounts.survey().await), []);
+        accounts.send().await;
         assert_eq!(rows(&accounts.survey().await), []);
         (told, apart, my_files(&accounts.online))
     });

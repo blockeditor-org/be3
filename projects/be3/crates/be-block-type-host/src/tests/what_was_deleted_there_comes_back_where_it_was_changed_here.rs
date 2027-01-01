@@ -49,7 +49,11 @@ fn what_was_deleted_there_comes_back_where_it_was_changed_here() {
             .map(|apart| (apart.block, apart.lies))
             .collect();
         let told = rows(&survey);
-        accounts.attach().await;
+        let attached = accounts.attach_as(&survey.rows).await;
+        attached.expect("it is attached");
+        // Nothing goes twice, whether it was sent yet or not.
+        assert_eq!(rows(&accounts.survey().await), []);
+        accounts.send().await;
         assert_eq!(rows(&accounts.survey().await), []);
         let online = &accounts.online;
         (told, apart, [my_files(online), unfiled(online)])
