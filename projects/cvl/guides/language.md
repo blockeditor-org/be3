@@ -1,7 +1,8 @@
 # The language
 
-projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game compiled by
-`dice-js.cvl` and `dice-rules.cvl` from the instructions in `dice.cvl`.
+projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game and a web
+page in one file. The game's words are in `dice.cvl` and its compilers in `dice-js.cvl` and `dice-rules.cvl`; the
+page's words and compiler are in `page.cvl`.
 
 ## Syntax
 
@@ -73,5 +74,23 @@ order or stay in a `.fixed` one. Functions that take blocks, and those that are 
 before the target sees them; other calls stay calls. `error(node, "...")` reports a mistake at the code the node came
 from.
 
-`build := (output("out/x.js", target, main))` names what `cvl build` writes. An output stays inside the directory of
-the file that asks for it.
+## Building
+
+A program exports `build`, a function that runs while compiling and returns the folder to write:
+
+```lang
+build := (arguments: List(Text)) Folder :: Folder((
+  File("index.html", html("Pig").compile(page))
+  File("rules.md", rulebook("Pig").compile(main))
+  File("play.js", javascript.compile(main))
+))
+```
+
+- `target.compile(start)` is the content of a file: `start` and everything it uses, compiled by the target. `start` is
+  a function defined at the top of a file. Text is a content too. A path may name folders, folders add up with `+`, and
+  `folder.inside("web")` puts one in another.
+- A target is a value, so it can be made by a function, as `rulebook("Pig")` is.
+- One file can use several languages, as projects/cvl/examples/pig.cvl does: each definition is in the language of the
+  words it uses, and only the targets of that language can compile it. When two have the same word, import one whole:
+  `std := #import("std")`, then `std.if(...)`.
+- `arguments` are the texts after the file in `cvl build FILE TEXT...`.

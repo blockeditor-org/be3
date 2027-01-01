@@ -1,6 +1,7 @@
 // Puts pieces into a file and patches them in place. Text and binary formats differ only in their padding and order.
 import fs from 'node:fs'
 import path from 'node:path'
+import { RunProblem } from './core.ts'
 import { hash } from './store.ts'
 
 export type Piece = { key: string; chunk: (string | { r: string })[] }
@@ -8,11 +9,12 @@ export type Slot = { key: string | null; off: number; cap: number; len: number; 
 export type State = { slots: Slot[]; names: Record<string, number>; next: number; size: number; mtime: number }
 export type Write = { off: number; bytes: Buffer }
 
-const room = (n: number) => n + (n >> 2) + 16
+const roomy = (n: number) => n + (n >> 2) + 16
 const width = 6
 
 export function link(file: string, old: State | null, pieces: Piece[], padding: string, fixed: boolean): { state: State; writes: Write[]; moved: number } {
-  const pad = Buffer.from(padding); if (pad.length !== 1) throw new Error('the padding has to be one byte')
+  const pad = Buffer.from(padding), room = pad.length ? roomy : (n: number) => n                // with no padding, a file is written tightly
+  if (pad.length > 1) throw new RunProblem('the padding has to be one byte')
   const st = fs.statSync(file, { throwIfNoEntry: false })
   if (old && (!st || st.size !== old.size || st.mtimeMs !== old.mtime)) old = null             // someone else changed the file
   const names: Record<string, number> = {}, want = new Map(pieces.map(p => [p.key, p])); let next = old?.next ?? 1, moved = 0
@@ -25,7 +27,7 @@ export function link(file: string, old: State | null, pieces: Piece[], padding: 
     slots = []; put.clear(); let off = 0
     for (const p of pieces) { const b = text(p), s = { key: p.key, off, cap: room(b.length), len: b.length, hash: hash(b.toString()) }; slots.push(s); put.set(s, b); off += s.cap }
   }
-  if (!old) fresh()
+  if (!old || !pad.length) fresh()
   else if (!fixed) {
     // A piece that has outgrown its slot gets a new name, so everything that mentions it is written again.
     for (const p of pieces) { const s = at.get(p.key), n = text(p).length; if (s && n > s.cap) { s.key = null; at.delete(p.key); names[p.key] = next++; moved++ } }

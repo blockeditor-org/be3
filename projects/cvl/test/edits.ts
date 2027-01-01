@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
-import { outputs, recover, write } from '../src/build.ts'
+import { outputs, recover, sweep, write } from '../src/build.ts'
 import { differences, open } from '../src/cli.ts'
 import { RunProblem } from '../src/core.ts'
 import type { Compiler } from '../src/facts.ts'
@@ -13,7 +13,7 @@ import { plain } from '../src/link.ts'
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'runtime.js'] : [which + '.cvl']
+const from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'runtime.js'] : [which + '.cvl']
 for (const f of files) fs.copyFileSync(path.join(from, f), path.join(dir, f))
 const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0])
 let count = 0
@@ -29,24 +29,30 @@ const edits: Record<string, (s: string, f: string) => string> = {
   moveDefinition: s => { const p = s.split(/\n(?=\w[^\n]*:)/); if (p.length < 3) return s; const [x] = p.splice(1 + random(p.length - 1), 1); p.splice(1 + random(p.length), 0, x.endsWith('\n') ? x : x + '\n'); return p.join('\n') },
   add: (s, f) => f !== 'pig.cvl' ? s : (n => s.replace(/\n {4}takeTurn\(\)/, `\n    takeTurn()\n    extra${n}()`) + `\nextra${n} "do extra thing ${n}" := () {\n${'  score += 1\n'.repeat(1 + random(6))}}\n`)(++count),
   grow: (s, f) => f !== 'pig.cvl' ? s : s.replace(/\n {2}turnTotal = 0/, '\n  turnTotal = 0' + '\n  score += 0'.repeat(random(12))),
+  title: (s, f) => f !== 'pig.cvl' ? s : s.replace(/html\("\w+"\)/, () => `html("Pig${random(50)}")`),
+  file: (s, f) => f !== 'pig.cvl' ? s : / {4}File\("play\.js"/.test(s) ? s.replace(/ {4}File\("play\.js"/, '    File("web/play.js"') : s.replace('File("web/play.js"', 'File("play.js"'),
   circle: (s, f) => f !== 'pig.cvl' ? s : s.includes('ping :=') ? s.replace(/\nping := [^]*?\n}\n/, '\n') : s + '\nping := () {\n  pong()\n}\n\npong := () {\n  ping()\n}\n',
   compiler: (s, f) => f !== 'dice-js.cvl' ? s : s.replace(/ >= \\\(| > \\\(/, m => m === ' >= \\(' ? ' > \\(' : ' >= \\('),
 }
 const last: Record<string, string> = {}; let good = 0, wrong = 0, bytes = 0, sizes = 0, ms = 0, redone = 0, facts = 0, played = 0
 const total = Number(process.argv[3] ?? 60)
 for (let e = 0; e < total; e++) {
-  const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.slice(0, 4)), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
+  const broken = Object.keys(last), f = broken.length ? broken[0] : pick(files.filter(f => f.endsWith('.cvl'))), kind = broken.length ? 'undo' : pick(Object.keys(edits)), was = read(f)
   if (kind === 'undo') { fs.writeFileSync(path.join(dir, f), last[f]); delete last[f] } else fs.writeFileSync(path.join(dir, f), edits[kind](was, f))
   const t = performance.now(), a = open(main); recover(a.c)
-  const all = (c: Compiler, mod: string) => { if (which !== 'pig') return { outs: [], errs: [] }; try { return outputs(c, mod) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
+  const all = (c: Compiler, mod: string) => { if (which !== 'pig') return { outs: [], errs: [] }; try { return outputs(c, mod, []) } catch (x) { if (x instanceof RunProblem) return { outs: [], errs: [{ g: mod + '#build', id: 0, message: x.message, notes: [] }] }; throw x } }
   const errs = a.c.problems(a.mod), built = errs.length ? null : all(a.c, a.mod)
-  if (built && !built.errs.length) { const w = write(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
+  if (built && !built.errs.length) { const w = write(a.c, built.outs); sweep(a.c, built.outs); bytes += w.reduce((n, x) => n + x.bytes, 0); sizes += w.reduce((n, x) => n + x.size, 0); good++ } else a.c.store.save()
   ms += performance.now() - t; redone += a.c.store.ran.length
   const b = open(main, true), errs2 = b.c.problems(b.mod), built2 = errs2.length ? null : all(b.c, b.mod); facts += b.c.store.facts.size
   const bad = differences(a.c, b.c); let silent = false
   const text = (es: any[] | undefined) => JSON.stringify(es ?? null)
   if (text(errs) !== text(errs2)) bad.push('mistakes')
   if (text(built?.errs) !== text(built2?.errs)) bad.push('target mistakes')
+  if (built?.outs.length && !built.errs.length) {
+    const there = fs.readdirSync(path.join(dir, 'out'), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => path.relative(dir, path.join(f.parentPath, f.name))).sort()
+    if (there.join() !== built.outs.map(o => o.path).sort().join()) bad.push(`out holds ${there}`)
+  }
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
     if (plain(o.pieces, o.fixed) !== plain(built2!.outs[i].pieces, o.fixed)) bad.push(o.path)
     const link = a.c.store.meta('link ' + o.path), file = fs.readFileSync(path.join(dir, o.path)), name = (r: string) => o.fixed ? String(link.names[r]) : 'f_' + String(link.names[r]).padStart(6, '0')

@@ -10,8 +10,8 @@ Guides:
 - projects/cvl/plans/the_rest_of_the_language.md: what isn't built yet, and in which order
 
 Commands:
-- `./scripts/buck run //projects/cvl:cvl -- check projects/cvl/examples/proofs.cvl`: looks for mistakes. `run FILE` runs its `main` while compiling, `build FILE` updates the outputs its `build` asks for (`--why` lists what was redone, `--release` leaves out the padding), `audit FILE` compares the stored build with one from nothing, and `fmt FILE...` sets the indentation. Without buck2, `node projects/cvl/src/main.ts` is the same, with Node 22.13 or later.
-- `./scripts/test cvl::`: its tests, or one, such as `./scripts/test cvl::mistakes`.
+- `./scripts/buck run //projects/cvl:cvl -- check projects/cvl/examples/proofs.cvl`: looks for mistakes. `run FILE` runs its `main` while compiling, `build FILE [TEXT...]` writes the folder its `build` returns into `out` beside it (`--why` lists what was redone, `--release` leaves out the padding), `audit FILE` compares the stored build with one from nothing, and `fmt FILE...` sets the indentation. Without buck2, `node projects/cvl/src/main.ts` is the same, with Node 22.13 or later.
+- `./scripts/test cvl::`: its tests, long random edits too, or one, such as `./scripts/test cvl::mistakes`. `./scripts/verify` runs the short ones and `./scripts/verify --thorough` the rest.
 - `node projects/cvl/test/scale.ts 1000`: how long an edit takes in a project of 1000 functions.
 
 Design principles:

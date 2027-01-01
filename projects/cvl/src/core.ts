@@ -36,7 +36,7 @@ export const vInt = (n: bigint | number): Value => ({ v: 'Int', n: BigInt(n) })
 export const vStr = (s: string): Value => ({ v: 'Str', s })
 export const vList = (xs: Value[]): Value => ({ v: 'List', xs })
 export const unit: Value = { v: 'Tup', xs: [] }
-const TYPES = new Set(['#Integer', '#Text', '#List', '#Mut', '#Context', '#Never'])
+const TYPES = new Set(['#Integer', '#Text', '#List', '#Mut', '#Context', '#Never', '#Compiled'])
 
 export function ev(t: Term, e: Env): Value {
   switch (t.t) {

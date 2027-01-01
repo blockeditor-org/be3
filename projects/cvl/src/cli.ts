@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { apply, RunProblem, world } from './core.ts'
 import { Poison } from './elab.ts'
-import { outputs, recover, release, write, type Output } from './build.ts'
+import { outputs, recover, release, sweep, write, type Output } from './build.ts'
 import { Compiler, type Report } from './facts.ts'
 import { plain } from './link.ts'
 import { printed } from './prims.ts'
@@ -18,8 +18,8 @@ export function open(file: string, memory = false): { c: Compiler; mod: string }
 }
 const HELP = `cvl check FILE             look for mistakes
 cvl run FILE               run \`main\` while compiling
-cvl build FILE             update what \`build\` asks for (--release: no padding, --why: say what was redone)
-cvl audit FILE             compare what is stored with a build from nothing
+cvl build FILE [TEXT...]   write the folder \`build\` returns into out, given the texts (--release: no padding, --why: say what was redone)
+cvl audit FILE [TEXT...]   compare what is stored with a build from nothing
 cvl fmt FILE...            set the indentation`
 function fmt(file: string): boolean {
   const t = fs.readFileSync(file, 'utf8')
@@ -29,10 +29,10 @@ function fmt(file: string): boolean {
 }
 export function command(args: string[]): number {
   const t0 = performance.now(), flags = new Set(args.filter(a => a.startsWith('--'))), [cmd, ...files] = args.filter(a => !a.startsWith('--'))
-  if (!['check', 'run', 'build', 'audit', 'fmt'].includes(cmd) || !files.length || (cmd !== 'fmt' && files.length > 1)) { console.log(HELP); return 1 }
-  const lost = files.filter(f => !fs.existsSync(f)); if (lost.length) { for (const f of lost) console.log(`there is no file ${f}`); return 1 }
+  if (!['check', 'run', 'build', 'audit', 'fmt'].includes(cmd) || !files.length || (['check', 'run'].includes(cmd) && files.length > 1)) { console.log(HELP); return 1 }
+  const lost = (cmd === 'fmt' ? files : files.slice(0, 1)).filter(f => !fs.existsSync(f)); if (lost.length) { for (const f of lost) console.log(`there is no file ${f}`); return 1 }
   if (cmd === 'fmt') return files.map(fmt).includes(false) ? 1 : 0
-  const [file] = files
+  const [file, ...given] = files
   const { c, mod } = open(file)
   try {
     if (recover(c)) console.log('Finished a build that was interrupted')
@@ -41,12 +41,13 @@ export function command(args: string[]): number {
     if (cmd === 'check') console.log('No mistakes')
     if (cmd === 'run') { if (!c.store.get('look', mod + '#main')) { console.log('there is no `main`'); return 1 } try { c.run(() => apply(world.value(mod + '#main'), [])) } finally { for (const p of printed) console.log(p) } }
     if (cmd === 'build' || cmd === 'audit') {
-      const { outs, errs } = outputs(c, mod)
+      const { outs, errs } = outputs(c, mod, given)
       if (show(errs)) { c.store.save(); return 1 }
-      if (cmd === 'audit') { const d = audit(file, c, outs); console.log(d.length ? `${d.length} differ:\n  ${d.join('\n  ')}` : 'Same as a build from nothing'); return d.length ? 1 : 0 }
+      if (cmd === 'audit') { const d = audit(file, c, outs, given); console.log(d.length ? `${d.length} differ:\n  ${d.join('\n  ')}` : 'Same as a build from nothing'); return d.length ? 1 : 0 }
       const ran = c.store.ran.length, redone = (k: string) => c.store.ran.filter(r => r.startsWith(k + ' ')).length
       if (flags.has('--release')) { release(c, outs); c.store.save(); for (const o of outs) console.log(`${o.path}: written without padding`) }
       else for (const w of write(c, outs, flags.has('--crash-before') ? 1 : flags.has('--crash-during') ? 2 : 0)) console.log(`${w.path}: ${w.bytes ? `${w.bytes} of ${w.size} bytes written in ${w.places} place${w.places === 1 ? '' : 's'}${w.moved ? `, ${w.moved} moved` : ''}` : 'unchanged'}`)
+      for (const s of sweep(c, outs)) console.log(s.kept ? `${s.path}: not part of the build any more, but kept because someone changed it` : `${s.path}: removed`)
       console.log(`${redone('body')} definitions checked, ${redone('unit')} pieces compiled, ${ran} facts redone, ${(performance.now() - t0).toFixed(0)} ms`)
       if (flags.has('--why')) for (const r of c.store.ran) console.log('  ' + r)
     }
@@ -58,8 +59,8 @@ export function command(args: string[]): number {
   } finally { c.store.close() }
 }
 /** Rebuilds everything in memory and lists each fact and output that isn't the same. */
-export function audit(file: string, c: Compiler, outs: Output[]): string[] {
-  const x = open(file, true); x.c.problems(x.mod); const fresh = outputs(x.c, x.mod), bad = differences(c, x.c)
+export function audit(file: string, c: Compiler, outs: Output[], given: string[]): string[] {
+  const x = open(file, true); x.c.problems(x.mod); const fresh = outputs(x.c, x.mod, given), bad = differences(c, x.c)
   outs.forEach((o, i) => { if (plain(o.pieces, o.fixed) !== plain(fresh.outs[i].pieces, o.fixed)) bad.push(o.path) })
   x.c.store.close(); return bad
 }

@@ -5,24 +5,38 @@ import type { Compiler, Report } from './facts.ts'
 import { apply, link, plain, type Piece, type State, type Write } from './link.ts'
 
 export type Output = { path: string; pieces: Piece[]; padding: string; fixed: boolean }
-/** Works out every piece of every output that `build` asks for. */
-export function outputs(c: Compiler, mod: string): { outs: Output[]; errs: Report[] } {
-  const g = mod + '#build'; if (!c.store.get('look', g)) throw new RunProblem('there is no `build`')
-  const b = c.want('body', g).tm, outs: Output[] = [], errs: Report[] = []
-  for (const t of b.t === 'Tup' ? b.xs : [b]) {
-    if (t.t !== 'App' || t.f.g !== 'std/target#output') throw new RunProblem('`build` has to be one or more output(...)')
-    const [, , p, target, main] = t.as
-    if (p.t !== 'Str' || target.t !== 'Glob' || main.t !== 'Glob') throw new RunProblem('name the file, the target and the start of an output directly')
-    const inside = path.relative(c.root, path.resolve(c.root, p.v))
-    if (path.isAbsolute(p.v) || !inside || inside.startsWith('..')) throw new RunProblem(`an output has to stay inside the project, but this one goes to ${p.v}`)
-    if (outs.some(o => path.resolve(c.root, o.path) === path.resolve(c.root, p.v))) throw new RunProblem(`two outputs go to ${p.v}`)
-    const layout = c.run(() => c.layout(target.g)), pieces: Piece[] = [], seen = new Set<string>()
-    const add = (key: string, name = key) => { const u = c.store.get('unit', target.g + '|' + key); if (u.err) { if (!u.err.poison) errs.push(u.err) } else pieces.push({ key: name, chunk: u.chunk }); return u.err ? [] : u.chunk.filter((x: any) => x.r).map((x: any) => x.r) }
-    add('^first'); const todo = [main.g]
-    for (let i = 0; i < todo.length; i++) { if (seen.has(todo[i])) continue; seen.add(todo[i]); todo.push(...add(todo[i])) }
-    add('^last ' + main.g, '^last'); outs.push({ path: p.v, pieces, ...layout })
+/** Every file `build` returns, in pieces. They go in `out`, beside the file being built. */
+export function outputs(c: Compiler, mod: string, args: string[]): { outs: Output[]; errs: Report[] } {
+  if (!c.store.get('look', mod + '#build')) throw new RunProblem('there is no `build`')
+  const folder = c.store.get('folder', mod + '|' + JSON.stringify(args)), outs: Output[] = [], errs: Report[] = [], paths = new Set<string>()
+  if (folder.err?.poison) throw new RunProblem('`build` depends on something with a mistake')
+  if (folder.err) return { outs, errs: [folder.err] }
+  for (const [k, t] of Object.entries(folder.made)) c.made.set(k, t)
+  for (const f of folder.files) {
+    if (!f.path || path.posix.isAbsolute(f.path) || path.posix.normalize(f.path) !== f.path || /^\.\.?(\/|$)|\/$|\\/.test(f.path)) throw new RunProblem(`"${f.path}" isn't the path of a file in a folder`)
+    for (let p = f.path; p !== '.'; p = path.posix.dirname(p)) if (paths.has(p)) throw new RunProblem(p === f.path ? `two files are called ${p}` : `${p} is both a file and a folder`)
+    if ([...paths].some(p => p.startsWith(f.path + '/'))) throw new RunProblem(`${f.path} is both a file and a folder`)
+    paths.add(f.path); const out = path.posix.join('out', f.path)
+    if (f.text !== undefined) { outs.push({ path: out, pieces: [{ key: '^first', chunk: [f.text] }], padding: '', fixed: true }); continue }
+    const refs = (chunk: any[]) => chunk.flatMap(x => x.r ? [x.r] : []), seen = new Set<string>(), todo = [f.main, ...refs(f.first), ...refs(f.last)], pieces: Piece[] = [{ key: '^first', chunk: f.first }]
+    for (const g of todo) {
+      if (seen.has(g)) continue; seen.add(g)
+      const u = c.store.get('unit', [f.unit, f.op, g].join('|'))
+      if (!u.err) { pieces.push({ key: g, chunk: u.chunk }); todo.push(...refs(u.chunk)) } else if (!u.err.poison) errs.push({ ...u.err, notes: [...u.err.notes, `found while compiling ${f.path}`] })
+    }
+    pieces.push({ key: '^last', chunk: f.last }); outs.push({ path: out, pieces, padding: f.padding, fixed: f.fixed })
   }
   return { outs, errs }
+}
+/** Removes what an earlier build wrote and this one doesn't have, unless someone else changed it since. */
+export function sweep(c: Compiler, outs: Output[]): { path: string; kept: boolean }[] {
+  const now = outs.map(o => o.path), old: string[] = c.store.meta('outputs') ?? [], gone = old.filter(p => !now.includes(p)).map(p => {
+    const file = path.resolve(c.root, p), st = fs.statSync(file, { throwIfNoEntry: false }), was = c.store.meta('link ' + p), ours = !!st && !!was && st.size === was.size && st.mtimeMs === was.mtime
+    if (ours) { fs.unlinkSync(file); for (let d = path.dirname(file); d !== c.root && !fs.readdirSync(d).length; d = path.dirname(d)) fs.rmdirSync(d) }
+    return { path: p, kept: !!st && !ours }
+  })
+  c.store.save(() => c.store.set('outputs', now))
+  return gone
 }
 export type Written = { path: string; bytes: number; places: number; size: number; moved: number }
 /** Patches the outputs. The plan is stored before anything is written, so an interrupted build can be finished later. */
@@ -34,6 +48,7 @@ export function write(c: Compiler, outs: Output[], crash = 0): Written[] {
   }
   const busy = plans.filter(p => p.writes.length)
   c.store.save(() => {
+    c.store.set('outputs', [...new Set([...(c.store.meta('outputs') ?? []), ...outs.map(o => o.path)])])
     if (busy.length) c.store.set('journal', busy.map(p => ({ file: p.file, path: p.path, state: p.state, writes: p.writes.map(w => [w.off, w.bytes.toString('base64')]) })))
   })
   if (crash === 1) process.exit(9)

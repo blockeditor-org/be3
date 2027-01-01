@@ -1,3 +1,4 @@
+load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH")
 load("@root//projects/monorepo/buck/dev:verify.bzl", "fixer", "package_fix")
 load("@root//projects/monorepo/buck/node:defs.bzl", "node_binary", "node_test")
 
@@ -29,17 +30,23 @@ package_fix(
     globs = ["lib/**/*.cvl", "examples/*.cvl"],
 )
 
-# Every test, by its name, to its file in test/ and what it is run with: the random edits
+# Every test, by its name, to its file in test/ and what it is run with. The random edits
 # (test/edits.ts) take a seed, how many edits to make and the example to make them in.
 TESTS = {
-    "edits-basics": ("edits", ["1", "150", "basics"]),
-    "edits-pig-1": ("edits", ["1", "150", "pig"]),
-    "edits-pig-2": ("edits", ["2", "150", "pig"]),
-    "edits-pig-3": ("edits", ["3", "150", "pig"]),
-    "edits-proofs": ("edits", ["1", "150", "proofs"]),
+    "edits": ("edits", ["1", "40", "pig"]),
     "examples": ("examples", []),
     "format": ("format", []),
     "mistakes": ("mistakes", []),
+}
+
+# Longer runs of the random edits, which ./scripts/verify leaves to ./scripts/verify --thorough:
+# each costs more CPU than every test above together, and any change to the compiler reruns it.
+THOROUGH_TESTS = {
+    "edits-basics": ("edits", ["2", "500", "basics"]),
+    "edits-pig-2": ("edits", ["2", "500", "pig"]),
+    "edits-pig-3": ("edits", ["3", "500", "pig"]),
+    "edits-pig-4": ("edits", ["4", "500", "pig"]),
+    "edits-proofs": ("edits", ["2", "500", "proofs"]),
 }
 
 [
@@ -47,8 +54,9 @@ TESTS = {
         name = name,
         args = args,
         flags = FLAGS,
+        labels = [THOROUGH] if name in THOROUGH_TESTS else [],
         main = "test/{}.ts".format(file),
         srcs = COMPILER + glob(["examples/*"]) + ["test/{}.ts".format(file)],
     )
-    for name, (file, args) in TESTS.items()
+    for name, (file, args) in (TESTS | THOROUGH_TESTS).items()
 ]
