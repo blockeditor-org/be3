@@ -7,7 +7,6 @@ mod ci;
 mod deploy;
 #[cfg(unix)]
 mod icons;
-mod previews;
 mod rasterize;
 #[cfg(unix)]
 mod stress;
@@ -29,7 +28,6 @@ pub fn run() -> ExitCode {
         "icons" => icons::main(rest),
         "deploy" => deploy::main(rest),
         "switch-build-server" => switch::main(rest),
-        #[cfg(unix)]
         #[cfg(unix)]
         "stress" => stress::main(rest),
         _ => {

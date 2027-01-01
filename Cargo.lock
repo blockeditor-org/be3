@@ -3511,7 +3511,6 @@ dependencies = [
  "be-lib-sha256",
  "be-tool-fix-rust",
  "be-tool-paint-compare",
- "be-tool-paint-review-manifest",
  "be-tool-run-test",
  "be-tool-storage",
  "beui-html",
@@ -3545,41 +3544,6 @@ version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
  "beui-paint-snapshot",
-]
-
-[[package]]
-name = "be-tool-paint-review"
-version = "0.1.0"
-dependencies = [
- "be-sdk-test",
- "be-tool-paint-review-manifest",
- "beui",
- "beui-host",
-]
-
-[[package]]
-name = "be-tool-paint-review-manifest"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "be-tool-paint-review-web"
-version = "0.1.0"
-dependencies = [
- "be-lib-window-system",
- "be-tool-paint-review",
- "be-tool-paint-review-manifest",
- "be-wasm-threads",
- "beui",
- "beui-host",
- "image",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]

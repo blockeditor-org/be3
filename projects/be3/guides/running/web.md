@@ -32,8 +32,7 @@ another (`dev-workspace=URL`) opens nothing, and `automation` answers `drive` th
 behind it on http://127.0.0.1:8080 without a browser (`-- --backend HOST:PORT` moves the
 server). be-server's `--auth-origin` is `http://` and the `--addr` given, so sign in from
 http://127.0.0.1:8080, not localhost. It and every other web bundle `./scripts/buck run` serves
-(`//projects/be3/crates/beui-demo:web`, `//projects/be3/crates/beui-demo:web-html`,
-`//projects/be3/crates/be-tool-paint-review-web:web`) listen on loopback alone; `-- --addr HOST:PORT` moves
+(`//projects/be3/crates/beui-demo:web`, `//projects/be3/crates/beui-demo:web-html`) listen on loopback alone; `-- --addr HOST:PORT` moves
 them, and `-- --addr 0.0.0.0:PORT` is how to open one from another machine. A browser hands
 shared memory only to a secure page, which plain http is only on localhost, so be-host's page
 served elsewhere needs `--domain`. Caddy serves them, which binds every interface unless its

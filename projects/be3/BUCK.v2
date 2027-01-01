@@ -61,14 +61,18 @@ command_alias(
     ],
 )
 
-# The paint previews ./scripts/ci makes on a pull request (projects/be3/crates/be-tool-local's
-# `ci`): every painting it changed, drawn by the browser rasterizer, and the paint review site.
+# What CI comments on a pull request (projects/be3/crates/be-tool-local's `ci`): the lines of code it
+# adds and removes, and the paintings that flaked.
 verify_report(
-    name = "paint-previews",
+    name = "summary",
     args = ["ci"],
-    inputs = {
-        "browser-rasterizer": "//projects/be3/crates/be-tool-browser-rasterizer:release",
-        "paint-review-site": "//projects/be3/crates/be-tool-paint-review-web:web-release",
-    },
     tool = "//projects/be3/crates/be-tool-local:release",
+)
+
+# What ./scripts/factory pictures draws a task's paintings with (be-tool-local's `changed`):
+# ./scripts/buck run //projects/be3:changed
+command_alias(
+    name = "changed",
+    args = ["changed"],
+    exe = "//projects/be3/crates/be-tool-local:bin",
 )
