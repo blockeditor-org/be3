@@ -403,6 +403,7 @@ impl Factory<'_> {
                 .filter(|_| working)
                 .and_then(|name| Some(state.members.get(&name)?.session.clone()));
             let batch = state.send_back(id, why, self.now)?;
+            // The orchestrator judged the change itself, over its review.
             state.task_mut(id)?.review = None;
             Ok((batch, session))
         })?;
@@ -468,8 +469,12 @@ impl Factory<'_> {
                 "Start its branch from main's tip:\n  git fetch origin main && git switch --no-track -C {branch} origin/main"
             )
         };
+        let unless = match &task.review {
+            Some(review) if review.passed => " (not if you only rebase it)",
+            _ => "",
+        };
         Ok(format!(
-            "{}\n{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
+            "{}\n{start}\n\nWhen it is done and pushed, have it reviewed by a new subagent{unless}, with this and nothing else as its prompt:\n  Review task {} as projects/monorepo/guides/parallel_agents/reviewer.md says.\nThen: ./scripts/factory submit REPORT\n{}",
             describe(&task),
             task.id,
             update.said

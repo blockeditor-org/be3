@@ -56,13 +56,14 @@ The known flakes are projects/be3/plans/backlog.md item 60's. If one is the only
 the task touched, say so in the report and carry on. `./scripts/test` caches results, so running
 a test again proves nothing about a flake; loop it within one run.
 
-A batch that failed is not run again, so a flake can send your task back with CI's log. If your change can't have caused the failure:
+A batch that failed is not run again, so a flake can send your task back with CI's log. If your change can't
+have caused the failure:
 
-1. Unless `./scripts/factory tasks` has one for it already, add a task that fixes the flake: `./scripts/factory tasks add FILE`, a
-   sheet as that command's head explains. Give it the test, what the log says and the link to it, and that it
-   records the flake in backlog.md item 60.
-2. Rebase your branch if it conflicts with main, and hand it in again. The report says that the failure was a flake and which
-   task is for it.
+1. Unless `./scripts/factory tasks` has one for it already, add a task that fixes the flake:
+   `./scripts/factory tasks add FILE`, a sheet as the head of what `tasks` prints explains. Give it the test, what
+   the log says and the link to it, and that it records the flake in backlog.md item 60.
+2. Rebase your branch if it conflicts with main, and hand it in again. The report says that the failure was a
+   flake and which task is for it.
 
 ## The build server
 
