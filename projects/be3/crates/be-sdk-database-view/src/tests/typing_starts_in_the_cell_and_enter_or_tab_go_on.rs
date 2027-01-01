@@ -28,7 +28,11 @@ fn typing_starts_in_the_cell_and_enter_or_tab_go_on() {
 
     harness.click(cell(0, fields[0]));
     harness.key(Key::Enter, Modifiers::NONE);
-    assert_eq!(copied_text(&mut harness), ["x"], "enter alone goes down too");
+    assert_eq!(
+        copied_text(&mut harness),
+        ["x"],
+        "enter alone goes down too"
+    );
     harness.key(Key::Enter, Modifiers::SHIFT);
     assert_eq!(copied_text(&mut harness), ["new"]);
 
