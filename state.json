@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -38,25 +38,6 @@
     }
   },
   "tasks": [
-    {
-      "id": 7,
-      "title": "The files beside the pages, or beneath them on a phone",
-      "body": "Step 1 of projects/be3/plans/files_pages.md with its review's cures, and a new tab's Undo and Redo shown in the frame that shows its page. On main, without paintings.",
-      "branch": "b/files-beside-2",
-      "builder": "files",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798795346,
-      "review": {
-        "commit": "c5f6a29207abda9c7a14a3aede663287fcc6e568",
-        "passed": true,
-        "notes": "Reviewed c5f6a29207 by reading: 6bc1affbff, which passed, and one line of a web test after it, where a drag starts lower, clear of the toolbar on the canvas. What the test checks is unchanged. I built and ran nothing: the results are the coordinator's.\n\nNot blocking:\n- Of the web tests, popover, workspace, previews, paste, keyboard and tab-switches are reported to pass on the rebased branch. The other seven and the benches have not run since the rebase, though the branch changes scripts among them: what CI does not run of these stays unproven.\n- The one conflict with main is a painting, be-host-tests/snapshots/files_found_by_their_words_on_a_phone.paint, which the batch settles.\n- I read no painting as a picture. The task says \"without paintings\" and the branch carries accepted ones, as the protocol has it.\n- The bench's *.in-files now times the count in the sidebar's Folder row, so it may not compare with earlier numbers.\n- beui-demo has no example of first_page_of.\n- The bench's row_button nearly repeats row_part of be-host-tests."
-      },
-      "commit": "c5f6a29207abda9c7a14a3aede663287fcc6e568",
-      "report": "/tmp/claude-0/s/652356627969/scratchpad/report.md",
-      "returned": null
-    },
     {
       "id": 8,
       "title": "Step 3 of files_pages.md",
@@ -130,25 +111,6 @@
       },
       "commit": "a8779d7c81030c3622b2e35b48568586b4e7d581",
       "report": "Step 3 of attaching_an_account.md is done and removed from the plan, with the two faults first.\n\nFault 1: a place is kept only where attaching would make it (`lies_as_made`), else the next id, up to 32 (`PLACES`), then \"The server has no free place for these files. Use a different account.\"\nFault 2, what I chose: the waiting `Defining` keeps which local name it came from (`from: Option<DefinedIn>`, a critical field added to the frozen type). The local mark is cleared only when the server took the name, only if the name is still at that version, and only if no commit or definition of the block still waits. Comparing reads the outbox's name over the known one.\n\nLinks: a link shows and references its block whichever organization it names, if the block is here; no text is rewritten.\n\"You\": the account's block keeps each former account (`AccountBlock::former`, new frozen `FormerAccount`, `KeptContacts::former`): name, signing key, workspaces and when. This also fixed a bug: chat messages written offline were judged `Bad` after an attach, and hidden. An imported entry by an author nobody knows a key of is now `Unverified`, not `Bad`.\nWhere a workspace came from: in its Inspect dialog.\nThe page says which workspace new files go into, which workspace has the name of one there, and whose the files are that stop an attach.\nShare on a local account offers to attach it.\nFound by the new page test and fixed: the host was not told when edits were set aside, so the comparison could stay stale.\n\nRebased onto main twice, the last time after task 6, whose one menu offers Inspect on workspaces too (under More), so this task's own change to the menus is gone. Since the first review only a waiting commit or definition keeps a carried name from counting as sent, with two tests of it and one of a former account's record this build does not read.\n\nBatch 37's two failures:\n(1) The stack overflow was size, not a recursion: with a larger stack the test passes, and the trace ends. Opening a session keeps a little more (the former accounts), and its future lay inline in that of everyone who connects a peer. Connecting, at its deepest in that test, took 2,073,904 bytes on main, of the 2,097,152 there are, and 2,083,664 with this task. `Peer::attach` now boxes that future: 1,631,360. The test and its stack are as they were.\n(2) be-wasm-host's test calls `describe` with three arguments.\nEvery test harness, example and binary target of projects/be3/crates but `test-names` was built after that (304 targets, web ones among them): all build.\n\nTests on the last commit, each suite whole and passing: be-tool-frozen 3, be-wasm-host 68, be-block-client 617, be-block-sync 11, be-block-type-host 220, be-host-base 14, be-host-core 53, be-host-stack 554, be-host-blocks 130, be-tool-cli 61, be-type-bundle 1, be-host 99. Before this last fix, which changes only where a future lies and a test's call: be-app-desktop 126, be-app-file-tree 123, be-root-accounts-ui 11, be-app-workspace 151, be-root 32, be-sdk-root 190, be-sdk-type-guest 255, be-sdk-test 67, be-app-text 109, be-app-chat 34, be-block 21, be-type-chat 10, be-type-text 19, be-sdk-api 64, be-app-settings 85. `./scripts/verify` was not run.\n\nMain changed the painting `sharing_from_a_local_account_says_that_it_needs_an_account` since, which this branch deletes with its test.\n\nbe-host-tests ran whole before this last fix with --update, so what it shows is which paintings differ: 18 that this task doesn't draw (the report strip's: a_moment_is_marked.., a_report_holds.., a_root_that_stops.., on_a_phone_the_strip_is..; and on_a_phone_a_pages_bars_float..). I left main's. On main alone at 3eae1162e5 I ran three of those tests, and each failed. Main has landed batches since, so either CI doesn't check them or draws them otherwise than this VM; I don't know which.\n\nPaintings accepted: the accounts page (what is added, what stops it), a workspace's Inspect, and Share on a local account.\n\nFor a few minutes the pushed branch lacked its last five commits, as I pushed in the middle of a rebase; the whole of it is there now.\n\nUndone, for the backlog:\n- A link to an offline account's My files or Unfiled opens nothing once attached; the plan said it opens the reader's, and now says what it does.\n- An old name can come back over a newer one given in the server account, if the same local account is attached again: while a carried name still waits there; or later too, if the server had content by then, so that the name went in a commit, and that commit had to wait (behind a move, say), as nothing clears the local mark once it is sent. Carrying `from` on the waiting commit would cure the second.\n- `VersionCommit.author` and `VersionOperation.author` still give the local account's id. Nothing found shows them; map them with `Peer::is_now` if something does.\n- Another device's chat that is already open says \"You\" only once reopened.\n- `a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wrong` (be-host-stack) failed once on an earlier commit and passed every time since. It changes the graph by hand while the worker runs, so I take it for a race; not proven.\n\nTo know: references now also tell the server the ids of blocks in other organizations that a text links to.\n\n- Three comments run past the line width: `may_ask_root` (be-sdk-root/src/embedded.rs), `Changes::stale` (be-host-stack/src/changes.rs), `former` in guides/blocks/keys.md.",
-      "returned": null
-    },
-    {
-      "id": 33,
-      "title": "The look, step 3a: Settings, version history and sharing",
-      "body": "projects/be3/plans/the_look.md, its step The pages, for these pages alone: Settings with all its pages, a file's version history, the share dialog and people/members pages. The design the user wants them to match is known by what is on main of it: the first-launch and account pages (be-root-accounts-ui), New and the picker (be-app-workspace) and the demo; follow those for headings, groups, cards, rows, spacing and empty places. Known already: a settings page's own title (\"Compare devices\", \"Designs\") has become a small muted heading, smaller than main had it: a page's title must look like one.\n- Light, dark and e-paper; wide and on a phone; large text. No page sets a colour, a radius or a size of its own: what several pages need becomes one styled component (and goes into the demo), replacing what they have by hand. The change should remove more than it adds where it can.\n- Controls stay 40 high, no shadows, glass and its edges as they are, e-paper solid black and white. What is chosen shows by its fill; nothing moves as it is chosen or as the caret or pointer comes.\n- No new settings, texts or functions; words only where one is wrong.\n- Look at the paintings of each page yourself, before and after; name in the report which ones to look at.\nLeave out the files' own pages, menus and Home (other tasks have them) and the remaining pages of the step, and say in the plan what is left.",
-      "branch": "b/33-the-look-step-3a-settings-4",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798799068,
-      "review": {
-        "commit": "8e8fab9babb01f7f1baadf055b8b5270479c977c",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "8e8fab9babb01f7f1baadf055b8b5270479c977c",
-      "report": "Task 33: Settings with all its pages, version history, the share dialog, and the people dialogs (members, invitations, contacts, agents) follow the design. Branch b/33-the-look-step-3a-settings-2.\n\nWhat changed\n- Every settings page is a `Page` with its title (Display, Input, Policies, Home, Tags, Compare devices, ...); what a list holds is a card of rows. `SettingsRow` is also the row of a person or a link and can say a warning (in the demo).\n- Version history shows the revision previewed by its row's fill; the word \"Preview\", which wrapped and moved the rows, is gone.\n- Cured on the way: a wrapped text reused at a narrower width stuck out of its box by its trailing spaces (beui-text-layout); a `Dialog`'s content can ask its width.\n- `BeuiTest::snapshot_looks` paints a page in light, e-paper, and on a phone in light and with large text.\n- Product code outside tests: about 25 lines fewer.\n\nPaintings to look at: the_settings_list_*, a_workspaces_tags_*, the_share_dialog_*, a_revision_picked_shows_by_its_rows_fill_*, devices_and_profiles, an_organizations_policies_show_to_its_administrators_and_fix_what_devices_keep_offline, outside_a_session_input_is_not_offered, be_root_warns_of_a_member_no_invitation_signed_in, be_root_asks_before_connecting_two_accounts_and_lists_the_contact, the_root_lists_an_administrators_invitations, be_root_opens_the_share_dialog_an_editor_asks_for.\n\nTests\n- On the final code: be-app-settings 85, beui-host 1751 and beui-core 49 passed. The whole host suite ran once: 2 of 480 failed, both on a row now further down the Display page; the two tests bring it into view and passed when run alone.\n- After the text layout fix, before its `fits` was folded into `wraps`: be-app-workspace, be-sdk-shell, be-sdk-beui, be-app-text, beui-demo and be-app-chat passed.\n- Before that fix only: be-root, be-root-accounts-ui, be-server-portal-ui, beui-components-styled, beui-tests, be-tool-launcher, and the suites of boat, checklist, database, desktop, deterministic-game, example-counter, file-tree, gem-hunt, infinite-canvas, terminal and version-control passed. Plain text is now reused under the same rule as rich text, so a painting of theirs could still change; none did in the suites run since.\n- be-reports has no test target.\n\nTo know\n- The settings list's rows are buttons now (an acting row is an `ActionRow`), so each is its own tab stop and the arrows no longer walk them.\n- \"Show link\" in Invitations is an icon button named so: beside Revoke both words were cut off.\n- Undone, in the plan: a repository's pages, the table, chat, the map, calendars, the bars of the terminal and the canvas.\n\nFor the backlog\n- With large text on a phone a long word (\"administrators\") breaks mid-word.\n- At 440 wide the share dialog's two selects stack, and on a phone each row's control stands on its own line.\n- The share dialog's link row repeats `SettingsRow`'s insets by hand (ADDRESS_PADDING); a row that takes content beneath it would cure that.\n\n\nSince it came back\n- Rebased onto the batch 33's tip (main, tasks 12 and 36): the one conflict was in `DialogBodyFace`'s props, where main had dropped `inset` and this takes its content to build in a Container. Besides, the needless `disabled: false` in `Yours` is gone.\n- On the rebased commit: be-app-settings 85, be-app-workspace 151, be-root 32, beui-components-styled 6, beui-demo 211, be-sdk-shell 3, be-app-database 78, be-app-file-tree 122 passed, and the host tests of the phone's Rename sheet, the rename card, the members dialog, the share dialog and the settings' pages. No painting changed. The whole host suite was not run again.\n- My first hand-in gave a file's name for the report; this is its text.",
       "returned": null
     },
     {
@@ -290,30 +252,14 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 42,
-    "pull": 1091,
-    "branch": "factory/batch/42",
-    "base": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
-    "built": "d6f739ae5a91b7d4b20c7a5ff6468ada1575aeb6",
-    "tasks": [
-      7,
-      33
-    ],
-    "approved": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
-    "since": 1798799076,
-    "looked": 1798799542
-  },
+  "batch": null,
   "search": {
     "suspects": [
       7,
       33,
       41
     ],
-    "next": [
-      7,
-      33
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -490,6 +436,20 @@
       "batch": 39,
       "commit": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
       "at": 1798796723
+    },
+    {
+      "id": 7,
+      "title": "The files beside the pages, or beneath them on a phone",
+      "batch": 42,
+      "commit": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
+      "at": 1798799589
+    },
+    {
+      "id": 33,
+      "title": "The look, step 3a: Settings, version history and sharing",
+      "batch": 42,
+      "commit": "433ff4e5e6ae3c047b5b69e27eb28046ad485e9f",
+      "at": 1798799589
     }
   ]
 }
