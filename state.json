@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -50,81 +50,6 @@
     "sheets_in_the_canvas": "The plan: projects/be3/plans/sheets_in_the_canvas.md. Its design: https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, which need not be matched to the pixel; what it doesn't draw is made in its theme. Look at it before you start, and compare with it before you hand in."
   },
   "tasks": [
-    {
-      "id": 104,
-      "title": "A tall picture in a text is never higher than one can see at once",
-      "body": "In the text editor a picture or other embed from edge to edge (task 86) is as high as its width makes it, so a portrait photo on a phone runs past the screen. The user: \"being able to actually see the whole picture at once is more important than being able to see its edges. we should have a limit.\"\n\nAn embed alone in its paragraph is never higher than what is in view of the page between its bars: the page's height without the insets and without the bars that float over it, and a little room above and below, so that one can scroll to where all of it is seen. What is higher gets narrower, in its proportions, and then follows task 86's rule for what is narrower than the room: round corners, standing where the text begins.\n\n- The keyboard coming up doesn't change the limit, nor does a bar that shows only at times, nor the caret or a selection: nothing in the text may shift or resize by them (projects/be3/AGENTS.md). A window or device that is resized or turned does change it, and what was at the top of the view stays there.\n- In a very low window (a phone on its side with large text, a small pane) an embed stays at least a few lines high; choose the value and say it.\n- The same for images, canvases and every other embed, in lists too. A text shown in a preview or exported has no window: no limit there, if it has none to ask for.\nPaintings: a portrait photo on a phone, with and without the keyboard, and in a wide window; one in a phone on its side.",
-      "plan": null,
-      "branch": "b/104-a-tall-picture-in-a",
-      "builder": "home",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798843788,
-      "review": {
-        "commit": "948e0d59bfeab0db88a49006679a345fcc369369",
-        "passed": true,
-        "notes": "Pass, of 948e0d59bf. The new commit changes no picture, so the six from before still hold. BeuiView.java is right: before API 30 both what is covered and what is covered at rest count the cutout, so only a keyboard is left between them. The comment in be-sdk-beui-root, the decision and the guide say what the code does. Insets::keyboard staying where it is does not block. The rest is as reviewed at c11db246df. Read only: no builds or tests were run by this review. Nothing left to suggest."
-      },
-      "commit": "948e0d59bfeab0db88a49006679a345fcc369369",
-      "report": "A large embed (picture, canvas or any other, in lists too) is no higher than the page shows at once, less 24 points above and below: the distance over which a scroll fades at its edges, so nothing of a picture seen whole is dimmed. In a very low window it stays at least 120 points high, about five lines. A preview of a text has no limit.\n\nSo that the keyboard changes nothing, each platform now says how much of the room its on-screen keyboard takes, apart from the insets, and that goes the same way as the insets to the app (`EditorExt::keyboard_takes`).\n\nTests: the text app's for a phone, the keyboard, the find bar, a phone on its side, a wide window, lists, a canvas and a preview; one in be-host-tests with beui's own keyboard, which fails if the keyboard's height is not passed on; one in be-sdk-beui that a bar's view says nothing of the keyboard.\n\nRun: the whole of be-host-tests once, and the suites of the crates it changes. After the whole run one condition in be-sdk-beui's instance.rs changed (only the view with the editor's page says what the keyboard takes), and I ran be-sdk-beui, be-app-text and two of the host's phone tests again. The Android app and the web page are only compiled: how their keyboards report their height was not tried on a device or in a phone's browser.\n\nFor you to know:\n- In a pane that is half of a phone's screen, a text that is opened, or a phone that is turned, while the keyboard is up counts the whole keyboard, which takes less than that from the half. Its limit is too high until the keyboard goes.\n- As the keyboard opens, a caret it would partly cover is scrolled into sight, as before, so a picture may move a little. Its size doesn't change.\n- `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main (488 shapes, was 490), as said with task 88; I did not accept it.",
-      "pictures": {
-        "at": 1798843752,
-        "shown": [
-          {
-            "says": "a tall picture on a phone is seen whole between the bars, with round corners, and begins where the text does",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/437a064dd8773c67383d46160d81d9d4394b65a4ab6bcf4429b8cb5fd3bf9003.webp",
-              "width": 412,
-              "height": 915
-            }
-          },
-          {
-            "says": "as the keyboard comes up, the picture keeps its size",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/f37c661b9b173aad3153c91f0a25fa3b15b68f019f60255881fdbe874b0be10d.webp",
-              "width": 412,
-              "height": 915
-            }
-          },
-          {
-            "says": "a phone on its side, where the picture is as high as that low page shows",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/f7cd0eff258ae07dbaaccb0b6a04b711a0283e10f74715fb793b3a6c61548988.webp",
-              "width": 915,
-              "height": 412
-            }
-          },
-          {
-            "says": "a wide window",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/3a81cc5f9bb8a607caa4ca355cf9897723dd12528fde21c1c8872fbe81de40e3.webp",
-              "width": 1100,
-              "height": 800
-            }
-          },
-          {
-            "says": "an existing painting: before, the picture ran past the screen",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/795ea178c509060279641affc70b709f666ae62bc9b74b9ea447501e586d1210.webp",
-              "width": 360,
-              "height": 760
-            },
-            "after": {
-              "url": "https://be-previews.b-cdn.net/e82520fe318a67cb21915a444a720da9cccaab57fbfee4234498765c73e5e3d0.webp",
-              "width": 360,
-              "height": 760
-            }
-          }
-        ]
-      },
-      "returned": null
-    },
     {
       "id": 106,
       "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
@@ -1099,19 +1024,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 75,
-    "pull": 1125,
-    "branch": "factory/batch/75",
-    "base": "73c9c9b8586e1ee47a35fa9ea0b363b8dd294212",
-    "built": "a4b785bcb4069a4e462ccca417b16c0a01a96c1b",
-    "tasks": [
-      104
-    ],
-    "approved": null,
-    "since": 1798845214,
-    "looked": 1798845214
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1773,6 +1686,67 @@
               "url": "https://be-previews.b-cdn.net/b12b57379b9511a172ffe9eb998f46d7f8a532a3f966bc6ac0b37ae1fd13b80d.webp",
               "width": 1100,
               "height": 800
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 104,
+      "title": "A tall picture in a text is never higher than one can see at once",
+      "batch": 75,
+      "commit": "a8e626e8ba3aff5d4a35baa16d9d940890400571",
+      "at": 1798847083,
+      "pictures": {
+        "at": 1798843752,
+        "shown": [
+          {
+            "says": "a tall picture on a phone is seen whole between the bars, with round corners, and begins where the text does",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/437a064dd8773c67383d46160d81d9d4394b65a4ab6bcf4429b8cb5fd3bf9003.webp",
+              "width": 412,
+              "height": 915
+            }
+          },
+          {
+            "says": "as the keyboard comes up, the picture keeps its size",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f37c661b9b173aad3153c91f0a25fa3b15b68f019f60255881fdbe874b0be10d.webp",
+              "width": 412,
+              "height": 915
+            }
+          },
+          {
+            "says": "a phone on its side, where the picture is as high as that low page shows",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f7cd0eff258ae07dbaaccb0b6a04b711a0283e10f74715fb793b3a6c61548988.webp",
+              "width": 915,
+              "height": 412
+            }
+          },
+          {
+            "says": "a wide window",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/3a81cc5f9bb8a607caa4ca355cf9897723dd12528fde21c1c8872fbe81de40e3.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "an existing painting: before, the picture ran past the screen",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/795ea178c509060279641affc70b709f666ae62bc9b74b9ea447501e586d1210.webp",
+              "width": 360,
+              "height": 760
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/e82520fe318a67cb21915a444a720da9cccaab57fbfee4234498765c73e5e3d0.webp",
+              "width": 360,
+              "height": 760
             }
           }
         ]
