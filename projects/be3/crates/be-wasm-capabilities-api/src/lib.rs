@@ -210,7 +210,7 @@ pub mod host {
 
     pub type SocketEvents = Box<dyn FnMut(SocketEvent) + Send>;
 
-    /// The device's output a host serves granted instances (`audio`): be-host-audio's natively, a
+    /// The device's output a host serves granted instances (`audio`): be-host's natively, a
     /// test's in tests.
     pub trait Audio: Send + Sync {
         /// Opens a stream taking `format`. `events` hears whether it opened, then each time

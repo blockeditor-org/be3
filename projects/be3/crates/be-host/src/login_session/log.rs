@@ -168,13 +168,7 @@ fn watch(mut log: File, directory: PathBuf, path: &Path) -> io::Result<()> {
 /// Where be-host keeps what it writes about a run: `$XDG_STATE_HOME` (or `~/.local/state`) under the
 /// app id in lower case.
 pub(crate) fn state_directory() -> Option<PathBuf> {
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
-        })?;
-    Some(state.join(crate::program_id().to_lowercase()))
+    be_lib_directories::Directories::of(crate::program_id()).map(|directories| directories.state)
 }
 
 #[cfg(test)]

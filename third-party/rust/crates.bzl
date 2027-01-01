@@ -13580,6 +13580,18 @@ third_party = {
                     ":dirs-sys-next-0.1.2",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":dirs-sys-next-0.1.2",
+                ],
+            },
+            "wasi-html": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":dirs-sys-next-0.1.2",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -13640,6 +13652,8 @@ third_party = {
                     ":libc-0.2.186",
                 ],
             },
+            "wasi": {},
+            "wasi-html": {},
             "windows-arm64": {
                 "deps": [
                     ":winapi-0.3.9",

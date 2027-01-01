@@ -1,28 +1,25 @@
 #![cfg(not(target_arch = "wasm32"))]
 
-//! The device's sound output, which the host serves the apps it grants `audio`
-//! (`be3:capabilities`, `host::Audio`): streams of PCM the apps decoded themselves
-//! (be-lib-audio-play), played over cpal through rodio, which converts each stream's rate and
-//! channels to the device's. It decodes nothing.
+//! The device's sound output, for any native program: streams of PCM, played over cpal through
+//! rodio, which converts each stream's rate and channels to the device's. It decodes nothing.
 //!
-//! Each stream is a queue its instance writes to and the device reads from (`Queue`); a thread
+//! Each `Stream` is a queue its program writes to and the device reads from (`Queue`); a thread
 //! of its own holds the device's output, which cannot move between threads, for as long as the
-//! host runs.
+//! program runs.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
-use be_wasm_capabilities_api::audio::{Format, LEAD};
-use be_wasm_capabilities_api::host::{Audio, Output, OutputEvent, OutputEvents};
-
-/// The device's output, opened the first time a stream is.
-pub fn output() -> Arc<dyn Audio> {
-    Arc::new(Device)
+/// Interleaved PCM: `channels` samples a frame, `rate` frames a second.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Format {
+    pub rate: u32,
+    pub channels: u16,
 }
 
-struct Device;
-
-/// The mixer rodio plays every stream through, or why the device could not be opened.
+/// The mixer rodio plays every stream through, opened the first time a stream is, or why the
+/// device could not be opened.
 fn mixer() -> &'static Result<rodio::OutputStreamHandle, String> {
     static MIXER: OnceLock<Result<rodio::OutputStreamHandle, String>> = OnceLock::new();
     MIXER.get_or_init(|| {
@@ -32,7 +29,7 @@ fn mixer() -> &'static Result<rodio::OutputStreamHandle, String> {
             .spawn(move || match rodio::OutputStream::try_default() {
                 Ok((stream, handle)) => {
                     let _ = sent.send(Ok(handle));
-                    // The stream plays while it is held: for as long as the host runs.
+                    // The stream plays while it is held: for as long as the program runs.
                     let _stream = stream;
                     loop {
                         std::thread::park();
@@ -51,46 +48,52 @@ fn mixer() -> &'static Result<rodio::OutputStreamHandle, String> {
     })
 }
 
-impl Audio for Device {
-    fn open(&self, format: Format, mut events: OutputEvents) -> Box<dyn Output> {
-        // Nothing reads the queue before it is handed its events: the device reads it only once
-        // written to, which waits for `Opened`.
-        let queue = Queue::new(format, Box::new(|_| {}));
-        let opened = match mixer() {
-            Ok(mixer) => mixer
-                .play_raw(Reading::new(Arc::clone(&queue), format))
-                .map_err(|error| format!("Could not play on the sound output: {error}")),
-            Err(error) => Err(error.clone()),
-        };
-        events(OutputEvent::Opened(opened));
-        lock(&queue).events = events;
-        Box::new(Stream(queue))
-    }
-}
-
-/// A stream as its instance holds it. Dropping it stops it.
+/// An open stream to the device's output. Dropping it stops it at once.
 pub struct Stream(Arc<Mutex<Queue>>);
 
-impl Output for Stream {
-    fn write(&mut self, samples: Vec<f32>, room: Box<dyn FnOnce(Result<(), String>) + Send>) {
-        let ready = lock(&self.0).write(samples, room);
+impl Stream {
+    /// Opens a stream taking `format`, or says why it can't play. A write is answered once less
+    /// than `lead` waits ahead of it. `drained` hears, on the device's thread, each time
+    /// everything written has played.
+    pub fn open(
+        format: Format,
+        lead: Duration,
+        drained: impl FnMut() + Send + 'static,
+    ) -> Result<Self, String> {
+        let queue = Queue::new(format, lead, Box::new(drained));
+        mixer()
+            .as_ref()
+            .map_err(Clone::clone)?
+            .play_raw(Reading::new(Arc::clone(&queue), format))
+            .map_err(|error| format!("Could not play on the sound output: {error}"))?;
+        Ok(Self(queue))
+    }
+
+    /// Queues `samples`, interleaved and in -1..=1, whole frames, after what is queued. `room`
+    /// hears once less than the stream's lead waits ahead of them, or they are cleared: now, or
+    /// on the device's thread.
+    pub fn write(&self, samples: &[f32], room: impl FnOnce() + Send + 'static) {
+        let ready = lock(&self.0).write(samples, Box::new(room));
         if let Some(room) = ready {
-            room(Ok(()));
+            room();
         }
     }
 
-    fn pause(&mut self, paused: bool) {
+    /// Pauses playback, or resumes it; what is queued stays.
+    pub fn pause(&self, paused: bool) {
         lock(&self.0).paused = paused;
     }
 
-    fn clear(&mut self) {
+    /// Drops what is queued and not played yet.
+    pub fn clear(&self) {
         let rooms = lock(&self.0).clear();
         for room in rooms {
-            room(Ok(()));
+            room();
         }
     }
 
-    fn played(&self) -> u64 {
+    /// How many frames it played since it opened.
+    pub fn played(&self) -> u64 {
         lock(&self.0).played
     }
 }
@@ -101,12 +104,12 @@ impl Drop for Stream {
     }
 }
 
-type Room = Box<dyn FnOnce(Result<(), String>) + Send>;
+type Room = Box<dyn FnOnce() + Send>;
 
-/// What a stream holds between its instance and the device.
-pub struct Queue {
+/// What a stream holds between its program and the device.
+struct Queue {
     channels: usize,
-    /// How many frames `LEAD` is at the stream's rate.
+    /// How many frames the stream's lead is at its rate.
     lead: u64,
     samples: VecDeque<f32>,
     /// Frames written since it opened, and frames the device took of them.
@@ -120,7 +123,7 @@ pub struct Queue {
     owed: bool,
     /// Writes waiting for room, by the frame each starts at.
     waiting: Vec<(u64, Room)>,
-    events: OutputEvents,
+    drained: Box<dyn FnMut() + Send>,
 }
 
 fn lock(queue: &Mutex<Queue>) -> std::sync::MutexGuard<'_, Queue> {
@@ -128,10 +131,10 @@ fn lock(queue: &Mutex<Queue>) -> std::sync::MutexGuard<'_, Queue> {
 }
 
 impl Queue {
-    pub fn new(format: Format, events: OutputEvents) -> Arc<Mutex<Self>> {
+    fn new(format: Format, lead: Duration, drained: Box<dyn FnMut() + Send>) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
             channels: usize::from(format.channels.max(1)),
-            lead: (u64::from(format.rate) * LEAD.as_millis() as u64) / 1000,
+            lead: (u64::from(format.rate) * lead.as_millis() as u64) / 1000,
             samples: VecDeque::new(),
             written: 0,
             taken: 0,
@@ -140,12 +143,12 @@ impl Queue {
             stopped: false,
             owed: false,
             waiting: Vec::new(),
-            events,
+            drained,
         }))
     }
 
     /// Queues `samples`, answering `room` now (handed back) when less than `lead` waits ahead.
-    fn write(&mut self, samples: Vec<f32>, room: Room) -> Option<Room> {
+    fn write(&mut self, samples: &[f32], room: Room) -> Option<Room> {
         let start = self.written;
         let whole = samples.len() - samples.len() % self.channels;
         self.samples.extend(&samples[..whole]);
@@ -172,7 +175,7 @@ impl Queue {
 
     /// Up to `frames` frames for the device, into `into`: none while paused. Answers the writes
     /// that have room now, and says when everything written has played.
-    pub fn take(&mut self, frames: usize, into: &mut Vec<f32>) -> Vec<Room> {
+    fn take(&mut self, frames: usize, into: &mut Vec<f32>) -> Vec<Room> {
         into.clear();
         if self.paused {
             return Vec::new();
@@ -183,7 +186,7 @@ impl Queue {
         self.taken += taken;
         self.played += taken;
         if self.samples.is_empty() && std::mem::take(&mut self.owed) {
-            (self.events)(OutputEvent::Drained);
+            (self.drained)();
         }
         let (taken, lead) = (self.taken, self.lead);
         let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting)
@@ -233,7 +236,7 @@ impl Iterator for Reading {
             queue.take(CHUNK, &mut self.chunk)
         };
         for room in rooms {
-            room(Ok(()));
+            room();
         }
         if self.chunk.is_empty() {
             // Silence, a frame at a time, until something is written or it resumes.
