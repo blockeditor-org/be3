@@ -189,7 +189,7 @@
       "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
       "body": "projects/be3/plans/beui_platform_services.md, steps 2 and 3. The event names the window it came to, which projects/be3/plans/android_activities.md needs; read that plan first. Move, don't copy.",
       "plan": "beui_platform_services",
-      "branch": "b/46-beui-platform-services-steps-2b",
+      "branch": "b/46-beui-platform-services-steps-2c",
       "builder": "picker",
       "after": [
         45
