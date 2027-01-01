@@ -166,16 +166,14 @@ Notes on particular calls:
   commits gone (`ListedRevisions`, held per instance and block, at most 8
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
-  Restoring keeps the state it replaced (`Change::Replace`): the
-  replica stashes what it shows as a commit named "Before restoring", unordered edits with it, which
-  the restore names as what it `replaced`
-  (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes that stash
-  as its second
-  parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
-  own where it has a name or holds what no version beside it does. What was typed since, or numbered
-  by another device, goes as the restore lands, and whichever replica holds the lease then keeps that as
-  a stash of its own (`Entry::Keep`). A restore is made
-  on this device whether or not the server answers, over edits it never answered too.
+  Restoring keeps the state it replaced (`Change::Replace`): the replica stashes what it shows as a
+  commit named "Before restoring", unordered edits with it, which the restore names as what it
+  `replaced` (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes
+  that stash as its second parent and is pinned, so the server prunes neither; a listing shows the
+  stash as a version of its own where it has a name or holds what no version beside it does. What
+  was typed since, or numbered by another device, goes as the restore lands, and whichever replica
+  holds the lease then keeps that as a stash of its own (`Entry::Keep`). A restore is made on this
+  device whether or not the server answers, over edits it never answered too.
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:
   an append names what it tells them (`Along::announcement`: chat's sends tell

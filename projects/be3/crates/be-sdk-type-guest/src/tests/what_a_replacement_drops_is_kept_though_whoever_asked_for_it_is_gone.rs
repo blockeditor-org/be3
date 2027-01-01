@@ -1,7 +1,7 @@
 use super::*;
 
-/// What someone else types as a replacement is on its way is numbered before it, and whoever asked for it
-/// is gone before it lands. Whoever holds the lease then keeps what was typed: the peer that
+/// What someone else types as a replacement is on its way is numbered before it, and whoever asked
+/// for it is gone before it lands. Whoever holds the lease then keeps what was typed: the peer that
 /// typed it, or the replica opened next.
 #[test]
 fn what_a_replacement_drops_is_kept_though_whoever_asked_for_it_is_gone() {
