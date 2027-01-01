@@ -698,20 +698,12 @@ impl Client {
         }
     }
 
-    pub(crate) fn pending_pushes(&mut self) -> Vec<Push> {
+    fn pending_pushes(&mut self) -> Vec<Push> {
         let mut pushes = Vec::new();
         while let Ok(push) = self.pushes.try_recv() {
             pushes.push(push);
         }
         pushes
-    }
-
-    pub(crate) fn pending_lates(&mut self) -> Vec<Late> {
-        let mut lates = Vec::new();
-        while let Ok(late) = self.lates.try_recv() {
-            lates.push(late);
-        }
-        lates
     }
 
     pub(crate) async fn late(&mut self, late: Late) {
