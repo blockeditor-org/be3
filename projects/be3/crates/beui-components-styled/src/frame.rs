@@ -182,9 +182,7 @@ impl ColorRole {
             return self.resolve(theme);
         }
         match self {
-            ColorRole::Control | ColorRole::Shade => {
-                theme.on_panel.get()
-            }
+            ColorRole::Control | ColorRole::Shade => theme.on_panel.get(),
             ColorRole::State(StateShade::Hover) => theme.on_panel_hover.get(),
             ColorRole::State(StateShade::Pressed) => theme.on_panel_pressed.get(),
             ColorRole::Track => theme.on_panel_track.get(),
