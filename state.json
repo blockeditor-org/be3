@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -75,16 +75,12 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798818153,
-      "review": {
-        "commit": "20b79b4f5fc96590864decb0aa496a19fc36b57f",
-        "passed": true,
-        "notes": "Review of 20b79b4f5f on b/8-step-3-of-files-pages-6: what changed since 4c5594d34b, which passed, and a partial read of the rest. Nothing was built and no tests were run; the paintings were not looked at.\n\n- It sits on the current main (5ab888716e). Paintings aside, git range-diff has the eight commits reviewed before as unchanged. Gone is the one that only regenerated lock.sha256; new are c8d0f00d9f (one painting) and 20b79b4f5f (the lint).\n- The CI failure was the branch's own, not a flake: `carried` in be-app-file-tree/src/root/ui.rs used view! outside a component. It now takes what goes beneath the carried files as `note`, and FilesCollection, a component and its only caller, builds CarriedNote. What is carried and shown is the same. By reading, no other plain function in the crate's ui, page, icons, marks, bar, rows or menu uses view!, so the lint should pass; only verify shows it does.\n\nSuggestions, which don't block:\n- projects/be3/decisions/file_tree_arrangements_live_in_the_view.md still says \"choosing Block order brings reordering back\"; the menu now calls it \"My order\".\n- Still open from the review before: the reason is cut short on small cards, which also have no marks and differ in height; the path ends in \"/\"; schema.lock of be-sdk-api was said to list the dock path's types still, which verify rewrites."
-      },
-      "commit": "20b79b4f5fc96590864decb0aa496a19fc36b57f",
+      "stage": "returned",
+      "since": 1798821717,
+      "review": null,
+      "commit": null,
       "report": "Step 3 of files_pages.md, rebased on main (5ab888716e).\n\nWhat failed in batch 59 was be-app-file-tree's source lint (src/root/ui.rs:424, a function with view! that was no component). The note is now built by the component that shows it, and :fix of every crate the branch changes builds.\n\nTests run on this branch, all passing: be-app-file-tree (134), be-app-workspace (153), be-host-tests on_e_paper (18) and on_a_phone (67), be-root \"e\" (32). Reviewed again after the fix: pass.\n\nNot run here: the rest of be-host-tests.\n\nBacklog notes (the reviewer's, none blocking):\n- decisions/file_tree_arrangements_live_in_the_view.md says \"Block order\" where the menu says \"My order\".\n- Small cards cut off why a block can't be read, have no marks and differ in height.\n- A path shown for a folder ends in \"/\".\n- schema.lock of be-sdk-api may still list the dock's path types; verify rewrites it.",
-      "returned": null
+      "returned": "Batch 62 failed on it: two crates' tests don't compile. be-sdk:test-module: editor_session/tests/an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed.rs:40 names DockTab's field path, which is gone. be-app-file-tree:test-module: function import kinds is private (an_empty_folder_offers_the_kinds_of_new_where_one_may_add.rs:4, a_troubled_row_says_why_on_rows_and_cards.rs:77; imported in a_folders_page_shows_what_it_holds_by_its_picture_or_its_icon.rs:1), which comes from tests being split into files. After the fixes ran, build and run both suites, and every crate that names a type you changed (be-sdk, be-sdk-beui-dock, be-sdk-test, be-app-workspace, be-app-desktop). Rebase onto main's tip first. Log: https://github.com/blockeditor-org/be3/actions/runs/53167220855"
     },
     {
       "id": 9,
@@ -735,21 +731,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 62,
-    "pull": 1111,
-    "branch": "factory/batch/62",
-    "base": "59715ef2cacd05e502f5fbf65589db24c8e176e1",
-    "built": "edd509c5d57274f91e08782866231ead11898785",
-    "tasks": [
-      8,
-      14,
-      54
-    ],
-    "approved": null,
-    "since": 1798819318,
-    "looked": 1798821667
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
