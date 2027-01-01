@@ -44,6 +44,12 @@ const RECONNECT_MOST: Duration = Duration::from_secs(30);
 const OTHER_BUILD_WAIT: Duration = Duration::from_secs(5 * 60);
 pub(super) const OUTBOX_RETRY: Duration = Duration::from_secs(30);
 
+/// How long a flush waits for the server to order what was edited before it. Then the connection
+/// is taken for gone, as one that closed is, and every open block seals on this device, as the app
+/// may be ended soon: Android freezes one in the background after ten seconds, and a stop waits
+/// `FLUSH_TIMEOUT`.
+pub(super) const ORDER_WAIT: Duration = Duration::from_secs(3);
+
 /// How long after the first of the rows that may wait the device writes them all, in one commit
 /// (projects/be3/decisions/edits_reach_the_disk_in_groups.md): the most a crash loses of what was
 /// made offline.
@@ -1385,6 +1391,10 @@ impl Session<'_> {
         // Version snapshots, which seal the open blocks first, held until the server ordered what
         // they were sent after, which a seal then holds.
         let mut after_order: Vec<Command> = Vec::new();
+        // When each of `flushes` has waited for the server long enough, with what it waits for
+        // (`Replicas::unanswered`), until the connection was given up for one.
+        let mut owed: Vec<(Duration, HashMap<_, u64>)> = Vec::new();
+        let mut timed_flushes = 0;
         // How many of `flushes` the open blocks were asked to seal for.
         let mut kept_for_flushes = 0;
         // A `Command::SealOwed` is not carried out until what it asks for is answered.
@@ -1411,7 +1421,20 @@ impl Session<'_> {
                 report(peer, shared);
                 return;
             }
+            if flushes.len() != timed_flushes {
+                timed_flushes = flushes.len();
+                match flushes.is_empty() {
+                    true => owed.clear(),
+                    false => {
+                        owed.push((self.config.clock.now() + ORDER_WAIT, self.replicas.sent()));
+                    }
+                }
+            }
+            let order_due = (owed.iter().filter(|_| self.line.is_up()))
+                .find(|(_, sent)| self.replicas.unanswered(sent))
+                .map(|(at, _)| *at);
             let wake_at = [
+                order_due,
                 self.replicas.modules.wake_at(),
                 self.replicas.opens_at(),
                 self.replicas.follows_at(),
@@ -1712,6 +1735,11 @@ impl Session<'_> {
                         }
                     }
                     false
+                }
+                Woken::Deadline if order_due.is_some_and(|at| at <= self.config.clock.now()) => {
+                    owed.clear();
+                    self.depart(0, Duration::ZERO);
+                    true
                 }
                 Woken::Module | Woken::Deadline => {
                     self.replicas.modules.tick_due();

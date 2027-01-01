@@ -1620,6 +1620,11 @@ struct Keeping {
 const TRACED: usize = 32;
 
 impl Open {
+    /// Whether it has local edits to submit once it joined.
+    fn edits_to_give(&self) -> bool {
+        self.joining && self.replay.iter().any(Replayed::local_edit)
+    }
+
     /// Its replica was handed the entries at `places` of its signed log: with `newest`, as the
     /// newest there are, whatever it lacks before them.
     fn handed(&mut self, places: Option<(u64, u64)>, newest: bool) {
@@ -5365,9 +5370,28 @@ impl<H: Host> Replicas<H> {
             || self.open.values().any(|open| self.is_ordering(open))
     }
 
+    /// How many edits each open block's replica was sent, for `unanswered`.
+    pub fn sent(&self) -> HashMap<ReplicaId, u64> {
+        (self.open.iter())
+            .map(|(replica, open)| (*replica, open.sent))
+            .collect()
+    }
+
+    /// Whether `ordering` waits for the server itself, not for a module, over an edit that was
+    /// among the `sent`: it has yet to answer a submission, or the join such an edit is given after.
+    pub fn unanswered(&self, sent: &HashMap<ReplicaId, u64>) -> bool {
+        self.opening.values().any(|opening| opening.edited)
+            || self.open.iter().any(|(replica, open)| {
+                let earlier = sent.get(replica);
+                open.edits_to_give()
+                    || (open.submitting > 0
+                        && self.is_ordering(open)
+                        && earlier.is_some_and(|sent| open.status.journaled_taken < *sent))
+            })
+    }
+
     fn is_ordering(&self, open: &Open) -> bool {
-        let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
-        edits_to_give
+        open.edits_to_give()
             || (!open.made_up
                 && !open.joining
                 && open.sent > open.status.journaled_taken

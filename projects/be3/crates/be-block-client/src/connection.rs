@@ -46,14 +46,15 @@ pub use be_block_protocol::{PING_INTERVAL, PONG_WAIT};
 /// is slow but answers is not taken for gone. A message that has no answer (a relay, an
 /// append) on an otherwise quiet link costs one extra ping this long after it.
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
-/// How long a read (`server::Server::read`) waits with nothing coming for it or for what was sent
-/// before it. The server is asked then whether it has caught up (`server::Server::caught_up`), and
-/// a read still unanswered as it says so fails (`ClientError::Unanswered`), so whoever asked can say
-/// so and ask again. The server answers calls in turn, so one it still works out, or whose answer is
-/// on its way, however slow it or the line, comes first: one that hangs in the server for ever is
-/// waited for as long as its connection lives. So does what changes something: asked twice, it
-/// could be done twice.
-pub const READ_WAIT: Duration = Duration::from_secs(30);
+/// How long a call waits with nothing coming for it or for what was sent before it. The server is
+/// asked then whether it has caught up (`server::Server::caught_up`). A read
+/// (`server::Server::read`) still unanswered as it says so fails (`ClientError::Unanswered`), so
+/// whoever asked can say so and ask again. What changes something could be done twice if it were
+/// asked again, so for that the connection is taken for gone: an edit is then sealed on this device
+/// as one the server may hold. The server answers calls in turn, so one it still works out, or whose
+/// answer is on its way, however slow it or the line, comes first: one that hangs in the server for
+/// ever is waited for as long as its connection lives.
+pub const CALL_WAIT: Duration = Duration::from_secs(30);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
 
@@ -939,19 +940,26 @@ fn queue(queued: &mut VecDeque<(Out, bool)>, frame: Vec<u8>) {
     }
 }
 
-/// The reads sent and not answered yet, each with when the server last answered it or anything it
+/// The calls sent and not answered yet, each with when the server last answered it or anything it
 /// was sent before it, or when it was sent.
 #[derive(Default)]
-struct Reads(BTreeMap<OpId, Duration>);
+struct Calls(BTreeMap<OpId, Called>);
 
-impl Reads {
+struct Called {
+    since: Duration,
+    read: bool,
+}
+
+impl Calls {
     fn sent(&mut self, frame: &[u8], now: Duration) {
+        use be_block_protocol::server::__args::{SERVER_READ, SERVER_SEND, SERVER_WRITE};
         use be_wasm_ops::FrameHead;
         match FrameHead::of(frame) {
             Ok(FrameHead::Start { op, method, .. })
-                if method == be_block_protocol::server::__args::SERVER_READ =>
+                if [SERVER_READ, SERVER_SEND, SERVER_WRITE].contains(&method) =>
             {
-                self.0.insert(op, now);
+                let (since, read) = (now, method == SERVER_READ);
+                self.0.insert(op, Called { since, read });
             }
             Ok(FrameHead::Cancel { op }) => {
                 self.0.remove(&op);
@@ -966,19 +974,20 @@ impl Reads {
             && ping != Some(op)
         {
             self.0.remove(&op);
-            for (_, since) in self.0.range_mut(op..) {
-                *since = now;
+            for (_, called) in self.0.range_mut(op..) {
+                called.since = now;
             }
         }
     }
 
     /// When the first of them has waited long enough to ask whether the server caught up.
     fn due(&self) -> Option<Duration> {
-        self.0.values().min().map(|since| *since + READ_WAIT)
+        let since = self.0.values().map(|called| called.since).min();
+        since.map(|since| since + CALL_WAIT)
     }
 
     /// Takes those sent before `caught_up`, which the server now answered.
-    fn take_unanswered(&mut self, caught_up: OpId) -> BTreeMap<OpId, Duration> {
+    fn take_unanswered(&mut self, caught_up: OpId) -> BTreeMap<OpId, Called> {
         let later = self.0.split_off(&caught_up);
         std::mem::replace(&mut self.0, later)
     }
@@ -1061,7 +1070,7 @@ async fn carry(
     let mut pinged: Option<Duration> = None;
     // When an op other than a ping was started with nothing heard since.
     let mut asked: Option<Duration> = None;
-    let mut reads = Reads::default();
+    let mut calls = Calls::default();
     let mut sending_message = false;
     let mut reading_first = false;
     let mut shut = Some(shut);
@@ -1075,7 +1084,7 @@ async fn carry(
         let now = clock.now();
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
         let quiet = heard.min(wrote);
-        let mut silent = reads.due().filter(|_| caught_up.is_none());
+        let mut silent = calls.due().filter(|_| caught_up.is_none());
         if silent.is_some_and(|due| now >= due) {
             caught_up = Some(server::client::caught_up(&peer));
             silent = None;
@@ -1097,7 +1106,7 @@ async fn carry(
                 && matches!(&out, Out::Message(frame)
                     if matches!(be_wasm_ops::FrameHead::of(frame), Ok(be_wasm_ops::FrameHead::Start { .. })));
             match &out {
-                Out::Message(frame) => reads.sent(frame, now),
+                Out::Message(frame) => calls.sent(frame, now),
                 #[cfg(not(target_arch = "wasm32"))]
                 Out::Pong(_) => {}
             }
@@ -1183,7 +1192,7 @@ async fn carry(
                 asked = None;
                 match frame {
                     Some(Frame::Binary(bytes)) => {
-                        reads.heard(&bytes, ping.as_ref().map(|ping| ping.op()), heard);
+                        calls.heard(&bytes, ping.as_ref().map(|ping| ping.op()), heard);
                         if peer.receive(&bytes).is_err() {
                             return;
                         }
@@ -1191,7 +1200,10 @@ async fn carry(
                             ping = None;
                         }
                         if let Some(answer) = caught_up.take_if(|asked| answered(asked)) {
-                            for op in reads.take_unanswered(answer.op()).into_keys() {
+                            for (op, called) in calls.take_unanswered(answer.op()) {
+                                if !called.read {
+                                    return;
+                                }
                                 use be_wasm_ops::FrameHead;
                                 let frame =
                                     |head: FrameHead| head.frame(&be_wasm_ops::Carried::default());

@@ -1,5 +1,5 @@
 use super::*;
-use crate::connection::{PING_INTERVAL, READ_WAIT};
+use crate::connection::{CALL_WAIT, PING_INTERVAL};
 use be_block_protocol::{
     Organization, Query,
     server::__args::{SERVER_CAUGHT_UP, SERVER_PING, SERVER_READ},
@@ -39,7 +39,7 @@ async fn a_read_the_server_is_long_at_work_on_is_waited_for() {
         said.wait_for(|said| *said > before).await.unwrap();
     }
     // It gives up on neither the read nor the server.
-    assert!(clock.now() >= asked_at + READ_WAIT);
+    assert!(clock.now() >= asked_at + CALL_WAIT);
     let now = clock.now();
     due.wait_for(|due| *due > now && *due <= now + PING_INTERVAL)
         .await

@@ -1,5 +1,5 @@
 use super::*;
-use crate::connection::READ_WAIT;
+use crate::connection::CALL_WAIT;
 use be_block_protocol::{Organization, Query, server::__args::SERVER_READ};
 
 /// The server answers all but one read: that one fails after a while, and one asked later is not
@@ -28,11 +28,11 @@ async fn a_read_the_server_never_answers_fails_while_its_connection_goes_on() {
     // Pinged and heard from, so the connection lives past the wait.
     let mut due = connection.due();
     for _ in 0..5 {
-        clock.advance(READ_WAIT / 6);
+        clock.advance(CALL_WAIT / 6);
         read().await.expect("a read asked later is answered");
-        due.wait_for(|due| *due <= asked + READ_WAIT).await.unwrap();
+        due.wait_for(|due| *due <= asked + CALL_WAIT).await.unwrap();
     }
-    clock.advance(READ_WAIT / 6);
+    clock.advance(CALL_WAIT / 6);
     assert!(matches!(unanswered.await, Err(ClientError::Unanswered)));
     assert!(!connection.is_closed());
     read().await.expect("the connection goes on");
