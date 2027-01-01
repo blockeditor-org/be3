@@ -7,12 +7,13 @@ written in the language, kept facts and outputs patched in place. This is what i
 
 ## Steps
 
-1. **Binary outputs.** The linker (projects/cvl/src/link.ts) only takes text. A `Chunk` holds bytes too, and a
-   reference in one is an address, relative or absolute, of a width the target says. Pad with bytes the format ignores
-   (`nop`, zeros). Done when: a small target writes a native Linux or wasm program, and the random edits pass on it.
-2. **Context at run time.** In a debug build a function passes on one pointer to a chain of provided values, so a new
-   need redoes no function between; in a release build each key is a parameter.
-3. **A systems language with borrow checking.** Depends on: steps 1 and 2. A library and its target. The target gets
+1. **A smaller runtime.** In projects/cvl/lib/std/wasm.cvl memory only grows, and a program can't keep a function in a variable. Lists and
+   structs that are the same every time are made again each time. A release build could pass each value of the context as a
+   parameter, where now it walks a chain of them. Measure long programs first.
+2. **Optimising between functions.** Small functions are written out where they are called, a struct is returned in parts, and a caller
+   knows what a function changes. Each of these is a fact about the function, so that changing a large one redoes no caller. Done
+   when: each has numbers that show it is worth it, and an edit to one of 1000 functions takes no longer than before.
+3. **A systems language with borrow checking.** A library and its target. The target gets
    a `check` beside `unit`, run on one function at a time, which reads only the signatures of what it calls. The tree
    keeps every use of a value in order, and a region is an ordinary parameter of a type (`Borrow(T, r)`). The target
    adds the cleanup of what goes out of scope.
