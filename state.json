@@ -630,15 +630,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798822871,
+      "stage": "submitted",
+      "since": 1798827941,
       "review": {
         "commit": "d1a15b65f6b1159bca922374e228c19f0197a5bc",
         "passed": true,
         "notes": "Reviewed d1a15b65f6 by reading; nothing was built or run. All three findings are fixed: a bar reads '<title> bar' in the menu, asserted beside a pane of the same title; the grips' menus are tested to have Hide for the titled bar only; the left-behind painting is deleted. Not blocking: the database's FieldsPanel keeps its own on_back calling turn_off(&FIELDS), which the dock could do for any pane with starts_shown=false."
       },
-      "commit": null,
-      "report": "",
+      "commit": "d1a15b65f6b1159bca922374e228c19f0197a5bc",
+      "report": "An app's ⋯ menu has one group, \"Panes and tool bars\", that lists what the editor declares and turns each on and off, ticked while it is on. The palette has the same toggles (\"Show Cards\", \"Show Zoom bar\"); a bar is called \"Zoom bar\" in the menu too, as a presentation has both a pane and a bar called Slides.\n\nHow: `Docking` itself lists them (beui-dock/src/listed.rs). In a dock with a stage, every titled pane beside it without an `on_close`; and every `DockBar` with the new `title`. An app writes the name, and `starts_shown=false` on a pane that starts hidden. A pane that is off isn't declared to the dock's host and a bar is hidden, so both give their room back; a pane comes back with the width its splitter was dragged to. Which are off is kept with the layout of the block type on this device, where a moved bar is kept, and other open instances follow it. `DockingLayout::show`/`open` turn a pane on, `turn_off` turns it off.\n\nNo bar without a way back: Hide is in a bar's grip menu only if the bar has a name, which is what the menu and palette list. People's bar has no name, as it only shows at times, so it lost Hide.\n\nNamed: the canvas's Mode, Tools and Zoom; map, PDF, presentation, text, database, game, video, pan-zoom; the demo's Dock bars page. Panes needed nothing but in video, whose player is a stage now.\nRemoved: pan-zoom's open signal and its button to show the sidebar; the database's `fields_open`; the demo's \"Show hidden bars\".\n\nLeft out or different from the task:\n- No \"starts hidden\" for bars: none needs it.\n- The desktop is a session and has no ⋯ menu. Its dock has a menu scope of its own, or the toggles would be behind every window's tab (a painting showed that). Its bars are in the palette, and its Apps panel keeps \"Show this display's bars\", the way back by pointer.\n\nSuites run whole: beui-demo, beui-dock-state, beui-dock-host, be-sdk-beui, be-sdk-test, be-root-desk, be-app-desktop, workspace, file-tree, infinite-canvas, text, database, video, presentation, map, pdf, game, example-pan-zoom; beui-host's dock tests. After the rebase (conflicts in the database and an export list): database, pan-zoom, desktop, and the tests by name of bars and docks.\nHost tests: a new one (a bar turned off from the ⋯ menu stays off through a restart, a phone's ⋯ menu brings it back), and those that show a frame's menu or the palette, move the canvas's bar, or restart with a dock. No host test on accessibility run. Nothing tested on a device. Paintings accepted: the canvas's and text's menus, the desktop's palette, the demo's Dock bars page, pan-zoom.\n\nSmall things seen:\n- The database's Fields and its opened row each hear Back themselves (`on_back`); the dock could do that for any pane with `starts_shown=false`.\n- A bar's name is written twice, `DockBar title` and `DockBarSurface label`.\n- Typing \"window\" in the desktop's palette lists \"Show Windows bar\" before \"Close window\".",
       "returned": null
     },
     {
