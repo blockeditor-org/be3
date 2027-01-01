@@ -1204,8 +1204,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// What the content's positions are counted from (`status.positions`,
     /// `wire::BaseState::positions`).
     positions: Positions,
-    /// A merge that waits in this device's outbox.
-    merge_kept: Option<CommitId>,
+    /// A commit it is on that waits in this device's outbox, where the server's journal is not.
+    head_kept: Option<CommitId>,
     /// What the edits this replica is given again were made on (`opening.kept-on`).
     kept_on: Option<Positions>,
     /// The commit of that loaded afresh, when no replica before this one holds its content.
@@ -1382,11 +1382,12 @@ where
             }
             Input::Drained { refused, commits } => {
                 self.lacking.drained(refused, &commits);
-                // The server's journal starts from a merge as it takes one from its session's
-                // holder: one that waited on this device is told now.
-                if let Some(merged) = self.merge_kept.take_if(|merged| commits.contains(merged))
+                // The server's journal starts from a head as it takes one from its session's
+                // holder: one that waited on this device is told now, or whoever joined before it
+                // was sent would stay on the one it went over.
+                if let Some(head) = self.head_kept.take_if(|head| commits.contains(head))
                     && !refused
-                    && self.base == Some(merged)
+                    && self.base == Some(head)
                     && self.is_holder()
                 {
                     self.rebase_journal();
@@ -1633,6 +1634,8 @@ where
         let empty = C::default();
         let journal = opened.journal.as_ref();
         let run = journal.map_or(opened.first_run, |journal| journal.run);
+        let kept = opened.commits_kept == be_sdk_type_api::KeptCommits::Outbox;
+        let head_kept = opened.head.filter(|_| kept && journal.is_none());
         Self {
             id: opened.replica,
             content_type: opened.content_type,
@@ -1775,7 +1778,7 @@ where
                 commit: opened.head,
                 restarts: 0,
             },
-            merge_kept: None,
+            head_kept,
             kept_on: opened.kept_on,
             kept_content: None,
             before: None,
@@ -3218,15 +3221,20 @@ where
         }
     }
 
+    /// Whether it left the session, which waits to be taken in behind what it waits for.
+    fn session_ended(&self) -> bool {
+        (self.jobs.iter()).any(|job| {
+            matches!(job, Job::Input(Input::Lease { session }) if session.is_made_up())
+        })
+    }
+
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
     /// from it. Once another was heard, the server let go of this one as that replaced it: the
     /// replica opens again on its journal, which starts from the newest. In a session of this
     /// device's own no other is heard, and the replica compares with the head itself.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
-        // That it left the session may wait behind an entry that waits for this.
-        let left = |job: &Job<C>| matches!(job, Job::Input(Input::Lease { session }) if session.is_made_up());
-        if self.state.is_made_up() || self.jobs.iter().any(left) {
+        if self.state.is_made_up() || self.session_ended() {
             self.heard_seals.clear();
             self.jobs.push_back(Job::Reconcile);
             return;
@@ -4330,7 +4338,7 @@ where
                 self.run.number += 1;
                 let unanswered = std::mem::take(&mut self.merging_unanswered);
                 self.hold_unanswered(&unanswered, through);
-                self.merge_kept = (!held).then_some(head);
+                self.head_kept = (!held).then_some(head);
                 self.take_sealed(head, through, &unanswered, state, value);
                 self.lacking.sealed(through, held, head);
                 self.prune_state_parts();
@@ -5986,7 +5994,8 @@ where
     /// reload on its way.
     fn submit_reloads(&mut self) {
         while let Some(reload) = self.reloads_putting.front() {
-            if self.put_retry.at.is_some() {
+            // Sent as the session ended, it would be numbered before the edits it holds.
+            if self.put_retry.at.is_some() || self.session_ended() {
                 return;
             }
             let Some(state) = self.payload_of(reload.state.clone()) else {

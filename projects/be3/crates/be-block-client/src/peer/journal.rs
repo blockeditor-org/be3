@@ -103,6 +103,27 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.rebase_journal(block, tag, run, base)?)
     }
 
+    /// Has this device's journal of `block` start from `base` as the server's does in the later
+    /// run `run`, sealed as the server told it: a merge this device heard and holds. Not where it
+    /// lacks an entry the base holds, and so opened again offline would lose it.
+    pub fn follow_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        run: be_block_commit::Run,
+        base: JournalBase,
+    ) -> Result<(), ClientError> {
+        let Some(journal) = self.refs.journal(block) else {
+            return Ok(());
+        };
+        let through = (journal.entries.last()).map_or(journal.base.sequence, |entry| entry.sequence);
+        let later = journal.run.order == run.order && journal.run.number < run.number;
+        if journal.tag == tag && later && through >= base.sequence {
+            self.refs.rebase_journal(block, tag, run, base)?;
+        }
+        Ok(())
+    }
+
     async fn sealed_base(
         &self,
         block: Uuid,

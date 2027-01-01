@@ -436,7 +436,8 @@ impl<S: ObjectStore> CommitStore<S> {
     /// The commits in `head`'s history past `on` that each add, to what their parent holds, an
     /// edit the server never answered and nothing else, of the edits `taken` names by their
     /// origins and how far: each after those it goes on from. None where one of those edits lies
-    /// in no such commit, or the store lacks what says so.
+    /// in no such commit, or the store lacks what says so. It may lack `on`, a head heard of and
+    /// never fetched: what goes on from it says what it adds.
     pub fn unanswered_past(
         &self,
         head: CommitId,
@@ -451,9 +452,8 @@ impl<S: ObjectStore> CommitStore<S> {
             };
             taken.iter().map(|(origin, _)| through(*origin)).collect()
         };
-        let Some(below) = self.known(on)?.as_ref().map(marks) else {
-            return Ok(None);
-        };
+        let below = self.known(on)?.as_ref().map(marks);
+        let below = below.unwrap_or_else(|| vec![0; taken.len()]);
         let mut found = Vec::new();
         let mut seen = HashSet::from([on]);
         // Each is met twice: before what it goes on from, and after.
@@ -476,7 +476,7 @@ impl<S: ObjectStore> CommitStore<S> {
                 continue;
             }
             let mut before = below.clone();
-            for parent in &commit.parents {
+            for parent in commit.parents.iter().filter(|parent| **parent != on) {
                 let Some(parent) = self.known(*parent)? else {
                     return Ok(None);
                 };

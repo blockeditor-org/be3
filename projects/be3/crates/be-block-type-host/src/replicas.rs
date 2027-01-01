@@ -335,11 +335,18 @@ enum Moved {
 /// block closed for good, or the replicas were dropped as the host stops.
 struct SealFetch {
     id: u64,
-    commit: CommitId,
+    seal: HeardSeal,
     first_part: bool,
     /// The latest seal heard while it was in flight, fetched once it is done.
-    next: Option<CommitId>,
+    next: Option<HeardSeal>,
     abort: futures_util::future::AbortHandle,
+}
+
+struct HeardSeal {
+    commit: CommitId,
+    /// Where the server's journal starts from a merge: this device's does too once it holds the
+    /// commit, or opened again offline it would be without what the merge brought in.
+    starts: Option<(be_block_commit::Run, be_block_protocol::JournalBase)>,
 }
 
 impl Drop for SealFetch {
@@ -2458,9 +2465,10 @@ impl<H: Host> Replicas<H> {
         &mut self,
         (peer, shared): Ctx<'_, H>,
         block: Uuid,
-        commit: CommitId,
+        seal: HeardSeal,
         first_part: bool,
     ) {
+        let commit = seal.commit;
         self.seal_fetch_ids += 1;
         let id = self.seal_fetch_ids;
         let holding = Arc::clone(peer);
@@ -2492,7 +2500,7 @@ impl<H: Host> Replicas<H> {
         });
         let fetch = SealFetch {
             id,
-            commit,
+            seal,
             first_part,
             next: None,
             abort,
@@ -6606,6 +6614,7 @@ impl<H: Host> Replicas<H> {
                 if open.made_up && !open.joining {
                     return;
                 }
+                let sealed_state = state;
                 let state = match state.as_ref().filter(|state| !state.is_empty()) {
                     Some(state) => match peer.open_for(*block, state) {
                         Ok(state) => Some(state),
@@ -6635,13 +6644,31 @@ impl<H: Host> Replicas<H> {
                     || self.seals_held.get(block) == Some(commit)
                     || peer.pending_commits(*block).contains(commit);
                 if !own {
+                    let parts = state
+                        .as_ref()
+                        .and_then(|state| be_sdk_type_guest::wire::BaseState::decode(state)?.part);
+                    let seal = HeardSeal {
+                        commit: *commit,
+                        starts: sealed_state
+                            .as_ref()
+                            .zip(peer.part_objects(&Vec::from_iter(parts)).ok())
+                            .map(|(state, parts)| {
+                                let base = be_block_protocol::JournalBase {
+                                    commit: Some(*commit),
+                                    sequence: *through,
+                                    state: state.clone(),
+                                    parts,
+                                };
+                                (*run, base)
+                            }),
+                    };
                     match self.seal_fetches.get_mut(block) {
-                        Some(fetch) if fetch.commit != *commit => fetch.next = Some(*commit),
+                        Some(fetch) if fetch.seal.commit != *commit => fetch.next = Some(seal),
                         Some(_) => {}
                         None => {
                             let first_part = crate::modules::kind_of(open.content_type)
                                 .is_some_and(|kind| kind.first_part);
-                            self.fetch_seal((peer, shared), *block, *commit, first_part);
+                            self.fetch_seal((peer, shared), *block, seal, first_part);
                         }
                     }
                 }
@@ -7326,14 +7353,25 @@ impl<H: Host> Replicas<H> {
                 {
                     return;
                 }
-                let Some(fetch) = self.seal_fetches.remove(&block) else {
+                let Some(mut fetch) = self.seal_fetches.remove(&block) else {
                     return;
                 };
                 if let Some(held) = held {
                     self.seals_held.insert(block, held);
+                    let (_, open) = self.replica_of(block).unzip();
+                    if let Some(open) = open.filter(|open| !open.made_up)
+                        && let Some((run, base)) = fetch.seal.starts.take()
+                        && !fetch.first_part
+                    {
+                        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
+                        if let Err(error) = peer.follow_journal(block, tag, run, base) {
+                            H::record(shared, error);
+                        }
+                    }
                 }
-                if let Some(next) = fetch.next.filter(|next| Some(*next) != held) {
-                    self.fetch_seal((peer, shared), block, next, fetch.first_part);
+                let (next, first_part) = (fetch.next.take(), fetch.first_part);
+                if let Some(next) = next.filter(|next| Some(next.commit) != held) {
+                    self.fetch_seal((peer, shared), block, next, first_part);
                 }
             }
             Io::Left(block) => {
@@ -9217,7 +9255,11 @@ impl<H: Host> Replicas<H> {
                             true => peer.load_first_part(&loaded.manifest).await,
                             false => peer.load_manifest(&loaded.manifest).await,
                         };
-                        if read.is_ok() && !first_part {
+                        // A replacement's commit, or a stash, is no head of the block.
+                        let head = loaded.sealed_through.is_some()
+                            || loaded.kind == be_block_commit::CommitKind::Merge
+                            || peer.is_known_head(block, commit);
+                        if read.is_ok() && !first_part && head {
                             peer.read_whole(block, commit);
                         }
                         read

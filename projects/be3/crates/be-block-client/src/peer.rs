@@ -3081,6 +3081,12 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.remote(block)
     }
 
+    /// Whether the server or this device last named `commit` as `block`'s head.
+    pub fn is_known_head(&self, block: Uuid, commit: CommitId) -> bool {
+        let summary = self.refs.summary(block).and_then(|summary| summary.head);
+        [self.known_remote_head(block), self.local_head(block), summary].contains(&Some(commit))
+    }
+
     /// Notes that the server's head of `block` moved to `head`, as its session told.
     pub fn heard_head(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
         Ok(self.refs.set_remote(block, head, self.behind())?)
