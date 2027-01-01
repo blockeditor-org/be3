@@ -4,8 +4,19 @@ use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
 use super::*;
 
 const MARKS: [&str; 13] = [
-    "try-again", "review", "restore", "move", "unread", "access", "link", "share", "settings",
-    "tag", "tags", "sorted", "generated",
+    "try-again",
+    "review",
+    "restore",
+    "move",
+    "unread",
+    "access",
+    "link",
+    "share",
+    "settings",
+    "tag",
+    "tags",
+    "sorted",
+    "generated",
 ];
 
 pub(super) fn marks(fixture: &Fixture, block: Uuid) -> Vec<&'static str> {

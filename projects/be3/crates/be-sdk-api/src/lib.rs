@@ -5582,10 +5582,10 @@ pub use types::{
     DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold,
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
     DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
-    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack,
-    DockTab, DockTabEvent, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt,
-    DockWindowOpening, DockWindowPlace,
+    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent,
+    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

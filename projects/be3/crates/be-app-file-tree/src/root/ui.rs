@@ -32,9 +32,7 @@ use super::marks::Marks;
 use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
 use super::page::FolderPage;
 use super::rename::Renaming;
-use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, size_label,
-};
+use super::rows::{Inspection, Row, RowKey, Tree as FileTree, size_label};
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::styled::Span;
 use be_sdk_beui::block_menu::Exporter;
@@ -168,10 +166,12 @@ fn HomePage(
         arrangements,
         ..
     } = tools;
-    let rows = create_memo(move || match arrangements.extent(editor.block_id(), false) {
-        Extent::Small => TreeSize::Compact,
-        Extent::Large => TreeSize::Comfortable,
-    });
+    let rows = create_memo(
+        move || match arrangements.extent(editor.block_id(), false) {
+            Extent::Small => TreeSize::Compact,
+            Extent::Large => TreeSize::Comfortable,
+        },
+    );
     let filter = create_memo(move || query.with(|query| filter_of(query)));
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let shown_keys = create_memo(move || found.get().keys);
@@ -371,9 +371,9 @@ pub(crate) fn FilesCollection(
                     on_edit={move |key: RowKey| renaming.start(key)}
                     on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                     on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                >||
-                    {children.call()}
-                </Collection>
+                >|| {
+                    children.call()
+                }</Collection>
             </PointerOver>
         </Frame>
     }
@@ -772,7 +772,10 @@ fn RowLead(tools: RowTools, row: Memo<Option<Row>>, size: Memo<TreeSize>) -> Chi
 
 /// The line under a row's name, and whether it shows there (comfortable) or, for a
 /// row with a detail of its own such as Unfiled's, after the name on one line (compact).
-pub(crate) fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, Memo<bool>) {
+pub(crate) fn detail(
+    editor: Editor,
+    row: Memo<Option<Row>>,
+) -> (Memo<String>, Memo<bool>, Memo<bool>) {
     let size = use_tree_size();
     let detail = create_memo(move || {
         let Some(row) = row.get().filter(|row| row.id.is_some()) else {

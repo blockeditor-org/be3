@@ -30,9 +30,9 @@ node_binary(
 # The tables that simulated days make (tools/tables.mjs). Simulating three days is the longest step of all.
 genrule(
     name = "tables",
-    srcs = _DAYS,
-    outs = {table: [table] for table in ["busy.js", "flow.js"]},
     cmd = "$(exe :make-tables) --game=$SRCDIR/game --three=$(location :three)/build/three.cjs --out=$OUT",
+    outs = {table: [table] for table in ["busy.js", "flow.js"]},
+    srcs = _DAYS,
 )
 
 [
@@ -58,8 +58,8 @@ node_binary(
 # The city as it stands (tools/bake.mjs). Building it takes a phone more than a minute, so the page gets it built.
 genrule(
     name = "built",
-    outs = {file: [file] for file in ["shapes.bin", "world.bin", "world.js"]},
     cmd = "$(exe :bake) --game=$(location :player) --tables=$(location :player)/tables --three=$(location :three)/build/three.cjs --out=$OUT",
+    outs = {file: [file] for file in ["shapes.bin", "world.bin", "world.js"]},
 )
 
 # The game as it is served.

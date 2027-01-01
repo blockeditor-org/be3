@@ -27,9 +27,8 @@ use super::landing::Landing;
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockHalfOpened,
     DockPlateShape, DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE,
-    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted,
-    ground_of, in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key,
-    strip_menu,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
+    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that

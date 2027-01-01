@@ -8,7 +8,9 @@ fn a_page_that_shows_nothing_says_why() {
     let inside = BlockQuery::References(folder.id);
 
     let mut failed = page(folder.clone(), Vec::new());
-    failed.host.fail_blocks(inside, "The server is down".to_owned());
+    failed
+        .host
+        .fail_blocks(inside, "The server is down".to_owned());
     failed.settle();
     assert!(failed.says("Couldn't load this folder") && failed.says("The server is down"));
     assert!(!failed.says("Empty folder"));
