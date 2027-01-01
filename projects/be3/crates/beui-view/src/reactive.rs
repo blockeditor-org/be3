@@ -32,6 +32,7 @@ pub use crate::types::keys::{KeyAt, KeyEvent, KeyInput, KeyReveal};
 pub use crate::types::layer::OverlayAnchor;
 pub use crate::types::node::{BuildsNode, ImeCursor, NamesNode, NodeId, NodeRef, create_host};
 pub use crate::types::tree::{BareChild, FromPlaced, ParentKind, Placed};
+pub use be_lib_window_system::opened::{Opened, OpenedWith};
 
 pub type Child = NodeId;
 
@@ -276,6 +277,25 @@ pub fn open_link(url: impl Into<String>) {
             }
         },
     ));
+}
+
+/// Calls `opened` with what the program is opened with (a link, files, a notification of its own
+/// pressed, or nothing where it was only started again), from before this was called on too, for as
+/// long as the view this is called in lives. What an app of a host is opened with its host hears.
+pub fn on_opened(opened: impl Fn(Opened) + 'static) {
+    let waiting = create_signal(Vec::new());
+    let hearing = be_lib_window_system::opened::hear(move |opened| {
+        waiting.update(|waiting| waiting.push(opened));
+    });
+    create_effect(move || {
+        if waiting.with(Vec::is_empty) {
+            return;
+        }
+        for each in waiting.update(std::mem::take) {
+            untrack(|| opened(each));
+        }
+    });
+    on_cleanup(move || drop(hearing));
 }
 
 /// Whether the platform has a share sheet for `share`: show a Share control only while it does.

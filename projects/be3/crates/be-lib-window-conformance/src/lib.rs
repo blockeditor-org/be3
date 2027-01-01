@@ -15,6 +15,7 @@ use be_lib_window_system::app::{
     AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea, Waker,
 };
 use be_lib_window_system::event::Event;
+use be_lib_window_system::opened::OpenedWith;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
 
 /// The main window's size, in logical pixels, as every case starts.
@@ -51,6 +52,9 @@ pub enum Step {
     OpenLink,
     /// The device goes to the time zone `name`, where the time is always `seconds` ahead of UTC.
     TimeZone { name: &'static str, seconds: i32 },
+    /// The program is opened with `OPENED` while it runs: started a second time natively, and in a
+    /// browser at a link to the page it is on.
+    Open,
     /// The system stops the program.
     Stop,
     /// The window is asked to close from outside.
@@ -59,6 +63,10 @@ pub enum Step {
 
 /// The page `Step::OpenLink` opens.
 pub const LINK: &str = "https://example.com/?a=1&b=2#c";
+
+/// The link `Step::Open` opens the program with, whose fragment alone is the same where the page's
+/// own address is the rest.
+pub const OPENED: &str = "https://example.com/#opened";
 
 /// What came out of the contract, with what differs between platforms but means the same left
 /// out: positions in logical pixels, rounded, and a move to where the pointer already was not
@@ -85,6 +93,8 @@ pub enum Seen {
     Opened(Cow<'static, str>),
     /// How many seconds ahead of UTC the time is where the device went.
     TimeZone(i32),
+    /// The fragment of the link the program was opened with.
+    OpenedWith(Cow<'static, str>),
     Stopped,
     CloseRequested,
 }
@@ -186,6 +196,11 @@ pub const CASES: &[Case] = &[
         expected: &[Seen::TimeZone(-34_200)],
     },
     Case {
+        name: "the app hears the link it is opened with",
+        steps: &[Step::Open],
+        expected: &[Seen::OpenedWith(Cow::Borrowed("opened"))],
+    },
+    Case {
         name: "the system stops the app",
         steps: &[Step::Stop],
         expected: &[Seen::Stopped],
@@ -210,8 +225,19 @@ pub fn check(case: &Case, seen: &[Seen]) -> Result<(), String> {
 
 /// What a platform's `Event` is to the suite, at the scale the window was at when it came.
 pub fn seen(event: &Event) -> Vec<Seen> {
-    let Event::Input { input, scale, .. } = event else {
-        return Vec::new();
+    let (input, scale) = match event {
+        Event::Input { input, scale, .. } => (input, scale),
+        Event::Opened(opened) => {
+            let fragment = |with: &OpenedWith| match with {
+                OpenedWith::Link(link) => Some(link.split_once('#')?.1.to_owned()),
+                _ => None,
+            };
+            let fragments = opened.with.iter().filter_map(fragment);
+            return fragments
+                .map(|fragment| Seen::OpenedWith(Cow::Owned(fragment)))
+                .collect();
+        }
+        _ => return Vec::new(),
     };
     let at = |pos: be_lib_geometry::Pos2| {
         (

@@ -1,5 +1,6 @@
 //! What a platform hands an app: input in a window, with when it happened and the scale its
-//! pixels are at, file drags, what happened to a window, and a headset's controllers.
+//! pixels are at, file drags, what happened to a window, what the program is opened with, and a
+//! headset's controllers.
 
 use std::time::Instant;
 
@@ -32,6 +33,7 @@ pub enum Event {
         drag: FileDrag,
     },
     Window(WindowReport),
+    Opened(crate::opened::Opened),
     /// A headset's controller moved or was pulled (`controller`).
     Controller(crate::controller::Controller),
 }

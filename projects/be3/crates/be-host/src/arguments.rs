@@ -1,8 +1,12 @@
+use be_lib_window_system::opened::OpenedWith;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Arguments {
     pub(crate) desktop: bool,
     pub(crate) drm: bool,
     pub(crate) login_session: Option<LoginSessionSetup>,
+    /// The links and files it is opened with.
+    pub(crate) opened: Vec<OpenedWith>,
     /// Those be-host does not know, which it hands its root (`host.arguments`).
     pub(crate) unknown: Vec<String>,
 }
@@ -48,7 +52,10 @@ pub(crate) fn parse(
     for argument in arguments {
         match argument.as_str() {
             "--desktop" => parsed.desktop = true,
-            _ => parsed.unknown.push(argument.clone()),
+            _ => match beui_host_window::named(argument) {
+                Some(with) => parsed.opened.push(with),
+                None => parsed.unknown.push(argument.clone()),
+            },
         }
     }
     if platform == Some(DRM) {

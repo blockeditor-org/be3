@@ -7,6 +7,8 @@ use be_lib_geometry::{Pos2, Vec2};
 use be_lib_window_services::stopping::Stopping;
 use be_lib_window_system::app::{App, SafeArea, Waker};
 use be_lib_window_system::display::{Display, Displays};
+use be_lib_window_system::event::Event;
+use be_lib_window_system::opened::Openings;
 use be_lib_window_system::platform::{Platform, Running};
 use be_lib_window_system::window::WindowSize;
 
@@ -73,6 +75,7 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     });
     #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
     let stopping = Stopping::listen(waker.clone());
+    let openings = Openings::listen(waker.clone());
     window.wake_with(waker);
     app.resumed(&mut window)?;
     loop {
@@ -115,6 +118,9 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
         if let Some(left) = stopping.take() {
             app.stopped(left);
+        }
+        for opened in openings.take() {
+            app.event(Event::Opened(opened));
         }
     }
     Ok(app.outcome()?)

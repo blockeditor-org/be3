@@ -33,10 +33,9 @@ The bundle's `build-info.json` selects be-host's identity: local builds, release
 use `be-host-dev` (`~/.local/share/be-host-dev` on Linux), and deploy uses `be-host`. They keep separate
 accounts, workspaces and caches.
 
-One be-host runs on a data directory at a time: it holds an advisory lock on `instance.lock` there
-(`src/instance.rs`), which the OS drops when it exits or crashes, and listens on localhost for a
-second be-host, whose port and token it writes to `instance`. A second be-host on the same data
-hands over to it (the running one raises its window, beui's `Windows::raise`) and exits; a second
+One be-host runs on a data directory at a time (projects/be3/guides/beui/platforms.md, One instance). A
+second be-host on the same data hands the running one the links and files it was opened with, which
+raises its window and opens an invite, share or contact link (`src/links.rs`), and exits; a second
 `--desktop` or login session refuses with an error instead. To run two, give each its own
 `XDG_DATA_HOME`, as `drive` and the host tests do.
 

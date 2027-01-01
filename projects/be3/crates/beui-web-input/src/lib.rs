@@ -16,6 +16,9 @@ pub mod preferences;
 pub mod links;
 
 #[cfg(target_arch = "wasm32")]
+pub mod opened;
+
+#[cfg(target_arch = "wasm32")]
 pub mod share;
 
 #[cfg(target_arch = "wasm32")]

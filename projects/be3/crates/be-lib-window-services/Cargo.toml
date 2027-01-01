@@ -1,12 +1,16 @@
 [package]
 name = "be-lib-window-services"
-description = "What several window systems ask of the OS alike: opening a link, the local time zone, and hearing that the system stops the program"
+description = "What several window systems ask of the OS alike: opening a link, the local time zone, running once, and hearing that the system stops the program"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-lib-window-system = { path = "../be-lib-window-system" }
+
+[target.'cfg(not(any(target_os = "android", target_arch = "wasm32")))'.dependencies]
+uuid = { workspace = true, features = ["default", "v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

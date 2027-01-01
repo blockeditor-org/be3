@@ -15,6 +15,13 @@ pub struct RunOptions {
     /// (`asked_for_space`), so no layer does.
     #[cfg(not(target_arch = "wasm32"))]
     pub shows_space: bool,
+    /// What its command line opens it with (`opened_by_arguments`).
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    pub opened: Vec<be_lib_window_system::opened::OpenedWith>,
+    /// The program's claim to be the only one (`instance::claim`): what a second start hands over
+    /// opens this one.
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    pub instance: Option<be_lib_window_services::instance::Instance>,
 }
 
 /// A platform to run a program on, with what loads the program's renderer on the window it opens.
@@ -36,6 +43,10 @@ impl Default for RunOptions {
             platforms: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             shows_space: false,
+            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+            opened: Vec::new(),
+            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+            instance: None,
         }
     }
 }
@@ -45,6 +56,18 @@ impl RunOptions {
     pub fn saving_preferences(mut self, program: &str) -> Self {
         self.saved_preferences = be_lib_directories::Directories::of(program)
             .map(|directories| directories.configuration.join("preferences.json"));
+        self
+    }
+
+    /// Opens the program with the links and files its command line names. Android and a browser say
+    /// what opens it themselves.
+    pub fn opened_by_arguments(mut self) -> Self {
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+        for argument in std::env::args().skip(1) {
+            self.opened.extend(crate::named(&argument));
+        }
+        #[cfg(any(target_os = "android", target_arch = "wasm32"))]
+        let _ = &mut self;
         self
     }
 }
