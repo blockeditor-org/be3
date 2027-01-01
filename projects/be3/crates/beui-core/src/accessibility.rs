@@ -1483,6 +1483,7 @@ impl Document {
         let parting = self.parting();
         // Each node's view, and what heads it there where the document is parted.
         let mut seen: HashMap<AccessNodeId, Option<(View, Option<NodeId>)>> = HashMap::default();
+        let mut windows = HashMap::default();
         let mut view_of = |id: AccessNodeId| {
             *seen.entry(id).or_insert_with(|| {
                 let node = self.local_key(id)?.node();
@@ -1493,7 +1494,7 @@ impl Document {
                 if escapes && let Some(layer) = self.escape_holding(node) {
                     return Some((View::Layer(layer), None));
                 }
-                Some((View::Window(self.window_of(node)), None))
+                Some((View::Window(self.window_among(node, &mut windows)), None))
             })
         };
         let mut views = Views::default();
