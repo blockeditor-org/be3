@@ -731,6 +731,14 @@ struct Boundary<C> {
     unanswered: Option<Unanswered>,
 }
 
+/// What a replica stashes of what it holds: the order through `sealed_through` and nothing else,
+/// or its own edits besides, of which the server was sent those `unanswered` says.
+struct Holding<C> {
+    content: C,
+    sealed_through: Option<u64>,
+    unanswered: Option<Unanswered>,
+}
+
 /// What a holder kept of its order past its last seal before a merge (`stash_ordered`): the stash,
 /// which stands for that order as a seal does, and the number it holds through.
 struct Ordered {
@@ -754,6 +762,8 @@ enum AfterStash<C> {
     /// What this replica held, its order through `through`, kept before its replacement as
     /// "before restoring" when it `restores`: the replacement is stashed on top of it.
     Unsaved {
+        /// What is stashed next, each on the one before.
+        rest: VecDeque<Holding<C>>,
         content: C,
         restores: bool,
         through: u64,
@@ -4039,7 +4049,7 @@ where
     }
 
     fn stash(&mut self, parent: Option<CommitId>, content: Written, then: AfterStash<C>) {
-        self.stash_through(parent, content, None, then);
+        self.stash_through(parent, content, (None, None), then);
     }
 
     /// Through what number this holder's order is to be stashed next before a merge
@@ -4080,7 +4090,7 @@ where
         self.stash_through(
             on.or(self.base),
             content,
-            Some(through),
+            (Some(through), self.unanswered_at(through)),
             AfterStash::Ordered { through },
         );
     }
@@ -4098,7 +4108,7 @@ where
         let ordered = self.ordered.as_ref();
         match ordered.filter(|ordered| ordered.through == through) {
             Some(ordered) => self.stashed(then, ordered.commit),
-            None => self.stash_through(parent, ours, Some(through), then),
+            None => self.stash_through(parent, ours, (Some(through), None), then),
         }
     }
 
@@ -4106,15 +4116,14 @@ where
         &mut self,
         parent: Option<CommitId>,
         content: Written,
-        sealed_through: Option<u64>,
+        (sealed_through, unanswered): (Option<u64>, Option<Unanswered>),
         then: AfterStash<C>,
     ) {
         let token = self.token();
-        let before_restoring = matches!(&then, AfterStash::Unsaved { restores: true, .. });
-        let unanswered = match &then {
-            AfterStash::Ordered { through } => self.unanswered_at(*through),
-            _ => None,
-        };
+        let before_restoring = matches!(
+            &then,
+            AfterStash::Unsaved { rest, restores: true, .. } if rest.is_empty()
+        );
         self.out.push(Effect::Stash {
             replica: self.id,
             token,
@@ -4533,12 +4542,24 @@ where
                 self.jobs.push_front(Job::Reconcile);
             }
             AfterStash::Unsaved {
+                mut rest,
                 content,
+                restores,
                 through,
                 first,
                 reply,
-                ..
             } => {
+                if let Some(next) = rest.pop_front() {
+                    let then = AfterStash::Unsaved {
+                        rest,
+                        content,
+                        restores,
+                        through,
+                        first,
+                        reply,
+                    };
+                    return self.stash_holding(Some(commit), next, then);
+                }
                 let state = content.session_state();
                 let written = self.written(&content);
                 self.stash(
@@ -7591,21 +7612,69 @@ where
         self.clear_history();
         // What it replaces stays in history, its unsaved work with it: the next seal keeps it, and
         // the head it was made on.
-        let kept = self.unheld().clone();
-        let kept = self.written(&kept);
+        let (on, mut rest) = self.holding();
         let through = self.applied;
         let first = self.edit_number() + 1;
-        self.stash(
-            self.base,
-            kept,
-            AfterStash::Unsaved {
-                content,
-                restores,
-                through,
-                first,
-                reply,
-            },
-        );
+        let Some(next) = rest.pop_front() else {
+            unreachable!("it holds its content");
+        };
+        let then = AfterStash::Unsaved {
+            rest,
+            content,
+            restores,
+            through,
+            first,
+            reply,
+        };
+        self.stash_holding(on, next, then);
+    }
+
+    /// All this replica holds past a commit, and that commit, in the order it is to be stashed so
+    /// that each says what it holds: the order by itself, each edit the server was sent and never
+    /// answered by itself, and what no order holds yet.
+    fn holding(&mut self) -> (Option<CommitId>, VecDeque<Holding<C>>) {
+        let ordered = self.ordered.as_ref();
+        let (on, mut through) = match ordered {
+            Some(ordered) => (Some(ordered.commit), ordered.through),
+            None => (self.base, self.sealed),
+        };
+        let mut holding = VecDeque::new();
+        for boundary in &self.boundaries {
+            if boundary.through > through {
+                through = boundary.through;
+                holding.push_back(Holding {
+                    content: boundary.content.clone(),
+                    sealed_through: Some(through),
+                    unanswered: boundary.unanswered,
+                });
+            }
+        }
+        if self.applied > through {
+            holding.push_back(Holding {
+                content: self.confirmed.clone(),
+                sealed_through: Some(self.applied),
+                unanswered: None,
+            });
+        }
+        let own = !self.unsent.is_empty() || self.pending.iter().any(Sent::is_edit);
+        if own || holding.is_empty() {
+            let sent = self.pending.iter().rfind(|sent| sent.is_edit());
+            let unanswered = sent.and_then(|sent| {
+                let run = sent.unanswered.or(sent.went.then_some(self.run));
+                held_unanswered(run, self.origin, sent.through)
+            });
+            holding.push_back(Holding {
+                content: self.unheld().clone(),
+                sealed_through: None,
+                unanswered,
+            });
+        }
+        (on, holding)
+    }
+
+    fn stash_holding(&mut self, on: Option<CommitId>, next: Holding<C>, then: AfterStash<C>) {
+        let content = self.written(&next.content);
+        self.stash_through(on, content, (next.sealed_through, next.unanswered), then);
     }
 
     fn restart_due(&self) -> bool {

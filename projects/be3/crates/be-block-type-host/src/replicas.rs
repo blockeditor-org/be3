@@ -10561,12 +10561,14 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         let counted = commits.counted(theirs, run.order)?;
         peer.fetch_history(by).await?;
         if counted.is_none_or(|counted| counted < (run.number, at))
-            && let Some(base) = match commits.common_ancestor(by, theirs, None)? {
-                MergeBase::Base(base) => Some(base),
-                MergeBase::Behind => Some(theirs),
+            && let Some((base, entries)) = match commits.common_ancestor(by, theirs, None)? {
+                MergeBase::Base(base) => Some((base, None)),
+                MergeBase::Behind => Some((theirs, None)),
+                MergeBase::Replayed { on: Some(on), shared } => Some((on, Some(shared))),
                 _ => None,
             }
-            && !matches!(on, Some(on) if commits.is_ancestor(base, on)? == Descent::Yes)
+            && (entries.is_some()
+                || !matches!(on, Some(on) if commits.is_ancestor(base, on)? == Descent::Yes))
         {
             resume = Resume::Merge {
                 base: Some(base),
@@ -10574,7 +10576,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
                 theirs,
                 unanswered: crate::resume::unanswered(commits, [local, remote])?,
             };
-            shared = None;
+            shared = entries;
         }
     }
     if named {

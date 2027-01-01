@@ -10,7 +10,7 @@ use super::fleet::{
 /// (`each_edit_counts_once_wherever_a_network_or_a_process_stops`).
 #[test]
 fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
-    let runs: [(&str, &[Step]); 28] = [
+    let runs: [(&str, &[Step]); 37] = [
         (
             "a replacement made offline, then a crash",
             &[Away(0, true), Replace(0), Crash(0)],
@@ -122,6 +122,42 @@ fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
         (
             "replacements while others wait to be opened again",
             &[Away(1, true), Add(1), Settle, Away(1, false), Settle, Add(0), Settle, Carries(1, Next(2), Next(1)), PublishElsewhere, Stop(0), PublishElsewhere, Stop(2), Replace(1), Replace(1), Carries(1, Next(0), Next(2)), Settle],
+        ),
+        (
+            "a replacement and a later head, one",
+            &[Carries(0, Next(3), Next(3)), PublishElsewhere, Replace(2), Away(1, true), Stop(2), Crash(0)],
+        ),
+        (
+            "a replacement and a later head, two",
+            &[Carries(1, Next(1), Next(0)), Add(0), Finish(0), PublishElsewhere, PublishElsewhere, Replace(1)],
+        ),
+        (
+            "a replacement and a later head, three",
+            &[Add(1), Carries(2, Next(0), Next(2)), Replace(2), Finish(0), PublishElsewhere, PublishElsewhere],
+        ),
+        (
+            "a replacement and a later head, four",
+            &[Add(1), Carries(1, Next(2), Next(3)), PublishElsewhere, Finish(0), PublishElsewhere, Add(0), Settle, Away(2, true), Replace(1)],
+        ),
+        (
+            "a replacement and a later head, five",
+            &[PublishElsewhere, Add(1), Carries(2, Next(0), Next(2)), Settle, Tell(0, Seal), Replace(2), PublishElsewhere, PublishElsewhere],
+        ),
+        (
+            "a replacement and a later head, six",
+            &[Carries(2, Next(2), Next(3)), PublishElsewhere, Replace(1), Settle, Add(2), Replace(2), PublishElsewhere],
+        ),
+        (
+            "a replacement and a later head, seven",
+            &[Replace(1), PublishElsewhere, Carries(0, Next(2), Next(0)), Tell(2, Claim), Settle, Replace(0), PublishElsewhere],
+        ),
+        (
+            "a replacement and a later head, eight",
+            &[PublishElsewhere, Replace(0), Carries(2, Next(2), Next(2)), Replace(2), PublishElsewhere, Add(0)],
+        ),
+        (
+            "a replacement made while an edit before it was on its way",
+            &[Away(0, true), Settle, Away(0, false), Settle, Add(0), Settle, Away(1, true), Finish(2), Add(0), Settle, Carries(0, Next(1), Next(0)), Carries(2, Next(0), Next(0)), Finish(2), Crash(2), Tell(0, Head), Replace(0), Add(0), Away(1, false), Finish(0)],
         ),
     ];
     for (what, steps) in runs {
