@@ -499,8 +499,12 @@ impl Factory<'_> {
         let update = self.update(&format!("review {id}"), |state| {
             let task = state.task_mut(id)?;
             if task.stage != Stage::Working {
+                let first = match task.stage {
+                    Stage::Submitted => format!("the orchestrator runs ./scripts/factory return {id} WHY, and "),
+                    _ => String::new(),
+                };
                 return Err(format!(
-                    "nothing was recorded: task {id} is {}, and nobody works on it. First its builder runs ./scripts/factory next; once that gives it task {id}, review it again",
+                    "nothing was recorded: task {id} is {}, and nobody works on it. First {first}its builder runs ./scripts/factory next; once that gives it task {id}, review it again",
                     sheet::stage(task.stage)
                 ));
             }
