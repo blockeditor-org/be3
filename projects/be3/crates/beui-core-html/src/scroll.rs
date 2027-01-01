@@ -505,7 +505,11 @@ mod web {
 
     /// Whether `element` scrolls what is in it, across or down.
     fn scrolls(element: &web_sys::Element, horizontal: bool) -> bool {
-        let overflow = if horizontal { "overflow-x" } else { "overflow-y" };
+        let overflow = if horizontal {
+            "overflow-x"
+        } else {
+            "overflow-y"
+        };
         crate::dom::computed_style(element)
             .and_then(|style| style.get_property_value(overflow).ok())
             .is_some_and(|value| matches!(value.as_str(), "auto" | "scroll"))
