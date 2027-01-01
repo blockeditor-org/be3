@@ -22,6 +22,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -39,6 +40,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -63,6 +65,7 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -80,6 +83,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -104,6 +108,7 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -121,6 +126,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -145,6 +151,7 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -162,6 +169,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -186,6 +194,7 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -203,6 +212,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -227,6 +237,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
@@ -244,6 +255,7 @@ write_package_value("rust.crate", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
@@ -260,6 +272,7 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -277,6 +290,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -301,6 +315,7 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
@@ -318,6 +333,7 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",

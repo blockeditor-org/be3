@@ -1,0 +1,20 @@
+[package]
+name = "be-lib-audio-output"
+description = "The device's sound output: streams of plain PCM, played natively"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# rodio (via cpal) reaches ALSA/CoreAudio/WASAPI on desktop and Oboe on Android, and converts each
+# stream's rate and channels to the device's; its decoders stay off, as it takes PCM.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rodio.workspace = true
+
+# Oboe links the NDK's shared libc++, which the APK ships (projects/be3/buck/android/defs.bzl), rather than
+# its static one, which would clash with a libc++ of the program's own, such as V8's
+# (projects/be3/decisions/one_cpp_runtime_beside_v8_on_android.md).
+[target.'cfg(target_os = "android")'.dependencies]
+cpal = { workspace = true, features = ["oboe-shared-stdcxx"] }
+
+[lints]
+workspace = true
