@@ -9,6 +9,9 @@ use beui_view::types::icons::ICON_PANELS_TOP_LEFT;
 use crate::declare::DockId;
 use crate::docking::AnyDockingLayout;
 
+/// The submenu of a frame's menu that lists them.
+pub const LISTED_MENU: &str = "dock.shown";
+
 /// A pane or a bar its dock lists, in the order they are declared, panes first.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Listed {
@@ -60,7 +63,7 @@ pub(crate) fn list(layout: AnyDockingLayout, listed: impl Fn() -> Vec<Listed> + 
         });
         let toggles = toggles.collect();
         let glyph = ICON_PANELS_TOP_LEFT;
-        let menu = MenuNode::submenu("dock.shown", "Panes and tool bars", glyph, toggles);
+        let menu = MenuNode::submenu(LISTED_MENU, "Panes and tool bars", glyph, toggles);
         add_to_menu(vec![menu]);
     });
 }
