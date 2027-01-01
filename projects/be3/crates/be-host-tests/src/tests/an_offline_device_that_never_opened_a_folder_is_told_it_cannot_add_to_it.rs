@@ -12,6 +12,7 @@ fn an_offline_device_that_never_opened_a_folder_is_told_it_cannot_add_to_it() {
     for (into, name) in [("My files", "Plans"), ("Plans", "Drafts")] {
         let menu = row_menu(&mut laptop, into);
         laptop.click(&menu);
+        laptop.click("#file-tree.more");
         laptop.click("MenuItem \"Add\"");
         choose_type(&mut laptop, "Folder");
         laptop.wait("TextInput \"Name\" value=\"Folder\" focused");
@@ -30,6 +31,7 @@ fn an_offline_device_that_never_opened_a_folder_is_told_it_cannot_add_to_it() {
     phone.wait("TreeItem \"Drafts\"");
     let menu = row_menu(&mut phone, "Drafts");
     phone.click(&menu);
+    phone.click("#file-tree.more");
     phone.click("MenuItem \"Add\"");
     choose_type(&mut phone, "Text");
     phone.wait("hasn't been opened on this device");
