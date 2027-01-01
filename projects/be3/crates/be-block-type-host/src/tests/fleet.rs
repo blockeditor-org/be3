@@ -1075,15 +1075,12 @@ impl Edits {
         if let Some(lacked) = self.lacked.first() {
             return Err(lacked.clone());
         }
-        let refused = |edit: u32| {
+        let refused = |fleet: &Fleet, edit: u32| {
             self.replaced.iter().any(|(replaced, device)| {
                 let held = fleet.devices[*device].held.lock().unwrap();
                 *replaced == edit && held.reported.contains(&not_replaced(16_i64.pow(edit)))
             })
         };
-        let may_be_gone: Vec<u32> = (0..edits)
-            .filter(|edit| self.may_be_gone.contains(edit) || refused(*edit))
-            .collect();
         bring_back(fleet);
         let mut ended = String::new();
         for _ in 0..12 {
@@ -1091,7 +1088,7 @@ impl Edits {
             let counts = fleet.counts(edits);
             let server = times(fleet.on_the_server(), edits);
             let once = (0..).zip(&server).all(|(edit, times)| match times {
-                0 => may_be_gone.contains(&edit),
+                0 => self.may_be_gone.contains(&edit) || refused(fleet, edit),
                 times => *times == 1,
             });
             if once && counts.iter().all(|count| count.as_ref() == Some(&server)) {

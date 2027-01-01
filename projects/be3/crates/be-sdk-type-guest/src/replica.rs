@@ -1206,6 +1206,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     positions: Positions,
     /// A commit it is on that waits in this device's outbox, where the server's journal is not.
     head_kept: Option<CommitId>,
+    /// Whether the server has it since, heard before this replica was loaded.
+    head_sent: bool,
     /// The last such, sent or not, which the session's order goes on beside until this replica is
     /// on another or the order starts from it.
     head_beside: Option<CommitId>,
@@ -1391,22 +1393,9 @@ where
             }
             Input::Drained { refused, commits } => {
                 self.lacking.drained(refused, &commits);
-                // The server's journal starts from a head as it takes one from its session's
-                // holder: one that waited on this device is told now, or whoever joined before it
-                // was sent would stay on the one it went over.
-                if let Some(head) = self.head_kept.take_if(|head| commits.contains(head))
-                    && !refused
-                    && self.base == Some(head)
-                    && self.loaded
-                {
-                    // The server's order is on it now. What this device numbered past it is not.
-                    if !self.state.is_made_up() {
-                        self.boundaries.clear();
-                    }
-                    if self.is_holder() {
-                        self.head_beside = None;
-                        self.rebase_journal();
-                    }
+                if let Some(head) = self.head_kept.take_if(|head| commits.contains(head)) {
+                    self.head_sent = !refused && self.base == Some(head);
+                    self.tell_head_sent();
                 }
             }
             Input::Head(
@@ -1796,6 +1785,7 @@ where
                 restarts: 0,
             },
             head_kept,
+            head_sent: false,
             head_beside: head_kept,
             head_unread: None,
             replaced_by: None,
@@ -4803,6 +4793,24 @@ where
         self.check_build();
         self.start_over();
         self.carry_given();
+        self.tell_head_sent();
+    }
+
+    /// The server's journal starts from a head as it takes one from its session's holder: one that
+    /// waited on this device is told as it is sent, or whoever joined before that would stay on the
+    /// one it went over.
+    fn tell_head_sent(&mut self) {
+        if !self.loaded || !std::mem::take(&mut self.head_sent) {
+            return;
+        }
+        // The server's order is on it now. What this device numbered past it is not.
+        if !self.state.is_made_up() {
+            self.boundaries.clear();
+        }
+        if self.is_holder() {
+            self.head_beside = None;
+            self.rebase_journal();
+        }
     }
 
     /// Takes over the steps of the replica before this one, whose content counted from
