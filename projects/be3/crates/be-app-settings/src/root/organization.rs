@@ -198,7 +198,7 @@ pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let settings = create_memo(move || Some(block));
     let locked = create_memo(move || !editor.access(block).get().can_manage());
     view! {
-        <Page>
+        <Page title="Policies">
             <Section grouped=true title="Sharing and workspaces" description={ABOUT}>
                 <PolicyRow editor settings policy={&SHARING} locked />
                 <PolicyRow editor settings policy={&SHARE_LINKS} locked />
