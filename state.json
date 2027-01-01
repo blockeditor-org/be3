@@ -210,7 +210,11 @@
       "hold": null,
       "stage": "working",
       "since": 1798760352,
-      "review": null,
+      "review": {
+        "commit": "aedc363f5822a2df36e348056e37658cac14c6d6",
+        "passed": true,
+        "notes": "Pass. Read, not run. Both causes are real losses, cured at the source. (1) A submission refused as Locked while its log is behind this device's own lowering was parked until KeysChanged, which nothing sent when the wait ended; every way `behind` ends (sent, answered, note_log) now tells, outside the roots lock. One refused just after the tell goes again through Peer::arrivals. I found no retry loop: offline or withheld logs tell nothing more. (2) A seal that left the outbox before its merge was refused now counts as taken back, so left_head no longer calls it the server's and the edit is merged, not fast-forwarded over. Each has a test, guides are current, no frozen format changes.\n\nSuggestions, none blocking:\n- refs.rs, State::brought_to_withdrawn: say why it is not simply put in `withdrawn`. As I read it, goes_on_refused looks there, and a stash a replica still keeps (`keep`) would make every later seal that brings it in be taken back unsent. Without that reason the two sets look like one to unify.\n- Possible sibling of (2), from reading only: in Peer::write, if the drain's merge is Rejected (a third head landed) rather than refused, withdraw(merge, before) puts the local head back on the seal, even if the seal's own publish was rejected and withdrew it during the merge's round trip. The head is then a commit neither waiting nor taken_back, so left_head calls it the server's. It needs two races at once; worth a check or a backlog line.\n- what_a_lowering_holds_back_is_told_as_it_may_go_on checks that the KeyBook tells; no new test shows a parked submission going again after a revoke. a_publish_after_a_revoke_lands_on_an_open_block covers that only when the timing falls so."
+      },
       "commit": null,
       "report": "",
       "returned": null
