@@ -1240,6 +1240,7 @@ impl StackState {
         }
         if changes.contacts {
             self.contacts.publish();
+            publish_came_from();
         }
         publish_storage(changes.storage);
         if changes.mutes {
@@ -1652,6 +1653,20 @@ fn publish_storage(changed: bool) {
         quota: usage.quota,
     });
     be_host_base::watches::publish::<be_sdk_api::StorageUsageWatch>(&usage);
+}
+
+/// Publishes which workspaces came from an account kept on a device alone.
+fn publish_came_from() {
+    let former = be_host_stack::former_accounts().into_iter();
+    let came = former.flat_map(|(_, former)| {
+        let name = former.name;
+        (former.workspaces.into_iter()).map(move |(block, at)| be_sdk_api::CameFrom {
+            block,
+            account: name.clone(),
+            at,
+        })
+    });
+    be_host_base::watches::publish::<be_sdk_api::CameFromWatch>(&came.collect::<Vec<_>>());
 }
 
 /// Publishes the account's mutes, which the block stack read anew.

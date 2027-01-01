@@ -18,10 +18,11 @@ pub struct Changes {
     /// The graph mirror: a query may answer differently, and so may what apps are told of a
     /// block (`BlockInfo::out_of_reach` changes with the connection).
     pub graph: bool,
+    /// The contacts, and the accounts whose files came to this one (`former_accounts`).
     pub contacts: bool,
     /// The account's storage (`storage_usage`).
     pub storage: bool,
-    /// Which blocks are stale, have conflicts, or have a kind this host can read
+    /// Which edits are unsent (`unsent`), and which blocks are stale, have conflicts, or have a kind this host can read
     /// (`Modules::with_kinds_changed`).
     pub stale: bool,
     /// The answers to searches (`searched`).

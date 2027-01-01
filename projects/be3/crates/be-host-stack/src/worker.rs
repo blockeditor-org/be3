@@ -1342,6 +1342,7 @@ impl Session<'_> {
     async fn run(&mut self, open: Option<Opened>) {
         let (peer, shared) = (self.peer, self.shared);
         self.uploads.connect(peer);
+        tell_former(peer, shared);
         let unsealed = peer.unsealed_here().into_iter().map(|block| Unsealed {
             block: block.id,
             content_type: block.content_type,
@@ -3272,6 +3273,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         }
         held.unsent_revision = Some(counts.unsent_revision);
         held.unsent = crate::Part::new(unsent);
+        crate::changes::stale();
         changed = true;
     }
     // What went wrong sending stops being news once the device is connected and in step: nothing
@@ -3884,6 +3886,20 @@ fn asked_to_pair(shared: &Arc<Mutex<Shared>>, from: u64, payload: &[u8]) {
     crate::changes::wake();
 }
 
+/// Has what this device knows of the account's former ones be seen.
+fn tell_former(peer: &Peer<Store>, shared: &Mutex<Shared>) {
+    let former = peer.former_accounts();
+    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if *shared.former != former {
+        shared.former = crate::Part::new(former);
+        crate::changes::post(crate::Changes {
+            contacts: true,
+            ..crate::Changes::default()
+        });
+        shared.progressed += 1;
+    }
+}
+
 async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     if let Err(error) = peer.finish_links().await {
         record(shared, error);
@@ -3894,6 +3910,7 @@ async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     // Reading the contacts again keeps in step, which `settle` does not wait on.
     match be_block_client::out_of_step(peer.refresh_contacts()).await {
         Ok(contacts) => {
+            tell_former(peer, shared);
             let pins = peer.contact_pins();
             let changed = {
                 let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);

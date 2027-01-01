@@ -15,7 +15,7 @@ pub enum Signer {
     /// before (or this account's own).
     Verified,
     /// The key the server named the first time this device asked, pinned since and never
-    /// verified.
+    /// verified; or, for history an import brought, an account that neither knows a key of.
     Unverified,
     /// A key other than the account's current one: the server names one that is not the one
     /// this device pinned, or a contact's key a new phrase replaced. The account took a new
