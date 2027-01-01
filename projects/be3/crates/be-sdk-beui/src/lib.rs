@@ -22,6 +22,7 @@ mod export;
 mod file_replace;
 pub mod headless;
 mod instance;
+mod kind_tile;
 mod layered_settings;
 mod live;
 mod loading;
@@ -52,6 +53,7 @@ pub use editor::{
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_replace::ContentFileReplace;
 pub use instance::BeuiApp;
+pub use kind_tile::KindTile;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
 };
