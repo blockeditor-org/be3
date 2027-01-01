@@ -118,6 +118,8 @@ pub(crate) struct Shown {
     pub(crate) redraws: Vec<Global<JObject<'static>>>,
     /// The surface it was handed last, while it lasts.
     pub(crate) surface: Option<HandedSurface>,
+    /// Whether the log says that the surface shows the window (`say_ready`).
+    said_ready: bool,
     /// The surface's pixels per logical pixel, which its input is at.
     pub(crate) density: f32,
 }
@@ -136,6 +138,7 @@ impl Shown {
             described: None,
             redraws: Vec::new(),
             surface: None,
+            said_ready: false,
             density: 1.0,
         }
     }
@@ -287,6 +290,20 @@ impl Shown {
             env.call_method(view.as_obj(), jni_str!("reveal"), jni_sig!("()V"), &[])?;
             Ok(())
         });
+    }
+
+    /// Draws into another surface than before.
+    pub(crate) fn take_surface(&mut self, handed: HandedSurface) {
+        self.surface = Some(handed);
+        self.said_ready = false;
+    }
+
+    /// Logs, once for each surface, that a frame of the window is on it, whole rather than saying
+    /// that it loads: scripts/android-emulator waits for it where the app is brought back.
+    pub(crate) fn say_ready(&mut self) {
+        if !std::mem::replace(&mut self.said_ready, true) {
+            eprintln!("beui: window {} shows on a new surface", self.window.raw());
+        }
     }
 
     /// Shows the keyboard for what has the focus of `window`, or puts it away. It offers images
