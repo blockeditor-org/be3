@@ -23,9 +23,10 @@ You may push your tasks' branches and, through `./scripts/factory`, the branch `
 4. `./scripts/factory submit REPORT`, make the `send_message` call it prints, if any, then go on with step 1. The report is the text itself, not a file's name: it says which tests ran and how they came
    out, anything left undone, and anything noticed for the backlog.
 
-A task that comes back is the next one `next` gives you, with why, also while you work on another: a message
-tells you to run it. Commit and push what you have first. The other goes back to the queue as it is, and comes
-again after. Until `next` gave it to you, a task that came back can be neither reviewed nor handed in.
+A task that comes back is the next one `next` gives you, with why, also while you work on one that did not: a
+message tells you to run it. Commit and push what you have first. The other goes back to the queue as it is,
+and comes again after. Until `next` gave it to you, a task that came back can be neither reviewed nor handed
+in.
 
 After a rebase that leaves a task's change as it was, `submit` takes the review it has; `submit` says when it
 needs a new one. Nobody force-pushes, so push a rebased branch under a new name and run

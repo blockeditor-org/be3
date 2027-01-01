@@ -189,19 +189,30 @@ impl State {
                 .is_none_or(|builder| builder == name)
     }
 
+    /// Whether `next` would give `name` the task now, where it is the first such one. At work it takes
+    /// up only one of its own that came back, and not while it works on another that did.
+    fn takes(&self, task: &Task, name: &str) -> bool {
+        self.offered(task, name)
+            && self.working(name).ok().is_none_or(|working| {
+                working.returned.is_none()
+                    && task.stage == Stage::Returned
+                    && task.builder.is_some()
+            })
+    }
+
     /// The task `name` is to work on: its own that came back, else the one it has, else one only it
     /// may take, else the first. The one it has goes back to the queue as it is when another comes
     /// before it, to be the next of its own. Without any it waits.
     pub fn next(&mut self, name: &str, now: u64) -> Result<Option<u64>> {
         self.builder(name)?;
         let working = self.working(name).ok().map(|task| task.id);
-        let offered = || self.tasks.iter().filter(|task| self.offered(task, name));
-        let own = || offered().filter(|task| task.builder.is_some());
+        let taken = || self.tasks.iter().filter(|task| self.takes(task, name));
+        let own = || taken().filter(|task| task.builder.is_some());
         let found = own()
             .find(|task| task.stage == Stage::Returned)
+            .or_else(|| own().chain(taken()).next())
             .map(|task| task.id)
-            .or(working)
-            .or_else(|| own().chain(offered()).next().map(|task| task.id));
+            .or(working);
         if let Some(aside) = working.filter(|_| working != found) {
             let task = self.task_mut(aside)?;
             task.stage = Stage::Queued;
@@ -412,11 +423,7 @@ impl State {
         }
         for task in &self.tasks {
             let taker = waiting.iter().find(|name| {
-                let free = self.working(name).is_err();
-                *name != ORCHESTRATOR
-                    && !woken.contains(*name)
-                    && self.offered(task, name)
-                    && (free || task.stage == Stage::Returned && task.builder.is_some())
+                *name != ORCHESTRATOR && !woken.contains(*name) && self.takes(task, name)
             });
             woken.extend(taker.cloned());
         }

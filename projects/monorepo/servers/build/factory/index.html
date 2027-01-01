@@ -117,7 +117,7 @@ function draw(){
  put('log',[ev.slice(0,half),ev.slice(half)].map(l=>'<div>'+l.map(e=>`<button class="ev" data-t="${+e.task}"><time>${clock(e.at)}</time><span>${e.who&&(e.stage==='working'||e.stage==='submitted')?esc(e.who)+' '+says[e.stage]+' ':''}<b style="font-weight:500">${esc(title(e.task))}</b>${e.who&&(e.stage==='working'||e.stage==='submitted')?'':' '+(says[e.stage]||'')}</span></button>`).join('')+'</div>').join(''));
 }
 function time(now){
- const span=d.spans.map(s=>({...s,steps:s.steps.filter((x,i)=>x.stage!=='queued')})).filter(s=>s.steps.length&&s.steps.at(-1).stage!=='dropped');
+ const span=d.spans.map(s=>({...s,steps:s.steps.slice(s.steps[0].stage==='queued'?1:0)})).filter(s=>s.steps.length&&s.steps.at(-1).stage!=='dropped');
  const from=Math.max(now-86400,Math.min(now-3600,...span.map(s=>s.steps[0].at))),w=now-from,x=s=>Math.max(0,(s-from)/w*100);
  const rows=span.filter(s=>s.steps.at(-1).stage!=='landed'||s.steps.at(-1).at>from).sort((a,b)=>b.steps[0].at-a.steps[0].at);
  const step=[900,1800,3600,7200,10800,14400,21600].find(s=>w/s<=(innerWidth<640?4:7))||21600,off=new Date().getTimezoneOffset()*60;
