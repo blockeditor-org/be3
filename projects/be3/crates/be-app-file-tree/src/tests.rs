@@ -750,10 +750,13 @@ fn expand(
 
 const PLAIN: Uuid = Uuid::from_u128(1);
 
+const LISTINGS: [&str; 2] = ["file-tree.files", "file-tree.page"];
+
 fn open_item(document: &Document, node: NodeId, label: &str, open: bool) -> Option<Pos2> {
     let open = match document.node_kind(node) {
         "overlay" => document.node_detail(node).as_deref() == Some("open"),
-        _ => open,
+        // What lists the rows is within the overlay of its menu.
+        _ => open && !(document.node_test_ids(node).iter()).any(|id| LISTINGS.contains(&&**id)),
     };
     let text = document.node_detail(node).unwrap_or_default();
     if open && document.node_kind(node) == "text" && text.trim_matches('"') == label {

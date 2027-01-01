@@ -64,10 +64,12 @@ fn a_folder_sorted_by_size_reorders_as_a_child_grows() {
     );
     fixture.sort_by("size");
 
-    // Within the page above it, it shows no order but the one its sizes give.
-    let above = files_workspace(&fixture.host, std::slice::from_ref(&listed));
+    // In the tree, it shows no order but the one its sizes give.
     let view = fixture.test.kept_view(Some(PAGE_VIEW));
-    let mut above = page_in(view, above, vec![listed.clone()]);
+    let mut above = viewed(view);
+    containers_hold_blocks(&mut above);
+    my_files(&mut above, vec![listed.clone()]);
+    above.settle();
     assert!(above.host.watched_sizes().is_empty());
     above.test.store().leave_listing(query);
     expand(&mut above, &listed, inside);
