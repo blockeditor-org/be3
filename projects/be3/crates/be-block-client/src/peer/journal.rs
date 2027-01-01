@@ -118,7 +118,9 @@ impl<S: ObjectStore> Peer<S> {
         };
         let through = (journal.entries.last()).map_or(journal.base.sequence, |entry| entry.sequence);
         let later = journal.run.order == run.order && journal.run.number < run.number;
-        if journal.tag == tag && later && through >= base.sequence {
+        // With no entry yet it is of no build's (`Refs::begin_journal`).
+        let read = journal.tag == tag || journal.entries.is_empty();
+        if read && later && through >= base.sequence {
             self.refs.rebase_journal(block, tag, run, base)?;
         }
         Ok(())
