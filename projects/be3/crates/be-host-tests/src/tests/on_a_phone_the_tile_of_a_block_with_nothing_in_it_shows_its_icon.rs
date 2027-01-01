@@ -1,5 +1,6 @@
 use super::*;
 
+/// A picture of a block with nothing in it would leave its tile blank.
 #[test]
 fn on_a_phone_the_tile_of_a_block_with_nothing_in_it_shows_its_icon() {
     let mut host = HostTest::start(Options {
