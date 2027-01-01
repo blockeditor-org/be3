@@ -784,7 +784,51 @@
       },
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798842153,
+        "shown": [
+          {
+            "says": "what was moved or deleted on one side since the detach is told in groups of its own",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/d370db4d39ac9e084fbc073b7b68d5ffcde20edd9d3a3ed77eedd0b868f95042.webp",
+              "width": 390,
+              "height": 844
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/55736907219b5e41f1cda23263d299ecc1ed1fbb8853c95954d0e2bf8b4c01b7.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "files that another account of this device has can be moved from it with one button",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/4c53705a9bb184c908506d1e8241d93f60626d1c6ad74bb78c4ad24c9752fd21.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "while the files move from the other account",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/6bb4c18434f98d455a4cf3b9781135e314c63f480a199d7141ec85950e731d29.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "a file the server lost is named, and detaching can go on without it",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/d885e7f64de020eaad418fa8b4fcd45a69475eee96c33634d5b5d6e5404642a2.webp",
+              "width": 390,
+              "height": 844
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
