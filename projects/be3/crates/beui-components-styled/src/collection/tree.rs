@@ -132,7 +132,8 @@ fn metrics(size: TreeSize) -> Metrics {
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
 /// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
 /// one `size`, by the main pointer where the caller names none. With no `on_expand` all of it stays
-/// open, and its rows have no room for a chevron.
+/// open, and its rows have no room for a chevron. Without `menu_buttons` the menu of a row is reached
+/// as a context menu, and by holding the row.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -144,6 +145,7 @@ pub fn CollectionTree<K>(
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
+    #[prop(default = true)] menu_buttons: bool,
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
     above: Option<BuildFn<NodeId>>,
@@ -173,7 +175,7 @@ where
                 let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                 view! {
                     <Frame padding={margin}>
-                        <TreeRow handle named sized height expands leading content />
+                        <TreeRow handle named sized height expands menu_buttons leading content />
                     </Frame>
                 }
             }</unstyled::CollectionEntry>
@@ -237,6 +239,7 @@ fn TreeRow<K>(
     sized: Memo<Metrics>,
     height: Memo<Size>,
     expands: bool,
+    menu_buttons: bool,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -287,7 +290,7 @@ where
             <Show value={editing}>{field()}</Show>
         </List>
     };
-    let body = match has_menu {
+    let body = match has_menu && menu_buttons {
         false => named_field,
         true => {
             view! {

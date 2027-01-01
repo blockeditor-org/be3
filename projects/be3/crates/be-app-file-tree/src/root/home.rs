@@ -15,7 +15,12 @@ use super::ui::row_test_id;
 
 /// How high a card's picture is.
 const PICTURE: Size = Size::Custom(92.0);
-const GAP: Space = Space::Sm;
+const GAP: Space = Space::Md;
+/// As far in as a row of the places is, whose highlight is around it.
+const INSET: Space = Space::Xs;
+/// Above a heading, and from it to what is under it.
+const PART_ABOVE: Space = Space::Xl2;
+const PART_BELOW: Space = Space::Lg;
 /// How many cards there are, all in one row: the rest are in the list See all opens.
 const COLUMNS: usize = 2;
 
@@ -47,6 +52,10 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
                         <Toolbar>||
                             <Button
                                 label="See all"
+                                icon_only=true
+                                leading={view! {
+                                    <Text color=TextColor::Accent>"See all"</Text>
+                                }}
                                 @test_id={"file-tree.recent.all"}
                                 on_click={all}
                             />
@@ -81,8 +90,8 @@ pub(crate) fn HomeCards(tools: RowTools, on_open: Callback<RowKey>) -> NodeId {
 #[component]
 fn Part(children: Children<ListItem>) -> NodeId {
     view! {
-        <Frame padding={Padding::ZERO.top(Space::Lg)}>
-            <List spacing=GAP>{children}</List>
+        <Frame padding={Padding::horizontal(INSET).top(PART_ABOVE)}>
+            <List spacing=PART_BELOW>{children}</List>
         </Frame>
     }
 }
@@ -126,7 +135,7 @@ fn RecentCard(tools: RowTools, key: RowKey, on_open: Callback<RowKey>) -> NodeId
                     <Frame height=PICTURE>
                         <BlockPicture editor row at=PictureAt::Card(TileSize::Large) />
                     </Frame>
-                    <Frame padding=Space::Md>
+                    <Frame padding=Space::Lg>
                         <List spacing=Space::None>
                             <Text overflow=Overflow::Ellipsis>{label}</Text>
                             <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>

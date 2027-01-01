@@ -23,7 +23,7 @@ const INSIDE: usize = 4;
 /// How large a picture at the start of a row is, and how far its name is from it beyond the row's own
 /// spacing.
 const IN_ROW: Size = Size::Touch;
-const ROW_MARGIN: Padding = Padding::ZERO.right(Space::Sm);
+pub(crate) const ROW_MARGIN: Padding = Padding::ZERO.right(Space::Sm);
 
 /// What the page lists as cards, below `above`.
 #[component]

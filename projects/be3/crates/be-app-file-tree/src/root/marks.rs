@@ -221,12 +221,13 @@ fn MarkFace(
     }
 }
 
-/// A button on a row, which Tab reaches while the keyboard is on that row. It is its `glyph` where it
-/// has one, else its `label`.
+/// A button on a row, which Tab reaches while the keyboard is on that row. It is its `glyph` or
+/// `leading` where it has one, else its `label`.
 #[component]
 pub(crate) fn MarkButton(
     row_focused: ReadSignal<bool>,
-    glyph: Option<Glyph>,
+    #[prop(default = None)] glyph: Option<Glyph>,
+    leading: Option<Child>,
     label: &'static str,
     named: Memo<String>,
     on_click: be_sdk_beui::beui::reactive::Callback<()>,
@@ -235,8 +236,9 @@ pub(crate) fn MarkButton(
     view! {
         <Button
             @test_id={named}
-            icon_only={glyph.is_some()}
+            icon_only={glyph.is_some() || leading.is_some()}
             glyph
+            leading
             label
             tab_stop={move || row_focused.get() || focused.get()}
             on_focus_change={focused}

@@ -25,7 +25,7 @@ use super::arrange::Arrangements;
 use super::bar::{SidebarHead, adds_to, home_actions, page_menu};
 use super::history::History;
 use super::home::HomeCards;
-use super::icons::{BlockPicture, PictureAt};
+use super::icons::{ROW_MARGIN, BlockPicture, PictureAt};
 use super::marks::{MarkButton, Marks};
 use super::menu::{RowMenu, RowTools, has_menu, open_page, open_section, paste_into, tab_of};
 use super::page::{FolderPage, Footed};
@@ -40,6 +40,8 @@ use be_sdk_beui::moving::{CANNOT_TELL, Done, Gaining, called, moved_to, use_gain
 use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
+/// Around the rows of Home as a page.
+const PAGE_PADDING: Space = Space::Lg;
 const ROW_SPACING: Space = Space::Sm;
 const FIELD_SPACING: Space = Space::Xs2;
 
@@ -193,8 +195,12 @@ fn HomePage(
                                     tools
                                     size
                                     shown={keys}
-                                    padding={Padding::all(PADDING)}
+                                    padding={Padding::all(match sidebar {
+                                        true => PADDING,
+                                        false => PAGE_PADDING,
+                                    })}
                                     folds={sidebar}
+                                    menu_buttons={sidebar}
                                     above={move || view! {
                                         <List spacing=Space::None>
                                             {(!sidebar).then(|| view! {
@@ -400,6 +406,7 @@ pub(crate) fn RowTree(
     shown: Memo<Vec<RowKey>>,
     padding: Prop<Padding>,
     #[prop(default = false)] folds: bool,
+    #[prop(default = true)] menu_buttons: bool,
     above: BuildFn<NodeId>,
 ) -> NodeId {
     let tree = tools.tree;
@@ -412,6 +419,7 @@ pub(crate) fn RowTree(
             padding
             entry_test_id={move |key: RowKey| row_test_id(&key)}
             reveal_test_id={"file-tree.reveal".to_owned()}
+            menu_buttons
             on_expand={match folds {
                 true => Callback::new(move |(key, expanded): (RowKey, bool)| {
                     tree.toggle(&key, !expanded);
@@ -578,9 +586,19 @@ fn TreeRow(
         true => format!("  {}", detail.get()),
         false => String::new(),
     });
+    let size = use_tree_size();
+    // A heading among rows with room around them lies nearer to those under it.
+    let margin = create_memo(move || {
+        let heading = row.with(|row| row.as_ref().is_some_and(|row| row.section && !row.flat));
+        match heading && size.get() == TreeSize::Pictured {
+            true => Padding::ZERO.top(Space::Xl),
+            false => Padding::ZERO,
+        }
+    });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
             <ListItem grow=1.0>
+                <Frame padding={margin}>
                 <List spacing=Space::None>
                     <Text
                         color={name_color(row)}
@@ -594,6 +612,7 @@ fn TreeRow(
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{detail}</Text>
                     </Show>
                 </List>
+                </Frame>
             </ListItem>
             <Marks tools row item />
             <RowEnd tools row item />
@@ -668,13 +687,19 @@ fn RowEnd(
         }
     };
     let size = glyph_size();
+    let plus_color = create_memo(move || match tree.sidebar() {
+        true => TextColor::Muted,
+        false => TextColor::Accent,
+    });
     let named = create_memo(move || format!("{}.add", item.key.with(row_test_id)));
     view! {
         <Show value={plus}>
             <MarkButton
                 @node_ref={&button}
                 row_focused={item.focused}
-                glyph={Some(ICON_PLUS)}
+                leading={view! {
+                    <Text size color={plus_color}><Icon glyph=ICON_PLUS /></Text>
+                }}
                 label="New here"
                 named
                 on_click={add}
@@ -704,10 +729,12 @@ fn RowLead(tools: RowTools, row: Memo<Option<Row>>, size: Memo<TreeSize>) -> Chi
             <BlockPicture editor={tools.editor} row at=PictureAt::Row />
         </Show>
         <Show value={flat}>
-            <IconTile
-                glyph
-                color={move || color.get().map(|[r, g, b]| Color32::from_rgb(r, g, b))}
-            />
+            <Frame padding=ROW_MARGIN>
+                <IconTile
+                    glyph
+                    color={move || color.get().map(|[r, g, b]| Color32::from_rgb(r, g, b))}
+                />
+            </Frame>
         </Show>
         <Show value={move || glyph.with(Option::is_some) && !pictured.get() && !flat.get()}>
             <Text
