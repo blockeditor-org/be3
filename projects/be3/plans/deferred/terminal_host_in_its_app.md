@@ -4,8 +4,8 @@ Depends on: native plugins, which run outside the sandbox. No plan covers them y
 
 `be TARGET terminal-host` (projects/be3/guides/terminal.md) stays built into `be` when the other apps bring their own
 commands (projects/be3/plans/app_commands.md). It starts a shell in a PTY, keeps it running, reads it through a native
-terminal emulator and holds a live session for as long as it runs. A type module can do none of that: it is a pure
-guest, with no processes, files or native libraries.
+terminal emulator and holds a live session for as long as it runs. A command is a wasm guest: it could hold the session,
+but has no processes, PTYs or native libraries.
 
 Once an app can ship native code that `be` runs:
 
