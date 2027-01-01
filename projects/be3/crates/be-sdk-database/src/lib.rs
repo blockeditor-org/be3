@@ -6,7 +6,9 @@ use be_sdk_beui::be_block_content::be_block_model::Touched;
 use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
 use be_sdk_beui::{EditorExt, LiveExt, Objects, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
-use be_sdk_ui_database::{DatabaseValueChange, block_reference_text, field_type_label, shown_text};
+use be_sdk_ui_database::{
+    DatabaseValueChange, block_reference_text, field_type_label, misfit, shown_text,
+};
 use be_type_database::database::{
     CellValue, Database, DatabaseColor, DatabaseContent, DatabaseRow, DatabaseValue, Inverse,
     RowRef, inverse_fields, inverses_of, short_id,
@@ -181,7 +183,7 @@ fn DatabaseValueControl(
     view! {
         <Dynamic
             value={move || {
-                let unread = unread.get().is_some();
+                let unread = unread.get().is_some() || misfits(field, value);
                 field.with(|field| {
                     field.as_ref().map(|field| match field.field_type {
                         _ if unread => Control::Unread,
@@ -306,6 +308,17 @@ fn DatabaseValueControl(
     }
 }
 
+/// Whether the value is none the field takes: text typed or pasted that is not of its type, or a
+/// choice since deleted.
+fn misfits(field: Memo<Option<DatabaseField>>, value: Memo<Option<CellValue>>) -> bool {
+    field.with(|field| {
+        value.with(|value| match (field, value) {
+            (Some(field), Some(value)) => misfit(value, field).is_some(),
+            _ => false,
+        })
+    })
+}
+
 /// What clears the field's value.
 fn clearing(
     field: Memo<Option<DatabaseField>>,
@@ -322,8 +335,9 @@ fn clearing(
     }
 }
 
-/// A value this build does not read, or of a field it does not: what it reads of it, or why it
-/// reads none, with a button that clears it if it is damaged.
+/// A value this build does not read, one of a field it does not, or one the field does not take:
+/// what it reads of it, or why it reads none, with a button that clears it if a newer build would
+/// not read it either.
 #[component]
 fn UnreadValue(
     field: Memo<Option<DatabaseField>>,
@@ -339,7 +353,11 @@ fn UnreadValue(
         _ => (unread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned()),
     });
     let clears = create_memo(move || {
-        unread.get() == Some(Misread::Damaged)
+        let hopeless = match unread.get() {
+            Some(misread) => misread == Misread::Damaged,
+            None => misfits(field, value),
+        };
+        hopeless
             && !disabled.get()
             && field.with(|field| field.as_ref().is_some_and(|field| !field.is_newer()))
     });

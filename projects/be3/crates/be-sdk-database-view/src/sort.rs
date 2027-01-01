@@ -5,13 +5,9 @@ use be_sdk_ui_database::block_reference_text;
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, RowRef};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{ColumnRef, SortDirection};
-use beui::styled::Size;
 use uuid::Uuid;
 
 pub type BlockLabels = be_sdk_ui_database::ValueLabels;
-
-pub const ROW_HEADER_WIDTH: f32 = 44.0;
-pub const ROW_HEIGHT: Size = Size::Row;
 
 pub fn next_sort(
     current: Option<(ColumnRef, SortDirection)>,
