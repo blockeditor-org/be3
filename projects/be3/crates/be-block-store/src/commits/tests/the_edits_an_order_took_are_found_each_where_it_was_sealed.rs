@@ -88,7 +88,10 @@ fn the_edits_an_order_took_are_found_each_where_it_was_sealed() {
     }
     // Where both sides go on from may be a head heard of and never fetched.
     gone(on);
-    assert_eq!(past(other, on, &[(5, 6), (6, 2)]), Some(vec![first, second, other]));
+    assert_eq!(
+        past(other, on, &[(5, 6), (6, 2)]),
+        Some(vec![first, second, other])
+    );
     // What the store lacks of them can't be told.
     gone(first);
     assert_eq!(found(second, 6), None);

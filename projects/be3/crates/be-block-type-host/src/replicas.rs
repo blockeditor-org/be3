@@ -3833,14 +3833,12 @@ impl<H: Host> Replicas<H> {
                     held: None,
                     seq: 0,
                 },
-                be_block_client::KeptEdit::Change(change) => {
-                    Replayed::Change {
-                        change: api_change(change),
-                        op: None,
-                        withheld: None,
-                        seq: 0,
-                    }
-                }
+                be_block_client::KeptEdit::Change(change) => Replayed::Change {
+                    change: api_change(change),
+                    op: None,
+                    withheld: None,
+                    seq: 0,
+                },
             })
             .collect();
         // Numbered afresh: the first keep since it opened writes them all again.
@@ -10021,7 +10019,9 @@ fn held_under<S: be_block_store::ObjectStore>(
     if peer.is_attached() || !on.is_some_and(lacks) {
         return on;
     }
-    let journal = peer.sealed_journal(block).filter(|journal| journal.run == run);
+    let journal = peer
+        .sealed_journal(block)
+        .filter(|journal| journal.run == run);
     (journal.and_then(|journal| journal.base.commit))
         .filter(|base| !lacks(*base))
         .or(on)
@@ -10553,7 +10553,9 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     // And of a head that waits here itself, of what it was made on, which `on` may have come
     // after: not where `local` is known to lack that, as it is older.
     if let (Some(remote), Some(local)) = (remote, local)
-        && let Some(under) = peer.left_head(block, remote).filter(|under| *under != remote)
+        && let Some(under) = peer
+            .left_head(block, remote)
+            .filter(|under| *under != remote)
         && peer.commits().is_ancestor(under, local)? != Descent::No
     {
         left = Some(under);
@@ -10572,7 +10574,10 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
             && let Some((base, entries)) = match commits.common_ancestor(by, theirs, left)? {
                 MergeBase::Base(base) => Some((base, None)),
                 MergeBase::Behind => Some((theirs, None)),
-                MergeBase::Replayed { on: Some(on), shared } => Some((on, Some(shared))),
+                MergeBase::Replayed {
+                    on: Some(on),
+                    shared,
+                } => Some((on, Some(shared))),
                 _ => None,
             }
             && (entries.is_some()

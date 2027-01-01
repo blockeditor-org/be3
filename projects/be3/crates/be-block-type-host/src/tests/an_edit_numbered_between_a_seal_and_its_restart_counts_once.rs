@@ -101,7 +101,9 @@ fn an_edit_numbered_between_a_seal_and_its_restart_counts_once() {
             short += usize::from(fleet.devices[1].shown.lock().unwrap().before_a_restart > 0);
             edits.take(&mut fleet, apart);
             if let Err(why) = edits.end(&mut fleet) {
-                failed.push(format!("after {writes} writes and {heard} heard, {what}:\n{why}"));
+                failed.push(format!(
+                    "after {writes} writes and {heard} heard, {what}:\n{why}"
+                ));
             }
         }
     }

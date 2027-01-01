@@ -3270,9 +3270,8 @@ where
 
     /// Whether it left the session, which waits to be taken in behind what it waits for.
     fn session_ended(&self) -> bool {
-        (self.jobs.iter()).any(|job| {
-            matches!(job, Job::Input(Input::Lease { session }) if session.is_made_up())
-        })
+        (self.jobs.iter())
+            .any(|job| matches!(job, Job::Input(Input::Lease { session }) if session.is_made_up()))
     }
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on

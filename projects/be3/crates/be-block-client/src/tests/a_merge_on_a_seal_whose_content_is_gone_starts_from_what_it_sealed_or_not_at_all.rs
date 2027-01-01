@@ -71,7 +71,10 @@ async fn a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_n
                 theirs: other,
             } => {
                 assert_eq!((mine, other), (ours, theirs));
-                assert_eq!((base, shared.after, shared.through), (Some(from), None, (0, 1)));
+                assert_eq!(
+                    (base, shared.after, shared.through),
+                    (Some(from), None, (0, 1))
+                );
                 true
             }
             other => {
@@ -80,7 +83,10 @@ async fn a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_n
             }
         };
         let tells = !from_gone && !unanswered;
-        assert_eq!(told, tells, "from gone {from_gone}, unanswered {unanswered}");
+        assert_eq!(
+            told, tells,
+            "from gone {from_gone}, unanswered {unanswered}"
+        );
     }
 
     harness.stop().await;

@@ -30,7 +30,11 @@ fn a_seal_the_server_let_go_of_leaves_its_replica_on_the_next() {
     sim.stalled_rejoins = true;
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(sim.rejoins, [1], "the holder's seal replaced that head");
-    assert_eq!(count(sim.mirror(1, 1)), 1_001, "it shows the entry before it");
+    assert_eq!(
+        count(sim.mirror(1, 1)),
+        1_001,
+        "it shows the entry before it"
+    );
     sim.stalled_rejoins = false;
     sim.settle();
 

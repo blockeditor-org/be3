@@ -74,7 +74,6 @@ async fn upload(peer: &Peer<MemoryStore>, objects: Vec<Vec<u8>>) -> Result<(), C
     Ok(())
 }
 
-mod a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_not_at_all;
 mod a_banned_member_is_refused_until_a_grant_lifts_the_ban;
 mod a_block_a_shared_one_links_to_shows_only_that_it_exists;
 mod a_block_deleted_after_its_folder_was_listed_is_listed_only_as_deleted_offline;
@@ -285,6 +284,7 @@ mod a_member_with_view_is_served_no_other_members_grant;
 mod a_merge_keeps_in_history_what_waits_only_where_it_goes_in_its_place;
 mod a_merge_left_waiting_is_sent_once_the_device_reconnects;
 mod a_merge_on_a_local_commit_under_a_made_up_key_is_set_aside_not_uploaded;
+mod a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_not_at_all;
 mod a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacements_objects;
 mod a_message_with_no_key_yet_whose_writer_may_no_longer_write_is_given_back;
 mod a_move_refused_to_an_editor_drops_only_the_move;

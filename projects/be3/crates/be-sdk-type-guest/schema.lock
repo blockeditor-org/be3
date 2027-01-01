@@ -190,6 +190,7 @@ struct Submitted
   1 through
   2 entry
   3 first
+  4 unanswered
 
 enum ToEditor
   1 Snapshot

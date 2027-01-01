@@ -1125,7 +1125,10 @@ impl Edits {
         let now = fleet.devices[device].shown.lock().unwrap();
         let sealed = now.sealed.unwrap_or_default();
         let (sealed, shown) = (times(sealed, self.made), times(shown, self.made));
-        let held = sealed.iter().zip(&server).map(|(ours, theirs)| ours.max(theirs));
+        let held = sealed
+            .iter()
+            .zip(&server)
+            .map(|(ours, theirs)| ours.max(theirs));
         if held.zip(&shown).any(|(held, shown)| held < shown) {
             self.lacked.push(format!(
                 "device {device}, offline, showed {shown:?} and its commit holds {sealed:?}\n{}",
