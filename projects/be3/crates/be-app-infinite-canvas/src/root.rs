@@ -9,7 +9,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar, ZoomBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar, ZoomBar, no_picture_while};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -210,6 +210,8 @@ fn CanvasPreview(editor: Editor) -> NodeId {
     state.watch();
     report_intrinsic_size(editor, state);
     provide_context(canvas_actions(state));
+    let drawn = state.entities.ids();
+    no_picture_while(move || drawn.with(Vec::is_empty));
     view! {
         <CanvasStage state={state} />
     }

@@ -21,6 +21,7 @@ fn write(block: Uuid, light: bool, picture: &[u8]) {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let kept = runtime().block_on(thumbnails::keep(
         block,

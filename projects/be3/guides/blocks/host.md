@@ -1220,7 +1220,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
   most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
   root of the commit it shows, so a rename or define leaves it current), the
-  `app` that drew it, and whether that was in a `light` theme: a picture has no background, so it
+  `app` that drew it, whether it is `empty` (the block had nothing to picture: a preview shows its
+  label instead, `ShownPreview::Empty`), and whether it was drawn in a `light` theme: a picture has no background, so it
   is shown in a theme like its own alone. It is current while its `source` and `app` are
   still the block's; a stale one is still shown while a new one is drawn. Every preview draws its text at the usual size, whatever the
   person's, as others see it too.

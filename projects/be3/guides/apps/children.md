@@ -144,7 +144,9 @@ be-sdk-root reads as `Embedded::loading`, and apart from them those that lack so
 kept, so a picture kept as a thumbnail is
 taken from a frame that shows the content. One whose editor draws no
 preview runs no app, and its placer draws the block's label
-(`ChildPreview::Label`). An editor is opened as a preview or to work in
+(`ChildPreview::Label`), as it does of a block with nothing to picture, which would be blank: an app's
+preview says so with `no_picture_while` (a text with no words, a table with no rows), and a present lists it
+(`presented-frame.empty`). An editor is opened as a preview or to work in
 (`open-editor`'s `preview`) for as long as it is open: a child placed the other way gets another
 one. For a preview's this device does not host the block. A child placed in a
 preview view is a preview too, and an editor shown only as a preview has no

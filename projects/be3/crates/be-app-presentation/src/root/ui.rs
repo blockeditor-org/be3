@@ -14,7 +14,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
     ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, LiveExt,
-    LoadingPane,
+    LoadingPane, no_picture_while,
 };
 use uuid::Uuid;
 
@@ -158,6 +158,7 @@ fn DeckDock(
 pub fn PresentationPreview(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let first = create_memo(move || slides.keys().with(|keys| keys.first().copied()));
+    no_picture_while(move || first.get().is_none());
     view! {
         <Stage
             editor={editor}

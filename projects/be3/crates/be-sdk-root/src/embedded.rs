@@ -325,6 +325,8 @@ struct State {
     loading: HashSet<ScreenId>,
     /// Those whose last frame lacks something for good (`presented-frame.failed`).
     failed: HashSet<ScreenId>,
+    /// Those whose last frame has nothing to picture (`presented-frame.empty`).
+    empty: HashSet<ScreenId>,
     /// The screen each surface showed when last painted, kept once the screen goes, so the
     /// release of a press on it still reaches the app.
     surfaces: HashMap<u32, ScreenPlacement>,
@@ -635,6 +637,7 @@ impl Embedded {
             asked_light: false,
             loading: HashSet::default(),
             failed: HashSet::default(),
+            empty: HashSet::default(),
             surfaces: HashMap::default(),
             slabs: HashMap::default(),
             windows: HashMap::default(),
@@ -1844,6 +1847,17 @@ impl Embedded {
     /// Whether its screen `screen` was last painted lacking something for good.
     pub fn failed(&self, screen: ScreenId) -> bool {
         self.state.borrow().failed.contains(&screen)
+    }
+
+    /// Whether its screen `screen` was last painted with nothing to picture.
+    pub fn empty(&self, screen: ScreenId) -> bool {
+        self.state.borrow().empty.contains(&screen)
+    }
+
+    /// Its screen `screen` was painted with nothing to picture.
+    #[cfg(test)]
+    pub(crate) fn empties(&self, screen: ScreenId) {
+        self.state.quietly().empty.insert(screen);
     }
 
     /// Its screen `screen` was painted lacking something for good.
@@ -3763,6 +3777,10 @@ impl State {
                         match presented.failed.contains(&placement.screen) {
                             true => self.failed.insert(placement.screen),
                             false => self.failed.remove(&placement.screen),
+                        };
+                        match presented.empty.contains(&placement.screen) {
+                            true => self.empty.insert(placement.screen),
+                            false => self.empty.remove(&placement.screen),
                         };
                     }
                     let mut slabs: HashMap<ScreenId, Vec<EffectSlab>> = (presented.effects)

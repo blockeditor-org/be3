@@ -191,6 +191,7 @@ fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<He
             painted: screens,
             loading: Vec::new(),
             failed: Vec::new(),
+            empty: Vec::new(),
             effects: Vec::new(),
         }),
         input_waiting: false,

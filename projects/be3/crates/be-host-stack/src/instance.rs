@@ -1275,6 +1275,7 @@ impl stack::Guest for Stack {
                 picture: kept.picture,
                 current: kept.current,
                 light: kept.header.light,
+                empty: kept.header.empty,
                 intrinsic: kept.header.intrinsic.map(|size| IntrinsicSize {
                     width: size.width,
                     height: size.height,
@@ -1322,6 +1323,7 @@ impl stack::Guest for Stack {
             light: drawn.light,
             width: drawn.width,
             height: drawn.height,
+            empty: drawn.empty,
             intrinsic: drawn.intrinsic.map(|size| be_block::IntrinsicSize {
                 width: size.width,
                 height: size.height,

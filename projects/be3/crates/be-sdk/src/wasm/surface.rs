@@ -202,6 +202,7 @@ impl Surfaces {
                 painted,
                 loading: ran.loading,
                 failed: ran.failed,
+                empty: ran.empty,
                 effects: ran.effects,
             });
         }

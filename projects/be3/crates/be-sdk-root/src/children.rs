@@ -1587,7 +1587,8 @@ impl Child {
     }
 
     /// How it shows as a preview, which the host words its status from: not placed as one, its
-    /// editor's preview view, or its block's label when its editor draws none.
+    /// editor's preview view, or its block's label, when its editor draws none
+    /// or its block has nothing to picture.
     fn shown_preview(&self) -> ShownPreview {
         if !self.previewed() {
             return match thumbnails::last(self) {
@@ -1596,6 +1597,7 @@ impl Child {
             };
         }
         match self.editor.draws_preview() {
+            true if thumbnails::empty(self) => ShownPreview::Empty,
             true => ShownPreview::View,
             false => ShownPreview::Label,
         }

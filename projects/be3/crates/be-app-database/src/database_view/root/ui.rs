@@ -6,7 +6,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, Sp
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_ui_database::DatabaseValueChange;
@@ -213,8 +213,17 @@ fn PreviewContent(editor: Editor, shown: Shown) -> NodeId {
     let heading = create_memo(|| Heading::None);
     view! {
         <Readable data={data}>
-            <Content data={data} heading={heading} />
+            <Pictured data={data} heading={heading} />
         </Readable>
+    }
+}
+
+/// The rows in a preview, which has no picture while there are none.
+#[component]
+fn Pictured(data: Data, heading: Memo<Heading>) -> NodeId {
+    no_picture_while(move || data.rows.keys().with(Vec::is_empty));
+    view! {
+        <Content data={data} heading={heading} />
     }
 }
 

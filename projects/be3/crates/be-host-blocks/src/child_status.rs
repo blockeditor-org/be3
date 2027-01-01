@@ -42,7 +42,8 @@ pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window"
 /// The status of `child`, which `view` places: available once an editor shows it and said its first
 /// word, having its content (`ServedApp::said`), with what its app's manifest says of that editor.
 /// A preview is available at once: waiting while its editor opens, then shown in its placer as a
-/// picture, or drawn as its block's label by its placer when its editor draws none. A dialog (a
+/// picture, or drawn as its block's label by its placer when its editor draws none or its block has nothing
+/// to picture. A dialog (a
 /// picker, a rename form, an Export dialog) is available at once too: its placer shows its frame
 /// while its editor opens. One neither available nor in error is still opening.
 pub fn child_status<H: ServingHost + Default>(
@@ -60,7 +61,7 @@ pub fn child_status<H: ServingHost + Default>(
         ShownPreview::None => ChildPreview::Hosted,
         // One in error has no picture to wait for.
         _ if child.error.is_some() => ChildPreview::Label,
-        ShownPreview::Label => ChildPreview::Label,
+        ShownPreview::Label | ShownPreview::Empty => ChildPreview::Label,
         // Its picture, once offered to its placer (`preview-picture.offered`), says it is an
         // image.
         ShownPreview::View => match child
@@ -272,7 +273,7 @@ impl Placed {
     /// The blocks shown as previews, and what the pictures shown of them were given of others.
     pub fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>) {
         let shown = self.shown.values().flatten();
-        let previews = shown.filter(|child| child.preview == ShownPreview::View);
+        let previews = shown.filter(|child| matches!(child.preview, ShownPreview::View | ShownPreview::Empty));
         let (mut blocks, mut pictures) = (Vec::new(), Vec::new());
         for child in previews {
             if let Some(Shown::Block(shown)) = &child.shows {

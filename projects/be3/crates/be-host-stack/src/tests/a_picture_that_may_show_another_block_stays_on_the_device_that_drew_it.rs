@@ -34,6 +34,7 @@ fn write(block: Uuid, given: Vec<Given>) -> Result<(), String> {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let kept = thumbnails::keep(block, header, given, b"a picture".to_vec());
     let kept = runtime().block_on(kept);

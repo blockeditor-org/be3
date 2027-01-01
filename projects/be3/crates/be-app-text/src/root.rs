@@ -1,4 +1,4 @@
-use be_type_text::TextContent;
+use be_type_text::{TextBlock, TextContent};
 #[cfg(test)]
 mod tests;
 
@@ -12,7 +12,7 @@ mod toolbar;
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
 };
-use be_sdk_beui::{Creation, Editor, EditorExt, Loaded, PeopleBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, Loaded, PeopleBar, no_picture_while};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -60,6 +60,9 @@ impl be_sdk_beui::BeuiRoot for TextRoot {
 #[component]
 fn TextPreview(editor: Editor) -> NodeId {
     let state = State::new(editor);
+    let empty = (editor.content_signal::<TextContent>(editor.block_id()))
+        .project(|text| TextBlock::body(text).is_none_or(|body| body.len() == 0));
+    no_picture_while(move || empty.get());
     view! {
         <PreviewSurface state={state} />
     }
