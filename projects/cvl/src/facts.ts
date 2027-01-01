@@ -6,7 +6,7 @@ import { bind, Elab, emptyCtx, Poison, Problem, type Ctx, type Facts } from './e
 import { prims, steps, typeNames } from './prims.ts'
 import { jit, often } from './jit.ts'
 import { draw, flaws, lay, type Layout, type Piece } from './link.ts'
-import { chunk, items, reference, reflect, type Item } from './reflect.ts'
+import { chunk, items, keyOf, reference, reflect, shape, type Item } from './reflect.ts'
 import { hash, Loop, Store } from './store.ts'
 import { parse, rebase, SyntaxProblem, type Node, type Span } from './syntax.ts'
 
@@ -77,6 +77,8 @@ export class Compiler {
       defer: c => this.defer(c),
       force: l => l.k.startsWith('image ') ? vStr(this.text([{ t: l.k }])) : ev(this.answer(l.k).v, env0),
       compile: (op, parts) => this.compile(op, parts),
+      shape: v => shape(this, v.ty ?? null),
+      uses: (ref, name) => { const [g] = keyOf(settle(ref.as[2]).s); return g !== '=' && this.needed(g, ref.op ?? '').some(k => name === 'context' ? isKey(k) : k.startsWith('word ') && k.endsWith('.' + name)) },
     })
   }
 
@@ -246,7 +248,8 @@ export class Compiler {
     const b = this.store.get('body', g), keys: Record<string, string> = {}, calls: Record<string, string[]> = {}
     if (!b || b.err) return { keys, calls }
     const data = (id: string) => { const d = this.store.get('data', id); if (d && !d.err && !d.positive) keys.program ??= `${short(id)} can contain itself in a way that proofs can't follow` }
-    const used: (Set<number> | null)[] = []
+    const used: (Set<number> | null)[] = []; let through: string | null = null     // the instructions whose meaning this is in
+    const key = (k: string, why: string) => { keys[through === null || k === 'program' ? k : under(through, k)] ??= why }
     let L = 0, tm = b.tm; const info: ({ p: number; less: boolean } | null)[] = []
     while (tm.t === 'Lam') { for (const _ of tm.ns) info.push({ p: L++, less: false }); tm = tm.b }
     const walk = (t: any, inf: typeof info, given: string[]): void => {
@@ -254,12 +257,16 @@ export class Compiler {
       if (!t || typeof t !== 'object') return
       const v = (t: any) => t.t === 'Var' ? inf[inf.length - 1 - t.i] : null
       switch (t.t) {
-        case 'ReadKey': if (!given.includes(t.g)) keys[t.g] ??= `it reads ${short(t.g)}.*`; return
+        case 'ReadKey': if (!given.includes(t.g)) key(t.g, `it reads ${short(t.g)}.*`); return
         case 'With': walk(t.v, inf, given); walk(t.b, inf, [...given, t.g]); return
-        case 'Emit': keys.target ??= 'it leaves an instruction for a target'; if (!t.m) keys.program ??= 'it leaves an instruction for a target'; break
-        case 'Prim': if (prims[t.p]?.eff) keys.program ??= `it uses ${t.p}`; if (t.p === '#print') keys.print = 'it prints'; return
+        case 'Emit': {
+          const says = 'it leaves an instruction for a target'
+          key(`word ${t.d}.${t.op.t === 'Con' ? t.op.c : ''}`, says); if (!t.m) { key('target', says); key('program', says) }
+          walk(t.op, inf, given); walk(t.xs, inf, given); const was = through; through ??= t.d; walk(t.m, inf, given); through = was; return
+        }
+        case 'Prim': if (prims[t.p]?.eff) key('program', `it uses ${t.p}`); if (t.p === '#print') key('print', 'it prints'); return
         case 'Con': case 'Data': case 'ConF': case 'DataF': data(t.d ?? t.id); break
-        case 'Glob': if (t.g === g) used.push(null); else { const o = calls[t.g]; calls[t.g] = o ? o.filter(k => given.includes(k)) : given } return
+        case 'Glob': if (t.g === g) used.push(null); else { const h = through === null ? t.g : under(through, t.g), o = calls[h]; calls[h] = o ? o.filter(k => given.includes(k)) : given } return
         case 'App': {
           const as: any[] = []; let f = t; while (f.t === 'App') { as.unshift(...f.as); f = f.f }
           if (f.t === 'Glob' && f.g === g) {
@@ -280,14 +287,20 @@ export class Compiler {
       for (const k of Object.keys(t)) if (typeof t[k] === 'object') walk(t[k], inf, given)
     }
     walk(tm, info, [])
+    const sig = this.store.get('sig', g)?.ty; if (sig && sig.t !== 'Pi' && this.holds(sig, new Set())) keys.outside ??= 'it is a reference that everything shares'
     if (used.length && !(used.every(x => x) && [...used[0]!].some(i => used.every(x => x!.has(i))))) keys.program ??= 'it calls itself, and not always on a smaller part'
     return { keys, calls }
   }
+  /** Can a value of this type have a reference in it? */
+  holds(t: Term, seen: Set<string>): boolean {
+    return nodes(t).some(x => x.t === 'Prim' && x.p === '#Mut' || x.t === 'Data' && !seen.has(x.id) && this.held(x.id, seen))
+  }
+  private held(id: string, seen: Set<string>): boolean { seen.add(id); const d = this.store.get('data', id); return !!d && !d.err && [...d.fields, ...d.cases].some((f: any) => this.holds(f.ty, seen)) }
   /** Everything a definition needs from its context. Built from what the definitions it uses need. */
   needs(g: string): any {
     const { keys, calls } = this.store.get('direct', g), all = new Set(Object.keys(keys))
     try {
-      for (const [c, given] of Object.entries(calls)) for (const k of Object.keys(this.store.get('needs', c).need)) if (!(given as string[]).includes(k)) all.add(k)
+      for (const [c, given] of Object.entries(calls)) { const [by, h] = through(c); for (const k of Object.keys(this.store.get('needs', h).need)) if (!(given as string[]).includes(through(k)[1])) all.add(under(by, k)) }
     } catch (e) {
       if (!(e instanceof Loop)) throw e                                            // definitions that use each other: follow all of them
       all.clear(); this.follow(g, k => { all.add(k) })
@@ -296,25 +309,27 @@ export class Compiler {
   }
   /** Goes through everything a definition uses. `found` gets each need with the way there. */
   follow(g: string, found: (key: string, path: string[]) => void) {
-    const seen = new Set<string>(), todo: { h: string; given: string[]; path: string[] }[] = [{ h: g, given: [], path: [] }]
-    for (const { h, given, path } of todo) {
-      const k = h + '|' + given.join(); if (seen.has(k)) continue; seen.add(k)
+    const seen = new Set<string>(), todo: { h: string; by: string; given: string[]; path: string[] }[] = [{ h: g, by: '', given: [], path: [] }]
+    for (const { h, by, given, path } of todo) {
+      const k = by + '>' + h + '|' + given.join(); if (seen.has(k)) continue; seen.add(k)
       const d = this.store.get('direct', h)
-      for (const [x, why] of Object.entries(d.keys)) if (!given.includes(x)) found(x, [...path, why as string])
+      for (const [x, why] of Object.entries(d.keys)) if (!given.includes(through(x)[1])) found(under(by, x), [...path, why as string])
       for (const [c, gs] of Object.entries(d.calls)) {
-        const p = [...path, `it uses ${short(c)}`]
-        if (this.circle(c, h)) found('program', [...p, 'which goes round in a circle'])
-        todo.push({ h: c, given: [...new Set([...given, ...gs as string[]])].sort(), path: p })
+        const [more, f] = through(c), p = [...path, `it uses ${short(f)}`]
+        if (this.circle(f, h)) found('program', [...p, 'which goes round in a circle'])
+        todo.push({ h: f, by: through(under(by, under(more, '')))[0], given: [...new Set([...given, ...gs as string[]])].sort(), path: p })
       }
     }
   }
   /** Can `from` get to `to` by using things? */
   circle(from: string, to: string): boolean {
     const seen = new Set<string>(), todo = [from]
-    for (const h of todo) { if (h === to) return true; if (!seen.has(h)) { seen.add(h); todo.push(...Object.keys(this.store.get('direct', h).calls)) } }
+    for (const h of todo) { if (h === to) return true; if (!seen.has(h)) { seen.add(h); todo.push(...Object.keys(this.store.get('direct', h).calls).map(c => through(c)[1])) } }
     return false
   }
-  why(g: string, key: string): string[] { let way: string[] | null = null; this.follow(g, (k, path) => { if (k === key) way ??= path }); return way ?? [] }
+  why(g: string, key: string): string[] { let way: string[] | null = null; this.follow(g, (k, path) => { if (through(k)[1] === key) way ??= path }); return way ?? [] }
+  /** What a definition needs when the target knows the instructions of this type, and so nothing about what they mean. */
+  needed(g: string, op: string): string[] { return [...new Set(Object.keys(this.store.get('needs', g).need).map(through).filter(([by]) => !by.split('+').includes(op)).map(([, k]) => k))] }
   checkDef(g: string): Report[] {
     const to = this.canon(...split(g))
     if (to !== null && to !== g && !short(g).includes('.')) return []             // only another name for something
@@ -327,7 +342,7 @@ export class Compiler {
     const ret = c.v?.k === 'fn' && c.v.body.k === 'op' && c.v.body.op === '::' ? c.v.body.a : null
     if (ret) {
       const [mod] = split(g), el = this.elab(g), p = el.promised(emptyCtx, ret)
-      if (p.keys) { const ok = p.keys.map(k => this.canon(mod, k.v)); for (const k of Object.keys(n)) if (!['target', 'program', 'print'].includes(k) && !ok.includes(k)) errs.push({ g, id: ret.id, message: `this promises not to need \`${short(k)}\`, but it does`, notes: this.why(g, k) }) }
+      if (p.keys) { const ok = p.keys.map(k => this.canon(mod, k.v)); for (const k of new Set(Object.keys(n).map(k => through(k)[1]))) if (isKey(k) && !ok.includes(k)) errs.push({ g, id: ret.id, message: `this promises not to need \`${short(k)}\`, but it does`, notes: this.why(g, k) }) }
     }
     return errs
   }
@@ -356,7 +371,7 @@ export class Compiler {
       const sig = this.sig(c.g).ty; let r = sig; if (c.as && r.t === 'Pi') r = r.r
       try {
         const t = c.as ? { t: 'Call', g: c.g, as: c.as.map(freeze), cx: c.cx?.size ? [...c.cx].map(([g, v]) => [g, freeze(v)]) : null } : { t: 'Glob', g: c.g }
-        if (!hasPrim(r, '#Mut') && !hasPrim(t, '#Mut') && !hasPrim(t, '#print') && !globs(t).some(g => 'print' in this.store.get('needs', g).need)) c.term = { v: 'Later', k: 'call ' + this.store.put(t), text: r.t === 'Prim' && r.p === '#Text' }
+        if (!hasPrim(r, '#Mut') && !hasPrim(t, '#Mut') && !hasPrim(t, '#print') && !globs(t).some(g => Object.keys(this.store.get('needs', g).need).some(k => through(k)[1] === 'print'))) c.term = { v: 'Later', k: 'call ' + this.store.put(t), text: r.t === 'Prim' && r.p === '#Text' }
       } catch (e) { if (!(e instanceof NotPlain)) throw e }
     }
     return c.term
@@ -379,25 +394,35 @@ export class Compiler {
     })
   }
   /** What #compile gives: text that is known by what goes into it. */
-  compile(op: string, [main, unit, padding, order, layout, first, last]: Value[]): Value {
+  compile(op: string, [main, unit, padding, order, layout, primitives, first, last]: Value[]): Value {
     if (main.v !== 'Lam' || !main.top) throw new RunProblem('a compiler has to start from a function that is defined at the top of a file')
     return { v: 'Later', text: true, k: 'image ' + this.store.put({
-      op, unit: unit.top ? unit.g : this.store.put(freeze(unit)), main: main.g, padding: padding.s, fixed: order.c === 'fixed', clean: layout.c === 'clean',
-      first: chunk(first), last: chunk(apply(last, [reference(this.facts, main.g)])),
+      op: this.store.put({ op, knows: primitives.xs.map((x: Value) => settle(x).s) }), unit: unit.top ? unit.g : this.store.put(freeze(unit)), main: main.g, padding: padding.s, fixed: order.c === 'fixed', clean: layout.c === 'clean',
+      first: chunk(first), last: chunk(apply(last, [{ ...reference(this.facts, main.g), op }])),
     }) }
   }
   /** Compiles one definition. The key is the compiler's unit function|its instructions|definition. */
   unit(k: string): any {
     const [by, op, g] = k.split('|')
-    return this.graph(g, {}, () => ({ chunk: chunk(enter(by.includes('#') ? world.value(by) : ev(this.store.term(by), env0), [reflect(this, g, op)])) }))
+    return this.graph(keyOf(g)[0], {}, () => {
+      const target = this.store.term(op), tree = reflect(this, g, target)
+      return { chunk: chunk(enter(by.includes('#') ? world.value(by) : ev(this.store.term(by), env0), [tree])), ...(!g.startsWith('=') && this.needed(keyOf(g)[0], target.op).some(isKey) ? { reads: reads(tree) } : {}) }
+    })
   }
   /** Everything a compiled text is made of, one piece for each definition. */
   private pieces(d: any): Piece[] {
-    const refs = (c: Item[]) => c.flatMap(x => typeof x !== 'string' && 'r' in x ? [x.r] : []), seen = new Set<string>(), todo = [d.main, ...refs(d.first), ...refs(d.last)], out: Piece[] = [], errs: Report[] = []
+    const refs = (c: Item[]) => c.flatMap(x => typeof x !== 'string' && 'r' in x ? [x.r] : []), seen = new Set<string>(), lost = new Map<string, Reads>(), todo = [d.main, ...refs(d.first), ...refs(d.last)], out: Piece[] = [], errs: Report[] = []
     for (const g of todo) {
       if (seen.has(g)) continue; seen.add(g)
       const u = this.store.get('unit', [d.unit, d.op, g].join('|'))
-      if (!u.err) { out.push({ key: g, chunk: u.chunk }); todo.push(...refs(u.chunk)) } else if (u.err.poison) throw new Poison(g); else errs.push(...u.errs ?? [u.err])
+      if (!u.err) { out.push({ key: g, chunk: u.chunk }); todo.push(...refs(u.chunk)); if (u.reads) lost.set(g, u.reads) } else if (u.err.poison) throw new Poison(g); else errs.push(...u.errs ?? [u.err])
+    }
+    // Nothing is around the first function to provide what it needs.
+    const met = new Set<string>(), from: { g: string; given: string[]; path: string[] }[] = errs.length ? [] : [{ g: d.main, given: [], path: [] }]
+    for (const { g, given, path } of from) {
+      const all = (by: string[]) => [...new Set([...given, ...by])].sort(), id = g + '|' + given; if (met.has(id)) continue; met.add(id)
+      for (const [key, by] of lost.get(g)?.context ?? []) if (!all(by).includes(key)) errs.push({ g: d.main, id: 0, message: `a program starts with this, so nothing provides \`${short(key)}\``, notes: [...path, `it reads ${short(key)}.*`] })
+      for (const [f, by] of lost.get(g)?.uses ?? []) if (lost.has(f)) from.push({ g: f, given: all(by), path: [...path, `it uses ${short(keyOf(f)[0])}`] })
     }
     if (errs.length) { const e = new RunProblem(errs[0].message); e.errs = errs; throw e }
     return [{ key: '^first', chunk: d.first }, ...out, { key: '^last', chunk: d.last }].filter(p => p.chunk.length)
@@ -477,6 +502,28 @@ export class Compiler {
 /** Whether this was started with a deep stack. With a shallow one, whatever is too deep is tried again with a deep one (src/main.mjs). */
 export const deep = process.execArgv.some(a => a.startsWith('--stack-size'))
 export const tooDeep = (e: unknown) => e instanceof RangeError && /stack/.test(e.message)
+/** A need, or a definition that is used, which only comes from what instructions of some types mean is written `TYPE+TYPE>NEED`. */
+const through = (k: string): [string, string] => { const i = k.indexOf('>'); return i < 0 ? ['', k] : [k.slice(0, i), k.slice(i + 1)] }
+const under = (by: string, k: string): string => { const [b, n] = through(k), all = [...new Set([...b.split('+'), ...by.split('+')])].filter(x => x).sort().join('+'); return !all || n === 'program' ? n : `${all}>${n}` }
+/** What a tree reads from its context and what it uses, each with what the tree itself provides there. */
+type Reads = { context: [string, string[]][]; uses: [string, string[]][] }
+const reads = (tree: Value): Reads => {
+  const o: Reads = { context: [], uses: [] }, at = new Map<bigint, string[]>([[0n, []]]), name = (r: Value) => settle(r.as[2]).s, met = new Set<string>()
+  const add = (to: [string, string[]][], r: Value, by: string[]) => { const id = (to === o.uses) + name(r) + '|' + by; if (!met.has(id)) { met.add(id); to.push([name(r), by]) } }
+  const go = (v: Value, by: string[]): void => {
+    if (v.v === 'List' || v.v === 'Tup') { for (const x of v.xs) go(x, by); return }
+    if (v.v !== 'Con') return
+    const k = v.d === 'std/target#Node' ? v.c : ''
+    if (k === 'context') return add(o.context, v.as[0], by)
+    if (k === 'use' || k === 'call') add(o.uses, v.as[0], by)
+    if (k === 'within') return go(v.as[1], at.get(v.as[0].as[2].n) ?? [])
+    if (k === 'provide') { go(v.as[1], by); const more = [...new Set([...by, name(v.as[0])])].sort(); at.set(v.as[2].as[2].n, more); return go(v.as[3], more) }
+    for (const x of v.as) go(x, by)
+  }
+  go(tree, []); return o
+}
+/** Is this need a context, and not something of the language? */
+export const isKey = (need: string) => need.includes('#') && !need.startsWith('word ')
 export const split = (g: string): [string, string] => { const i = g.indexOf('#'); return [g.slice(0, i), g.slice(i + 1)] }
 const at = (s: Span[], id: number) => ({ line: s[id].line, col: s[id].col })
 /** Takes `(params) Type :: call(...)` or `call(...)` apart. Whether the call makes a type is decided by its name. */

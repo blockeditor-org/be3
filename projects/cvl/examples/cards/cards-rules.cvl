@@ -776,8 +776,8 @@ written := (items: List(Item), number: Chunk, indent: Text) Chunk :: Chunk.joine
 
 unit := (f: Function(Op)) Chunk :: {
   title := unfilled(titled(f.self))
-  (heading, items) := if(f.returns == "Logic") { (Chunk :: "When \(title)", conditions(f.body, nowhere, "if")) } else {
-    if(f.returns != "" && isValue(f.body)) { (capitalized(title), answers(f.body, nowhere)) } else { (Chunk :: "How to \(title)", steps(f.body, nowhere)) }
+  (heading, items) := if(f.returns == .other("Logic")) { (Chunk :: "When \(title)", conditions(f.body, nowhere, "if")) } else {
+    if(f.returns != .unit && f.returns != .never && isValue(f.body)) { (capitalized(title), answers(f.body, nowhere)) } else { (Chunk :: "How to \(title)", steps(f.body, nowhere)) }
   }
   "## \(ref(f.self)). \(heading)\n\n\(written(items, ref(f.self), ""))\n"
 }

@@ -1,18 +1,19 @@
 // Makes random edits. After each one, updates the stored build and compares it with a build from nothing, for which nothing is turned into JavaScript.
-//   node test/edits.ts SEED EDITS [pig|cards|basics|proofs]
+//   node test/edits.ts SEED EDITS [pig|cards|basics|proofs|programs]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { outputs, recover, sweep, write } from '../src/build.ts'
 import { differences, open } from '../src/cli.ts'
-import { RunProblem } from '../src/core.ts'
+import { enter, RunProblem, world } from '../src/core.ts'
+import { printed } from '../src/prims.ts'
 import type { Compiler } from '../src/facts.ts'
 
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const builds = ['pig', 'cards'], from = path.join(import.meta.dirname, '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), which = process.argv[4] ?? 'pig', files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)) : [which + '.cvl']
+const which = process.argv[4] ?? 'pig', builds = ['pig', 'cards', 'programs'], plays = ['pig', 'programs'], from = path.join(import.meta.dirname, which === 'programs' ? '.' : '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)) : [which + '.cvl']
 for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(from, f), path.join(dir, f)) }
 const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0]), root = path.dirname(main)
 let count = 0
@@ -57,7 +58,7 @@ for (let e = 0; e < total; e++) {
   }
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
     if (fs.readFileSync(path.join(root, o.path), 'utf8') !== built2!.outs[i]?.text()) bad.push(`${o.path} is wrong`)
-    if (which === 'pig' && o.path.endsWith('.js')) { // the card games print nothing (test/cards.ts plays them)
+    if (plays.includes(which) && o.path.endsWith('.js')) { // the card games print nothing (test/cards.ts plays them)
       const rel = path.join(dir, 'fresh.js'); fs.writeFileSync(rel, clean().outs[i].text())
       const go = (f: string) => {                                     // stops after 3000 lines, or when a loop does nothing at all
         const out: string[] = []; let cut = false; const later: (() => void)[] = [], stop = new Error('stop')
@@ -66,6 +67,8 @@ for (let e = 0; e < total; e++) {
         return { cut, text: out.join('\n').replace(/f_\d+/g, 'f') }      // a function's own source shows its name
       }
       const x = go(path.join(dir, o.path)), y = go(rel); if (x.cut || y.cut || !x.text) silent = true; else played++
+      // What the program means while compiling is what every target has to make of it.
+      if (which === 'programs' && !x.cut) { b.c.use(); printed.length = 0; try { b.c.run(() => enter(world.value(b.mod + '#main'), [])) } catch (e) { if (!(e instanceof RunProblem) && !(e instanceof RangeError)) throw e; printed.push('Error') } if (printed.join('\n') !== x.text.replace('RangeError', 'Error')) { bad.push('the target and the interpreter differ'); if (process.env.SHOW) { const a = printed, b = x.text.split('\n'), i = a.findIndex((l, i) => l !== b[i]); console.log(`line ${i}: ${a[i]}\n  target: ${b[i]}`) } } }
       // How far a game got when its time ran out depends on the machine, so only what both printed is compared then.
       if (x.cut || y.cut ? !x.text.startsWith(y.text) && !y.text.startsWith(x.text) : x.text !== y.text) { bad.push('the patched game plays differently'); if (process.env.SHOW) { console.log('--- patched\n' + x.text.slice(0, 300) + '\n--- fresh\n' + y.text.slice(0, 300)); console.log(o.text().replace(/ +/g, ' ').slice(-1500)) } }
     }

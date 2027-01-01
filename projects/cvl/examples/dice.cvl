@@ -1,6 +1,8 @@
-// The words of a dice game. Each one is an instruction. The two compilers decide what they mean.
+// The words of a dice game. Each one is an instruction, which the two compilers know, and has a meaning, which is what happens
+// when a game runs while compiling (`simulate`).
 
-(Bool, Integer, List, Never, Text, Type, emit, enum, struct, type) := #import("std")
+(Bool, Integer, List, Mut, Never, Text, Type, context, emit, enum, exit, loop, match, mut, print, struct, type, with) := #import("std")
+std := #import("std")
 
 // What to compile: a game's name, and the function that plays it.
 CardGame := struct(title: Text, play: () ())
@@ -26,37 +28,64 @@ Op := enum(
   .win
 )
 
+// What a game needs to run.
+Game := struct(player: Mut(Integer), random: Mut(Integer), over: () Never)
+
+game := context(Game)
+
+random := (below: Integer) Integer :: {
+  seed := game.*.random
+  seed = (seed.* * 48271) % 2147483647
+  seed.* % below
+}
+
+// Plays a game, making random choices.
+simulate := (play: () (), seed: Integer) {
+  exit((over) {
+    with(game, Game(player: mut(0), random: mut(seed), over: { over() })) { play() }
+  })
+}
+
 Logic := type(
-  and: (a: Logic, b: Logic) Logic :: emit(Op.and, (a, b))
-  or: (a: Logic, b: Logic) Logic :: emit(Op.or, (a, b))
+  meaning: Bool
+  and: (a: Logic, b: Logic) Logic :: emit(Op.and, (a, b)) { a.meaning && b.meaning }
+  or: (a: Logic, b: Logic) Logic :: emit(Op.or, (a, b)) { a.meaning || b.meaning }
 )
 
 Number := type(
-  number: (n: Integer) Number :: emit(Op.number(n))
-  add: (a: Number, b: Number) Number :: emit(Op.add, (a, b))
-  subtract: (a: Number, b: Number) Number :: emit(Op.subtract, (a, b))
-  equal: (a: Number, b: Number) Logic :: emit(Op.equal, (a, b))
-  atLeast: (a: Number, b: Number) Logic :: emit(Op.atLeast, (a, b))
-  less: (a: Number, b: Number) Logic :: emit(Op.less, (a, b))
+  meaning: Integer
+  number: (n: Integer) Number :: emit(Op.number(n)) { n }
+  add: (a: Number, b: Number) Number :: emit(Op.add, (a, b)) { a.meaning + b.meaning }
+  subtract: (a: Number, b: Number) Number :: emit(Op.subtract, (a, b)) { a.meaning - b.meaning }
+  equal: (a: Number, b: Number) Logic :: emit(Op.equal, (a, b)) { a.meaning == b.meaning }
+  atLeast: (a: Number, b: Number) Logic :: emit(Op.atLeast, (a, b)) { a.meaning >= b.meaning }
+  less: (a: Number, b: Number) Logic :: emit(Op.less, (a, b)) { a.meaning < b.meaning }
 )
 
+// One place for everyone, or one for each of the two players.
 State := (T: Type) Type :: type(
-  read: (state: State(T)) T :: emit(Op.read, (state))
-  assign: (state: State(T), value: T) () :: emit(Op.assign, (state, value))
+  meaning: List(Mut(T))
+  read: (state: State(T)) T :: emit(Op.read, (state)) { mine(state.meaning).* }
+  assign: (state: State(T), value: T) () :: emit(Op.assign, (state, value)) { mine(state.meaning) = value }
 )
 
-state := (T: Type = _, value: T) State(T) :: emit(Op.state, (value))
+mine := (T: Type = _, places: List(Mut(T))) Mut(T) :: places.get(std.if(places.length() == 1) { 0 } else { game.*.player.* })
 
-perPlayer := (T: Type = _, value: T) State(T) :: emit(Op.perPlayer, (value))
+state := (T: Type = _, value: T) State(T) :: emit(Op.state, (value)) { (mut(value)) }
 
-if := (condition: Logic, then: () (), else: () ()) () :: emit(Op.if, (condition, then, else))
+perPlayer := (T: Type = _, value: T) State(T) :: emit(Op.perPlayer, (value)) { (mut(value), mut(value)) }
 
-repeat := (body: () ()) Never :: emit(Op.repeat, (body))
+if := (condition: Logic, then: () (), else: () ()) () :: emit(Op.if, (condition, then, else)) { std.if(condition.meaning, then, else) }
 
-choose := (first: Text, second: Text, then: () (), or: () ()) () :: emit(Op.choose, (first, second, then, or))
+repeat := (body: () ()) Never :: emit(Op.repeat, (body)) { loop(body) }
 
-roll := () Number :: emit(Op.roll)
+choose := (first: Text, second: Text, then: () (), or: () ()) () :: emit(Op.choose, (first, second, then, or)) { std.if(random(4) == 0, or, then) }
 
-passTurn := () () :: emit(Op.passTurn)
+roll := () Number :: emit(Op.roll) { random(6) + 1 }
 
-win := () Never :: emit(Op.win)
+passTurn := () () :: emit(Op.passTurn) { game.*.player = 1 - game.*.player.* }
+
+win := () Never :: emit(Op.win) {
+  print("Player \(game.*.player.* + 1) wins")
+  game.*.over()
+}
