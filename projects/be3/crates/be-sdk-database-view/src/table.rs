@@ -741,9 +741,10 @@ impl TableView {
         (!edit.0.is_empty()).then_some(edit)
     }
 
-    /// Sets the cell, or clears it.
+    /// Sets the cell, or clears it, as it changes: what comes right after another is undone with it,
+    /// as the letters of a word are.
     pub fn set_cell(&self, line: Line, field: Uuid, value: Option<CellValue>) {
-        self.set_cells(vec![(line, field, value)]);
+        self.change_cells(vec![(line, field, value)], false);
     }
 
     pub fn pick_value(&self, line: Line, request: DatabaseBlockPickRequest) {

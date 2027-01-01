@@ -1,11 +1,12 @@
 //! What is done to many of a table's cells at once.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use be_sdk_beui::EditorExt as _;
-use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::be_block_content::{Edit, ObjectId};
+use be_sdk_beui::be_sdk::ContentGesture;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{GridArea, GridPick, GridReach};
+use be_sdk_beui::{ContentProjection, EditorExt as _};
 use be_sdk_ui_database::{ValueLabels, typed_cell};
 use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
 use be_type_database::database_schema::DatabaseField;
@@ -40,7 +41,8 @@ impl TableView {
             let row = self.row(row);
             row.is_some_and(|row| row.value(field) == Some(&DatabaseValue::Boolean(true)))
         });
-        self.set_cell(line, field, Some(DatabaseValue::Boolean(!ticked).into()));
+        let ticked = DatabaseValue::Boolean(!ticked).into();
+        self.set_cells(vec![(line, field, Some(ticked))]);
     }
 
     pub fn type_cell(&self, line: Line, field: Uuid, text: &str) {
@@ -48,7 +50,7 @@ impl TableView {
             let field = self.with_field(field, DatabaseField::clone)?;
             self.labels.with(|labels| typed_cell(text, &field, labels))
         });
-        self.set_cell(line, field, cell);
+        self.set_cells(vec![(line, field, cell)]);
     }
 
     /// The cells of `area`, for the clipboard.
@@ -189,16 +191,33 @@ impl TableView {
         self.set_cells(cells);
     }
 
-    /// Sets the cells, in one step to undo. Those that take no change are left as they are, and the
-    /// selection follows the lines it is on.
-    pub fn set_cells(&self, cells: Cells) {
+    /// Sets the cells, in a step to undo of its own in each table it changes.
+    fn set_cells(&self, cells: Cells) {
+        self.change_cells(cells, true);
+    }
+
+    /// Sets the cells. Those that take no change are left as they are, and the selection follows the
+    /// lines it is on.
+    pub(super) fn change_cells(&self, cells: Cells, alone: bool) {
         let Some(table) = self.database_id.get_untracked() else {
             return;
         };
         let rows = self.rows.keys().with_untracked(Clone::clone);
+        let selected = self.cells.picked.get_untracked();
+        let reach = self.cells.reach.get_untracked();
+        let named = cells.iter().map(|(line, _, _)| *line);
+        let named = named.chain(selected.map(|selected| selected.row));
+        let named = named.chain(reach.and_then(|reach| reach.row));
+        let named: HashSet<ObjectId> = named
+            .filter_map(|line| match line {
+                Line::Row(row) => Some(row),
+                Line::New(_) => None,
+            })
+            .collect();
         let places: HashMap<ObjectId, usize> = rows
             .iter()
             .enumerate()
+            .filter(|(_, row)| named.contains(row))
             .map(|(place, row)| (*row, place))
             .collect();
         let place = |line: Line| match line {
@@ -229,38 +248,39 @@ impl TableView {
                 None => own.push((place, field, cell)),
             }
         }
-        let selected = self.cells.picked.get_untracked();
-        let reach = self.cells.reach.get_untracked();
         let held = selected.map(|selected| (selected.row, place(selected.row)));
         let held_far = reach.map(|reach| reach.row.map(|line| (line, place(line))));
 
         let content = self.editor.content_signal::<DatabaseContent>(table);
-        let step = content.begin_gesture();
+        let step = alone.then(|| content.begin_gesture());
         let edit = content.read(|content| Database::set_cells(content, self.made(), own));
         if let Ok(edit) = edit
             && !edit.0.is_empty()
         {
-            content.operate_in(step, edit);
+            operate(&content, step, edit);
         }
         let now = self.rows.keys().with_untracked(Clone::clone);
         for (source, links) in links {
+            let content = self.editor.content_signal::<DatabaseContent>(source);
+            let step = match source == table {
+                true => step,
+                false => alone.then(|| content.begin_gesture()),
+            };
             for (place, inverse, cell) in links {
                 let Some(row) = now.get(place) else {
                     continue;
                 };
-                let Some(edit) = self.inverse_edit(inverse, *row, cell) else {
-                    continue;
-                };
-                match source == table {
-                    true => content.operate_in(step, edit),
-                    false => self
-                        .editor
-                        .content_signal::<DatabaseContent>(source)
-                        .operate(edit),
+                if let Some(edit) = self.inverse_edit(inverse, *row, cell) {
+                    operate(&content, step, edit);
                 }
             }
+            if let Some(step) = step.filter(|_| source != table) {
+                content.commit_gesture(step);
+            }
         }
-        content.commit_gesture(step);
+        if let Some(step) = step {
+            content.commit_gesture(step);
+        }
 
         let follow = |(line, place): (Line, Option<usize>)| match place {
             Some(place) => match now.get(place) {
@@ -291,6 +311,13 @@ impl TableView {
                 self.cells.reach.set(Some(GridReach { row: line, ..reach }));
             }
         }
+    }
+}
+
+fn operate(content: &ContentProjection<DatabaseContent>, step: Option<ContentGesture>, edit: Edit) {
+    match step {
+        Some(step) => content.operate_in(step, edit),
+        None => content.operate(edit),
     }
 }
 
