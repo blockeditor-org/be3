@@ -236,15 +236,8 @@ impl Fixture {
         self.settle();
     }
 
-    fn on_page(&self) -> bool {
-        self.test.document().find_test_id("file-tree.page").is_some()
-    }
-
     fn new(&mut self) {
-        match self.on_page() {
-            true => self.test.click("file-tree.new"),
-            false => self.test.pick_menu("file-tree.new"),
-        }
+        self.test.click("file-tree.new");
         self.settle();
     }
 
@@ -270,14 +263,9 @@ impl Fixture {
     }
 
     fn arrange(&mut self, choice: &str) {
-        match self.on_page() {
-            true => {
-                self.test.click("file-tree.order");
-                self.settle();
-                self.test.click(format!("view.{choice}"));
-            }
-            false => self.test.pick_menu(choice),
-        }
+        self.test.click("file-tree.order");
+        self.settle();
+        self.test.click(format!("view.{choice}"));
         self.settle();
     }
 
@@ -490,7 +478,6 @@ fn paste_into_folder(
 const MY_FILES: Uuid = be_sdk_beui::be_block::my_files(Uuid::nil(), Uuid::nil());
 
 /// The block the page of Shared with me opens by.
-const SHARED: Uuid = be_sdk_beui::be_block::FilesSection::Shared.block(Uuid::nil(), Uuid::nil());
 
 fn files_workspace(host: &Host, inside: &[be_sdk_beui::BlockInfo]) -> be_sdk_beui::BlockInfo {
     use be_sdk_beui::be_block_content::BlockContent;

@@ -4,18 +4,8 @@ use super::*;
 const COMPACT: &str = "compact";
 const COMFORTABLE: &str = "comfortable";
 
-/// The sizes the menu of the files marks as the one shown.
-fn marked(fixture: &Fixture) -> Vec<String> {
-    let ids = fixture.test.menu_ids();
-    let shown = ids.iter().filter_map(|id| {
-        let display = id.strip_prefix("file-tree.size.")?;
-        (fixture.test.menu_entry(id).checked == Some(true)).then(|| display.to_owned())
-    });
-    shown.collect()
-}
-
-/// Until one is picked it is by the main pointer, and then as picked. Comfortable rows touch, so nothing a finger hits is between them, and in
-/// a compact row it hits the menu's button rather than the row, which opens.
+/// Until one is picked it is by the main pointer, and then as picked. Comfortable rows touch, so
+/// nothing a finger hits is between them, and in a compact row it hits the menu's button rather than the row, which opens.
 #[test]
 fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
     let folder_page = || {
