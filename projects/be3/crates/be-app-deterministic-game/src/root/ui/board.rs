@@ -8,7 +8,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, FontId, Key, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, PointerId, PointerPress,
-    Pos2, Rect, SecondaryDrag, Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
+    Pos2, Rect, SecondaryDrag, Sides, TextLayout, TextRun, Vec2, accesskit, drag,
+    reactive::Painter,
 };
 use tabletop_api::Spot;
 use tabletop_api::board::{CARD_HEIGHT, CARD_WIDTH, HandCard, ItemId, Sprite};
@@ -769,7 +770,10 @@ fn paint_item(
         }
         Sprite::Label(text) => {
             let size = (LABEL_SIZE * zoom).max(1.0);
-            let label = painter.lay_out_text(text, FontId::proportional(size), TextLayout::DEFAULT);
+            let label = painter.lay_out_text(
+                &[TextRun::new(text, FontId::proportional(size))],
+                TextLayout::DEFAULT,
+            );
             let origin = rect.min + Vec2::new(0.0, (rect.height() - label.size().y) / 2.0);
             painter.draw_text(origin, &label, theme.text_muted);
         }

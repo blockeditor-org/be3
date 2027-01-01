@@ -1,7 +1,7 @@
 use std::f32::consts::FRAC_PI_4;
 
 use be_sdk_beui::beui::{
-    Color32, FontId, Pos2, Rect, TextLayout, Vec2, Weight, pos2, reactive::Painter, vec2,
+    Color32, FontId, Pos2, Rect, TextLayout, TextRun, Vec2, Weight, pos2, reactive::Painter, vec2,
 };
 use tabletop_api::board::{Piece, Shade, Sprite, Tint};
 use tabletop_api::cards::{Card, Rank, Suit};
@@ -219,7 +219,10 @@ fn paint_piece(painter: &Painter, rect: Rect, piece: &Piece) {
 }
 
 fn centered(painter: &Painter, rect: Rect, text: &str, size: f32, color: Color32) {
-    let label = painter.lay_out_text(text, FontId::proportional(size), TextLayout::DEFAULT);
+    let label = painter.lay_out_text(
+        &[TextRun::new(text, FontId::proportional(size))],
+        TextLayout::DEFAULT,
+    );
     let origin = rect.center() - label.size() / 2.0;
     painter.draw_text(origin, &label, color);
 }
@@ -231,11 +234,13 @@ fn paint_card(painter: &Painter, rect: Rect, card: Card) {
     painter.rect_stroke(rect, radius, 1.0, CARD_EDGE);
     let color = suit_color(card.suit);
     let rank = painter.lay_out_text(
-        rank_name(card.rank),
-        FontId {
-            weight: Weight::Bold,
-            ..FontId::proportional(unit * 0.26)
-        },
+        &[TextRun::new(
+            rank_name(card.rank),
+            FontId {
+                weight: Weight::Bold,
+                ..FontId::proportional(unit * 0.26)
+            },
+        )],
         TextLayout::DEFAULT,
     );
     let corner = rect.min + vec2(unit * 0.08, unit * 0.05);

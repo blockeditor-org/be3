@@ -330,25 +330,19 @@ pub(crate) fn lines(node: NodeId) -> Vec<LineBox> {
         baseline: None,
     };
     let mut lines: Vec<Line> = Vec::new();
-    let mut broken: Option<usize> = None;
+    // The byte after the last one seen, and whether that one broke a line.
+    let (mut next, mut broken) = (0, false);
     for stop in &stops(&model) {
         if stop.breaks() {
-            let end = stop.byte() + stop.len();
-            match (broken, lines.last_mut()) {
-                (Some(at), _) => {
-                    let number = lines.last().map_or(0, |line| line.number + 1);
-                    lines.push(blank(number, at));
-                    if let Some(line) = lines.last_mut() {
-                        line.bytes.end = end;
-                    }
-                }
-                (None, Some(line)) => line.bytes.end = end,
-                (None, None) => lines.push(Line {
-                    bytes: 0..end,
-                    ..blank(0, 0)
-                }),
+            if broken || lines.is_empty() {
+                let number = lines.last().map_or(0, |line| line.number + 1);
+                lines.push(blank(number, next));
             }
-            broken = Some(end);
+            if let Some(line) = lines.last_mut() {
+                line.bytes.end = stop.byte();
+            }
+            next = stop.byte() + stop.len();
+            broken = true;
             continue;
         }
         if stop.is_empty() {
@@ -359,7 +353,7 @@ pub(crate) fn lines(node: NodeId) -> Vec<LineBox> {
         };
         let number = frame.line_of(&rect);
         let end = stop.byte() + stop.len();
-        broken = None;
+        broken = false;
         match lines.last_mut() {
             Some(line) if line.number == number => {
                 line.bytes.end = end;
@@ -369,32 +363,30 @@ pub(crate) fn lines(node: NodeId) -> Vec<LineBox> {
             }
             _ => lines.push(Line {
                 number,
-                bytes: stop.byte()..end,
+                bytes: next..end,
                 left: rect.left(),
                 right: rect.right(),
                 baseline: Some(rect.top() + ascent),
             }),
         }
+        next = end;
     }
-    if let Some(at) = broken {
+    if broken {
         let number = lines.last().map_or(0, |line| line.number + 1);
-        lines.push(blank(number, at));
+        lines.push(blank(number, next));
     }
     if lines.is_empty() {
         lines.push(blank(0, 0));
     }
-    let mut start = 0;
     lines
         .into_iter()
         .map(|line| {
             let top = frame.line_top(line.number);
-            let bytes = start.min(line.bytes.start)..line.bytes.end;
-            start = line.bytes.end;
             let baseline = line
                 .baseline
                 .unwrap_or(top + (frame.line - ascent / 0.8) / 2.0 + ascent);
             LineBox {
-                bytes,
+                bytes: line.bytes,
                 rect: frame.window(line.left, top, line.right - line.left, frame.line),
                 baseline: (baseline - frame.origin.1) as f32,
             }

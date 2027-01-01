@@ -1,7 +1,7 @@
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::{
     CanvasView, Color32, FillRule, FontId, LineCap, LineJoin, Path, Pos2, Rect, Stroke, TextAlign,
-    TextLayout, Vec2, pos2, reactive::Painter,
+    TextLayout, TextRun, Vec2, pos2, reactive::Painter,
 };
 use be_type_infinite_canvas::{CanvasPoint, CanvasSample, CanvasStyle};
 
@@ -41,8 +41,10 @@ pub(crate) struct FrameName {
 impl FrameName {
     pub(crate) fn draw(&self, painter: &Painter, rect: Rect) {
         let label = painter.lay_out_text(
-            &self.name,
-            FontId::proportional(self.text_size),
+            &[TextRun::new(
+                &self.name,
+                FontId::proportional(self.text_size),
+            )],
             TextLayout::DEFAULT,
         );
         let top = rect.center().y - label.size().y / 2.0;
@@ -61,8 +63,7 @@ pub(crate) struct Hint {
 impl Hint {
     pub(crate) fn draw(&self, painter: &Painter, stage: Rect) {
         let hint = painter.lay_out_text(
-            HINT,
-            FontId::proportional(self.text_size),
+            &[TextRun::new(HINT, FontId::proportional(self.text_size))],
             TextLayout {
                 align: TextAlign::Center,
                 ..TextLayout::wrapped((stage.width() - HINT_MARGIN * 2.0).max(1.0))
@@ -87,8 +88,7 @@ impl Badge {
         painter.rect_filled(badge, 5.0, palette.control);
         painter.rect_stroke(badge, 5.0, 1.0, palette.border);
         let icon = painter.lay_out_text(
-            self.glyph.as_str(),
-            FontId::icons(16.0),
+            &[TextRun::new(self.glyph.as_str(), FontId::icons(16.0))],
             TextLayout::DEFAULT,
         );
         let size = icon.size();

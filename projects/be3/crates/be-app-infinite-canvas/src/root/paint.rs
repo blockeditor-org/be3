@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::beui::{
     CanvasView, Color32, Corners, FontId, Image, LineCap, LineJoin, Pos2, Rect, Stroke, TextLayout,
-    Vec2, pos2,
+    TextRun, Vec2, pos2,
     reactive::{Painter, TextBlock},
 };
 use be_type_infinite_canvas::{
@@ -238,11 +238,13 @@ pub(crate) fn named_lines(
 ) -> (Vec<(Pos2, TextBlock)>, Option<Rect>) {
     let size = UNPICTURED_TEXT * scale;
     let icon = glyph.map(|glyph| {
-        painter.lay_out_text(glyph.as_str(), FontId::icons(size), TextLayout::DEFAULT)
+        painter.lay_out_text(
+            &[TextRun::new(glyph.as_str(), FontId::icons(size))],
+            TextLayout::DEFAULT,
+        )
     });
     let name = painter.lay_out_text(
-        name,
-        FontId::proportional(size),
+        &[TextRun::new(name, FontId::proportional(size))],
         TextLayout::wrapped((place.width() - size).max(1.0)),
     );
     let lines: Vec<TextBlock> = icon.into_iter().chain([name]).collect();

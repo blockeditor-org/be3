@@ -19,8 +19,8 @@ use beui_text_layout::Galley;
 use beui_tree::child_list::SlotId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
-use beui_types::{FontId, TextLayout};
 use beui_types::{Pos2, Rect, Vec2, pos2};
+use beui_types::{TextLayout, TextRun};
 
 use crate::base::canvas::CanvasNode;
 use crate::base::list::ListNode;
@@ -1816,15 +1816,9 @@ impl Document {
         self.viewport.as_ref().map_or(1.0, |(_, _, scale)| *scale)
     }
 
-    /// Lays `text` out for a window laid out at `scale` pixels per point.
-    pub fn layout_text(
-        &self,
-        text: &str,
-        font: FontId,
-        layout: TextLayout,
-        scale: f32,
-    ) -> Option<Galley> {
-        Some(self.context()?.layout_at(text, font, layout, scale))
+    /// Lays the text of `runs` out for a window laid out at `scale` pixels per point.
+    pub fn layout_runs(&self, runs: &[TextRun], layout: TextLayout, scale: f32) -> Option<Galley> {
+        Some(self.context()?.layout_runs(runs, layout, scale))
     }
 
     /// The pixels per point of the window being laid out or drawn, else the document's.
