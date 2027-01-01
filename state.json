@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -930,24 +930,27 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 67,
-    "pull": 1117,
-    "branch": "factory/batch/67",
-    "base": "2cf8ebbf95519d6eb5eb5035a14ab130481360eb",
-    "built": "6da564814c142c487a55733229254419c35be358",
-    "tasks": [
+  "batch": null,
+  "search": {
+    "batch": {
+      "8": "7d19fc66cdc7738ca22ef5f686bc6e973adff534",
+      "65": "5348cdfa92172e22de001d3a6f9c5a929139e81a",
+      "69": "d1a15b65f6b1159bca922374e228c19f0197a5bc",
+      "84": "77f0ee8b7f8ae38e4ce8e88a82a67afad40a9d89",
+      "86": "936346756ef29380a21a987a13a358f403fd867f"
+    },
+    "suspects": [
       84,
       8,
       65,
       69,
       86
     ],
-    "approved": null,
-    "since": 1798829664,
-    "looked": 1798829664
+    "next": [
+      84,
+      8
+    ]
   },
-  "search": null,
   "landed": [
     {
       "id": 1,
