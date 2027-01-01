@@ -452,15 +452,15 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(self.history(head)?.orders.get(&order).copied())
     }
 
-    /// The commits in `head`'s history past `on` that each add, to what their parent holds, an
-    /// edit the server never answered and nothing else, of the edits `taken` names by their
-    /// origins and how far: each after those it goes on from. None where one of those edits lies
-    /// in no such commit, or the store lacks what says so. It may lack `on`, a head heard of and
-    /// never fetched: what goes on from it says what it adds.
+    /// The commits in `head`'s history past `on`, or all its history, that each add, to what their
+    /// parent holds, an edit the server never answered and nothing else, of the edits `taken` names
+    /// by their origins and how far: each after those it goes on from. None where one of those
+    /// edits lies in no such commit, or the store lacks what says so. It may lack `on`, a head
+    /// heard of and never fetched: what goes on from it says what it adds.
     pub fn unanswered_past(
         &self,
         head: CommitId,
-        on: CommitId,
+        on: Option<CommitId>,
         taken: &[(u64, u64)],
     ) -> Result<Option<Vec<CommitId>>, StoreError> {
         let marks = |commit: &Commit| -> Vec<u64> {
@@ -471,10 +471,13 @@ impl<S: ObjectStore> CommitStore<S> {
             };
             taken.iter().map(|(origin, _)| through(*origin)).collect()
         };
-        let below = self.known(on)?.as_ref().map(marks);
+        let below = match on {
+            Some(on) => self.known(on)?.as_ref().map(marks),
+            None => None,
+        };
         let below = below.unwrap_or_else(|| vec![0; taken.len()]);
         let mut found = Vec::new();
-        let mut seen = HashSet::from([on]);
+        let mut seen: HashSet<CommitId> = on.into_iter().collect();
         // Each is met twice: before what it goes on from, and after.
         let mut stack = vec![(head, false)];
         while let Some((id, after)) = stack.pop() {
@@ -501,7 +504,7 @@ impl<S: ObjectStore> CommitStore<S> {
             };
             let on_what: Vec<_> = commit.parents.iter().copied().take(kept).collect();
             let mut before = below.clone();
-            for parent in on_what.iter().filter(|parent| **parent != on) {
+            for parent in on_what.iter().filter(|parent| Some(**parent) != on) {
                 let Some(parent) = self.known(*parent)? else {
                     return Ok(None);
                 };
@@ -597,19 +600,14 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     /// `base`, the base of a merge whose content is gone, said without it: a seal by the commit it
-    /// goes on from with the entries it sealed replayed on that, and `Unreached` for a commit that
-    /// sealed none. None where nothing tells what it held: the store lacks it, or it holds edits
-    /// unanswered, which no entry says.
+    /// goes on from with the entries it sealed replayed on that. None where nothing tells what it
+    /// held: the store lacks it, it sealed no entries, or it holds edits unanswered, which no entry
+    /// says.
     pub fn without_content(&self, base: CommitId) -> Result<Option<MergeBase>, StoreError> {
-        let Some(commit) = self.try_get(base)? else {
+        let commit = (self.try_get(base)?).filter(|commit| commit.unanswered.is_empty());
+        let Some(sealed) = commit.and_then(|commit| commit.sealed()) else {
             return Ok(None);
         };
-        let Some(sealed) = commit.sealed() else {
-            return Ok(Some(MergeBase::Unreached));
-        };
-        if !commit.unanswered.is_empty() {
-            return Ok(None);
-        }
         let order = sealed.run.order;
         let after = match sealed.from {
             Some(from) => self.counted(from, order)?,
