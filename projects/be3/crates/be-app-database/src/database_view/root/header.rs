@@ -17,17 +17,38 @@ const SEARCH_WIDTH: f32 = 220.0;
 const DISPLAY_WIDTH: Size = Size::Custom(380.0);
 const WIDE_WIDTH: f32 = 560.0;
 
+/// Where the heading, the tabs and the search of a database are.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Heading {
+    /// Nowhere: in a preview.
+    #[default]
+    None,
+    /// Above the rows, standing still.
+    Above,
+    /// First in what scrolls the rows, and scrolled away with them: in a narrow window.
+    Scrolled,
+}
+
+/// Where the heading of an editor goes. A pane beside the rows, which makes their place narrow in a
+/// wide window, leaves it where it is: what scrolls is built anew as that changes.
+pub fn heading() -> Memo<Heading> {
+    let narrow = narrow_chrome();
+    create_memo(move || match narrow.get() {
+        true => Heading::Scrolled,
+        false => Heading::Above,
+    })
+}
+
+/// The heading that stands above the rows.
 #[component]
-pub fn ViewHeader(data: Data) -> NodeId {
-    let chrome = narrow_chrome();
+pub fn HeadingAbove(data: Data) -> NodeId {
     view! {
         <Container>|_| {
             let squeezed = narrower_than(WIDE_WIDTH);
-            let narrow = create_memo(move || chrome.get() || squeezed.get());
             view! {
                 <List spacing=Space::None>
                     <Show
-                        value={narrow}
+                        value={squeezed}
                         fallback={move || view! {
                             <WideHeader data={data} />
                         }}
@@ -38,6 +59,62 @@ pub fn ViewHeader(data: Data) -> NodeId {
                 </List>
             }
         }</Container>
+    }
+}
+
+/// The heading that scrolls away with the rows, where that is its place: every kind of view puts it
+/// first in what scrolls its rows.
+#[component]
+pub fn HeadingScrolled(data: Data, heading: Memo<Heading>) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <Show value={move || heading.get() == Heading::Scrolled}>
+                <NarrowHeader data={data} />
+                <Separator />
+            </Show>
+        </List>
+    }
+}
+
+/// `children`, whose parts scroll apart from one another where the heading stands still. Where it
+/// scrolls away all of it is one scroll with it, as long as its rows are, and its parts are not
+/// scrolled by themselves (`Part`).
+#[component]
+pub fn Whole(
+    data: Data,
+    heading: Memo<Heading>,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
+    let again = content.clone();
+    view! {
+        <List spacing=Space::None>
+            <Show
+                value={move || heading.get() == Heading::Scrolled}
+                fallback={move || view! {
+                    <ListItem grow=1.0>{content.call()}</ListItem>
+                }}
+            >
+                <ListItem grow=1.0>
+                    <Scroll>
+                        <HeadingScrolled data={data} heading={heading} />
+                        <ListItem grow=1.0>{again.call()}</ListItem>
+                    </Scroll>
+                </ListItem>
+            </Show>
+        </List>
+    }
+}
+
+/// A part of a `Whole`: a scroll of its own, but where the whole of it is one.
+#[component]
+pub fn Part(heading: Memo<Heading>, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
+    match heading.get_untracked() {
+        Heading::Scrolled => content.call(),
+        Heading::None | Heading::Above => view! {
+            <Scroll>
+                <ListItem grow=1.0>{content.call()}</ListItem>
+            </Scroll>
+        },
     }
 }
 

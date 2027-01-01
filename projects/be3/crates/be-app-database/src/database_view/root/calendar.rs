@@ -10,6 +10,7 @@ use be_type_database::database_schema::DatabaseFieldType;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, Part, Whole};
 use beui::{Align, Direction, Overflow};
 
 mod month;
@@ -103,7 +104,7 @@ pub(crate) struct Event {
 }
 
 #[component]
-pub fn CalendarView(data: Data) -> NodeId {
+pub fn CalendarView(data: Data, heading: Memo<Heading>) -> NodeId {
     let ready = create_memo(move || {
         let start = data.calendar_start.get();
         data.fields.with(|fields| {
@@ -112,33 +113,46 @@ pub fn CalendarView(data: Data) -> NodeId {
                 .any(|field| Some(field.id) == start && field.field_type.is_date())
         })
     });
+    // Kept where the heading goes elsewhere, which builds the calendar anew.
+    let layout = create_signal(Layout::default());
+    let anchor = create_signal(untrack(today));
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=GUTTER>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose a date field to use the calendar view."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Calendar data={data} />
-                    </ListItem>
-                </Show>
-            </List>
+            <Whole data={data} heading={heading}>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
+                            <Frame padding=GUTTER>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose a date field to use the calendar view."
+                                </Text>
+                            </Frame>
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Calendar
+                                data={data}
+                                heading={heading}
+                                layout={layout}
+                                anchor={anchor}
+                            />
+                        </ListItem>
+                    </Show>
+                </List>
+            </Whole>
         </Frame>
     }
 }
 
 #[component]
-fn Calendar(data: Data) -> NodeId {
+fn Calendar(
+    data: Data,
+    heading: Memo<Heading>,
+    layout: Signal<Layout>,
+    anchor: Signal<i64>,
+) -> NodeId {
     let events = events(data);
-    let layout = create_signal(Layout::default());
-    let anchor = create_signal(untrack(today));
     let header = create_memo(move || layout.get().header(anchor.get()));
     let previous = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), -1));
     let next = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), 1));
@@ -194,19 +208,18 @@ fn Calendar(data: Data) -> NodeId {
                             <ListItem grow=1.0>
                                 {match shown {
                                     Layout::Month => view! {
-                                        <Scroll>
-                                            <ListItem grow=1.0>
-                                                <MonthGrid
-                                                    anchor={create_memo(move || anchor.get())}
-                                                    events={events}
-                                                    on_pick_day={pick_day}
-                                                    on_pick_event={pick_event}
-                                                />
-                                            </ListItem>
-                                        </Scroll>
+                                        <Part heading={heading}>
+                                            <MonthGrid
+                                                anchor={create_memo(move || anchor.get())}
+                                                events={events}
+                                                on_pick_day={pick_day}
+                                                on_pick_event={pick_event}
+                                            />
+                                        </Part>
                                     },
                                     Layout::Week => view! {
                                         <Timeline
+                                            heading={heading}
                                             first_day={create_memo(move || week_start(anchor.get()))}
                                             days=7
                                             events={events}
@@ -216,6 +229,7 @@ fn Calendar(data: Data) -> NodeId {
                                     },
                                     Layout::Day => view! {
                                         <Timeline
+                                            heading={heading}
                                             first_day={create_memo(move || anchor.get())}
                                             days=1
                                             events={events}
