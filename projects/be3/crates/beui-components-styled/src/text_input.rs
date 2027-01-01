@@ -12,6 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::icons::{ICON_COPY, ICON_X};
 
 use crate::list::List;
+use crate::material::unavailable;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
@@ -118,46 +119,49 @@ pub(crate) fn TextInputFrame(
         true => field_fill(disabled.get(), focused.get(), hovered.get()),
         false => ColorRole::None,
     });
+    let (_, strength) = unavailable(disabled, || TextColor::Default);
     view! {
         <Frame
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
             radius=Radius::Control
         >
             <Frame height={use_text_room(Size::Control)} fill={fill} radius=Radius::Control>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <Show value={move || glyph.with(Option::is_some)}>
-                        <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
-                            <Text color=TextColor::Muted align=TextAlign::Center>
-                                <Icon glyph={glyph} />
-                            </Text>
-                        </Frame>
-                    </Show>
-                    <ListItem grow=1.0>{field}</ListItem>
-                    <Show value={move || clearable.get() && !empty.get()}>
-                        <Interactive capture_presses=true press_focus=false>
-                            <AtPlace place=Place::Field>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Clear"
-                                    on_click={clear}
-                                />
-                            </AtPlace>
-                        </Interactive>
-                    </Show>
-                    <Show value={copyable}>
-                        <Interactive capture_presses=true press_focus=false>
-                            <AtPlace place=Place::Field>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_COPY
-                                    label={copy_label}
-                                    on_click={copy}
-                                />
-                            </AtPlace>
-                        </Interactive>
-                    </Show>
-                </List>
+                <Frame opacity={strength}>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <Show value={move || glyph.with(Option::is_some)}>
+                            <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
+                                <Text color=TextColor::Muted align=TextAlign::Center>
+                                    <Icon glyph={glyph} />
+                                </Text>
+                            </Frame>
+                        </Show>
+                        <ListItem grow=1.0>{field}</ListItem>
+                        <Show value={move || clearable.get() && !empty.get()}>
+                            <Interactive capture_presses=true press_focus=false>
+                                <AtPlace place=Place::Field>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Clear"
+                                        on_click={clear}
+                                    />
+                                </AtPlace>
+                            </Interactive>
+                        </Show>
+                        <Show value={copyable}>
+                            <Interactive capture_presses=true press_focus=false>
+                                <AtPlace place=Place::Field>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_COPY
+                                        label={copy_label}
+                                        on_click={copy}
+                                    />
+                                </AtPlace>
+                            </Interactive>
+                        </Show>
+                    </List>
+                </Frame>
             </Frame>
         </Frame>
     }

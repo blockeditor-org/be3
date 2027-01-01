@@ -284,8 +284,8 @@ impl ColorRole {
             return self.palette();
         }
         match self {
-            ColorRole::Control | ColorRole::Shade => Some(ON_FILL),
             ColorRole::State(StateShade::Hover | StateShade::Pressed) => Some(ON_HOVER),
+            role if role.holds_controls() => Some(ON_FILL),
             role => role.palette(),
         }
     }
@@ -472,7 +472,7 @@ pub(crate) fn filled(
 }
 
 /// The outline of a frame with `border` of its own, where the theme shows `fill` by one: with none
-/// of its own that of controls, and while it is pointed at its own as wide as the focus ring.
+/// of its own that of controls, and while it is pointed at as wide as the focus ring.
 fn marked(border: Option<Border>, fill: ColorRole, theme: &ThemeStore) -> Option<Border> {
     if !fill.marks() || theme.control_outline.get().is_none() {
         return border;
@@ -481,11 +481,11 @@ fn marked(border: Option<Border>, fill: ColorRole, theme: &ThemeStore) -> Option
         fill,
         ColorRole::State(StateShade::Hover | StateShade::PickedHover | StateShade::TrackHover)
     );
-    match border {
-        None => Some(Border::new(ColorRole::ControlOutline)),
-        Some(border) if pointed_at => Some(border.width(Stroke::Focus)),
-        border => border,
-    }
+    let border = border.unwrap_or(Border::new(ColorRole::ControlOutline));
+    Some(match pointed_at {
+        true => border.width(Stroke::Focus),
+        false => border,
+    })
 }
 
 fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Option<Outline>> {
