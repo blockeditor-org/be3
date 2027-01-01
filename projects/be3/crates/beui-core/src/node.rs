@@ -3,6 +3,8 @@ use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::ops::ControlFlow;
 
+use be_lib_stable_hash::HashMap;
+
 use crate::accessibility::Mark;
 use crate::painter::Painter;
 use beui_types::PixelGrid;
@@ -1146,7 +1148,12 @@ impl Arena {
         let mut boundaries = std::mem::take(&mut self.boundaries);
         boundaries.sort_unstable_by_key(|id| (id.index(), id.generation()));
         boundaries.dedup();
-        boundaries.sort_by_cached_key(|id| self.depth(*id));
+        // Many are beside each other, as the cells of a row are.
+        let mut depths = HashMap::default();
+        boundaries.sort_by_cached_key(|id| {
+            self.parent(*id)
+                .map(|parent| *depths.entry(parent).or_insert_with(|| self.depth(parent)))
+        });
         boundaries
     }
 
@@ -1286,6 +1293,36 @@ impl Arena {
         self.adopt();
         self.parents.borrow()[self.slot(id)?]
             .filter(|parent| self.slot(*parent).is_some_and(|slot| !self.removed[slot]))
+    }
+
+    /// What the nearest of `node` and the nodes above it that `says` anything says. Where many are
+    /// asked of, `seen` holds what was found so far, so what they share is gone over once.
+    pub(crate) fn nearest<T: Copy>(
+        &self,
+        node: NodeId,
+        seen: Option<&mut HashMap<NodeId, T>>,
+        says: impl Fn(NodeId) -> Option<T>,
+    ) -> Option<T> {
+        let mut current = Some(node);
+        let mut found = None;
+        for _ in 0..ANCESTOR_LIMIT {
+            let id = current?;
+            let held = seen.as_ref().and_then(|seen| seen.get(&id).copied());
+            found = held.or_else(|| says(id));
+            if found.is_some() {
+                break;
+            }
+            current = self.parent(id);
+        }
+        if let (Some(seen), Some(found)) = (seen, found) {
+            // Most nodes are asked of once, and only the ones above them again.
+            let mut passed = self.parent(node).filter(|_| current != Some(node));
+            while let Some(id) = passed.filter(|_| passed != current) {
+                seen.insert(id, found);
+                passed = self.parent(id);
+            }
+        }
+        found
     }
 
     pub fn relaid_len(&self) -> usize {
