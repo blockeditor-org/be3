@@ -638,7 +638,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798836031,
-      "review": null,
+      "review": {
+        "commit": "1f29fe4df589172d2a9eefe669d84eef423971a3",
+        "passed": false,
+        "notes": "Reviewed 1f29fe4df5 by reading; I ran no builds and did not look at the paintings as pictures.\n\nMust be fixed:\n1. projects/be3/guides/canvas.md, Gestures, \"Pen: a canvas opens on Cursor with no tool chosen (`CanvasState::chosen`)\" (line 328) is now wrong, and contradicts the Profiles section this branch adds: an empty Vector canvas opens with the pen chosen and an empty Raster one with the pencil. So is the doc of `CanvasState::chosen` in be-app-infinite-canvas/src/root/state.rs (\"The tool the person chose, None until they do\"). Say there what `Opening` does.\n2. `CanvasState::request_fit_all` (root/state.rs) now fits past 100% in the Raster profile, and no test would catch that breaking: every test that clicks editor.zoom_fit is of a Prototyping canvas, and the new tests never fit. Add to a_template_makes_an_empty_canvas_ready_for_what_one_makes (or a test of its own): zoom or pan a raster drawing away, click editor.zoom_fit, and check that the layer is large and wholly in the clear again. canvas.md's sentence on the fitted layers should say that Fit all does this too.\n3. projects/be3/plans/deferred/canvas.md, Where it stands: \"a viewer picks a profile from the mode dock (`root/mode.rs`)\" is no longer how it is at first. Say the frame's menu, a New template, or the Mode bar once turned on.\n\nSuggestions, not blocking:\n- A raster drawing opens with OPENS_AROUND (a tenth of its size) around its layers, and Fit all leaves FIT_MARGIN (20 points), so Fit all on a drawing just opened shifts the zoom a little. One margin for both would be simpler.\n- `Opening::of` reads every entity, and scans blank layers' pixels, for previews too, which have no camera and use no tool. It could be skipped there.\n\nThe rest is right as read: the templates and their heading, the common tile making a mockup, the search, `starts_shown` on a bar through the protocol to the root, and the profile staying the viewer's."
+      },
       "commit": null,
       "report": "",
       "pictures": null,
