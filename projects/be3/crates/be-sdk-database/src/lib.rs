@@ -472,7 +472,10 @@ fn NumberValue(
     let words = NumberWords {
         write: Func::new(move |number| format.with(|format| typed_number(number, format))),
         read: Func::new(move |typed: String| {
-            format.with(|format| Some(read_number(&typed, format)?.0))
+            let (number, _) = format.with(|format| read_number(&typed, format))?;
+            // One the field does not take is no number here.
+            field.with(|field| number_value(number, field.as_ref()?))?;
+            Some(number)
         }),
         on_keep: Callback::new(kept),
     };
@@ -1148,12 +1151,15 @@ pub fn color_of(color: DatabaseColor) -> Color32 {
     Color32::from_rgba_unmultiplied(color.red, color.green, color.blue, color.alpha)
 }
 
-/// A step of a percent is a hundredth of the number's.
+/// Where no step is set, one of a percent is a hundredth.
 fn number_drag(options: DatabaseNumberOptions, percent: bool) -> NumberDrag {
     let step = options.effective_step();
     match options.scale {
         DatabaseNumberScale::Linear => NumberDrag::Linear {
-            speed: if percent { step / 100.0 } else { step },
+            speed: match percent && options.step.is_none() {
+                true => step / 100.0,
+                false => step,
+            },
         },
         DatabaseNumberScale::Logarithmic => NumberDrag::Logarithmic { factor: step },
     }

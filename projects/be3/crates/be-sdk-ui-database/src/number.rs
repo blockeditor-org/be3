@@ -192,7 +192,9 @@ fn signed(text: &str) -> (Option<f64>, &str) {
 fn plain(text: &str) -> Option<String> {
     let (whole, rest) = text.split_at(text.find('.').unwrap_or(text.len()));
     let mut groups = whole.split(',');
-    let apart = groups.next().is_some_and(|first| first.len() <= 3)
+    let apart = groups
+        .next()
+        .is_some_and(|first| (1..=3).contains(&first.len()))
         && groups.clone().count() > 0
         && groups.all(|group| group.len() == 3);
     let digits = match apart {

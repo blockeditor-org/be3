@@ -25,7 +25,7 @@ fn a_number_typed_as_it_is_written_is_read_again() {
         assert_eq!(read_number(text, held), expected, "{text}");
     }
     for text in [
-        "1,5", "12,34", "--5", "-€-5", "5%%", "€5%", "%", "nan", "infinity",
+        "1,5", ",123", "12,34", "--5", "-€-5", "5%%", "€5%", "%", "nan", "infinity",
     ] {
         assert_eq!(read_number(text, &plain), None, "{text}");
     }
