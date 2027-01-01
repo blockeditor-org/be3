@@ -13,6 +13,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_type: None,
         relation_options: Default::default(),
         default: None,
+        formula: None,
         style: Default::default(),
         misread: None,
     }

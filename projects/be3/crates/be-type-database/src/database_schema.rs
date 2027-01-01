@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
 use crate::database_view::ColumnRef;
+use crate::formula::Formula;
 use crate::style::{CellAlign, CellStyle, NumberFormat, StylePart};
 use be_block_content::{ChildChange, Root};
 
@@ -230,6 +231,8 @@ pub struct DatabaseField {
     pub block_type: Option<Uuid>,
     pub relation_options: DatabaseRelationOptions,
     pub default: Option<FieldDefault>,
+    /// What each of its cells is worked out from that holds nothing of its own.
+    pub formula: Option<Formula>,
     /// How its cells look where their rows don't say (`DatabaseRow::style`).
     pub style: CellStyle,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
@@ -265,10 +268,11 @@ impl DatabaseField {
         self.enum_options.iter().find(|option| option.closed)
     }
 
-    /// The default, unless the field was changed to hold something else since it was chosen.
+    /// The default, unless the field was changed to hold something else since it was chosen, or is
+    /// worked out by now.
     pub fn default_value(&self) -> Option<&DatabaseValue> {
         let FieldDefault::Value(value) = self.default.as_ref()?;
-        Some(value).filter(|value| self.suits(value))
+        Some(value).filter(|value| self.formula.is_none() && self.suits(value))
     }
 
     /// Whether the value is one of the field's own, rather than text that was typed where it does not
@@ -335,6 +339,9 @@ pub struct SchemaField {
     pub color: Option<ChoiceColor>,
     pub highlight: Option<ChoiceColor>,
     pub number: NumberFormat,
+    /// What each of its cells is worked out from that holds nothing of its own.
+    #[schema(critical)]
+    pub formula: Option<Formula>,
     #[schema(unknown)]
     pub misread: Option<Misread>,
 }
@@ -385,6 +392,7 @@ impl SchemaField {
                 inverse: self.inverse.clone(),
             },
             default: self.default.clone(),
+            formula: self.formula.clone(),
             style: CellStyle {
                 bold: self.bold,
                 italic: self.italic,
@@ -455,6 +463,14 @@ impl SchemaField {
     pub fn set_default(field: Uuid, value: Option<DatabaseValue>) -> Edit {
         Self::DEFAULT
             .set(ObjectId::from_uuid(field), &value.map(FieldDefault::Value))
+            .into()
+    }
+
+    /// The edit that sets what the field's cells are worked out from. Those that hold something keep
+    /// it (`Database::work_out_field`).
+    pub fn set_formula(field: Uuid, formula: Option<Formula>) -> Edit {
+        Self::FORMULA
+            .set(ObjectId::from_uuid(field), &formula)
             .into()
     }
 
@@ -573,6 +589,11 @@ pub trait HoldsFields: Root {
             if field.default == Some(FieldDefault::Value(DatabaseValue::Block(old))) {
                 let block = Some(FieldDefault::Value(DatabaseValue::Block(new)));
                 edit.0.push(SchemaField::DEFAULT.set(field.id, &block));
+            }
+            let formula = field.formula.as_ref();
+            if let Some(formula) = formula.and_then(|formula| formula.relinked(old, new)) {
+                edit.0
+                    .push(SchemaField::FORMULA.set(field.id, &Some(formula)));
             }
         }
         edit
