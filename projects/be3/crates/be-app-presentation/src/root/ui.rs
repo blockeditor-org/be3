@@ -399,14 +399,17 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
     let selected = slides.selected();
     let notes = create_memo(move || {
-        selected
-            .get()
-            .and_then(|id| slides.slide(id))
-            .map_or(Notes::Loading, |slide| slide.notes)
+        selected.get().and_then(|id| slides.slide(id)).map_or_else(
+            || match slides.count() {
+                0 => Notes::NoSlide,
+                _ => Notes::Loading,
+            },
+            |slide| slide.notes,
+        )
     });
     let target = create_memo(move || match notes.get() {
         Notes::Block(target) => Some(target.viewed_by(editor.view_block())),
-        Notes::None | Notes::Loading | Notes::Missing => None,
+        Notes::NoSlide | Notes::None | Notes::Loading | Notes::Missing => None,
     });
     let add = move || {
         if let Some(id) = selected.get_untracked() {
@@ -454,20 +457,19 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                             />
                         </ListItem>
                     </Case>
-                    <Case
-                        when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
-                    >|notes: ReadSignal<Notes>|
+                    <Case is={Notes::NoSlide}>
                         <ListItem grow=1.0>
-                            <EmptyState
-                                @test_id={"presentation.notes.status"}
-                                title={create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
-                                    true if slides.count() == 0 => {
-                                        "Each slide has notes of its own.".to_owned()
-                                    }
-                                    true => "Loading the notes…".to_owned(),
-                                    false => "This slide's notes could not be found.".to_owned(),
-                                })}
-                            />
+                            <EmptyState title="Each slide has notes of its own." />
+                        </ListItem>
+                    </Case>
+                    <Case is={Notes::Loading}>
+                        <ListItem grow=1.0>
+                            <LoadingPane label="Loading the notes" />
+                        </ListItem>
+                    </Case>
+                    <Case is={Notes::Missing}>
+                        <ListItem grow=1.0>
+                            <EmptyState title="This slide's notes could not be found." />
                         </ListItem>
                     </Case>
                 </Match>

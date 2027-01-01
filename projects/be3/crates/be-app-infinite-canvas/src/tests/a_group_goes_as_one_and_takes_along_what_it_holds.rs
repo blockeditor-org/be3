@@ -58,7 +58,7 @@ fn a_group_goes_as_one_and_takes_along_what_it_holds() {
     assert_eq!(entities(&editor), before, "a copy is one step");
 
     editor.click(shown(&editor, left.id).center());
-    editor.click("infinite-canvas.arrange.lock");
+    editor.click("infinite-canvas.arrange.canvas.lock");
     let from = shown(&editor, left.id).center();
     editor.advance(std::time::Duration::from_secs(1));
     editor.drag(from, from + Vec2::new(0.0, -50.0));
@@ -67,7 +67,7 @@ fn a_group_goes_as_one_and_takes_along_what_it_holds() {
         from,
         "it is locked with its group"
     );
-    editor.click("infinite-canvas.arrange.unlock");
+    editor.click("infinite-canvas.arrange.canvas.unlock");
 
     editor.click(format!("infinite-canvas.layer.{}.visibility", group.id));
     editor.snapshot("a_group_goes_as_one_and_takes_along_what_it_holds");
@@ -76,7 +76,7 @@ fn a_group_goes_as_one_and_takes_along_what_it_holds() {
     assert_eq!(editor.label("infinite-canvas.selection"), "Canvas");
     editor.click(format!("infinite-canvas.layer.{}.visibility", group.id));
     editor.click(from);
-    editor.click("infinite-canvas.arrange.ungroup");
+    editor.click("infinite-canvas.arrange.canvas.ungroup");
     assert_eq!(ids(&editor), [left.id, right.id, outside.id]);
     assert_eq!(
         editor.label("infinite-canvas.selection"),
