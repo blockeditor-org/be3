@@ -426,6 +426,7 @@ APPS = {
     "one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_beside_it": ["text"],
     "opening_a_document_again_takes_few_passes_of_the_root": ["chat", "infinite-canvas", "text"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
+    "opens_a_block_whose_notification_is_pressed": [],
     "opens_a_joined_blocks_details_from_its_tab": ["example-beui-gallery"],
     "opens_a_link_it_is_opened_with_from_elsewhere": [],
     "opens_a_picker_as_a_sheet_on_a_phone": ["infinite-canvas", "checklist"],

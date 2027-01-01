@@ -1,7 +1,7 @@
 //! What the page is opened with: the address it is on, as it starts and as it changes, and what the
 //! system asks the installed app to open. Both web cores hear it through the contract's inbox.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use be_lib_ui_types::window::WindowId;
 use be_lib_window_system::opened::{Opened, OpenedWith, send};
@@ -25,7 +25,13 @@ extern "C" {
 
 thread_local! {
     static WATCHED: Cell<bool> = const { Cell::new(false) };
+    /// The address read as the page started, while the launch that opened the page may still come.
+    static FIRST: RefCell<Option<String>> = const { RefCell::new(None) };
 }
+
+/// How long the launch that opened the page may come after the page asks for launches: the browser
+/// has it ready by then. A later one is the person opening a link again.
+const FIRST_LAUNCH_WITHIN: i32 = 1000;
 
 /// Sends the links the page is opened with from now on, and its own address if it has a fragment: a
 /// page of none was opened at no more than itself.
@@ -36,17 +42,16 @@ pub fn watch() {
     let Some(window) = web_sys::window() else {
         return;
     };
-    let mut first = open_address();
+    FIRST.set(open_address());
     let changed = Closure::<dyn FnMut()>::new(|| {
         open_address();
     });
     let _ = window.add_event_listener_with_callback("hashchange", changed.as_ref().unchecked_ref());
     changed.forget();
-    // The launch that opened the page names the address it has read already.
-    let launched = Closure::<dyn FnMut(LaunchParams)>::new(move |launch: LaunchParams| {
+    let launched = Closure::<dyn FnMut(LaunchParams)>::new(|launch: LaunchParams| {
         let link = launch.target_url().filter(|link| !link.is_empty());
         if let Some(link) = link
-            && first.take().as_ref() != Some(&link)
+            && FIRST.take().as_ref() != Some(&link)
         {
             open(link);
         }
@@ -57,6 +62,11 @@ pub fn watch() {
         }
     });
     launched.forget();
+    let over = Closure::once_into_js(|| FIRST.set(None));
+    let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+        over.unchecked_ref(),
+        FIRST_LAUNCH_WITHIN,
+    );
 }
 
 fn open_address() -> Option<String> {

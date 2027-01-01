@@ -127,6 +127,22 @@ export default async function (test) {
     await ada.drive("wait", "not", "AlertDialog");
     await launch(`${server}/${new URL(link).hash}`);
     await ada.drive("wait", 'AlertDialog "Connect?"');
+    await ada.drive("click", "#host.contacts.offered.cancel");
+    await ada.drive("wait", "not", "AlertDialog");
+
+    // A page loaded at a link opens it, and again each time the person opens that link later.
+    const { hash } = new URL(link);
+    const address = await ada.page.evaluate((hash) => {
+        history.replaceState(null, "", hash);
+        return location.href;
+    }, hash);
+    await ada.page.reload();
+    await ada.drive("wait", 'AlertDialog "Connect?"');
+    await ada.drive("click", "#host.contacts.offered.cancel");
+    await ada.drive("wait", "not", "AlertDialog");
+    await ada.page.waitForTimeout(1000);
+    await launch(address);
+    await ada.drive("wait", 'AlertDialog "Connect?"');
 
     // A page that can't tell its server opens no link, which stays in the address for a reload.
     await ada.page.addInitScript(() => {
@@ -134,7 +150,6 @@ export default async function (test) {
         globalThis.fetch = (asked, ...rest) =>
             String(asked).endsWith("build-info.json") ? Promise.reject(new TypeError("offline")) : fetch(asked, ...rest);
     });
-    const { hash } = new URL(link);
     await ada.page.evaluate((hash) => history.replaceState(null, "", hash), hash);
     await ada.page.reload();
     await ada.drive("wait", 'Label value="Reload to open the link."');
