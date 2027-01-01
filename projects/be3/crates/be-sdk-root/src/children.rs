@@ -437,6 +437,8 @@ struct Editor {
     /// editor's settings view: decoded once, as it is made.
     settings: bool,
     showing: Marked<Showing>,
+    /// How often an editor was opened or closed for it (`Opener`).
+    opened: Cell<u64>,
     /// Why what it shows is opened no more until the person asks for it (`stops`), if it is not.
     closed: Marked<Option<Rc<str>>>,
     /// The children its own views place.
@@ -559,6 +561,7 @@ impl Editor {
             wanted: Cell::new(None),
             rank: most_open::Rank::default(),
             lane: Cell::new(0),
+            opened: Cell::new(0),
         })
     }
 
@@ -4461,7 +4464,7 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
         thumbnails::spawn(child, placer, last, spawning, now);
         return;
     }
-    let editor = Rc::downgrade(&child.editor);
+    let opener = Opener::new(&child.editor);
     let shown = child.editor.shown.clone();
     let after = child.made_after(placer);
     let preview = child.previewed();
@@ -4474,20 +4477,42 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
     let opening = Opening::new();
     be_wasm_ops::guest::spawn(async move {
         let opened = open(shown, after, preview, &with, opening).await;
-        opened_editor(&editor, opened, preview, &wake);
+        opened_editor(&opener, opened, preview, &wake);
     });
 }
 
-/// Shows what opening `editor`'s editor, for a preview only when `preview`, came to, once it did:
-/// closed again if no place shows it any more.
+/// A place an editor is being opened for.
+struct Opener {
+    editor: Weak<Editor>,
+    opened: u64,
+}
+
+impl Opener {
+    fn new(editor: &Rc<Editor>) -> Self {
+        editor.opened.set(editor.opened.get() + 1);
+        Self {
+            editor: Rc::downgrade(editor),
+            opened: editor.opened.get(),
+        }
+    }
+
+    /// The place, while it still waits for this editor: not gone, nor closed or opened anew meanwhile.
+    fn waits(&self) -> Option<Rc<Editor>> {
+        let editor = self.editor.upgrade()?;
+        (editor.opened.get() == self.opened).then_some(editor)
+    }
+}
+
+/// Shows what opening an editor for `opener`, for a preview only when `preview`, came to, once it did:
+/// closed again if the place no longer waits for it.
 fn opened_editor(
-    editor: &Weak<Editor>,
+    opener: &Opener,
     opened: Result<Hosted, Unopened>,
     preview: bool,
     wake: &Rc<dyn Fn()>,
 ) {
-    let Some(editor) = editor.upgrade() else {
-        // No place shows it any more: it closes as it opened.
+    let Some(editor) = opener.waits() else {
+        // No place shows it: it closes as it opened.
         if let Ok(hosted) = opened {
             hosted.app.close_editor(hosted.editor);
             release_app(&hosted.app);
@@ -4660,9 +4685,10 @@ fn release(child: &Child, embedding: &mut Embedding, docks: Option<&mut Docks>) 
     close(&child.editor, embedding, docks);
 }
 
-/// Closes `editor` in its app, which stops once it runs no editor, lets go of its own children
+/// Closes `editor` in its app, one still opening for it too, which stops once it runs no editor, lets go of its own children
 /// as embedded, and forgets its docks in `docks`.
 fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Docks>) {
+    editor.opened.set(editor.opened.get() + 1);
     if let Some((app, opened)) = editor.hosted() {
         if let Some(docks) = docks.as_deref_mut() {
             docks.forget(opened);
