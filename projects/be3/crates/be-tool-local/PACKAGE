@@ -24,7 +24,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -49,7 +48,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -80,7 +78,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -105,7 +102,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -136,7 +132,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -161,7 +156,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -192,7 +186,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -217,7 +210,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -248,7 +240,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -273,7 +264,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -304,7 +294,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -328,7 +317,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -358,7 +346,6 @@ write_package_value("rust.crate", {
                 "be-tool-local": [
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                    "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                     "//projects/be3/crates/beui-html:beui-html",
                     "//projects/be3/crates/beui-paint-format:beui-paint-format",
                     "//projects/be3/crates/beui-paint-raster:beui-paint-raster",
@@ -382,7 +369,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-tool-paint-compare:be-tool-paint-compare",
-                "//projects/be3/crates/be-tool-paint-review-manifest:be-tool-paint-review-manifest",
                 "//projects/be3/crates/beui-html:beui-html",
                 "//projects/be3/crates/beui-paint-format:beui-paint-format",
                 "//projects/be3/crates/beui-paint-raster:beui-paint-raster",

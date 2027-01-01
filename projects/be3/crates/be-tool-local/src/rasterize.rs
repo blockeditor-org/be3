@@ -36,7 +36,7 @@ pub fn main(arguments: Vec<String>) -> std::process::ExitCode {
             &painting,
             index,
             Some(Path::new(input)),
-            Some(&mut crate::browser::renderer(None)),
+            Some(&mut crate::browser::renderer()),
         )
         .unwrap_or_else(|error| fail(&format!("frame {index} did not render: {error}")));
         let path = match numbered {

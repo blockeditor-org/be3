@@ -1,5 +1,4 @@
 load("@root//projects/monorepo/buck/dev:test.bzl", "THOROUGH", "TestRunInfo")
-load("@root//projects/monorepo/buck/dev:verify.bzl", "VerifyReportInfo")
 load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_checks")
 
 # Everything ./scripts/verify and ./scripts/ci build, in one buck2 command,
@@ -23,7 +22,7 @@ load("@root//projects/monorepo/buck/rust:checks.bxl", "rust_checks")
 #   snapshot-tests leave out, and the snapshots of those that make them, which snapshot-tests
 #   alone names as kept;
 # - reports: every verify_report (projects/monorepo/buck/dev/verify.bzl), as "report<TAB>path"
-#   for a file of its command, an argument a line, and a line for each of its inputs;
+#   for a file of its command, an argument a line;
 # - bootstrap: projects/monorepo/crates/be-tool-bootstrap's binaries scripts/internal/pins does
 #   not name (//scripts/internal:bootstrap-unpinned[publish]).
 #
@@ -106,14 +105,14 @@ def _kept(ctx: bxl.Context, thorough) -> list:
 
 # A command to run once the build is done, built in this same command so that it shares the
 # build server with the rest: the RunInfo of `target` for the host, whose inputs are ensured
-# here, as a file of its arguments, one a line, paths relative to the repository's root, and
-# the target's providers. It is ./scripts/deploy's target, in release, or a verify_report.
+# here, as a file of its arguments, one a line, paths relative to the repository's root.
+# It is ./scripts/deploy's target, in release, or a verify_report.
 def _command(ctx: bxl.Context, target, host: str, name: str, modifiers = []):
     configured = ctx.configured_targets(target, modifiers = modifiers, target_platform = host)
     providers = ctx.analysis(configured).providers()
     ctx.output.ensure_multiple(providers[RunInfo].args)
     written, _ = ctx.bxl_actions().actions.write(name, providers[RunInfo].args, allow_args = True)
-    return written, providers
+    return written
 
 def _impl(ctx: bxl.Context):
     args = ctx.cli_args
@@ -150,14 +149,12 @@ def _impl(ctx: bxl.Context):
             read.extend(snapshots)
     if "reports" in args.part:
         for index, report in enumerate(ctx.uquery().kind("^verify_report$", "root//...")):
-            command, providers = _command(ctx, str(report.label), host, "report-{}".format(index))
-            read.append(("report", command))
-            read.extend(providers[VerifyReportInfo].inputs.items())
+            read.append(("report", _command(ctx, str(report.label), host, "report-{}".format(index))))
     if "bootstrap" in args.part:
         unpinned = ctx.analysis(ctx.configured_targets("root//scripts/internal:bootstrap-unpinned", target_platform = _LINUX)).providers()
         read.append(("bootstrap", unpinned[DefaultInfo].sub_targets["publish"][DefaultInfo].default_outputs[0]))
     if args.deploy:
-        read.append(("deploy", _command(ctx, args.deploy, host, "deploy-arguments", [_RELEASE])[0]))
+        read.append(("deploy", _command(ctx, args.deploy, host, "deploy-arguments", [_RELEASE])))
     paths = ctx.output.ensure_multiple([artifact for _, artifact in read])
     ctx.output.ensure_multiple(built)
     for (kind, _), path in zip(read, paths):
