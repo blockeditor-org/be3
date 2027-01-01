@@ -14,7 +14,11 @@ fn a_detach_waits_for_what_a_kill_left_unsealed_and_names_what_does_not_open() {
     let harness = Harness::start();
     harness.connect_personal();
     let block = Uuid::new_v4();
-    make_in(block, CounterContent::CONTENT_TYPE, be_block_graph::BlockParent::Root);
+    make_in(
+        block,
+        CounterContent::CONTENT_TYPE,
+        be_block_graph::BlockParent::Root,
+    );
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 5);
     wait_for_count(block, 5);
