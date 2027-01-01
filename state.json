@@ -792,7 +792,7 @@
       "title": "beui measures a text of several fonts",
       "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan.",
       "plan": "book_reader",
-      "branch": "b/88-beui-measures-a-text-of-2",
+      "branch": "b/88-beui-measures-a-text-of-3",
       "builder": "home",
       "after": [
         85
