@@ -9,7 +9,8 @@ use std::task::Waker;
 use be_sdk_api::ops::{OpError, guest::Pending};
 
 /// What a command was given after the block it runs on, which it takes out one by one: its flags
-/// by name, then the rest in order, and at last `finish`, which refuses what nobody took.
+/// by name, then the rest in order, and at last `finish`, which refuses what nobody took. Flags with
+/// a value (`value`) go before the others (`flag`), as a value may be another flag's name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Arguments(Vec<String>);
 

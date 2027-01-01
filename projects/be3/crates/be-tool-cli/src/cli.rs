@@ -753,13 +753,21 @@ async fn block_verb<S: ObjectStore>(
 /// Why `verb` is none that `entry` takes.
 async fn takes<S: ObjectStore>(tracker: &Tracker<S>, entry: &Entry, verb: &str) -> String {
     format!(
-        "{} ({}) is a {}; it takes {}ls, info, move, edit, download and delete, not {verb}",
+        "{} ({}) is a {}; it takes {}ls, info, move, {}download and delete{}, not {verb}",
         entry.label(),
         entry.short,
         entry.kind(),
         match tracker.database_of(entry).await {
             Ok(_) => "rows, row, new, fields, option, add-column, import, pull-request, ",
             Err(_) => "",
+        },
+        match crate::apps::has_plain_file(entry.block_type) {
+            true => "edit, ",
+            false => "",
+        },
+        match crate::apps::commands(entry.block_type) {
+            Some(_) => format!(" and what `be help {}` says", entry.short),
+            None => String::new(),
         }
     )
 }

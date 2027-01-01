@@ -1978,31 +1978,41 @@ impl<S: ObjectStore> Tracker<S> {
         }
     }
 
-    /// The plain file of content `bytes` of `content_type`, which is text.
+    /// The plain file of content `bytes` of `content_type`, which is text. A block that holds
+    /// nothing yet has an empty one, if its type makes text of it.
     async fn text_of(
         &self,
         content_type: Uuid,
         bytes: Option<Vec<u8>>,
     ) -> Result<PlainText, String> {
         let none = "this block has no plain-file form";
-        let Some(bytes) = bytes else {
-            return match crate::apps::has_plain_file(content_type) {
-                true => Ok(PlainText::default()),
-                false => Err(none.to_owned()),
-            };
+        let mut types = self.types().await;
+        let empty = bytes.is_none();
+        let bytes = match bytes {
+            Some(bytes) => bytes,
+            None => {
+                let nothing = Edit::FromFile(FileChange {
+                    name: String::new(),
+                    bytes: Vec::new(),
+                });
+                let made = types.apply(content_type, None, CLIENT, nothing).await?;
+                made.ok_or(none)?
+            }
         };
-        let file = self
-            .types()
-            .await
+        let file = types
             .to_files(vec![(content_type, bytes)])
             .await
             .pop()
             .unwrap_or_else(|| Err("the type module did not answer".to_owned()))?
             .ok_or(none)?;
+        if empty && !file.media_type.starts_with("text/") {
+            return Err("this block holds no file yet".to_owned());
+        }
         let text =
             String::from_utf8(file.bytes).map_err(|_| "this block's plain file is not text")?;
         Ok(PlainText {
             text,
+            name: file.name.unwrap_or_default(),
             extension: file.extension,
         })
     }
@@ -2020,7 +2030,7 @@ impl<S: ObjectStore> Tracker<S> {
                     return Ok(None);
                 };
                 let change = Edit::FromFile(FileChange {
-                    name: String::new(),
+                    name: now.name,
                     bytes: text.into_bytes(),
                 });
                 self.types()
@@ -2037,6 +2047,8 @@ impl<S: ObjectStore> Tracker<S> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlainText {
     pub text: String,
+    /// The file's own name, if it has one: a type may make all it says of a file of it.
+    pub name: String,
     /// What a file of it is named with, if its type says.
     pub extension: String,
 }
