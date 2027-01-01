@@ -82,7 +82,7 @@ fn a_tree_selects_the_row_last_chosen_or_made_current() {
     harness.key(Key::Enter, Modifiers::NONE);
     assert_eq!(
         clicks.get_untracked(),
-        [(1, 1), (1, 2), (2, 1), (2, 2)],
-        "a second click and Enter count as two"
+        [(1, 1), (1, 2), (2, 1), (2, 0)],
+        "a second click counts as two, and Enter as none"
     );
 }

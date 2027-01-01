@@ -235,7 +235,8 @@ fn section_glyph(section: FilesSection) -> Glyph {
     named(section.icon()).unwrap_or(ICON_FOLDER)
 }
 
-fn section_query(section: FilesSection) -> BlockQuery {
+/// What lists what is in `section`.
+pub(crate) fn section_query(section: FilesSection) -> BlockQuery {
     match section {
         FilesSection::Unfiled => BlockQuery::Unfiled,
         FilesSection::Shared => BlockQuery::Shared,

@@ -69,7 +69,8 @@ pub struct CollectionEntriesHandle<K: 'static> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CollectionOpen<K> {
     pub key: K,
-    /// How many clicks asked: two for a double click and for Enter, which mean the same.
+    /// Which click of a run on the item asked: two for a double click, whose first asked too. None
+    /// for Enter, which goes as far as a double click.
     pub clicks: u32,
     /// Whether it is to open beside what is shown (a middle click, Ctrl+Enter) rather than in its
     /// place.

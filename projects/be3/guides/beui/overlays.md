@@ -549,7 +549,7 @@ nothing. Where several are selected, none of these opens anything:
   goes in the collection, not around it, or the bar is at the scroll's far end.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
-`clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
+`clicks` it was, two for a double click (whose first asked too) and none for Enter, by which the link picker takes the item it
 selects on one. `current` is the item that is open, which is not the selection: where one item is
 picked it is what gets picked when it changes, Shift selects on from it, and an entry that is current
 and not selected shows it apart. An item's `menu` is an `ItemMenu`, which

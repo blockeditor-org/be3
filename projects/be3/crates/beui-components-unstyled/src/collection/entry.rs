@@ -287,7 +287,7 @@ where
                 disabled
                 press_clicks=false
                 on_click={move || root.click(&key.get_untracked(), 1, Modifiers::NONE)}
-                on_activate={move || root.choose(&key.get_untracked(), 2)}
+                on_activate={move || root.choose(&key.get_untracked(), 0)}
                 on_key={move |press: KeyPress| {
                     let key = key.get_untracked();
                     // One disabled with the keyboard on it only lets it go on.
@@ -297,7 +297,7 @@ where
                     let held = press.modifiers;
                     if press.key == Key::Enter && commanded(held) && !held.shift && !held.alt {
                         if press.pressed && !press.repeat {
-                            root.open(&key, 2, true);
+                            root.open(&key, 0, true);
                         }
                         return true;
                     }
