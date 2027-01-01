@@ -264,10 +264,14 @@
       "builder": null,
       "after": [],
       "hold": null,
-      "stage": "queued",
-      "since": 1798764098,
-      "review": null,
-      "commit": null,
+      "stage": "submitted",
+      "since": 1798764105,
+      "review": {
+        "commit": "04c923a286aef96867d1b43b5db2a40d3eb495e8",
+        "passed": true,
+        "notes": "The orchestrator's word."
+      },
+      "commit": "04c923a286aef96867d1b43b5db2a40d3eb495e8",
       "report": "",
       "returned": null
     }
