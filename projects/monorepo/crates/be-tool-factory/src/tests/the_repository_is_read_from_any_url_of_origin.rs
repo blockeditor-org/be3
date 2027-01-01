@@ -10,8 +10,4 @@ fn the_repository_is_read_from_any_url_of_origin() {
     ] {
         assert_eq!(Gh::of(url).unwrap().url(), "https://github.com/o/r");
     }
-    assert_eq!(
-        github::run_and_job("https://github.com/o/r/actions/runs/12/job/34"),
-        Some((12, 34))
-    );
 }

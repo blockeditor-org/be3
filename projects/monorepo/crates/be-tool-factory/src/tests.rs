@@ -41,7 +41,7 @@ impl GitHub for FakeGitHub {
         Ok(())
     }
 
-    fn check(&self, commit: &str) -> Result<Check> {
+    fn check(&self, _: &str, commit: &str) -> Result<Check> {
         Ok(self
             .checks
             .borrow()
@@ -249,11 +249,14 @@ mod a_review_is_of_what_the_task_said;
 mod a_sheet_changes_many_tasks_at_once;
 mod a_sheet_that_makes_no_sense_changes_nothing;
 mod a_state_of_another_version_is_refused;
+mod a_task_added_as_ready_wakes_nobody;
 mod a_task_moves_to_another_builder;
 mod a_task_of_the_batch_that_is_held_ends_it;
 mod a_task_that_conflicts_goes_back_and_the_rest_go_on;
 mod generated_files_that_conflict_are_made_again;
 mod only_a_reviewed_commit_is_handed_in;
+mod only_cis_run_on_the_batchs_own_pull_request_counts;
 mod only_who_is_waiting_is_woken_and_once;
 mod snapshots_ci_accepted_wait_for_approval;
+mod the_batch_another_run_made_is_not_taken_for_the_one_that_landed;
 mod the_repository_is_read_from_any_url_of_origin;
