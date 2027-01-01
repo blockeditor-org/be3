@@ -211,15 +211,15 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798759946,
+      "stage": "submitted",
+      "since": 1798762044,
       "review": {
         "commit": "91a546de31ed62243d7d8158f8cb9c654141a891",
         "passed": true,
         "notes": "Reviewed at 91a546de, by reading only (nothing built or run). The one commit since 4ef54c03 changes only the_first_glass_a_window_shows_has_its_frame_make_no_pipeline: the page under the sheet is listed with a fill, so a quad goes into glass's picture with the pipeline Glazier handed over, in a window of another format, and wgpu validates it. Nothing is left to fix. For the submit report, as the builder gives them: 0 of 100 stress runs of 4ef54c03 failed, 8 at a time, against 4 of 31 before; the 8 of 8 and 0 of 8 runs had a temporary delay."
       },
-      "commit": null,
-      "report": "",
+      "commit": "91a546de31ed62243d7d8158f8cb9c654141a891",
+      "report": "The sixth pipeline was glass's own (`Glass::new`, counted as one). `Glazier` makes it on a thread of its own once the first slab is listed, and nothing waited for it: when it finished between the test's two counts, the second was one higher. All failures were in the glass round. The sheet didn't wait for that one, so the test counted something harmless there.\n\nReading for it found one that isn't harmless: the quads drawn into glass's picture need a pipeline for glass's format, which the first frame that shows glass made itself, on its own thread. No test saw it, because the test window has glass's format; most screens don't. A sheet that showed the first glass waited for it.\n\nChanged:\n- `Glazier` makes that pipeline too, on its thread, before the glass counts as ready.\n- The host is busy until a frame has heard that its glass is made, so `drive settle` and every host test wait for it. The sheet test itself is unchanged.\n\nStress of the sheet test (`--apart`, 8 at a time):\n- Before: 4 of 31 finished runs failed, all 6 against 5. I stopped that run there, out of 100.\n- After: 0 of 100 failed, on 4ef54c03. The one commit since changes only a test.\n- With a temporary 1 s delay before `Glass::new`: 8 of 8 failed without the busy reason, 0 of 8 with it.\n- Not stressed: without `--apart`, or with `--seeds`.\n\nTests, all passed: be-host's root tests (23), before the last, test-only commit, and after it the test it changed; the sheet test, glass_lies_under_a_menu_an_app_opens, on_a_phone_glass_lies_under_the_docks_bar_and_a_texts, what_lies_at_the_foot_of_a_window..., an_app_in_a_window_of_the_dock_shows.... No painting changed in them. Two tests are new: the_first_glass_a_window_shows_has_its_frame_make_no_pipeline (fails, 4 against 3, with the old making) and the_host_is_busy_until_a_frame_hears_that_its_glass_is_made. The rest of be-host-tests was not run.\n\nNoticed, for the backlog: `be-tool-local stress` stopped with SIGINT leaves its running tests behind (`run_test` and `be_host_tests`), to be killed by hand.",
       "returned": null
     },
     {
