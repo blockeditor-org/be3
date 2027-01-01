@@ -30,6 +30,6 @@ fn a_folder_is_made_renamed_and_has_its_menu_in_the_panel_over_a_page() {
     host.wait("TreeItem \"Trips\"");
     assert!(host.shown("#dock.over"), "{}", host.tree());
 
-    host.key("Escape");
+    host.run(&["click", "700,500"]);
     host.gone("#dock.over");
 }
