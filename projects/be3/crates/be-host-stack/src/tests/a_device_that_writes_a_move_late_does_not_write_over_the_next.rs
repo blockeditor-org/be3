@@ -65,8 +65,18 @@ fn a_device_that_writes_a_move_late_does_not_write_over_the_next() {
     go.send(()).expect("the write waits");
     flush_and_send();
     on(MAIN_BRANCH, "hello\n");
-    let changes = with_shared(|shared| version_status(shared, checkout)?.changes.len().into());
-    assert_eq!(changes.flatten(), Some(0));
+    // The late write may land after the move shows as done, and is then written over in turn: the
+    // note is as the checkout left it only at the head the checkout knows.
+    wait_until("main has the note as it was saved", |shared| {
+        let written = checkout_state(shared, checkout)
+            .filter(|state| !state.unwritten())
+            .and_then(|state| state.clean.get(&note).copied());
+        let head = shared.graph.get(note).map(|node| node.head);
+        written.is_some()
+            && written == head
+            && version_status(shared, checkout).is_some_and(|status| status.changes.is_empty())
+    });
+    on(MAIN_BRANCH, "hello\n");
     to("draft");
     on("draft", "hello there\n");
 }
