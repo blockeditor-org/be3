@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "next_task": 74,
+  "next_task": 75,
   "next_batch": 57,
   "inbox": 1048,
   "members": {
@@ -587,6 +587,24 @@
       "no_review": false,
       "stage": "queued",
       "since": 1798811628,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 74,
+      "title": "The calendar: a year, all years, and pinching between them",
+      "body": "Asked for by the user, who sent a picture of another program's year view as the direction. Follow the design of task 72 where it says more.\n\n- **Year**: the whole year as one table that fills the page without scrolling on a desktop. A row for each month with its name at the left, a column for each day 1 to 31 with the numbers as the heading. Each cell has its weekday's two letters small in its corner; weekends are lightly tinted, and so are the cells of days a month doesn't have; today is marked. Thin lines, no cards. Above it the year between two arrows, and Today. What the picture doesn't show is ours to choose: events as coloured bars, one of several days running across its cells, and a mark for more than fit; a press on a day goes to it. On a narrow page 31 columns don't fit: turn it (months across, days down) or as the design has it.\n- **Years**, a step further out: only the years, listed over the whole page, with no events in them; this year marked; a press goes into one. It goes on in both directions.\n- **Zoom**: a pinch of two fingers, a touchpad's pinch and Ctrl+wheel go day, week, month, year, years and back. Zooming in goes to the day, week, month or year under the fingers, zooming out keeps it in view. The change follows the fingers and settles on one view when let go of; nothing in between stays. Where motion is off (e-paper) it goes at once. The same by keys and by the picker of views, which lists all five.\n- The view kept with the table's view gets the two new cases; the format isn't frozen.\n- Fast: a year of 2,000 events opens and pinches without a slow frame; only what shows is laid out.\nPaintings of both views wide, on a phone, light and e-paper, and a recording of a pinch.",
+      "branch": "b/74-the-calendar-a-year-all",
+      "builder": "canvas",
+      "after": [
+        72
+      ],
+      "hold": null,
+      "no_review": false,
+      "stage": "queued",
+      "since": 1798811995,
       "review": null,
       "commit": null,
       "report": "",
