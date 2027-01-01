@@ -94,6 +94,7 @@ mod a_merge_that_failed_is_not_retried_by_a_replica_that_stopped_owning_the_sess
 mod a_merge_that_waits_for_something_other_than_a_part_is_reported_not_waited_for;
 mod a_merge_the_server_cannot_take_is_made_again_on_its_newest_head;
 mod a_merge_the_server_refuses_for_good_waits_for_the_next_edit;
+mod a_merge_whose_head_moved_as_it_was_asked_for_is_made_again_and_told_to_no_one;
 mod a_merge_whose_state_is_too_large_to_go_inline_goes_by_a_part;
 mod a_merge_whose_state_part_was_not_put_before_a_rejoin_counts_each_edit_once;
 mod a_merge_with_nothing_unsealed_is_not_taken_for_a_seal_of_the_head_it_goes_over;
@@ -869,6 +870,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     not_yet_commit: Option<CommitId>,
     /// Asks what to resume from answered with an error.
     fail_resumes: usize,
+    /// Asks what to resume from answered with that the head moved meanwhile.
+    moved_resumes: usize,
     /// Publishes answered with an error, as a device's seal fails offline when its block's key
     /// is not on it; and how many were.
     fail_publishes: usize,
@@ -993,6 +996,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             not_yet_loads: 0,
             not_yet_commit: None,
             fail_resumes: 0,
+            moved_resumes: 0,
             fail_publishes: 0,
             failed_publishes: 0,
             refuse_publishes: false,
@@ -2322,6 +2326,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     let result: Result<Resume, String> =
                         Err("the server is unreachable".to_owned());
                     return self.to(device, |host| reply.send(host, &result));
+                }
+                if self.moved_resumes > 0 {
+                    self.moved_resumes -= 1;
+                    return self.to(device, |host| reply.send(host, &Ok(Resume::Moved)));
                 }
                 let remote = named.or(self.head);
                 let counted = named.is_none().then_some((sealed, run.number));

@@ -39,6 +39,13 @@ the merge.
   (`CommitStore::unanswered_past`, `replicas::with_edits`): a commit that marks edits holds nothing
   else past its parent, and a session's merge what it merged. Where they conflict, or the state no
   longer names an origin, what waits is set aside (`Aside::Uncombined`).
+- **A replacement** (`Entry::Reload` naming what it replaced) may be made on a later head than the
+  order goes on from, so what the order holds past it holds that head too. A merge with a side that
+  counts less of the order than the replacement starts from what the replacement's commit and that
+  side share (`replicas::Order::replaced`). Each commit under it says what it holds: the order by
+  itself, then its maker's edits still on their way, marked as unanswered (`Replica::holding`).
+- **Where the server thinned away what links the two sides,** the base is the newest head the
+  waiting side went on from (`Peer::left_head`), whichever side waits here.
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.
