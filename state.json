@@ -204,7 +204,7 @@
       "title": "Android: beui opens windows as activities",
       "body": "projects/be3/plans/android_activities.md, step 1. Read The shape, and projects/be3/plans/deferred/desktop_multiple_windows.md: the contract must serve both. Start with what the runner and the contract already do for several windows (WindowHosting, App::windows, the dummy platform's displays) and use it rather than a second way. Everything above the Java is tested on Linux with the dummy platform; the emulator job in ci.yml opens two windows of the demo or of be-host and its picture shows it. A surface attached or detached while another draws is where the risk lies: the crash in Surface::configure fixed just before this is of that kind.",
       "plan": "android_activities",
-      "branch": "b/47-android-beui-opens-windows-as-5",
+      "branch": "b/47-android-beui-opens-windows-as-6",
       "builder": "files",
       "after": [
         44
