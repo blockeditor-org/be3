@@ -30,7 +30,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": false
+      "waiting": true
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -359,12 +359,12 @@
       "body": "The first half of step 2 of projects/be3/plans/sheets_in_the_canvas.md: the grammar with its recorded texts and the result of each, how a formula is stored, parsing and printing it with names and with A1, working out results and only what depends on a change, cycles and what is gone as errors that say so. Settle what the plan says to settle and write it there. No app uses it yet; nothing of it is frozen.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
       "plan": "sheets_in_the_canvas",
       "branch": "b/59-sheets-the-formula-engine-a",
-      "builder": null,
+      "builder": "one",
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "queued",
-      "since": 1798809196,
+      "stage": "working",
+      "since": 1798816198,
       "review": null,
       "commit": null,
       "report": "",
