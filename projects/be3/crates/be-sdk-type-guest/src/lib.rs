@@ -1092,12 +1092,13 @@ impl Module {
                 token,
                 local,
                 on,
+                replaced,
                 sealed,
                 run,
                 remote,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::resume_session(local, on, sealed, run, remote)
+                    host::resume_session(local, on, replaced, sealed, run, remote)
                 });
                 self.answer_later(replica, pending, move |result| Input::Resumed {
                     token,

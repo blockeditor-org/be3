@@ -9749,6 +9749,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 local,
                 on,
+                replaced,
                 sealed,
                 run,
                 remote: named,
@@ -9778,9 +9779,14 @@ impl<H: Host> Replicas<H> {
                             },
                         };
                         let first_part = kind.as_ref().is_some_and(|kind| kind.first_part);
-                        let sides = (local, on);
+                        let order = Order {
+                            local,
+                            on,
+                            replaced,
+                            run,
+                        };
                         let (resumed, shared) =
-                            relates(&peer, block, sides, remote, named.is_some(), first_part)
+                            relates(&peer, block, order, remote, named.is_some(), first_part)
                                 .await?;
                         if let Resume::Merge {
                             base,
@@ -10511,6 +10517,15 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
     }
 }
 
+/// Where a replica is that asks how its order relates to a head (`host.resume-session`).
+#[derive(Clone, Copy)]
+pub(crate) struct Order {
+    pub(crate) local: Option<CommitId>,
+    pub(crate) on: Option<CommitId>,
+    pub(crate) replaced: Option<(CommitId, u64)>,
+    pub(crate) run: be_block_commit::Run,
+}
+
 /// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
 /// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
 /// only whether that holds the commit it is on, and merges nothing: there are none. Of a type that
@@ -10518,37 +10533,48 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
 pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
-    (local, on): (Option<CommitId>, Option<CommitId>),
+    Order {
+        local,
+        on,
+        replaced,
+        run,
+    }: Order,
     remote: Option<CommitId>,
     named: bool,
     first_part: bool,
 ) -> Result<(Resume, Option<be_block_store::SharedEntries>), ClientError> {
+    use be_block_store::{Descent, MergeBase};
     for head in [remote, local].into_iter().flatten() {
         peer.fetch_history(head).await?;
     }
     // Of a stash the server took no more than of what it was made on.
     let left = on.and_then(|on| peer.left_head(block, on));
-    let (mut resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
-    // A stash made on a replacement holds a head the replica's own lacks: merged from that head,
-    // it is the stash on it.
-    if let (Resume::Publish { from }, Some(theirs)) = (&resume, remote)
-        && local != on
-        && match on {
-            Some(on) => {
-                peer.commits().is_ancestor(theirs, on)? != be_block_store::Descent::Yes
-            }
-            None => true,
-        }
+    let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    // A replacement may have been made on a later head than the order goes on from, which what the
+    // order holds past it holds too: merged with that one, it is the base.
+    if let (Some((by, at)), Some(theirs)) = (replaced, remote)
+        && matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. })
+        && let Some(ours) = local
     {
-        let unanswered = peer.commits().unanswered(*from)?;
-        resume = Resume::Merge {
-            base: remote,
-            ours: *from,
-            theirs,
-            unanswered: (unanswered.iter())
-                .map(|held| (held.origin, held.through))
-                .collect(),
-        };
+        let commits = peer.commits();
+        let counted = commits.counted(theirs, run.order)?;
+        peer.fetch_history(by).await?;
+        if counted.is_none_or(|counted| counted < (run.number, at))
+            && let Some(base) = match commits.common_ancestor(by, theirs, None)? {
+                MergeBase::Base(base) => Some(base),
+                MergeBase::Behind => Some(theirs),
+                _ => None,
+            }
+            && !matches!(on, Some(on) if commits.is_ancestor(base, on)? == Descent::Yes)
+        {
+            resume = Resume::Merge {
+                base: Some(base),
+                ours,
+                theirs,
+                unanswered: crate::resume::unanswered(commits, [local, remote])?,
+            };
+            shared = None;
+        }
     }
     if named {
         return Ok((resume, None));
@@ -10565,7 +10591,6 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         && !first_part
         && let Some(on) = *base
     {
-        use be_block_store::MergeBase;
         match peer.at_hand(MergeBase::Base(on)).await? {
             Some(MergeBase::Replayed { on, shared }) => {
                 *base = on;

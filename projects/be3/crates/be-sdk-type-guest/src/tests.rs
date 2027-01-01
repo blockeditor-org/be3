@@ -2309,6 +2309,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 sealed,
                 run,
                 remote: named,
+                ..
             } => {
                 self.resumed[device] += 1;
                 if self.fail_resumes > 0 {

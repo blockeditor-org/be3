@@ -5,6 +5,24 @@ use be_block_store::{CommitStore, Descent, MergeBase, ObjectStore, SharedEntries
 #[cfg(test)]
 mod tests;
 
+/// How far `heads` hold edits the server never answered, each origin's.
+pub(crate) fn unanswered<S: ObjectStore>(
+    commits: &CommitStore<S>,
+    heads: [Option<CommitId>; 2],
+) -> Result<Vec<(u64, u64)>, StoreError> {
+    let mut held = Vec::new();
+    for head in heads.into_iter().flatten() {
+        held.extend(commits.unanswered(head)?);
+    }
+    let mut held: Vec<_> = held
+        .iter()
+        .map(|held| (held.origin, held.through))
+        .collect();
+    held.sort_unstable();
+    held.dedup();
+    Ok(held)
+}
+
 /// How `local`, the head a replica is on, relates to `remote`, the server's. `left` is the
 /// newest commit in `local`'s history the server took (`Peer::left_head`): `local` itself once it
 /// was published, else the head it was built on. Past what the server thinned away of the
@@ -19,19 +37,7 @@ pub(crate) fn resume<S: ObjectStore>(
     remote: Option<CommitId>,
     left: Option<CommitId>,
 ) -> Result<(Resume, Option<SharedEntries>), StoreError> {
-    let unanswered = || {
-        let mut held = Vec::new();
-        for head in [local, remote].into_iter().flatten() {
-            held.extend(commits.unanswered(head)?);
-        }
-        let mut held: Vec<_> = held
-            .iter()
-            .map(|held| (held.origin, held.through))
-            .collect();
-        held.sort_unstable();
-        held.dedup();
-        Ok::<_, StoreError>(held)
-    };
+    let unanswered = || unanswered(commits, [local, remote]);
     let ahead = |to| {
         let unanswered = unanswered()?;
         Ok::<_, StoreError>(Resume::FastForward { to, unanswered })

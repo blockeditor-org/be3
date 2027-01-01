@@ -79,6 +79,8 @@ pub(crate) enum Effect {
         local: Option<CommitId>,
         /// The commit the replica is on, which `local` is or was stashed on.
         on: Option<CommitId>,
+        /// The commit of the last replacement `local` holds past `on`, and its number.
+        replaced: Option<(CommitId, u64)>,
         /// The last number `local` holds of the order.
         sealed: u64,
         run: Run,

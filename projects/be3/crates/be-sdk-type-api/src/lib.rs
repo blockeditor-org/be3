@@ -617,10 +617,12 @@ pub mod host {
         /// How `local`, which holds the order through `sealed` in its run `run`, relates to
         /// `remote`, or to the block's newest head for none: the host fetches both histories and
         /// runs be-block-type-host's `resume`. It is `on`, the commit the replica is on, or a stash
-        /// made on it.
+        /// made on it, past which the last content `replaced` outright was this commit's, by the
+        /// entry of this number.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
             on: Option<be_block_commit::CommitId>,
+            replaced: Option<(be_block_commit::CommitId, u64)>,
             sealed: u64,
             run: be_block_commit::Run,
             remote: Option<be_block_commit::CommitId>,

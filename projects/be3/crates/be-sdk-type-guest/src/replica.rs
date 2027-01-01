@@ -1211,9 +1211,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The last such, sent or not, which the session's order goes on beside until this replica is
     /// on another or the order starts from it.
     head_beside: Option<CommitId>,
-    /// The commit of the last replacement the order holds past the seal, whose content is the
-    /// order's through there: it may hold a head that seal does not.
-    replaced_by: Option<CommitId>,
+    /// The commit of the last replacement the order holds past the seal, and its number there.
+    replaced_by: Option<(CommitId, u64)>,
     /// The last head another's seal made of the order that this replica took as its own unread,
     /// so this device may not hold it.
     head_unread: Option<CommitId>,
@@ -3218,6 +3217,7 @@ where
             token,
             local: self.base,
             on: self.base,
+            replaced: None,
             sealed: self.sealed,
             run: self.run,
             remote: Some(seal.head),
@@ -4078,7 +4078,7 @@ where
         };
         let on = self.ordered.as_ref().map(|ordered| ordered.commit);
         self.stash_through(
-            on.or(self.replaced_by).or(self.base),
+            on.or(self.base),
             content,
             Some(through),
             AfterStash::Ordered { through },
@@ -5046,7 +5046,7 @@ where
             self.confirmed = content;
         }
         self.ordered = None;
-        self.replaced_by = Some(commit);
+        self.replaced_by = Some((commit, sequence));
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
@@ -5565,7 +5565,7 @@ where
                     keep: None,
                 });
             }
-            self.replaced_by = Some(commit);
+            self.replaced_by = Some((commit, op.sequence));
             self.clear_history();
             self.drop_unconfirmed();
             self.lacking.replaced();
@@ -7481,6 +7481,7 @@ where
             token,
             local,
             on: self.base,
+            replaced: self.replaced_by.filter(|(_, at)| *at <= sealed),
             sealed,
             run: self.run,
             remote: None,
