@@ -7,7 +7,7 @@ const EDITS: [&str; 6] = ["letter", "sorted", "hidden", "grouped", "added", "del
 /// How many rows' places each of `EDITS` works out in a view of `count` rows, sorted, filtered and
 /// grouped, of a database whose rows link to each other.
 fn costs(kind: DatabaseViewKind, count: usize) -> Vec<usize> {
-    let (mut harness, _, fields) = table(&[
+    let (mut harness, fields) = table(&[
         ("Name", DatabaseFieldType::String),
         ("Rank", DatabaseFieldType::Number),
         ("Status", DatabaseFieldType::Enum),

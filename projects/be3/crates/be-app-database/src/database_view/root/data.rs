@@ -82,11 +82,6 @@ impl ViewData {
         }
     }
 
-    /// What is shown of the table.
-    pub fn table_view(&self) -> TableView {
-        self.table
-    }
-
     pub fn toggle_group(&self, key: GroupKey) {
         self.toggled.update(|toggled| {
             if !toggled.remove(&key) {
