@@ -145,12 +145,11 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
         true => ColorRole::Picked,
         false => ColorRole::None,
     });
-    let ink = create_memo(
-        move || match (disabled.get(), placeholder.get(), focused.get()) {
-            (true, _, _) | (false, true, false) => TextColor::Muted,
-            _ => TextColor::Default,
-        },
-    );
+    let (written, _) = unavailable(disabled, || TextColor::Default);
+    let ink = create_memo(move || match placeholder.get() && !focused.get() {
+        true => TextColor::Muted,
+        false => written.get(),
+    });
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             {(!separator.is_empty()).then(|| view! {
@@ -185,10 +184,7 @@ fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
         (false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false) => ColorRole::None,
     });
-    let ink = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
-    });
+    let (ink, _) = unavailable(disabled, || TextColor::Default);
     let glyph = match parts {
         DateTimeParts::Time => ICON_CLOCK,
         DateTimeParts::Date | DateTimeParts::DateTime => ICON_CALENDAR_DAYS,

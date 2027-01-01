@@ -15,7 +15,7 @@ use beui_view::types::{
 use super::DocumentMarker;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::material::{READABLE, SEEN, within_panel};
+use crate::material::{READABLE, SEEN, unavailable, within_panel};
 use crate::text::{self, ICON_SCALE, TextColor, TextSize, use_text_room};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
@@ -66,7 +66,7 @@ impl TextInk {
         match tone {
             TextTone::Scope(scope) => self.scope(scope),
             TextTone::Placeholder => match self.plain.get() {
-                None | Some(TextColor::Default) => self.muted.get(),
+                None | Some(TextColor::Default | TextColor::Muted) => self.muted.get(),
                 Some(_) => self.body().scale_alpha(PLACEHOLDER_ALPHA),
             },
             TextTone::Fold => self.muted.get(),
@@ -100,10 +100,12 @@ pub fn DocumentText(row: TextRowHandle) -> NodeId {
     }
 }
 
-/// The line of a field's text, for an unstyled `TextInput`'s `text`.
+/// The line of a field's text, for an unstyled `TextInput`'s `text`, while that is `disabled` in the
+/// colour of what can't be used. How strongly it is drawn then is its face's to say.
 #[component]
-pub fn FieldText(row: TextRowHandle) -> NodeId {
-    let ink = TextInk::new(create_memo(|| Some(TextColor::Default)));
+pub fn FieldText(row: TextRowHandle, #[prop(default = false)] disabled: Prop<bool>) -> NodeId {
+    let (color, _) = unavailable(disabled.memo(), || TextColor::Default);
+    let ink = TextInk::new(create_memo(move || Some(color.get())));
     view! {
         <RowText row ink item=None />
     }
