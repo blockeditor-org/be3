@@ -13,7 +13,7 @@ const HEAD: &str = "\
 # Move a task to reorder it, delete it to drop it. A new one is `=== NAME: Title`, where NAME
 # is any word, which `after:` may use too. Lines before the blank one:
 #   after: 3, NAME    not handed out until these have landed
-#   builder: NAME     only this builder takes it; on a task under way, hands it over
+#   builder: NAME     only this builder takes it, before those anyone may; on a task under way, hands it over
 #   hold: WHY         neither handed out nor landed
 #   branch: NAME      made from the title unless named
 #   ready: WHY        only on a new one: its branch lands as it is, and nobody works on it

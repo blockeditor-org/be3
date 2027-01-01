@@ -58,7 +58,8 @@ impl Default for State {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub session: String,
-    /// It ended its turn with nothing to do, and is to be woken when there is something.
+    /// It is to be woken: it ended its turn with nothing to do, or a task of its that came back is to
+    /// be taken up before the one it works on.
     pub waiting: bool,
 }
 
@@ -68,7 +69,7 @@ pub struct Task {
     pub title: String,
     pub body: String,
     pub branch: String,
-    /// Who works on it, or while it is queued, the only one who may take it.
+    /// Who works on it, or while nobody does, the only one who may take it.
     pub builder: Option<String>,
     /// The tasks that must land first.
     pub after: Vec<u64>,
@@ -89,6 +90,7 @@ pub struct Task {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Stage {
+    /// Not begun, or set aside by its builder for one that came back.
     Queued,
     Working,
     /// Sent back to its builder, or left by one, and not picked up again yet.
@@ -187,24 +189,24 @@ impl State {
                 .is_none_or(|builder| builder == name)
     }
 
-    /// The task `name` is to work on: the one it has, else its own that came back, else the
-    /// first it may take. Without one it waits.
+    /// The task `name` is to work on: its own that came back, else the one it has, else one only it
+    /// may take, else the first. The one it has goes back to the queue as it is when another comes
+    /// before it, to be the next of its own. Without any it waits.
     pub fn next(&mut self, name: &str, now: u64) -> Result<Option<u64>> {
         self.builder(name)?;
-        let own = |task: &&Task| task.builder.as_deref() == Some(name);
-        let found = self
-            .tasks
-            .iter()
-            .filter(own)
-            .find(|task| task.stage == Stage::Working)
-            .or_else(|| {
-                self.tasks
-                    .iter()
-                    .filter(own)
-                    .find(|task| task.stage == Stage::Returned && self.offered(task, name))
-            })
-            .or_else(|| self.tasks.iter().find(|task| self.offered(task, name)))
-            .map(|task| task.id);
+        let working = self.working(name).ok().map(|task| task.id);
+        let offered = || self.tasks.iter().filter(|task| self.offered(task, name));
+        let own = || offered().filter(|task| task.builder.is_some());
+        let found = own()
+            .find(|task| task.stage == Stage::Returned)
+            .map(|task| task.id)
+            .or(working)
+            .or_else(|| own().chain(offered()).next().map(|task| task.id));
+        if let Some(aside) = working.filter(|_| working != found) {
+            let task = self.task_mut(aside)?;
+            task.stage = Stage::Queued;
+            task.since = now;
+        }
         if let Some(id) = found {
             let task = self.task_mut(id)?;
             if task.stage != Stage::Working {
@@ -213,8 +215,13 @@ impl State {
                 task.builder = Some(name.to_owned());
             }
         }
+        // One that came back and can't be taken up yet comes first once it can.
+        let back = self
+            .tasks
+            .iter()
+            .any(|task| task.stage == Stage::Returned && task.builder.as_deref() == Some(name));
         if let Some(member) = self.members.get_mut(name) {
-            member.waiting = found.is_none();
+            member.waiting = found.is_none() || back;
         }
         Ok(found)
     }
@@ -268,13 +275,19 @@ impl State {
     pub fn send_back(&mut self, id: u64, why: &str, now: u64) -> Result<Option<Batch>> {
         let task = self.task_mut(id)?;
         if task.stage == Stage::Queued {
-            return Err(format!("nobody has worked on task {id} yet"));
+            return Err(format!("task {id} is queued, and nobody works on it"));
         }
         // A builder working on it reads why at its next command all the same.
         task.stage = Stage::Returned;
         task.since = now;
         task.commit = None;
         task.returned = Some(why.to_owned());
+        let builder = task.builder.clone().unwrap_or_default();
+        if self.working(&builder).is_ok()
+            && let Some(member) = self.members.get_mut(&builder)
+        {
+            member.waiting = true;
+        }
         Ok(self.abandon_with(id))
     }
 
@@ -399,7 +412,11 @@ impl State {
         }
         for task in &self.tasks {
             let taker = waiting.iter().find(|name| {
-                *name != ORCHESTRATOR && !woken.contains(*name) && self.offered(task, name)
+                let free = self.working(name).is_err();
+                *name != ORCHESTRATOR
+                    && !woken.contains(*name)
+                    && self.offered(task, name)
+                    && (free || task.stage == Stage::Returned && task.builder.is_some())
             });
             woken.extend(taker.cloned());
         }
