@@ -443,7 +443,8 @@ struct State {
     under_mouse: Option<ScreenId>,
     /// Why the app stopped, once it did: it is asked for nothing again.
     failure: Option<String>,
-    /// Whether a person ended it (`Embedded::end`).
+    /// Whether its end is no failure to tell of: a person ended it (`Embedded::end`), or it is the
+    /// host's own process, which ends as the program it is.
     ended: bool,
     /// The editors that may be what it stopped on (`Embedded::may_have_stopped`).
     suspects: Vec<EditorInstanceId>,
@@ -659,7 +660,7 @@ impl Embedded {
             pointer: Pos2::ZERO,
             under_mouse: None,
             failure: None,
-            ended: false,
+            ended: process,
             suspects: Vec::new(),
             pasting: 0,
             waiting: Vec::new(),

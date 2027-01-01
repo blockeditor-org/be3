@@ -41,7 +41,7 @@
   "commands": {
     "module": "counter_commands.wasm",
     "on": ["counter"],
-    "help": "A counter:\n  ARGUMENTS                           Its value, with none\n  add [NUMBER]                        Add NUMBER (1) to it\n  text BLOCK ARGUMENTS...             Run a text block's command on BLOCK, by its full id\n  say ARGUMENTS... | exit CODE | panic\n                                      Print what it was given, or end as told"
+    "help": "A counter:\n  ARGUMENTS                           Its value, with none\n  add [NUMBER]                        Add NUMBER (1) to it; given as -, print its value, then\n                                      read NUMBER from standard input\n  text BLOCK ARGUMENTS...             Run a text block's command on BLOCK, by its full id\n  say ARGUMENTS... | exit CODE | panic\n                                      Print what it was given, or end as told"
   },
   "entry_point": "counter.wasm"
 }

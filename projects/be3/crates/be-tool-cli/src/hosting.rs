@@ -149,8 +149,10 @@ impl Hosting {
                 match said {
                     TaskSaid::Stands(said) | TaskSaid::Told(said) => told(&said),
                     TaskSaid::Failed(why) => {
-                        // A program that exited ended as it meant to.
-                        if self.exited().is_none() {
+                        // A program that exited ended as it meant to, and one asked to stop may
+                        // wait for what never comes.
+                        let meant = self.exited().is_some() || (ending && self.process.is_some());
+                        if !meant {
                             failed.get_or_insert(why);
                         }
                         stops = true;

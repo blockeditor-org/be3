@@ -17,11 +17,15 @@ pub async fn run(editor: Editor, arguments: Vec<String>) -> Result<(), String> {
             Ok(())
         }
         Some("add") => {
-            let by = text(arguments.next().unwrap_or_else(|| "1".to_owned()))?;
+            let by = arguments.next().unwrap_or_else(|| "1".to_owned());
             arguments.finish()?;
-            let by = (by.trim().parse()).map_err(|_| format!("{} is no number", by.trim()))?;
             let counter = editor.content::<CounterContent>(editor.block_id());
             counter.load().await?;
+            if by == "-" {
+                println!("{}", counter.visible(|counter| counter.root().value()));
+            }
+            let by = text(by)?;
+            let by = (by.trim().parse()).map_err(|_| format!("{} is no number", by.trim()))?;
             counter.operate(Counter::add(by));
             Ok(())
         }
