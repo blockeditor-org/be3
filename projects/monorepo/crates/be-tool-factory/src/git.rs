@@ -132,6 +132,28 @@ impl Git {
             .collect())
     }
 
+    /// The worktree of this clone that has `commit` checked out and nothing else: this one, or
+    /// another.
+    pub fn clean_worktree_at(&self, commit: &str) -> Result<Self> {
+        let listed = self.run(&["worktree", "list", "--porcelain"])?;
+        let mut why = format!("no worktree of this clone has {commit} checked out");
+        let mut root = "";
+        for line in listed.lines() {
+            if let Some(path) = line.strip_prefix("worktree ") {
+                root = path;
+            } else if line.strip_prefix("HEAD ") == Some(commit) {
+                let worktree = Self::at(Path::new(root));
+                match worktree.run(&["status", "--porcelain"]) {
+                    Ok(changes) if changes.is_empty() => return Ok(worktree),
+                    Ok(_) => why = format!("{root} has changes that are not committed"),
+                    // One whose directory is gone.
+                    Err(_) => {}
+                }
+            }
+        }
+        Err(why)
+    }
+
     /// The state and the commit it is from. A repository without one has an empty state.
     pub fn state(&self) -> Result<(State, Option<String>)> {
         match self.tip(BRANCH)? {

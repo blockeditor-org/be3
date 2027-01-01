@@ -547,7 +547,7 @@ pub fn failed_packages(log: &str) -> BTreeSet<String> {
 }
 
 /// What failed, as the log says it: from its first failure on.
-fn excerpt(log: &str) -> String {
+pub fn excerpt(log: &str) -> String {
     const LINES: usize = 60;
     const LENGTH: usize = 300;
     let lines: Vec<&str> = log

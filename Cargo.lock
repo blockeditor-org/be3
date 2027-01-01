@@ -3415,8 +3415,11 @@ name = "be-tool-factory"
 version = "0.1.0"
 dependencies = [
  "be-lib-snapshot-accept",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
+ "syn 2.0.117",
 ]
 
 [[package]]
