@@ -62,7 +62,8 @@ fn what_is_written_on_a_control_that_lies_on_another_on_a_panel_can_be_read() {
                 assert!(ratio >= READABLE, "{:?}: {ratio} on {fills:?}", theme.kind);
             }
             assert!(!seen.contains(&under), "each state shows: {fills:?}");
-            assert_ne!(under, over(fills[0], ground), "it shows: {fills:?}");
+            let shows = contrast(under, over(fills[0], ground));
+            assert!(shows >= 1.03, "{:?}: {shows} on {fills:?}", theme.kind);
             seen.push(under);
         }
     }
