@@ -2,10 +2,12 @@
 //! is compared (`compare`), added (`add`), and the local account let go of once all of it is there
 //! (`finish`). be-block-type-host's `attach` does it.
 
+use be_block_client::Peer;
+use be_block_store::ObjectStore;
 use be_block_type_host::attach::{self, Arrives, Lists, Names, NotAttached, Row, Survey, Why};
 use be_block_type_host::transfer::Asked;
 use be_sdk_type_api::{Change, Description};
-use be_wasm_stack_api::{ApartRow, AttachedRow, Lies};
+use be_wasm_stack_api::{ApartRow, AttachedRow, Lies, SharedBy, SharedIn};
 use uuid::Uuid;
 
 use crate::calls::{Ask, At, Unmade, call};
@@ -77,7 +79,7 @@ pub fn compare(local: Local) -> impl Request<Result<Compared, String>> {
         let Survey { rows, apart, .. } = survey;
         Ok(Compared {
             shown: be_wasm_stack_api::Compared {
-                rows: rows.iter().map(shown).collect(),
+                rows: rows.iter().map(|row| shown(row, &at.peer)).collect(),
                 apart: (apart.into_iter())
                     .map(|apart| ApartRow {
                         name: apart.name,
@@ -143,7 +145,8 @@ fn unmade(error: NotAttached) -> Unmade {
     }
 }
 
-fn shown(row: &Row) -> AttachedRow {
+/// `row` as it is shown to the account of `peer`.
+fn shown<S: ObjectStore>(row: &Row, peer: &Peer<S>) -> AttachedRow {
     use be_wasm_stack_api::Arrives as Shown;
     AttachedRow {
         name: row.name.clone(),
@@ -151,10 +154,8 @@ fn shown(row: &Row) -> AttachedRow {
             Arrives::Workspace => Shown::Workspace,
             Arrives::MyFiles { own: true } => Shown::MyFiles,
             Arrives::MyFiles { own: false } => Shown::MyFilesBeside,
-            Arrives::Added { by: None, .. } => Shown::Added,
-            Arrives::Added { by: Some(_), .. } => Shown::AddedShared,
+            Arrives::Added { .. } => Shown::Added,
             Arrives::Changed => Shown::Changed,
-            Arrives::Shared { .. } => Shown::Shared,
             Arrives::Deleted => Shown::Deleted,
             Arrives::Another { .. } => Shown::Another,
             Arrives::Stays(Why::Unread) => Shown::Damaged,
@@ -163,7 +164,18 @@ fn shown(row: &Row) -> AttachedRow {
             Arrives::Stays(Why::Unsaved) => Shown::Unsaved,
             Arrives::Stays(Why::SetAside) => Shown::SetAside,
             Arrives::Stays(Why::BothWrote) => Shown::BothWrote,
+            Arrives::Stays(Why::Locked) => Shown::Locked,
         },
+        shared: row.shared.as_ref().map(|shared| SharedIn {
+            name: (shared.name.clone()).filter(|_| row.block != Some(shared.block)),
+            by: match shared.owner {
+                Some(owner) if owner == peer.account() => SharedBy::You,
+                owner => {
+                    let name = owner.and_then(|owner| peer.contact_name(owner));
+                    name.map_or(SharedBy::Someone, SharedBy::Contact)
+                }
+            },
+        }),
         blocks: row.blocks,
         bytes: row.bytes,
     }

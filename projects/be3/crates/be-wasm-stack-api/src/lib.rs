@@ -223,9 +223,18 @@ pub mod types {
         pub current: bool,
         /// The organizations it belongs to, by name.
         pub organizations: Vec<String>,
-        /// The account on a server that its files were added to, by name, where some of them stayed
-        /// here.
-        pub attached_to: Option<String>,
+        /// The account on a server that its files were added to, until all of them are there and it
+        /// goes from this device.
+        pub attached_to: Option<AttachedTo>,
+    }
+
+    /// The account that the files of one kept on this device alone were added to.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AttachedTo {
+        pub name: String,
+        /// Whether some of them stay here.
+        pub stays: bool,
     }
 
     /// Attaching an account kept on this device alone to one on a server, until the person says
@@ -272,9 +281,31 @@ pub mod types {
         /// Its name, if it has one: none too for what lay in My files.
         pub name: Option<String>,
         pub arrives: Arrives,
+        /// Who else reads what it goes onto or into, and so sees it too.
+        pub shared: Option<SharedIn>,
         /// How many blocks it is.
         pub blocks: u64,
         pub bytes: u64,
+    }
+
+    /// A file or workspace that others were let into.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SharedIn {
+        /// Its name, where it is not the very file that is changed.
+        pub name: Option<String>,
+        pub by: SharedBy,
+    }
+
+    /// Whose what is shared is.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SharedBy {
+        /// The account's own.
+        You,
+        Contact(String),
+        /// Someone who is no contact, or whom the account may not know.
+        Someone,
     }
 
     /// What becomes of a file as its account is attached.
@@ -289,12 +320,8 @@ pub mod types {
         MyFilesBeside,
         /// It is new, in something that is there.
         Added,
-        /// It is new, in something of another person's that is there.
-        AddedShared,
         /// It is there, and was changed here.
         Changed,
-        /// As `Changed`, and it is another person's.
-        Shared,
         /// It is in the trash here, so there.
         Deleted,
         /// Another account has it, and nothing is attached while there is one.
@@ -311,6 +338,8 @@ pub mod types {
         SetAside,
         /// It stays: something was written in it here and there.
         BothWrote,
+        /// It stays: this device has no key yet for what the server has of it.
+        Locked,
     }
 
     /// A file that both accounts have, in another place in each, where it stays.
@@ -356,11 +385,11 @@ pub mod types {
     impl AttachedRow {
         /// Whether it is not added, and stays in the account kept on this device.
         pub fn stays(&self) -> bool {
-            use Arrives::{BothWrote, Damaged, Forged, Newer, SetAside, Unsaved};
+            use Arrives::{BothWrote, Damaged, Forged, Locked, Newer, SetAside, Unsaved};
             let arrives = self.arrives;
             matches!(
                 arrives,
-                BothWrote | Damaged | Forged | Newer | SetAside | Unsaved
+                BothWrote | Damaged | Forged | Locked | Newer | SetAside | Unsaved
             )
         }
     }
@@ -2289,22 +2318,22 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, Attaching,
-    BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard, ContactMismatch,
-    ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView, CoreWait,
-    DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks, FoundApp, GatewayToken,
-    Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
-    HostingStands, IntrinsicSize, Invitation, InvitationRow, InvitationState, InvitationsArea,
-    Keeps, KeptOrganization, Leaving, Lies, MemberRole, MemberRow, MembersArea, NewAccount,
-    NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork,
-    OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest,
-    PanMode, PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead,
-    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
-    SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings,
-    SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock,
-    ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn, StackStateShown,
-    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
-    WaitingLink,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, AttachedTo,
+    Attaching, BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard,
+    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks, FoundApp,
+    GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask,
+    HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow, InvitationState,
+    InvitationsArea, Keeps, KeptOrganization, Leaving, Lies, MemberRole, MemberRow, MembersArea,
+    NewAccount, NotOpened, OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure,
+    OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed, PairingApproval,
+    PairingRequest, PanMode, PictureGiven, PictureStands, PlacedAfter, PreviewPicture,
+    PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange,
+    SavingState, SecretCommand, ServerAccount, ServerError, SessionKind, SessionRow,
+    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, SharedBy,
+    SharedIn, Shown, ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SignInFailed,
+    SigningIn, StackStateShown, StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries,
+    UnlockArea, UnsentEdit, WaitingLink,
 };
 
 impl Refusal {
