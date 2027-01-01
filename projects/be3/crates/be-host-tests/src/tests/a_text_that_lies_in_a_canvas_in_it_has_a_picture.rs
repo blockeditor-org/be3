@@ -14,10 +14,10 @@ fn a_text_that_lies_in_a_canvas_in_it_has_a_picture() {
     host.click("Button \"Close tab\"");
     host.gone("#text.surface");
     // Opened again, its row can be unfolded.
-    host.click("TreeItem \"above\"");
+    host.click("#file-tree.files > TreeItem \"above\"");
     host.key("ArrowRight");
     host.wait("TreeItem \"Canvas\"");
-    host.double_click("TreeItem \"Canvas\"");
+    host.double_click("#file-tree.files > TreeItem \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
     carry_over_canvas(&mut host, "TreeItem \"above\"", 0.5);
@@ -31,7 +31,7 @@ fn a_text_that_lies_in_a_canvas_in_it_has_a_picture() {
         host.click(&format!("#dock.tab.{tab}.close"));
         host.run(&["settle"]);
     }
-    host.click("TreeItem \"My files\"");
+    host.click("#file-tree.files > TreeItem \"My files\"");
     // What says that it wasn't moved lies over the bar's menu.
     host.click("Button \"Dismiss\"");
     files_arranged(&mut host, "display.large-icons");

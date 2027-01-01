@@ -14,7 +14,7 @@ fn what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times() {
     host.run(&["settle"]);
     host.click("Button \"Close tab\"");
     host.gone("#counter.decrement");
-    host.click("TreeItem \"Counter\"");
+    host.click("#file-tree.files > TreeItem \"Counter\"");
     host.wait(CLOSED);
     host.pause(5_000);
     stays_closed(&mut host);

@@ -34,10 +34,11 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let phrase = host.signs_in(server)?;
     let author = Author::of(server.account, &phrase)?;
     host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
+    host.unfolds(FOLDER)?;
     for size in ["Small", "Large"] {
         for (kind, shows) in KINDS {
             let block = format!("{size} {kind}");
-            let row = format!("TreeItem \"{block}\"");
+            let row = host.row_button(&block, "row")?;
             host.twice(
                 &format!("open {block}"),
                 &["click", &row],
@@ -56,7 +57,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
             host.run(&["click", CLOSE])?;
             host.run(&["wait", "not", shows])?;
         }
-        let row = format!("TreeItem \"{size} folder\"");
+        let row = host.row_button(&format!("{size} folder"), "row")?;
         host.twice(
             &format!("into {size} folder"),
             &["click", &row],
@@ -176,7 +177,8 @@ impl Host {
         // The folder gone into last stays expanded once left, and the list scrolled to it.
         self.run(&["scroll", LIST, "-100000"])?;
         for (block, shows) in [("Large text", KINDS[0].1), ("Large canvas", KINDS[1].1)] {
-            self.click(&format!("TreeItem \"{block}\""))?;
+            let row = self.row_button(block, "row")?;
+            self.click(&row)?;
             self.within(LONG, &["wait", shows])?;
         }
         self.twice(

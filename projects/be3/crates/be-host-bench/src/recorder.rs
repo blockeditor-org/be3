@@ -28,6 +28,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let phrase = host.signs_in(server)?;
     let author = Author::of(server.account, &phrase)?;
     host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
+    host.unfolds(FOLDER)?;
     let mut records = false;
     for (pass, recording) in PASSES {
         if records != recording {
@@ -43,7 +44,8 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.within(LONG, &["wait", "TreeItem \"Large text\""])?;
         host.within(LONG, &["settle"])?;
         for (kind, shows) in KINDS {
-            host.click(&format!("TreeItem \"Large {kind}\""))?;
+            let row = host.row_button(&format!("Large {kind}"), "row")?;
+            host.click(&row)?;
             host.within(LONG, &["wait", shows])?;
             if let Some(pass) = pass {
                 host.inside(&format!("a large {kind}, {pass}"), kind)?;

@@ -31,7 +31,7 @@ fn a_canvas_tool_bar_dragged_by_its_grip_goes_where_it_is_dropped_and_stays_ther
 
     host.click("Button \"Close tab\"");
     host.gone("#infinite-canvas.dock");
-    host.click("TreeItem \"Canvas\"");
+    host.click("#file-tree.files > TreeItem \"Canvas\"");
     host.wait("#infinite-canvas.dock");
     host.run(&["settle"]);
     assert_eq!(

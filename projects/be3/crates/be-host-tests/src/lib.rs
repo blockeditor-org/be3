@@ -810,33 +810,8 @@ impl HostTest {
     }
 
     pub fn run(&mut self, words: &[&str]) -> String {
-        let answered = self.asked(words);
-        self.answered(words, answered)
-    }
-
-    /// Asks the host `words`, a row of the files that the sidebar and a page each list once being
-    /// the sidebar's (`row_of_the_sidebar`).
-    fn asked(&self, words: &[&str]) -> Result<Reply, String> {
         let answered = self.driven().request(words);
-        let (Err(error) | Ok(Reply::Error(error))) = &answered else {
-            return answered;
-        };
-        let twice = error.contains("lines of the tree contain \"TreeItem ")
-            || error.starts_with("the test id file-tree.") && error.contains("nodes on screen");
-        let tree = match self.driven().request(&["tree"]) {
-            Ok(Reply::Text(tree)) if twice => tree,
-            _ => return answered,
-        };
-        let rows: Vec<String> = (words.iter())
-            .map(
-                |word| match word.starts_with("TreeItem ") || word.starts_with("#file-tree.") {
-                    true => row_of_the_sidebar(&tree, word).unwrap_or_else(|| (*word).to_owned()),
-                    false => (*word).to_owned(),
-                },
-            )
-            .collect();
-        self.driven()
-            .request(&rows.iter().map(String::as_str).collect::<Vec<_>>())
+        self.answered(words, answered)
     }
 
     fn answered(&mut self, words: &[&str], answered: Result<Reply, String>) -> String {
@@ -947,7 +922,7 @@ impl HostTest {
     }
 
     fn when_shown(&mut self, target: &str, words: &[&str]) -> String {
-        match self.asked(words) {
+        match self.driven().request(words) {
             Err(error) if missing(&error) => {
                 self.wait(target);
                 self.run(words)
@@ -1416,29 +1391,6 @@ fn pairing_code(word: &str) -> bool {
             4 => *byte == b'-',
             _ => byte.is_ascii_uppercase() || byte.is_ascii_digit(),
         })
-}
-
-/// Where the one line of the sidebar that `target` names is in `tree`, as a target. None if the
-/// sidebar or a page has several.
-fn row_of_the_sidebar(tree: &str, target: &str) -> Option<String> {
-    let names = |line: &str| match target.starts_with('#') {
-        true => line.split_whitespace().any(|word| word == target),
-        false => beui::target::line_holds(line, target),
-    };
-    let mut pane = "";
-    let mut found = std::collections::BTreeMap::<&str, &str>::new();
-    for line in tree.lines() {
-        if line.trim_start().starts_with("Pane ") {
-            pane = line;
-        }
-        if names(line) && found.insert(pane, line).is_some() {
-            return None;
-        }
-    }
-    let mut found = found.into_iter();
-    let (_, line) = found.find(|(pane, _)| pane.trim_start().starts_with("Pane \"Files\""))?;
-    let (at, size) = line.rsplit_once(" at ")?.1.split_once(" size ")?;
-    Some(format!("{at},{}", size.trim().replace('x', ",")))
 }
 
 fn missing(error: &str) -> bool {

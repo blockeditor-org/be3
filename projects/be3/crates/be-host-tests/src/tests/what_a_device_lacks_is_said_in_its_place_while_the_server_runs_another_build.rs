@@ -31,7 +31,7 @@ fn what_a_device_lacks_is_said_in_its_place_while_the_server_runs_another_build(
     phone.wait("TreeItem \"Garden\"");
 
     phone.served_by_another_build(true);
-    phone.click("TreeItem \"Garden\"");
+    phone.click("#file-tree.files > TreeItem \"Garden\"");
     phone.wait("#workspace.out-of-reach");
     phone.restart();
     files_does(&mut phone, "host-menu");

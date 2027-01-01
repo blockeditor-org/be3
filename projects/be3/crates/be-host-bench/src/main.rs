@@ -40,7 +40,7 @@ const LONG: Duration = Duration::from_secs(600);
 /// The server takes `be_server::log::MAX_ENTRIES_PER_MINUTE` messages a minute of an import.
 const SENDING: Duration = Duration::from_secs(1_800);
 /// Back from a folder's page over the files.
-const FILES_BACK: &str = "#dock.files.back";
+const FILES_BACK: &str = "#dock.editors.back";
 const BLOCK: &str = "#workspace.block";
 const SHAPE: &str = "infinite-canvas.entity.";
 /// Puts the text's caret at its start, which scrolls it to the top (select all, then Left), and
@@ -184,18 +184,19 @@ fn first_device(
     let phrase = host.save_phrase()?;
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
+    // That no browser opened to sign in with, which covers the page's New.
+    host.click("Button \"Dismiss\"")?;
     host.files_does("new")?;
     host.click("Button \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
     host.run(&["wait", "not", "TextInput \"Name\""])?;
-    let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
+    let folder = host.row_button("Folder", "more")?;
     host.click(&folder)?;
     host.click("#file-tree.more")?;
     host.click("#file-tree.open-page")?;
     host.wait(FILES_BACK)?;
-    host.click("Button \"Close tab\"")?;
-    host.run(&["wait", "not", "Tab \"Folder\""])?;
+    host.unfolds("Folder")?;
     host.run(&["hurry", "off"])?;
 
     host.add("Canvas", "canvas")?;
@@ -230,7 +231,7 @@ fn first_device(
 
     let export = host.export("first.export", &settings.out.join("first.block"))?;
     let canvas = host.reopen(
-        "TreeItem \"Canvas\"",
+        "#file-tree.page > TreeItem \"Canvas\"",
         "Canvas",
         "#infinite-canvas.canvas",
         "first.reopened.canvas",
@@ -238,7 +239,7 @@ fn first_device(
         &[],
     )?;
     let text = host.reopen(
-        "TreeItem \"The quick brown fox",
+        "#file-tree.page > TreeItem \"The quick brown fox",
         "Text",
         "#text.surface",
         "first.reopened.text",
@@ -337,14 +338,14 @@ fn second_device(
     be_tool_bench::time("second.total", started.elapsed());
     host.run(&["hurry", "off"])?;
     if !host.shown(FILES_BACK)? {
-        let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
+        let folder = host.row_button("Folder", "more")?;
         host.click(&folder)?;
         host.click("#file-tree.more")?;
         host.click("#file-tree.open-page")?;
         host.wait(FILES_BACK)?;
     }
     let canvas = host.reopen(
-        "TreeItem \"Canvas\"",
+        "#file-tree.page > TreeItem \"Canvas\"",
         "Canvas",
         "#infinite-canvas.canvas",
         "second.reopened.canvas",
@@ -352,7 +353,7 @@ fn second_device(
         &[],
     )?;
     let text = host.reopen(
-        "TreeItem \"The quick brown fox",
+        "#file-tree.page > TreeItem \"The quick brown fox",
         "Text",
         "#text.surface",
         "second.reopened.text",
@@ -451,22 +452,40 @@ impl Host {
         Ok(phrase)
     }
 
-    /// The button that does `action` for the files' page: on it, pinned in its dock's row, or in More, which
-    /// this opens.
+    /// Goes into the folder `folder`, whose page lists what it holds.
+    fn goes_into(&mut self, folder: &str) -> Result<(), String> {
+        let row = self.row_button(folder, "row")?;
+        self.click(&row)?;
+        self.wait(&format!("SearchInput \"Search {folder}\""))
+    }
+
+    /// Has the files list what the folder `folder` among My files holds under its row.
+    fn unfolds(&mut self, folder: &str) -> Result<(), String> {
+        let chevron = self.row_button(folder, "chevron")?;
+        self.click(&chevron)
+    }
+
+    /// The button that does `action` for the files: on them, pinned in the bar of the page on show or
+    /// else the sidebar's, or in More, which this opens.
     fn files_button(&mut self, action: &str) -> Result<String, String> {
         self.wait("#file-tree.filter")?;
         let on_page = format!("#file-tree.{action}");
         if self.shown(&format!("{on_page} "))? {
             return Ok(on_page);
         }
-        let phone = self.shown("#dock.switch")?;
-        let row = if phone { "#dock" } else { "#dock.files" };
-        let pinned = format!("{row}.pin.child.file-tree.{action}");
+        let (bar, within) = if self.shown("#dock.switch")? {
+            ("#dock", "child.")
+        } else if self.shown("#dock.editors.pin.child.file-tree.new")? {
+            ("#dock.editors", "child.")
+        } else {
+            ("#file-tree.tools", "")
+        };
+        let pinned = format!("{bar}.pin.{within}file-tree.{action}");
         if self.shown(&format!("{pinned} "))? {
             return Ok(pinned);
         }
-        self.click(&format!("{row}.menu"))?;
-        Ok(format!("{row}.menu.child.file-tree.{action}"))
+        self.click(&format!("{bar}.menu"))?;
+        Ok(format!("{bar}.menu.{within}file-tree.{action}"))
     }
 
     fn files_does(&mut self, action: &str) -> Result<(), String> {
@@ -629,16 +648,26 @@ impl Host {
         }
     }
 
-    fn row_button(&mut self, row: &str, suffix: &str) -> Result<String, String> {
+    fn row_button(&mut self, name: &str, part: &str) -> Result<String, String> {
         let tree = self.run(&["tree"])?;
-        tree.lines()
-            .skip_while(|line| !line.contains(row))
-            .take(6)
-            .find_map(|line| {
-                let id = line.split_whitespace().find(|word| word.starts_with('#'))?;
-                id.ends_with(suffix).then(|| id.to_owned())
-            })
-            .ok_or_else(|| format!("{row} has no button {suffix} in\n{tree}"))
+        let row = format!("TreeItem \"{name}\"");
+        let (mut among, mut within) = (false, "");
+        for line in tree.lines() {
+            if line.contains("TreeItem ") {
+                among = line.contains(&row);
+            }
+            let ids = line.split_whitespace().filter(|word| word.starts_with("#file-tree."));
+            for id in ids {
+                if matches!(id, "#file-tree.files" | "#file-tree.page") {
+                    within = id;
+                }
+                let recent = id.starts_with("#file-tree.recent.");
+                if among && !recent && id.ends_with(&format!(".{part}")) {
+                    return Ok(format!("{within} > {id}"));
+                }
+            }
+        }
+        Err(format!("the row {name} has no {part} in\n{tree}"))
     }
 
     fn add_account(&mut self, server: &server::Server, url: &str) -> Result<(), String> {
@@ -785,7 +814,7 @@ impl Host {
 
     fn export(&mut self, metric: &str, path: &Path) -> Result<Vec<u8>, String> {
         self.click(FILES_BACK)?;
-        let folder = self.row_button("TreeItem \"Folder\"", ".more")?;
+        let folder = self.row_button("Folder", "more")?;
         self.click(&folder)?;
         self.click("#file-tree.more")?;
         self.click("#file-tree.export")?;

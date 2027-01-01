@@ -37,7 +37,7 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     hosts(&mut laptop, true);
 
     // A Join link, the level a hosted block's links start at.
-    laptop.run(&["click", "TreeItem \"Counter\"", "right"]);
+    laptop.run(&["click", "#file-tree.files > TreeItem \"Counter\"", "right"]);
     laptop.click("MenuItem \"Share\"");
     laptop.wait("ComboBox \"Who can open it\"");
     laptop.click("ComboBox \"Who can open it\"");
@@ -50,7 +50,7 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
 
     // The phone opens the counter too, and stands by while the laptop hosts.
     phone.wait("TreeItem \"Counter\"");
-    phone.click("TreeItem \"Counter\"");
+    phone.click("#file-tree.files > TreeItem \"Counter\"");
     phone.wait("#counter.value");
     hosts(&mut phone, false);
 

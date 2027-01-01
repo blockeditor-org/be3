@@ -8,7 +8,7 @@ fn a_run_that_ends_by_itself_in_front_is_a_report_at_the_next_start() {
         reports: true,
         ..Options::default()
     });
-    host.click("#file-tree.filter");
+    host.click("#file-tree.files > #file-tree.filter");
     host.type_text("a filter");
     host.recordings();
     host.end_and_start();
