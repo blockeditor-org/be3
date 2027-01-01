@@ -21,9 +21,10 @@ async fn a_merge_on_a_seal_whose_content_is_gone_starts_from_what_it_sealed_or_n
             .create::<TextContent>(BlockParent::Block(team))
             .await
             .unwrap();
-        let written = async |peer: &Peer<MemoryStore>, text: &str, on, seal| {
+        let written = async |peer: &Peer<MemoryStore>, text: &str, on, seal: bool| {
             let run = peer.first_run();
-            let write = Write::encoded(TextContent::CONTENT_TYPE, TextBlock::of(text).parts(), on)
+            let text = TextBlock::of(text);
+            let write = Write::encoded(TextContent::CONTENT_TYPE, text.parts(), on)
                 .sealed_through(seal.then_some(be_block_commit::SealedThrough {
                     run,
                     sequence: 1,
