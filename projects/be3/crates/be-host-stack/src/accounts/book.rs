@@ -148,27 +148,26 @@ impl Book {
     /// Answers the account, to sign in to at once, or none once it says why not
     /// (`sign_in_failed`).
     pub fn add_local(&mut self, store: &AccountStore, name: String) -> Option<SavedAccount> {
-        let saved = SavedAccount {
-            server: ServerLocation::Local,
-            id: Uuid::now_v7(),
-            email: String::new(),
-            name,
-            token: String::new(),
-            last_organization_id: None,
-        };
-        let identity = be_block_keys::RecoveryPhrase::generate()
-            .secret()
-            .to_bytes();
-        let kept = store
-            .save_account(&saved)
-            .and_then(|()| store.set_identity(&saved, identity));
-        if let Err(error) = kept {
+        let (saved, identity) = local_account(name);
+        if let Err(error) = self.keep_local(store, &saved, identity) {
             self.not_kept(None, &error);
             return None;
         }
-        self.refresh(store);
         self.sign_in_failed = None;
         Some(saved)
+    }
+
+    /// Keeps `saved`, a local account made before (`local_account`), and its `identity`.
+    pub fn keep_local(
+        &mut self,
+        store: &AccountStore,
+        saved: &SavedAccount,
+        identity: [u8; 32],
+    ) -> Result<(), be_host_base::host_state::HostStateError> {
+        store.save_account(saved)?;
+        store.set_identity(saved, identity)?;
+        self.refresh(store);
+        Ok(())
     }
 
     /// What to call the next account kept on this device alone, which the person is not asked: a
@@ -509,4 +508,20 @@ impl Book {
             Vec::new()
         });
     }
+}
+
+/// A new local account called `name`, and its identity, which no device keeps yet.
+pub fn local_account(name: String) -> (SavedAccount, [u8; 32]) {
+    let saved = SavedAccount {
+        server: ServerLocation::Local,
+        id: Uuid::now_v7(),
+        email: String::new(),
+        name,
+        token: String::new(),
+        last_organization_id: None,
+    };
+    let identity = be_block_keys::RecoveryPhrase::generate()
+        .secret()
+        .to_bytes();
+    (saved, identity)
 }

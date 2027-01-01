@@ -7,6 +7,8 @@ use be_wasm_stack_api::{CoreCommand, CoreView, Keeps, KeptOrganization, NotOpene
 
 use crate::instance::InstanceCore;
 
+mod a_detach_goes_on_as_the_server_and_the_app_come_back;
+mod a_detach_whose_files_cannot_be_had_changes_nothing;
 mod a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in;
 mod a_gateways_refusal_is_asked_about_though_the_kept_organizations_open;
 mod a_guests_settings_at_the_root_are_its_own;
@@ -27,6 +29,7 @@ mod a_sign_in_answered_is_kept_until_its_account_is;
 mod a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again;
 mod a_stack_started_anew_is_no_guests_until_said;
 mod an_account_attached_is_let_go_of_once_all_is_sent_where_it_was_added;
+mod an_account_detached_has_its_files_here_and_goes_on_alone;
 mod an_account_is_closed_before_it_is_kept_as_being_attached;
 mod an_accounts_only_organization_opens_by_itself;
 mod an_attach_without_its_server_says_so_and_is_cancelled;
@@ -167,6 +170,47 @@ fn compared(core: &mut Box<dyn Core>) -> be_wasm_stack_api::Compared {
     done(&view).expect("it is")
 }
 
+/// Steps `core` until its page says what detaching takes.
+#[track_caller]
+fn asks_to_detach(core: &mut Box<dyn Core>) -> be_wasm_stack_api::Leaves {
+    let asks = |view: &CoreView| match &view.detaching {
+        Some(be_wasm_stack_api::Detaching::Asks(leaves)) => Some(leaves.clone()),
+        _ => None,
+    };
+    let view = opens(core, |view| asks(view).is_some());
+    assert_eq!(view.waits_for, Some(be_wasm_stack_api::CoreWait::Detach));
+    assert_eq!(view.settings, None, "nothing of it shows");
+    asks(&view).expect("it does")
+}
+
+/// The accounts kept in `data`, and what `block` of the only one, a local account, holds.
+#[track_caller]
+fn alone_with(
+    harness: &be_host_testing::Harness,
+    data: &std::path::Path,
+    block: Uuid,
+) -> Option<String> {
+    let store = AccountStore::open(data.join("accounts.sqlite3")).expect("the accounts open");
+    assert!(store.detaching().is_none(), "nothing is left to do");
+    let accounts = store.accounts().expect("they are read");
+    let [account] = &accounts[..] else {
+        panic!("one is kept: {accounts:?}");
+    };
+    assert_eq!(account.server, ServerLocation::Local);
+    let identity = store.identity(account).expect("its keys are read");
+    let config = be_host_stack::Config {
+        local: true,
+        server_url: String::new(),
+        account: account.id,
+        organization: account.id,
+        identity: identity.expect("they are kept"),
+        ..harness.config(data.to_owned())
+    };
+    let text: Option<be_type_text::TextContent> =
+        be_host_stack::testing::saved_locally(&config, block);
+    text.map(|text| be_type_text::TextBlock::text(&text))
+}
+
 /// Steps `core` until `done`.
 #[track_caller]
 fn until(core: &mut Box<dyn Core>, done: impl Fn() -> bool) {
@@ -266,7 +310,7 @@ fn opens(core: &mut Box<dyn Core>, ready: impl Fn(&CoreView) -> bool) -> CoreVie
             if ready(&view) {
                 return view;
             }
-            stands = Some((view.opening, view.attaching));
+            stands = Some((view.opening, view.attaching, view.detaching));
         }
         assert!(
             std::time::Instant::now() < deadline,

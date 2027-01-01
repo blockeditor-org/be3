@@ -7,7 +7,8 @@ use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
 
 use super::*;
 use be_wasm_stack_api::{
-    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Lies, SharedBy, SharedIn, There,
+    ApartRow, Arrives, AttachedRow, Attaching, Compared, Comparing, Detaching, Fetched, LackingRow,
+    Leaves, Lies, NotCarried, OthersRow, SharedBy, SharedIn, There,
 };
 
 fn painting_of(name: &str, document: beui::native::Document) {
@@ -117,10 +118,12 @@ mod a_new_account_writes_down_its_recovery_words;
 mod a_person_signs_in_with_a_code_shown_here;
 mod an_account_in_a_company_says_its_administrators_can_read_it;
 mod another_device_or_the_words_unlock_an_account;
+mod how_far_a_detach_is_shows_until_it_is_done;
 mod the_account_to_attach_to_is_chosen;
 mod the_first_launch_offers_the_ways_in;
 mod three_of_the_words_are_asked_back;
 mod what_attaching_adds_is_told_by_group;
+mod what_detaching_means_is_told_first;
 mod what_stops_an_attach_is_told;
 
 /// What the page of `attaching` shows, with `refused` edits kept back.
@@ -136,6 +139,24 @@ fn attach_page(attaching: Attaching, refused: usize) -> impl Fn() -> NodeId + Cl
                 on_add={|| {}}
                 on_again={|| {}}
                 on_switch={|| {}}
+                on_cancel={|| {}}
+            />
+        }
+    }
+}
+
+/// What the page of `detaching` shows, with `free` bytes left here.
+fn detach_page(detaching: Detaching, free: u64) -> impl Fn() -> NodeId + Clone + 'static {
+    move || {
+        let detaching = detaching.clone();
+        view! {
+            <DetachPage
+                of={create_memo(|| "ada@example.com".to_owned())}
+                detaching={create_memo(move || detaching.clone())}
+                free={create_memo(move || Some(free))}
+                kept_in_browser={create_memo(|| false)}
+                on_detach={|| {}}
+                on_again={|| {}}
                 on_cancel={|| {}}
             />
         }

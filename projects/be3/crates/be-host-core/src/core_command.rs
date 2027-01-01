@@ -38,6 +38,10 @@ impl StackState {
             CoreCommand::AddAttached => self.add_attached(),
             CoreCommand::CompareAgain => self.compare_again(),
             CoreCommand::CancelAttach => self.cancel_attach(),
+            CoreCommand::DetachAccount => self.detach_account(),
+            CoreCommand::Detach => self.detach(),
+            CoreCommand::DetachAgain => self.detach_again(),
+            CoreCommand::CancelDetach => self.cancel_detach(),
             // A local account is only removed once confirmed, which the root has asked.
             CoreCommand::ForgetAccount(key) => {
                 self.log_out(&key);

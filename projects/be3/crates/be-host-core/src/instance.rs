@@ -99,6 +99,7 @@ struct Marks {
     clock_ahead: Option<i64>,
     opening: Option<Opening>,
     attaching: Option<be_wasm_stack_api::Attaching>,
+    detaching: Option<be_wasm_stack_api::Detaching>,
 }
 
 impl Marks {
@@ -114,6 +115,7 @@ impl Marks {
             clock_ahead: be_host_stack::clock_ahead(),
             opening: stack.opening(),
             attaching: stack.attaching_view(),
+            detaching: stack.detaching_view(),
         }
     }
 
@@ -133,6 +135,7 @@ impl Marks {
             && self.showing == other.showing
             && self.opening == other.opening
             && self.attaching == other.attaching
+            && self.detaching == other.detaching
     }
 }
 
@@ -302,7 +305,8 @@ impl InstanceCore {
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
         state.serve_attaching(!changes.is_empty());
-        if state.attaching.is_some() {
+        state.serve_detaching();
+        if state.attaching.is_some() || state.detaching.is_some() {
             // Nothing is made in the account, nor shown of it, before the person answered.
         } else if state.choosing_session {
             state.ensure_settings();

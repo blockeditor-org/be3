@@ -4157,12 +4157,14 @@ dependencies = [
  "libc",
  "pollster",
  "rustc-demangle",
+ "rustix 1.1.4",
  "uuid",
  "v8",
  "wasm-encoder 0.257.1",
  "wasmparser 0.257.1",
  "wat",
  "wgpu",
+ "windows-sys 0.61.2",
  "xxhash-rust",
 ]
 

@@ -131,6 +131,8 @@ const SIGNING_IN: [&str; 2] = [SIGN_IN, SIGN_IN_LINK];
 
 /// The local account being attached to one on a server, by its id.
 const ATTACHING: &str = "attaching";
+/// The account being detached from its server (`Detached`).
+const DETACHING: &str = "detaching";
 /// The local accounts whose files were added to one on a server (`Attached`).
 const ATTACHED: &str = "attached";
 
@@ -142,6 +144,22 @@ pub struct Attached {
     pub to: (String, Uuid),
     /// Some of its files were not taken: it stays an account of this device.
     pub stays: bool,
+}
+
+/// An account on a server whose files are being had here for a local one to take its place, which
+/// the accounts list once it has them.
+#[derive(Clone)]
+pub struct Detached {
+    /// By its server's key and its id.
+    pub from: (String, Uuid),
+    pub local: Uuid,
+    pub identity: [u8; 32],
+}
+
+impl Detached {
+    pub fn is_of(&self, account: &SavedAccount) -> bool {
+        self.from.0 == account.server.key() && self.from.1 == account.id
+    }
 }
 
 /// A browser sign-in begun and not answered yet, kept for the next run to go on with: a browser
@@ -458,6 +476,27 @@ impl AccountStore {
         match local {
             Some(local) => self.set_setting(ATTACHING, &local),
             None => self.write(AccountWrite::RemoveSettings(vec![ATTACHING.to_owned()])),
+        }
+    }
+
+    /// The account being detached. What does not read is none: nothing of it was done.
+    pub fn detaching(&self) -> Option<Detached> {
+        let kept = self.setting::<((String, Uuid), Uuid, [u8; 32])>(DETACHING);
+        let (from, local, identity) = kept.ok().flatten()?;
+        Some(Detached {
+            from,
+            local,
+            identity,
+        })
+    }
+
+    pub fn set_detaching(&self, detaching: Option<&Detached>) -> Result<(), HostStateError> {
+        match detaching {
+            Some(kept) => {
+                let kept = (kept.from.clone(), kept.local, kept.identity);
+                self.set_setting(DETACHING, &kept)
+            }
+            None => self.write(AccountWrite::RemoveSettings(vec![DETACHING.to_owned()])),
         }
     }
 

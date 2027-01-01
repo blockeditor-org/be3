@@ -20,6 +20,7 @@ mod attach;
 pub mod contacts;
 pub mod core_command;
 pub mod core_view;
+mod detach;
 pub mod device_settings;
 pub mod held_settings;
 pub mod instance;
@@ -108,6 +109,8 @@ pub struct StackState {
     /// The local account being attached to the one open, or to the one the person chooses.
     attaching: Option<attach::Attaching>,
     finishing: attach::Finishing,
+    /// The account open, while it is being detached from its server.
+    detaching: Option<detach::Detaching>,
     /// Why the link the person pasted before there was an account opens nothing.
     pub link_error: Option<String>,
     /// How many links were opened, by which one that waits is told from another.
@@ -325,6 +328,7 @@ impl StackState {
             },
             attaching: None,
             finishing: attach::Finishing::default(),
+            detaching: None,
             link_error: None,
             links_opened: 0,
             organization: None,
@@ -368,6 +372,10 @@ impl StackState {
             opening_after_link: None,
         };
         stack.resume_attaching();
+        stack.finish_detached();
+        if stack.signed_in {
+            stack.resume_detaching(&stack.account.clone());
+        }
         Ok(stack)
     }
 
@@ -668,11 +676,12 @@ impl StackState {
     }
 
     /// The one of `listed` that the account open goes on in: the last one open, or its own, where
-    /// the files of a local account are added.
+    /// the files of a local account are added and that alone is detached.
     fn goes_on_in(&self, listed: &[Organization]) -> Option<Organization> {
-        let goes_on = |organization: &&Organization| match self.attaching {
-            Some(_) => organization.kind == be_block_protocol::OrganizationKind::Personal,
-            None => Some(organization.id) == self.account.last_organization_id,
+        let own = self.attaching.is_some() || self.detaching.is_some();
+        let goes_on = |organization: &&Organization| match own {
+            true => organization.kind == be_block_protocol::OrganizationKind::Personal,
+            false => Some(organization.id) == self.account.last_organization_id,
         };
         listed.iter().find(goes_on).cloned()
     }
@@ -1337,6 +1346,10 @@ impl StackState {
         self.forget_root_settings();
         self.keys.cancel_pairing();
         self.organization = Some(organization.clone());
+        // The person goes back to the one before, if nothing is detached.
+        if self.detaching.is_some() {
+            return;
+        }
         self.account.last_organization_id = Some(organization.id);
         let account = self.account.clone();
         self.book.update(&account);
@@ -1434,6 +1447,7 @@ impl StackState {
             Some(attaching) => attaching.elsewhere(),
             None => {}
         }
+        self.resume_detaching(&account);
         self.finishing = attach::Finishing::default();
         let server_url = account.server.url();
         // What the host held for the account signed in before goes.
@@ -1532,6 +1546,7 @@ impl StackState {
         if (self.attaching.as_ref()).is_some_and(|attaching| attaching.is(account)) {
             self.stop_attaching();
         }
+        self.stop_detaching(account);
         // A local account whose files are not all sent is there to open again.
         self.keep_attached(|kept| {
             kept.retain(|attached| {

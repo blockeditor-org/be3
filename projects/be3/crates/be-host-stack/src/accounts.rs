@@ -794,9 +794,9 @@ mod book;
 pub mod notices;
 mod store;
 
-pub use book::{Answered, Book, Request, SigningIn, account_key, not_kept};
+pub use book::{Answered, Book, Request, SigningIn, account_key, local_account, not_kept};
 pub use store::{
-    ACCOUNTS_FILE, AccountStore, Attached, PendingSignIn, SavedAccount, ServerLocation,
+    ACCOUNTS_FILE, AccountStore, Attached, Detached, PendingSignIn, SavedAccount, ServerLocation,
 };
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

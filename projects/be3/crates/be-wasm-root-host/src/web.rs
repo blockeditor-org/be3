@@ -1478,40 +1478,50 @@ impl Inline for PageGuest {
             }
         });
     }
+
+    fn free_storage(core: &mut Core<Self>, reply: crate::Reply<Option<u64>>) {
+        let id = core.guest.id;
+        wasm_bindgen_futures::spawn_local(async move {
+            let free = free_storage().await;
+            if let Some(shared) = root(id) {
+                reply.send(&mut shared.core.borrow_mut().connection, &free);
+                ring(id);
+            }
+        });
+    }
+}
+
+/// What the browser's storage object of this origin answers to its method `name`.
+async fn of_storage(name: &str) -> Option<JsValue> {
+    let storage = held(&held(&js_sys::global(), "navigator")?, "storage")?;
+    let method = held(&storage, name)?.dyn_into::<js_sys::Function>().ok()?;
+    let answer = method.call0(&storage).ok()?;
+    let answer = answer.dyn_into::<js_sys::Promise>().ok()?;
+    wasm_bindgen_futures::JsFuture::from(answer).await.ok()
+}
+
+fn held(of: &JsValue, name: &str) -> Option<JsValue> {
+    Reflect::get(of, &JsValue::from_str(name))
+        .ok()
+        .filter(|value| !value.is_undefined() && !value.is_null())
+}
+
+/// How many bytes more the browser lets this origin keep (`estimate()`), about.
+async fn free_storage() -> Option<u64> {
+    let estimate = of_storage("estimate").await?;
+    let bytes = |name: &str| held(&estimate, name)?.as_f64();
+    Some((bytes("quota")? - bytes("usage")?).max(0.0) as u64)
 }
 
 /// Whether the browser keeps this origin's storage rather than evict it under pressure
 /// (`navigator.storage.persisted()`), asking it to first if `ask` (`persist()`): false when it
 /// refuses or cannot say.
 async fn keep_storage(ask: bool) -> bool {
-    let get = |of: &JsValue, name: &str| {
-        Reflect::get(of, &JsValue::from_str(name))
-            .ok()
-            .filter(|value| !value.is_undefined() && !value.is_null())
+    let is = async |name| {
+        let answered = of_storage(name).await;
+        answered.and_then(|kept| kept.as_bool()).unwrap_or(false)
     };
-    let Some(storage) =
-        get(&js_sys::global(), "navigator").and_then(|navigator| get(&navigator, "storage"))
-    else {
-        return false;
-    };
-    let answered = |name: &str| {
-        let storage = storage.clone();
-        let call = get(&storage, name)
-            .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
-            .and_then(|method| method.call0(&storage).ok())
-            .and_then(|answer| answer.dyn_into::<js_sys::Promise>().ok());
-        async move {
-            let Some(promise) = call else {
-                return false;
-            };
-            wasm_bindgen_futures::JsFuture::from(promise)
-                .await
-                .ok()
-                .and_then(|kept| kept.as_bool())
-                .unwrap_or(false)
-        }
-    };
-    answered("persisted").await || ask && answered("persist").await
+    is("persisted").await || ask && is("persist").await
 }
 
 fn describe(error: &JsValue) -> String {

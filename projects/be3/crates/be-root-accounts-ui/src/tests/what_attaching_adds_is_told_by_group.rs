@@ -31,10 +31,10 @@ fn what_attaching_adds_is_told_by_group() {
             }),
             ..row("Holiday plans", Arrives::Changed, 1, 22_000)
         },
-        row("Scan 2019", Arrives::Damaged, 1, 0),
-        row("Drawing", Arrives::Newer, 1, 0),
-        row("Rent", Arrives::Forged, 1, 0),
-        row("Diary", Arrives::SetAside, 1, 0),
+        row("Scan 2019", Arrives::Stays(NotCarried::Damaged), 1, 0),
+        row("Drawing", Arrives::Stays(NotCarried::Newer), 1, 0),
+        row("Rent", Arrives::Stays(NotCarried::Forged), 1, 0),
+        row("Diary", Arrives::Stays(NotCarried::SetAside), 1, 0),
         row("Old list", Arrives::Deleted, 1, 3_000),
     ];
     let apart = vec![ApartRow {
