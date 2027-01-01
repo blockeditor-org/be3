@@ -30,11 +30,13 @@ impl NameEnd {
     }
 }
 
-/// A field for the name of what is called `name`, in the place of that name. It opens focused with
-/// everything selected, and tells `on_end` once how it was left; the caller then takes it away.
+/// A field for the name of what is called `name`, in the place of that name. It opens focused, with
+/// everything selected unless it begins with what was typed already (`select`), and tells `on_end` once how it was left; the caller then takes it away.
 #[component]
 pub fn NameField(
     name: String,
+    #[prop(default = String::from("Name"))] label: Prop<String>,
+    #[prop(default = true)] select: bool,
     geometry: Prop<TextAreaGeometry>,
     text: RenderFn<TextRowHandle, NodeId>,
     on_focus: Callback<()>,
@@ -85,9 +87,9 @@ pub fn NameField(
             @node_ref=&field
             value={Binding::new(name, move |text: String| *changed.borrow_mut() = text)}
             placeholder={String::new()}
-            label="Name"
+            label
             focused=true
-            select_on_focus=true
+            select_on_focus=select
             geometry
             text
             face
