@@ -59,8 +59,6 @@ fn the_focus_reaches_through_what_an_editor_places() {
                 instance: APP,
                 editor: child,
             }),
-            active: true,
-            taken_back: None,
             error: None,
             reopens: false,
             preview: ShownPreview::None,

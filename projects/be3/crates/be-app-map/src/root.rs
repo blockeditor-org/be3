@@ -78,7 +78,7 @@ fn MapEditor(editor: Editor) -> NodeId {
                         <MapCanvas state={state} />
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Inspector">
                         <MapInspector state={state} />
                     </DockTab>
@@ -88,7 +88,6 @@ fn MapEditor(editor: Editor) -> NodeId {
                 id=TOOLBAR
                 parent=STAGE
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                chrome=true
             >
                 <MapToolbar state={state} />
             </DockBar>
@@ -96,7 +95,6 @@ fn MapEditor(editor: Editor) -> NodeId {
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
-                chrome=true
             >
                 <ZoomBar editor />
             </DockBar>

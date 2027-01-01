@@ -394,8 +394,6 @@ pub enum Event {
     Time(Instant),
     Zoom(f32),
     Touchpad(TouchpadGesture),
-    /// So many fingers tapped together (`Input::FingerTap`).
-    FingerTap(u32),
     Ime(ImeEvent),
     FileHovered,
     FileHoverCancelled,

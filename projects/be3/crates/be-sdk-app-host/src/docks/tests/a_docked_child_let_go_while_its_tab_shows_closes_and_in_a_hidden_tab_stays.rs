@@ -21,7 +21,7 @@ fn a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays() 
                 tree: 0,
             })],
         );
-        docks.placed(OUTER, &[], None);
+        docks.placed(OUTER, &[]);
         docks
     };
     assert!(
@@ -44,7 +44,6 @@ fn a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays() 
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
     assert!(docks.docked(INNER));
 }

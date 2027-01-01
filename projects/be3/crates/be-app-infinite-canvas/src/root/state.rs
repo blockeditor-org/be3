@@ -29,8 +29,7 @@ use be_sdk_beui::beui::{
     pos2,
 };
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildPreview, ChildState, Editor, EditorExt, LiveExt, OpenRequest,
-    Person, keep,
+    Arrival, BlockFilter, ChildPreview, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -4000,11 +3999,6 @@ impl CanvasState {
             },
             move |_, _| state.read_presence(),
         );
-        let state = self;
-        keep(
-            self.editor
-                .on_resized(move |size| state.resize_first_frame(size)),
-        );
     }
 
     fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
@@ -4206,20 +4200,6 @@ impl CanvasState {
             }
         }
         self.presence.set(presence);
-    }
-
-    fn resize_first_frame(&self, size: Vec2) {
-        let Some(frame) = untrack(|| self.entities.first_frame()) else {
-            return;
-        };
-        let wanted = CanvasPoint::new(size.x.max(MIN_SIZE), size.y.max(MIN_SIZE));
-        let held = frame.transform().size;
-        if (wanted.x - held.x).abs() < 0.01 && (wanted.y - held.y).abs() < 0.01 {
-            return;
-        }
-        let mut resized = frame.clone();
-        resized.set_size(wanted);
-        self.record_update(vec![frame], vec![resized]);
     }
 
     fn fit_into_view(&self, bounds: WorldRect) {

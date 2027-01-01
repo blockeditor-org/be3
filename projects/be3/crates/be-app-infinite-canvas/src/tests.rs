@@ -1,4 +1,3 @@
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use std::collections::{BTreeMap, HashSet};
 
@@ -39,7 +38,6 @@ mod a_block_of_which_there_is_no_picture_is_a_box_with_its_name;
 mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_a_finger_pans_runs_on_as_it_is_let_go_of;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
-mod a_canvas_hides_its_tools_while_a_child_holds_its_chrome;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
 mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;
 mod a_card_dropped_into_a_frame_or_out_of_it_keeps_its_picture;

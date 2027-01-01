@@ -44,8 +44,6 @@ fn a_block_an_editor_was_shown_stays_counted_though_it_places_it_no_more() {
             })),
             window: None,
             shown_in: None,
-            active: false,
-            taken_back: None,
             error: None,
             reopens: false,
             preview: ShownPreview::View,

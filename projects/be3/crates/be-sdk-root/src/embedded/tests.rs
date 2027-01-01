@@ -212,13 +212,12 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
     };
     be_sdk_api::FrameReport {
         screen,
-        content: None,
+        holds_content: false,
         painted: Vec::new(),
         floating: Vec::new(),
         floating_painted: Vec::new(),
         marks: Vec::new(),
         marks_painted: Vec::new(),
-        drawing: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
         description: Some(be_sdk_api::accessibility::Description {
@@ -228,7 +227,6 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         anchored: None,
         backdrop: None,
         scrim: None,
-        laid_view: None,
     }
 }
 

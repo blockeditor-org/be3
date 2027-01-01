@@ -1,5 +1,4 @@
 use be_sdk_beui::Editor;
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
@@ -16,7 +15,7 @@ mod a_track_on_a_phone_shows_its_panel_below_it;
 mod a_track_played_to_its_end_shows_it_ended;
 mod a_track_the_output_refuses_says_why;
 mod play_decodes_the_track_and_plays_it_on_the_sound_output;
-mod the_replace_panel_goes_away_with_the_chrome;
+mod the_replace_panel_stands_beside_the_player;
 
 /// A mono 16-bit WAV at `rate` frames a second, `frames` long, whose frame `n` is `n % 100`.
 fn wav(rate: u32, frames: u32) -> Vec<u8> {

@@ -8,8 +8,7 @@ use be_sdk_api::shell_types::{
     ActionOf, ActionRun, CopiedItems, DragOver, DragStart, ShellMessage,
 };
 use be_sdk_api::{
-    ChildContent, ChildId, ChildPlacement, ClipItem, EditorCapabilities, EditorInstanceId, View,
-    ViewId, ViewState,
+    ChildContent, ChildId, ChildPlacement, ClipItem, EditorInstanceId, View, ViewId, ViewState,
 };
 use uuid::Uuid;
 
@@ -111,12 +110,6 @@ impl Toolkit {
         self.0.host().replace_written(block, block_type, content);
     }
 
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`), such as
-    /// whether the host gives it a camera (`pan_and_zoom`).
-    pub fn capabilities(&self) -> EditorCapabilities {
-        self.0.host().capabilities()
-    }
-
     pub fn in_view<R>(&self, view: View, within: impl FnOnce() -> R) -> R {
         let host = self.0.host();
         let held = host.showing.replace(Some(view));
@@ -206,10 +199,6 @@ impl Toolkit {
     /// While no callback is set, the host dismisses it itself.
     pub fn on_dismiss(&self, run: impl Fn(()) + 'static) -> Subscription {
         self.0.host().happened.dismissals.on(run)
-    }
-
-    pub fn leave_frame(&self) {
-        self.0.host().tell(ShellMessage::LeaveFrame);
     }
 
     /// Asks the host to show the details of what the editor shows.

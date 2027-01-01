@@ -11,18 +11,11 @@ mod a_bars_glass_lies_over_all_that_the_page_under_it_places;
 mod a_block_placed_in_several_places_gets_an_editor_in_each;
 mod a_child_a_dock_keeps_unplaced_costs_a_frame_nothing;
 mod a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_screens;
-mod a_child_in_a_world_its_placer_pans_and_all_within_it_is_on_a_canvas;
 mod a_child_is_asked_for_its_place_at_its_placers_raster;
 mod a_child_kept_placed_keeps_its_editor_and_one_placed_no_longer_goes;
 mod a_child_placed_in_a_dock_tabs_body_joins_its_placers_dock;
 mod a_child_placed_to_fit_its_content_is_asked_for_at_most_that_room;
-mod a_child_placed_with_an_intrinsic_size_is_laid_out_at_it_and_drawn_at_its_zoom;
-mod a_child_taken_back_takes_the_input_once_it_is_entered_anew;
 mod a_child_takes_the_presses_only_where_it_shows;
-mod a_child_taking_its_placers_frame_is_asked_for_that_frame_with_its_place_as_content;
-mod a_child_taking_the_frame_is_hit_but_where_its_placers_world_shows;
-mod a_child_taking_the_frame_or_giving_it_back_goes_with_its_picture;
-mod a_child_that_opens_fails_or_is_refused_takes_no_frame;
 mod a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop;
 mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
@@ -58,13 +51,9 @@ mod a_picture_of_a_late_app_that_shows_in_its_own_frame_has_the_next_wait_too;
 mod a_picture_of_a_view_that_lacks_something_for_good_shows_and_is_not_kept;
 mod a_picture_that_lacks_what_it_should_show_is_not_its_blocks;
 mod a_place_shown_as_a_preview_and_back_keeps_its_last_picture;
-mod a_placed_childs_view_is_its_place_at_its_scale_over_its_content;
 mod a_placer_is_hit_everywhere_but_where_its_children_that_take_input_are;
 mod a_placers_occluders_take_the_presses_over_its_children;
 mod a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard;
-mod a_press_on_a_menu_of_a_child_taking_the_frame_leaves_it_that;
-mod a_press_outside_a_child_taking_the_frame_takes_the_frame_back;
-mod a_press_outside_an_active_child_takes_it_back_and_escape_does_not;
 mod a_preview_is_drawn_anew_once_its_places_size_has_rested;
 mod a_preview_is_drawn_anew_only_where_its_picture_does_not_serve;
 mod a_preview_is_laid_out_at_its_intrinsic_size_whatever_the_zoom;
@@ -78,10 +67,8 @@ mod a_thumbnail_is_asked_for_at_most_its_pixels_along_a_side;
 mod a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_waits_on;
 mod a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it;
 mod a_view_hands_the_keyboard_on_once_its_editors_popover_is_gone;
-mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
 mod a_view_of_a_dock_that_closed_is_let_go_of_and_one_only_hidden_is_not;
 mod a_view_settled_with_nothing_filling_it_hands_the_keyboard_on_to_nothing_after;
-mod an_active_child_that_gave_its_frame_back_reads_inactive_to_its_placer;
 mod an_app_whose_editor_has_yet_to_close_is_kept_under_memory_pressure;
 mod an_opening_not_answered_by_the_deadline_holds_up_no_frame;
 mod at_most_renders_at_once_thumbnails_are_drawn_at_a_time;
@@ -90,9 +77,7 @@ mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod every_editor_hears_that_the_shell_lays_out_as_on_a_phone;
 mod glass_is_offered_under_bars_and_what_hangs_over_a_page_and_no_other_view;
 mod nobody_sees_what_a_hidden_editor_places;
-mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod only_the_largest_previews_keep_their_editors_open;
-mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
 mod the_last_picture_of_an_app_shown_late_shows_once_it_came;
 mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
 mod what_a_child_placed_out_of_sight_anchors_is_out_of_sight_too;
@@ -114,7 +99,6 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
         },
         rect,
         clip: rect,
-        own_frame: false,
         top_bar: TopBar::Hidden,
         corner_radii: [0.0; 4],
         layer: ChildLayer::Below,
@@ -122,7 +106,6 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
         intrinsic: None,
         fit: None,
         opacity: 1.0,
-        follows_view: false,
         dialog: None,
         docks: None,
         anchor: None,
@@ -181,8 +164,6 @@ fn shows(child: &Child, app: &Embedded, editor: EditorInstanceId) {
             editor,
             name: "Child".to_owned(),
             preview: true,
-            pan_and_zoom: false,
-            pan: be_wasm_stack_api::PanMode::TwoFinger,
             shows: Uuid::nil(),
             hosts_windows: false,
         },
@@ -234,11 +215,6 @@ pub(crate) fn screen() -> ScreenRequest {
         insets: Default::default(),
         effects: Default::default(),
     }
-}
-
-/// Placed active, as the `serial`th that was entered.
-fn entered(serial: u64) -> ChildMode {
-    ChildMode::Active(serial.try_into().expect("a serial grows from 1"))
 }
 
 fn rect(min: (f32, f32), max: (f32, f32)) -> Rect {
@@ -303,7 +279,6 @@ fn looked_at(count: u64, place: Place) -> Visits {
                 let left = 10.0 * at as f32;
                 let mut child = placed(rect((left, 0.0), (left + 10.0, 100.0)), ChildMode::Live);
                 child.child = ChildId(at);
-                child.own_frame = true;
                 child.docks = docked.then_some(3);
                 if let ChildContent::Block { block_id, .. } = &mut child.content {
                     *block_id = Uuid::from_bytes([at as u8 + 1; 16]);
@@ -458,8 +433,6 @@ fn queued(id: u64) -> Child {
         editor: Uuid::from_bytes([4; 16]),
         name: "Canvas".to_owned(),
         preview: true,
-        pan_and_zoom: false,
-        pan: be_wasm_stack_api::PanMode::TwoFinger,
         hosts_windows: false,
         extensions: Vec::new(),
     };

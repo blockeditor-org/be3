@@ -211,7 +211,6 @@ pub(crate) enum NodeKind {
         locked: bool,
         bare: bool,
         stage: bool,
-        chrome: bool,
         hide_empty_bar: bool,
         empty: Option<BuildFn<NodeId>>,
         entries: Run<DockEntry>,
@@ -233,7 +232,6 @@ pub(crate) enum NodeKind {
         placement: DockBarPlacement,
         display: Option<String>,
         like: Option<DockId>,
-        chrome: bool,
         content: BuildFn<NodeId>,
     },
     Closed {
@@ -328,8 +326,7 @@ pub fn DockSplit(
 ///
 /// `stage` marks an editor's stage: bare, holding one tab (untitled, as its dock names it after the
 /// tab it joined), focused when the dock starts, and what the gathered mode keeps
-/// (`DockState::stage_of`). `chrome` marks a pane the frame hides with the rest of its chrome
-/// (`provide_dock_chrome`), as a split leaves out a child it no longer has.
+/// (`DockState::stage_of`).
 #[component]
 pub fn DockPane(
     id: Option<String>,
@@ -340,7 +337,6 @@ pub fn DockPane(
     #[prop(default = false)] locked: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = false)] stage: bool,
-    #[prop(default = false)] chrome: bool,
     #[prop(default = false)] hide_empty_bar: bool,
     empty: Option<BuildFn<NodeId>>,
     children: Children<DockEntry>,
@@ -355,7 +351,6 @@ pub fn DockPane(
             locked,
             bare: bare || stage,
             stage,
-            chrome,
             hide_empty_bar,
             empty,
             entries: children.into_run(),
@@ -429,9 +424,6 @@ where
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
 /// it is the counterpart of there, which it starts out placed as.
-///
-/// `chrome` marks one that shows only while the frame shows its chrome (`provide_dock_chrome`). It
-/// stays declared, so it lies where the person moved it once it is back.
 #[component]
 pub fn DockBar<K>(
     id: K,
@@ -440,7 +432,6 @@ pub fn DockBar<K>(
     placement: DockBarPlacement,
     display: Option<String>,
     like: Option<K>,
-    #[prop(default = false)] chrome: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -453,7 +444,6 @@ where
             placement,
             display,
             like: like.as_ref().map(DockId::of),
-            chrome,
             content,
         },
     }

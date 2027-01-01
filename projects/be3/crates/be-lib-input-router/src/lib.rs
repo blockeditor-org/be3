@@ -2,12 +2,11 @@
 //! its forwarding catchers (projects/be3/guides/beui_keyboard.md, One input path), for surfaces rather than
 //! nodes. Given a hit test, it routes a window's raw input to the surface each event is for, in
 //! that surface's own coordinates: a press captures the pointer until every button lifts, hover
-//! follows the surface under the pointer, wheel and pinch go to the outermost placer whose
-//! surface grants it the gesture there, a press goes to the outermost placer that claims it
+//! follows the surface under the pointer, wheel and pinch go to it too, a press goes to the outermost placer that claims it
 //! while the modifiers held are (`HitTest::claims`, the desktop's Super+drag), a surface hears
 //! the modifiers held before a press, a release, a pen's touch or a wheel reaches it when they
-//! are not what it last heard, and as they change while it holds a press, a finger landing for an outer claim takes the earlier fingers
-//! with it, unless one of them drags on a surface that keeps it (`HitTest::keeps_finger`), when
+//! are not what it last heard, and as they change while it holds a press, a finger landing on another surface while one is held
+//! has all of them go to the innermost surface placing both, unless one of them drags on a surface that keeps it (`HitTest::keeps_finger`), when
 //! it goes to no surface, keys go to the focus except the chords the compositor intercepts (a key's
 //! release going where its press went), and the
 //! pointer lock and a drag between surfaces follow the focus and the pointer.
@@ -41,15 +40,12 @@ pub trait HitTest {
     /// `None` where `target` is gone.
     fn local(&self, target: Self::Target, at: Pos2) -> Option<Pos2>;
 
-    /// The surface that placed `target`, whose camera takes gestures over it first.
+    /// The surface that placed `target`.
     fn placer(&self, target: Self::Target) -> Option<Self::Target>;
 
-    /// Whether `target` grants its placer wheel, pinch and pan-drag at `at`: its gesture area.
-    fn grants_gestures(&self, target: Self::Target, at: Pos2) -> bool;
-
     /// Whether `target` claims a press of `button` at `at` while `held` are held, ahead of every surface it
-    /// places (the desktop's Super+drag over a window's content): presses claims go outermost
-    /// first, as gestures do.
+    /// places (the desktop's Super+drag over a window's content): press claims go outermost
+    /// first.
     fn claims(
         &self,
         _target: Self::Target,
@@ -72,8 +68,7 @@ pub trait HitTest {
 
     /// Whether a press at `at` pans the camera there rather than pressing anything: it goes to
     /// no surface, even one the pointer holds. beui answers it for a middle press over a gesture
-    /// area; the layer list's test will answer it from its layers' gesture areas
-    /// (projects/be3/plans/host_as_platform_adapter.md, Input).
+    /// area.
     fn pans(&self, _at: Pos2) -> bool {
         false
     }
@@ -464,8 +459,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// A wheel, pinch or touchpad gesture at `at`: the surface it is for. One that begins held
     /// (a touchpad's scroll or swipe) stays with the surface it began on until it ends, the
     /// pointer moves or leaves, a press is cancelled, the window loses the keyboard or the
-    /// surface goes (`end_gesture`, `forget`); any other goes to whichever takes it where it is
-    /// (`claimant`).
+    /// surface goes (`end_gesture`, `forget`); any other goes to the one under it.
     pub fn gesture<H: HitTest<Target = T>>(
         &mut self,
         test: &H,
@@ -474,17 +468,17 @@ impl<T: Copy + Eq + Debug> Router<T> {
     ) -> Option<T> {
         match phase {
             Phase::Began => {
-                let target = claimant(test, at);
+                let target = test.hit(at);
                 self.gesture = Some((target, at));
                 target
             }
             Phase::Moved => match self.gesture {
                 Some((latched, _)) => latched,
-                None => claimant(test, at),
+                None => test.hit(at),
             },
             Phase::Ended => match self.gesture.take() {
                 Some((latched, _)) => latched,
-                None => claimant(test, at),
+                None => test.hit(at),
             },
         }
     }
@@ -777,8 +771,6 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 self.mouse = None;
                 self.touch(test, id, phase, pos, force, &mut out);
             }
-            // Told past the router, to the editor whose camera has the fingers.
-            Input::FingerTap(_) => {}
             Input::Pen { phase, pos, pen } => {
                 self.pointer = Some(pos);
                 self.mouse = None;
@@ -973,27 +965,6 @@ impl<T: Copy + Eq + Debug> Router<T> {
             deliver(test, to, down, began, &mut out);
             if at != began {
                 deliver(test, to, moved, at, &mut out);
-            }
-        }
-        out
-    }
-
-    /// The presses `from` holds go to `to` from now on: a child its placer promoted during the
-    /// press, which hears it replayed from where it went down (projects/be3/guides/apps/children.md, Modes).
-    /// `from` hears them cancelled.
-    pub fn hand_down(&mut self, from: T, to: T) -> Vec<Routed<T>> {
-        let mut out = Vec::new();
-        if from == to || !self.presses.iter().any(|press| press.target == Some(from)) {
-            return out;
-        }
-        out.push(Routed::Input {
-            target: from,
-            input: Input::PointersCancelled,
-        });
-        for press in &mut self.presses {
-            if press.target == Some(from) {
-                press.target = Some(to);
-                press.landed = None;
             }
         }
         out
@@ -1311,8 +1282,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 let target = match earlier.first() {
                     None => landed,
                     // A finger landing while others are held joins them in one gesture: it goes
-                    // to the innermost surface placing all of them, or further out where that
-                    // surface grants its placer the gesture here.
+                    // to the innermost surface placing all of them.
                     Some(_) => {
                         let mut shared = landed;
                         for press in &earlier {
@@ -1320,7 +1290,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                                 shared = common(test, shared, held).unwrap_or(shared);
                             }
                         }
-                        raised(test, shared, at)
+                        shared
                     }
                 };
                 for press in earlier.iter().filter(|press| press.target != Some(target)) {
@@ -1591,32 +1561,6 @@ fn placed(mut input: Input, at: Pos2) -> Input {
         _ => {}
     }
     input
-}
-
-/// Who takes a wheel, pinch or pan-drag at `at`: the surface under it, or its outermost placer
-/// that the surfaces between grant the gesture there.
-fn claimant<H: HitTest>(test: &H, at: Pos2) -> Option<H::Target> {
-    Some(raised(test, test.hit(at)?, at))
-}
-
-/// `target`, or the outermost of its placers whose direct child in the chain grants it the
-/// gesture at `at` (its gesture area): gesture claims go outermost first
-/// (projects/be3/guides/pan_and_zoom.md, Gestures), so that placer wins whether or not the surfaces between
-/// grant theirs.
-fn raised<H: HitTest>(test: &H, target: H::Target, at: Pos2) -> H::Target {
-    let mut chain = vec![target];
-    while let Some(placer) = test.placer(*chain.last().unwrap_or(&target)) {
-        if chain.contains(&placer) {
-            break;
-        }
-        chain.push(placer);
-    }
-    for index in (1..chain.len()).rev() {
-        if test.grants_gestures(chain[index - 1], at) {
-            return chain[index];
-        }
-    }
-    target
 }
 
 /// `target`, or the outermost of it and its placers that claims a press of `button` at `at` while `held`

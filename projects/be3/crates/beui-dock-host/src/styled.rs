@@ -145,10 +145,9 @@ pub fn DockHost(
     let row = title_row();
     let theme = use_theme();
     let back_shade = create_memo(move || ColorRole::ScrimSoft.resolve(&theme));
-    let through = beui_dock::dock_shows_through();
     let fill = create_memo(move || match mode.get() {
-        DockMode::Stacked if !through.get() => ColorRole::Background,
-        DockMode::Tiled | DockMode::Compact | DockMode::Stacked => ColorRole::None,
+        DockMode::Stacked => ColorRole::Background,
+        DockMode::Tiled | DockMode::Compact => ColorRole::None,
     });
     beui_components_unstyled::provide_settle(Movement::Settle.spring());
     view! {
@@ -1705,15 +1704,8 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     let held = view! {
         <Frame>{body}</Frame>
     };
-    let size = measure(held);
-    // Bars that are all empty (`DockBar`'s `chrome`) are parted from nothing.
-    let lined = create_memo(move || (size.get()).is_none_or(|held| across.main(held.size()) > 0.0));
     let line = view! {
-        <List direction=across spacing=Space::None>
-            <Show value={lined}>
-                <Separator direction=along length=Length::FILL />
-            </Show>
-        </List>
+        <Separator direction=along length=Length::FILL />
     };
     let parts = match edge {
         DockEdge::Top | DockEdge::Left => [held, line],

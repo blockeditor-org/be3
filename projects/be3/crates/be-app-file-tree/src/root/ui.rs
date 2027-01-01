@@ -266,7 +266,6 @@ fn FilesPage(
         })
     });
 
-    let chrome = editor.chrome_shown().signal();
     let filter = create_memo(move || query.with(|query| filter_of(query)));
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let shown_keys = create_memo(move || found.get().keys);
@@ -339,11 +338,9 @@ fn FilesPage(
     let above = BuildFn::new(move || {
         view! {
             <List spacing=Space::None>
-                <Show value={chrome}>
-                    <Frame padding={Padding::ZERO.bottom(PADDING)}>
-                        <PageHead tools label query />
-                    </Frame>
-                </Show>
+                <Frame padding={Padding::ZERO.bottom(PADDING)}>
+                    <PageHead tools label query />
+                </Frame>
                 <Show value={filtering}>
                     <Frame padding={Padding::ZERO.bottom(PADDING)}>
                         <Text style=TextStyle::CAPTION @test_id={"file-tree.matches"}>{count}</Text>

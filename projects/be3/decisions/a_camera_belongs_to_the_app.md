@@ -15,3 +15,4 @@ A camera is a point of the world in the middle of its whole view and a scale, or
 
 - The host's or the root's camera, which the editor asked for moves and which told it the part of its world to draw: it took a protocol, gestures routed ahead of the app, fits declared to the host, and corrections for each frame in which the app's layout and the root's view disagreed.
 - Keeping what the clear part shows, not the whole view: each bar that folds or is carried would move the world.
+- Holding Space to pan while the keyboard is in another app's view: Space would still act on what has the keyboard there (it toggles a focused row), and the root would need a rule for one app's key. The middle button and the hand tool pan whatever has the keyboard.

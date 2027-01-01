@@ -10,9 +10,8 @@ An editor gets the whole frame and the framework draws nothing across it. When
 the host asks for a top bar (`FrameSpec::top_bar`: `Shown` on a desktop,
 `Hidden` on a phone, where the stacked dock's bar stands in, and for a frame
 placed bare), the framework sends the host the frame's menu: undo, redo,
-rename, share, the command palette, the editor's own commands, file details,
-and Close for a child that took the frame over. An editor draws no undo, redo
-or exit buttons of its own. They step the block's history, or what the
+rename, share, the command palette, the editor's own commands and file details.
+An editor draws no undo or redo buttons of its own. They step the block's history, or what the
 editor keeps itself (`Editor::keep_history`), as the files do: then what the editor adds comes before
 them in the menu, also of what a narrow bar has room to pin. A shell's own view (a session) has
 only what its editor adds, and those two if it keeps a history.
@@ -59,7 +58,7 @@ root's router hands it to the topmost screen whose window asks for it
 (`window-requests.handles-back`), or to the surface of the root's own that captures presses over
 them all, if one does (`Embedding::hand_back`).
 
-`use_frame_anchor()` is the editor's tab, or the child's rect on a canvas, which a
+`use_frame_anchor()` is the editor's tab, or where its placer put it, which a
 dialog opened with `DialogAnchor::Rect` points at. What an action opens beside where
 it was run from (a picker, the host's menu) takes `PickAnchor::of_action`: the button
 pressed to run it, in the tab's bar or the app's own (`run_by`), which closes it as it
@@ -67,18 +66,13 @@ is pressed again, else the tab.
 
 ## Chrome and side panels
 
-An editor draws its own chrome inside the frame. `editor.chrome_shown()` says
-whether the host is showing this instance's chrome at all; a sidebar hides
-when it reads false. That keeps one code path right for a tab, a block edited
-live inside a canvas and a slide inside a deck. Mark panes and bars `chrome`
-for it (below). The PDF and the deterministic game leave out their whole dock
-instead, as no child takes their frame, and the presentation lays its stage out
-in another way without it.
+An editor draws its own chrome, its bars and panels, inside the frame. A presented one gets no
+frame bar and leaves its chrome out by itself where `editor.presenting()` says so, as the canvas
+does its tools and the presentation all but its stage.
 
-Name the node your content is in once with `editor.content(&node_ref)`. The
-framework reports its rectangle after every layout; the host pans, zooms and
-reads wheel gestures against it, so a wheel over a sidebar is not a wheel
-over the content.
+Name the node your content is in once with `editor.frame(&node_ref)`. The
+framework reports after every layout whether the view holds it, and the root shows
+what belongs to the editor (its menu, its size) with the view that does.
 
 Side panels go in the editor's own dock (projects/be3/guides/beui/docking.md). A stage and a
 side panel is all defaults:
@@ -90,7 +84,7 @@ view! {
             <DockPane stage=true>
                 <DockTab><Track @node_ref={&content} editor /></DockTab>
             </DockPane>
-            <DockPane chrome=true>
+            <DockPane>
                 <DockTab title="Audio"><ContentFileReplace editor .. /></DockTab>
             </DockPane>
         </DockSplit>
@@ -98,8 +92,7 @@ view! {
 }
 ```
 
-The stage is bare and focused, every pane of a dock with a stage is locked, a
-`chrome` pane leaves and a `chrome` `DockBar` stays declared but doesn't show while the frame hides the chrome, the split gives the
+The stage is bare and focused, every pane of a dock with a stage is locked, the split gives the
 panel `SIDE_PANEL_WIDTH` so the stage takes what the frame gains, and the
 panel's body is the standard panel (a `Scroll`, padding). Give an id
 only to what the code names: the stage's tab when a `DockBar` hangs from it, a

@@ -67,7 +67,7 @@ pub fn PeopleBar(
     let shown = create_memo(move || people.with(|people| !people.is_empty()));
     view! {
         <Show value={shown}>
-            <DockBar id="people" parent placement chrome=true>
+            <DockBar id="people" parent placement>
                 <People people placed go />
             </DockBar>
         </Show>

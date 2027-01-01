@@ -108,7 +108,7 @@ pub fn PanZoom(editor: Editor) -> NodeId {
         <Docking>
             <DockSplit size={SplitSize::First(SIDEBAR_WIDTH)}>
                 <Show value={open}>
-                    <DockPane id="sidebar" chrome=true>
+                    <DockPane id="sidebar">
                         <DockTab id=CARDS_TAB title="Cards" on_close={move || open.set(false)}>
                             <Sidebar camera selected />
                         </DockTab>
@@ -126,7 +126,6 @@ pub fn PanZoom(editor: Editor) -> NodeId {
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
-                chrome=true
             >
                 <ZoomBar editor />
             </DockBar>
@@ -135,7 +134,6 @@ pub fn PanZoom(editor: Editor) -> NodeId {
                     id=REOPEN
                     parent=STAGE
                     placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
-                    chrome=true
                 >
                     <ReopenBar open />
                 </DockBar>

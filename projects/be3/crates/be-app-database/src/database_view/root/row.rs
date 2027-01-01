@@ -206,7 +206,6 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                             editor={editor}
                             block={target}
                             mode=ChildMode::Live
-                            own_frame=true
                         />
                     </ListItem>
                 </Show>

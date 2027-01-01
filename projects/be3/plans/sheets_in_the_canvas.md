@@ -1,7 +1,6 @@
 # Sheets in the canvas
 
-Depends on: none at the plan level; see each step. Neither this plan nor
-projects/be3/plans/simpler_subeditors.md waits for the other.
+Depends on: none at the plan level; see each step.
 
 ## Goal
 

@@ -55,9 +55,8 @@ fn a_window_built_twice_paints_and_reports_the_same() {
         let window = crate::WindowId::MAIN;
         let document = harness.document();
         let reported = format!(
-            "claims {:?}\ndrawing {:?}\nclear {:?}\noverlay {:?}\npainted {:?}",
+            "claims {:?}\nclear {:?}\noverlay {:?}\npainted {:?}",
             document.press_claims(window),
-            document.drawing_rects(window),
             document.kept_clear(window),
             document.overlay_layers(window),
             document.overlay_painted_rects(window),

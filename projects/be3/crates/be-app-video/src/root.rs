@@ -116,7 +116,6 @@ fn VideoEditor(editor: Editor) -> NodeId {
                 id=FRAME_RATE_BAR
                 parent=PLAYER
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                chrome=true
             >
                 <FrameRateBar state={state} />
             </DockBar>

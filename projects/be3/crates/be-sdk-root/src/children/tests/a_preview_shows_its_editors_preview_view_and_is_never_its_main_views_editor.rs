@@ -6,8 +6,7 @@ fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor()
 
     // A preview asks its editor for its preview view the size of its place, in no frame, at its
     // placer's raster.
-    let mut preview = placed(place, ChildMode::Preview);
-    preview.own_frame = true;
+    let preview = placed(place, ChildMode::Preview);
     let screen = preview_screen(&preview, EditorInstanceId(3), 2.0);
     assert_eq!(screen.screen, preview_screen_of(EditorInstanceId(3)));
     assert_eq!(screen.view, ViewId::PREVIEW);
@@ -26,7 +25,7 @@ fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor()
     );
 
     // While its editor opens it says it shows its preview view, which its placer draws as a
-    // picture once the editor painted it, so none is named yet; it takes no input.
+    // picture once the editor painted it, so none is named yet.
     let child = wanted(placed(place, ChildMode::Preview));
     assert_eq!(
         child.screen(EditorInstanceId(3)),
@@ -34,7 +33,6 @@ fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor()
     );
     assert_eq!(child.shown_preview(), ShownPreview::View);
     assert_eq!(child.picture(), None);
-    assert!(!child.takes_input(&HashMap::default()));
     // Each frame of a preview is a picture of its own, and so is each instance's and screen's.
     let screen = preview_screen_of(EditorInstanceId(3));
     let first = picture_id(1, screen, 1);
@@ -54,7 +52,7 @@ fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor()
     let hidden = placed(place, ChildMode::Hidden);
     assert_eq!(in_view(&hidden, ViewId::PREVIEW).mode, ChildMode::Hidden);
     // A child placed to run its editor is not a preview.
-    let running = wanted(placed(place, entered(1)));
+    let running = wanted(placed(place, ChildMode::Live));
     assert_eq!(
         running.screen(EditorInstanceId(3)),
         main_screen(EditorInstanceId(3))
@@ -64,8 +62,8 @@ fn a_preview_shows_its_editors_preview_view_and_is_never_its_main_views_editor()
     // Placed to work in, or as a preview again, it gets another editor: one opened for a preview is
     // never one that hosts its block or takes input.
     for (before, after) in [
-        (ChildMode::Preview, entered(1)),
-        (entered(1), ChildMode::Preview),
+        (ChildMode::Preview, ChildMode::Live),
+        (ChildMode::Live, ChildMode::Preview),
     ] {
         let shown = wanted(placed(place, before));
         let placed_anew = reconcile(vec![shown], vec![wanted(placed(place, after))], &[]);

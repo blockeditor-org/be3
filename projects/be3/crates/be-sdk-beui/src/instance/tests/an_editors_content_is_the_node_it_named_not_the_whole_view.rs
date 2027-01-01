@@ -31,28 +31,16 @@ impl crate::BeuiRoot for SidebarRoot {
 }
 
 #[test]
-fn a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view() {
+fn an_editors_content_is_the_node_it_named_not_the_whole_view() {
     let mut session = session::<SidebarRoot>(Uuid::new_v4());
-    frame(
-        &mut session,
-        Some(Rect::from_min_size(
-            beui::Pos2::new(300.0, 250.0),
-            beui::Vec2::new(120.0, 90.0),
-        )),
-        TopBar::Shown,
-    );
+    frame(&mut session, TopBar::Shown);
 
     session.run(ViewId::MAIN);
     session.run(ViewId::MAIN);
 
-    let report = session
-        .report(ViewId::MAIN)
-        .expect("the frame region reports its content rect");
-    let content = report.content.expect("the frame holds the content");
-
+    let content = session.editor().placed().current();
     assert!(
-        content.left >= 99.0,
-        "expected the reported content to start after the sidebar, got {:?}",
-        content
+        content.left() >= 99.0,
+        "expected the content to start after the sidebar, got {content:?}"
     );
 }

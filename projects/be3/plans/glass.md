@@ -130,9 +130,8 @@ From the code; none of it has been run.
   1,170 by 140 of them, took 35 to 65 ms of lavapipe a frame, so one of 430 by 48 points at 2 should take about half that. A band beside its page has only
   what lies behind the window under it, which moves with the window alone. The pictures glass needs are the window's, whatever number of bars it has.
 - **An editor placed in another's page** draws its bars in the page's surface, and there the offer does not reach. To have a
-  view, its bar would be asked for as a joined dock's is, but cut to its card, under what its placer puts over that and moved with the
-  placer's camera, for every such editor on a canvas: a surface each and new rules for where it lies. Not worth it: a bar shows only
-  on the editor being edited, which can be opened in a tab.
+  view, its bar would be asked for as a joined dock's is, but cut to its card, under what its placer puts over that:
+  a surface each and new rules for where it lies. Not worth it: such an editor can be opened in a tab.
 
 ### Glass inside a page
 
@@ -160,11 +159,12 @@ On the desktop, glass over a plain colour shows little. The app window and the p
 (`DisplaySettings`, so it is chosen for every device or for one, as the theme is). It is picked with the
 block picker, and an image file imported there becomes a block as anywhere else.
 
-The desktop app shows the block as a child: passive, without a frame, taking no presses, its place
-covering the display at the proportions the child says it wants, cut off at the display's edges. So
-the image app decodes and draws it, and neither the desktop app nor be-root reads an image block. It
-is placed as a live child, not `ChildMode::Preview`, whose picture its placer draws in its own
-surface. Each further display's view places its own.
+The desktop app shows the block as a child, its place covering the display at the proportions the
+child says it wants, cut off at the display's edges. So the image app decodes and draws it, and
+neither the desktop app nor be-root reads an image block. It is neither placed `ChildMode::Live`,
+which would give it a frame and the presses, nor `ChildMode::Preview`, whose picture its placer
+draws in its own surface: `Behind`, below, is what says it is shown as its preview view in a layer
+of its own, hit nowhere. Each further display's view places its own.
 
 It cannot lie where children do. A view's glass is under its children, so the wallpaper would cover
 the bar's glass. `ChildLayer` gets a third value, `Behind`: under its placer's glass, and under
