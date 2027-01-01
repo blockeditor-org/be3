@@ -26,7 +26,7 @@
     },
     "one": {
       "session": "session_01UbiTY2MvDL9jAXS2qznr3T",
-      "waiting": true
+      "waiting": false
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
@@ -347,12 +347,12 @@
       "builder": "one",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798808832,
+      "stage": "returned",
+      "since": 1798809160,
       "review": null,
-      "commit": "700907ccc8c155f492133825391afb84fd1e954c",
+      "commit": null,
       "report": "projects/be3/plans/app_commands.md is written: apps provide the `be` commands that work on their blocks. Docs only, so no tests were run.\n\nWhat to decide when approving it\n- Commands live in the app's type module, which be-host also downloads on the web. Steps 1 and 4 measure how much larger it gets; a module of their own is the fallback.\n- What people type changes in four places: `be new-database NAME` becomes `be new database NAME`; `pull-request` takes its statuses as options, not environment variables; `be DATABASE ls` lists the pages of its rows and no longer counts what is inside pages and databases; a row's page can be moved or deleted by itself, and its row lets go of it.\n- The repository grows by some 600 lines (about 2,170 go, 2,780 come), by estimates from reading. be-tool-cli goes from 6,030 to about 4,180.\n- Following a block is described but in no step, as no text or database command would use it.\n\nFive steps: the protocol with the text block's commands; `be`'s own verbs knowing no type; the database's fields; its rows; pull requests, `be new` and the dependencies. Step 2 depends on nothing; 3 needs 1; 4 needs 2 and 3; 5 needs 4.\n\nterminal-host staying in `be` is in projects/be3/plans/deferred/terminal_host_in_its_app.md, waiting for native plugins.\n\nFor step 5's task\n- Somebody who can read the repository's variables BE3_STATUS_FIELD, BE3_REVIEW_STATUS and BE3_DONE_STATUS has to compare them with the defaults (Status, In review, the first closed choice) before it lands. GitHub access from here refused to list them.\n- The tracker workflow fails from when that step's pull request opens until the deploy, and failed runs need a rerun.\n\nSeen on the way\n- `be DATABASE import` goes through every row for each cell that links to one, so a large CSV is slow today. Step 4 mends it, as a module's step is stopped after ten seconds.",
-      "returned": null
+      "returned": "The user read the plan and changes one thing. In their words: the app should get full access to the block stack, so it can edit whatever it likes; `edits` is fine as a hint for the command line, or for enforcing read-only when it isn't there, but the app isn't to be restricted to editing that one block; \"we should be running a regular block stack instance\". So `command_host` goes: no interface of its own for read, write, create, rename, trash and about, and no rule that `write` takes only the module's own types. A command runs against a regular block stack instance in `be` (be-host-stack, be-host-stack-instance) and reaches it through the interfaces the app's editors already have, with the account's own rights. Only what an editor has no word for stays apart (standard input and files, the person's text editor, what it prints). Settle again, with this: whether a command runs in the type module or in the app's own wasm without a screen (what you rejected, for needing the stack's instance, is now wanted; be-host's own web page shouldn't grow for it either way); how the instance reaches the server where a proxy refuses websockets (`be` posts over HTTP today, and agents in the cloud need that to go on); how long it takes to start, as `be` runs once per command; what then goes of be-tool-cli's own session, replica and tracker code; following a block, which a regular instance gives. A command without `edits` gets an instance that may only read. A row's page can still go through the text app's commands, as a choice, not because the table's may not write it. Count the lines anew. The rest of the plan stands, `be new` and the ls change too. Once its review passes it lands and is built; the user doesn't need to see it again."
     },
     {
       "id": 57,
